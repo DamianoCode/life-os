@@ -6,6 +6,6 @@ import { authOptions } from "../src/lib/auth-options";
 
 // Schema generation only. Neither the adapter nor the CLI needs a connection.
 export const auth = betterAuth({
-  ...authOptions,
+  ...authOptions(),
   database: drizzleAdapter(drizzle(new Pool()), { provider: "pg" }),
 });

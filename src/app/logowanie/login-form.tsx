@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 
-export function LoginForm() {
+export function LoginForm({ returnTo, fromInvitation }: { returnTo: string; fromInvitation: boolean }) {
   const [signup, setSignup] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +22,7 @@ export function LoginForm() {
         : await authClient.signIn.email({ email, password });
 
       if (!result.error) {
-        window.location.assign("/");
+        window.location.assign(returnTo);
         return;
       }
 
@@ -37,6 +37,7 @@ export function LoginForm() {
   return (
     <>
       <h1>{signup ? "Utwórz konto" : "Zaloguj się"}</h1>
+      {fromInvitation && <p className="invitation-copy">Użyj adresu e-mail, na który wysłano zaproszenie.</p>}
       <form className="field-stack" onSubmit={submit}>
         {signup && <label>Imię<input name="name" autoComplete="given-name" maxLength={64} required /></label>}
         <label>Adres e-mail<input name="email" type="email" autoComplete="email" required /></label>

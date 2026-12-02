@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listTasks, type TaskRow } from "@/modules/tasks/service";
 import { CreateHouseholdForm, LogOutButton, TaskForm, TaskStatusForm } from "./forms";
+import { HouseholdManagement } from "./household-management";
 
 const dayFormat = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long", timeZone: "UTC" });
 
@@ -85,6 +86,7 @@ export default async function HomePage({ searchParams }: {
               <summary>Nowe gospodarstwo</summary>
               <CreateHouseholdForm />
             </details>
+            {household && <HouseholdManagement key={household.id} householdId={household.id} headers={requestHeaders} />}
           </aside>
         </div>
       </main>

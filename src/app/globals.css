@@ -75,6 +75,11 @@ button:disabled { cursor: wait; opacity: .7; }
 .household-form { margin-top: .9rem; }
 .household-form summary { min-height: 44px; padding: .65rem .15rem; color: var(--accent); font-weight: 600; }
 .household-form form { margin-top: .7rem; }
+.household-management h2 { margin-top: 1.25rem; }
+.membership-list { margin: .4rem 0 0; padding: 0; list-style: none; }
+.membership-list li { border-top: 1px solid var(--line); padding-block: .65rem; overflow-wrap: anywhere; }
+.membership-list li form { margin-top: .25rem; }
+.membership-list span, .membership-email { color: var(--muted); font-size: .875rem; }
 .field-stack { display: grid; gap: .95rem; }
 .field-stack label { display: block; min-width: 0; font-size: .9rem; font-weight: 600; }
 .field-stack :where(input:not([type="hidden"]), select) {
@@ -98,6 +103,9 @@ button:disabled { cursor: wait; opacity: .7; }
 .login-panel { width: min(100%, 25rem); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: clamp(1.25rem, 5vw, 2.25rem); }
 .login-panel h1 { font-size: 2rem; margin-block: 1rem 1.35rem; }
 .login-switch { margin-top: .8rem; width: 100%; }
+.invitation-copy { margin-bottom: .95rem; color: var(--muted); overflow-wrap: anywhere; }
+.invitation-footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .95rem; }
+.invitation-footer a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .5rem; text-decoration: underline; }
 
 @media (max-width: 42rem) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }

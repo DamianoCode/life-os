@@ -4,13 +4,13 @@ import { useActionState, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { createHouseholdAction, createTaskAction, setTaskStatusAction } from "./actions";
 
-function FormMessage({ state }: { state: { error?: string; notice?: string } }) {
+export function FormMessage({ state }: { state: { error?: string; notice?: string } }) {
   if (state.error) return <p role="alert" className="form-error">{state.error}</p>;
   if (state.notice) return <p role="status" className="form-notice">{state.notice}</p>;
   return null;
 }
 
-export function LogOutButton() {
+export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -21,7 +21,7 @@ export function LogOutButton() {
         try {
           const result = await authClient.signOut();
           if (result.error) throw new Error();
-          window.location.assign("/logowanie");
+          window.location.assign(returnTo);
         } catch {
           setError("Nie udało się wylogować. Spróbuj ponownie.");
           setPending(false);
