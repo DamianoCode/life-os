@@ -1,18 +1,9 @@
 import { and, asc, desc, eq, exists, or, sql } from "drizzle-orm";
-import { db } from "../../db/database";
+import { asUser } from "../../db/database";
 import { taskLists, tasks } from "../../db/task-schema";
 import type { NewTask, TaskStatus } from "./validation";
 
-type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
 export class TaskAccessError extends Error {}
-
-async function asUser<T>(userId: string, operation: (tx: Transaction) => Promise<T>) {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('life_os.user_id', ${userId}, true)`);
-    return operation(tx);
-  });
-}
 
 function memberOf(householdId: string | typeof taskLists.householdId) {
   return sql<boolean>`public.is_household_member(${householdId})`;

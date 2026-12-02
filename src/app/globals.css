@@ -107,6 +107,26 @@ button:disabled { cursor: wait; opacity: .7; }
 .invitation-footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .95rem; }
 .invitation-footer a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .5rem; text-decoration: underline; }
 
+.section-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
+.budget-period { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
+.budget-period p { color: var(--muted); }
+.budget-period-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+.budget-form { margin-top: 1.5rem; align-items: start; }
+.budget-fields { gap: 1.5rem; }
+.budget-fields fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.budget-fields legend { width: 100%; padding: 0 0 .45rem; font-size: 1.13rem; font-weight: 650; }
+.field-stack .budget-input, .budget-former { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8rem); align-items: center; gap: .75rem; padding-block: .45rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.field-stack .budget-input input { margin-top: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.budget-former { font-size: .9rem; color: var(--muted); }
+.budget-former small { display: block; }
+.budget-former > span:last-child { text-align: right; }
+.budget-summary dl { display: grid; gap: .65rem; margin: 0; }
+.budget-summary dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
+.budget-summary dl div:last-child { padding-top: .65rem; border-top: 1px solid var(--line); font-weight: 650; }
+.budget-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+.budget-summary button { width: 100%; margin-top: 1rem; }
+.budget-summary :where(.form-error, .form-notice) { margin-top: .75rem; }
+
 @media (max-width: 42rem) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
 }

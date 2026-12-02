@@ -40,7 +40,7 @@ async function mailLink(request: APIRequestContext, email: string, subject: stri
   return { id: message.ID, url };
 }
 
-test("dwa konta: zaproszenie, weryfikacja adresu, prywatność, odebranie dostępu i anulowanie", async ({
+test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", async ({
   page: owner, browser, request,
 }) => {
   test.setTimeout(60_000);
@@ -94,6 +94,58 @@ test("dwa konta: zaproszenie, weryfikacja adresu, prywatność, odebranie dostę
     await expect(member.getByText("Domownicy i zaproszenia")).toHaveCount(0);
     await addTask(member, "Prywatne zadanie Olka", "personal");
 
+    await test.step("Obie osoby widzą ten sam plan, a starszy formularz nie nadpisuje zapisu", async () => {
+      await owner.getByRole("link", { name: "Plan budżetu" }).click();
+      await owner.getByLabel("Miesiąc").fill("2026-12");
+      await owner.getByRole("button", { name: "Pokaż miesiąc" }).click();
+      await expect(owner).toHaveURL(/miesiac=2026-12/);
+      const budgetUrl = owner.url();
+      const memberBudget = await memberContext.newPage();
+      await memberBudget.goto(budgetUrl);
+      await expect(memberBudget.getByRole("heading", { name: "Nowy plan" })).toBeVisible();
+      expect(await memberBudget.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+      await owner.getByLabel("Iga testowa", { exact: true }).fill("2500,09");
+      await owner.getByLabel("Olek testowy", { exact: true }).fill("1500");
+      await owner.getByLabel("Mieszkanie", { exact: true }).fill("1800");
+      await owner.getByLabel("Żywność", { exact: true }).fill("900,10");
+      const releaseSave = Promise.withResolvers<void>();
+      await owner.route(budgetUrl, async (route) => {
+        if (route.request().method() === "POST") await releaseSave.promise;
+        await route.continue();
+      });
+      try {
+        await owner.getByRole("button", { name: "Zapisz plan" }).click();
+        await expect(owner.getByLabel("Żywność", { exact: true })).toBeDisabled();
+        await expect(owner.getByRole("button", { name: "Zapisywanie…" })).toBeDisabled();
+      } finally {
+        releaseSave.resolve();
+      }
+      await expect(owner.getByRole("status")).toContainText("Zapisano plan miesiąca.");
+      await owner.unroute(budgetUrl);
+      await expect(owner.getByLabel("Żywność", { exact: true })).toBeEnabled();
+      await expect(owner.locator("dl")).toContainText(/1\s?299,99\s?zł/);
+
+      await memberBudget.getByLabel("Olek testowy", { exact: true }).fill("444,44");
+      await memberBudget.getByRole("button", { name: "Zapisz plan" }).click();
+      await expect(memberBudget.getByRole("main").getByRole("alert")).toContainText("Plan lub lista domowników zmieniły się");
+      await expect(memberBudget.getByLabel("Olek testowy", { exact: true })).toHaveValue("444,44");
+      await memberBudget.reload();
+      await expect(memberBudget.getByLabel("Olek testowy", { exact: true })).toHaveValue("1500,00");
+      await memberBudget.getByLabel("Rachunki", { exact: true }).fill("100");
+      await memberBudget.getByRole("button", { name: "Zapisz plan" }).click();
+      await expect(memberBudget.getByRole("status")).toContainText("Zapisano plan miesiąca.");
+      await owner.reload();
+      await expect(owner.getByLabel("Rachunki", { exact: true })).toHaveValue("100,00");
+
+      await memberBudget.getByLabel("Miesiąc").fill("2027-01");
+      await memberBudget.getByRole("button", { name: "Pokaż miesiąc" }).click();
+      await expect(memberBudget.getByRole("heading", { name: "Nowy plan" })).toBeVisible();
+      await expect(memberBudget.getByLabel("Rachunki", { exact: true })).toHaveValue("0,00");
+      await memberBudget.close();
+      await owner.goto(houseUrl);
+    });
+
     await owner.reload();
     await expect(owner.getByText("Prywatne zadanie Olka")).toHaveCount(0);
     await expect(owner.getByText("Opłacić rachunek domowy")).toBeVisible();
@@ -106,6 +158,13 @@ test("dwa konta: zaproszenie, weryfikacja adresu, prywatność, odebranie dostę
     await expect(member.getByText("Opłacić rachunek domowy")).toHaveCount(0);
     await expect(member.getByText("Prywatne zadanie Olka")).toBeVisible();
     await expect(member.getByRole("button", { name: "Wyloguj" })).toBeVisible();
+    const householdId = new URL(houseUrl).searchParams.get("dom");
+    const budget = new URL(`/budzet?dom=${householdId}&miesiac=2026-12`, houseUrl);
+    const revokedBudget = await memberContext.newPage();
+    await revokedBudget.goto(budget.href);
+    await expect(revokedBudget.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
+    await expect(revokedBudget.getByRole("button", { name: "Zapisz plan" })).toHaveCount(0);
+    await revokedBudget.close();
     await member.goto(first.url);
     await expect(member.getByText(/Zaproszenie jest niedostępne/)).toBeVisible();
 
