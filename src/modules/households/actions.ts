@@ -99,16 +99,10 @@ export async function removeHouseholdMember(_: FormState, form: FormData): Promi
       headers: requestHeaders,
       query: { organizationId: householdId, filterField: "id", filterValue: id },
     });
-    const targetMember = members.find((member) => member.id === id && member.role === "member");
-    if (!targetMember) {
+    if (!members.some((member) => member.id === id && member.role === "member")) {
       return { error: "Ten domownik nie jest już dostępny do usunięcia." };
     }
 
-    await authDb.update(invitation).set({ status: "canceled" }).where(and(
-      eq(invitation.organizationId, householdId),
-      eq(invitation.email, targetMember.user.email.toLowerCase()),
-      eq(invitation.status, "pending"),
-    ));
     await auth.api.removeMember({
       headers: requestHeaders,
       body: { organizationId: householdId, memberIdOrEmail: id },

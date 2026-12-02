@@ -1,5 +1,7 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../db/auth-schema";
@@ -11,7 +13,22 @@ const authPool = new Pool({ connectionString: requiredEnv("AUTH_DATABASE_URL"), 
 export const authDb = drizzle(authPool);
 
 export const auth = betterAuth({
-  ...authOptions,
+  ...authOptions({
+    async beforeAcceptInvitation({ user, organization }) {
+      const [existing] = await authDb.select({ id: schema.member.id }).from(schema.member).where(and(
+        eq(schema.member.organizationId, organization.id),
+        eq(schema.member.userId, user.id),
+      ));
+      if (existing) throw new APIError("CONFLICT", { message: "Already a household member" });
+    },
+    async beforeRemoveMember({ user, organization }) {
+      await authDb.update(schema.invitation).set({ status: "canceled" }).where(and(
+        eq(schema.invitation.organizationId, organization.id),
+        eq(schema.invitation.email, user.email.toLowerCase()),
+        eq(schema.invitation.status, "pending"),
+      ));
+    },
+  }),
   baseURL: requiredEnv("BETTER_AUTH_URL"),
   secret: requiredEnv("BETTER_AUTH_SECRET"),
   disabledPaths: ["/organization/invite-member", "/organization/cancel-invitation"],
