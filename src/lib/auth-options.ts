@@ -6,5 +6,9 @@ export const authOptions = {
     enabled: true,
     minPasswordLength: 12,
   },
-  plugins: [organization({ disableOrganizationDeletion: true })],
+  plugins: [organization({
+    disableOrganizationDeletion: true,
+    requireEmailVerificationOnInvitation: true,
+    invitationExpiresIn: 48 * 60 * 60,
+  })],
 };

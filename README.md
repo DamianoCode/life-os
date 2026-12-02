@@ -9,12 +9,21 @@ Potrzebujesz Node.js 24, pnpm 11.25.0 i uruchomionego Docker Desktop z kontenera
 ```powershell
 pnpm install --frozen-lockfile
 pnpm run setup:env
-docker compose up -d --wait db
+docker compose up -d --wait db mailpit
 pnpm run db:migrate
 pnpm dev
 ```
 
-Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Utwórz konto” i użyj danych testowych. Do zatrzymania aplikacji użyj Ctrl+C, a do zatrzymania bazy `docker compose stop db`. Dane pozostają w wolumenie Compose.
+Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Utwórz konto” i użyj danych testowych. Jeśli masz już plik `.env`, skopiuj do niego `SMTP_URL` i `MAIL_FROM` z `.env.example`. Do zatrzymania aplikacji użyj Ctrl+C, a do zatrzymania bazy i skrzynki `docker compose stop db mailpit`. Dane bazy pozostają w wolumenie Compose.
+
+## Zaproszenie do gospodarstwa
+
+1. Utwórz gospodarstwo, rozwiń „Domownicy i zaproszenia” i podaj testowy adres e-mail drugiej osoby.
+2. Otwórz wiadomość w lokalnej [skrzynce Mailpit](http://localhost:8025). Otwórz link w osobnym profilu przeglądarki lub oknie prywatnym. Zaloguj się lub utwórz konto na zaproszony adres.
+3. Wyślij link potwierdzający adres, odbierz go w Mailpit i otwórz w tej samej sesji. Wybierz „Dołącz do gospodarstwa”.
+4. Właściciel może anulować oczekujące zaproszenie lub usunąć domownika. Odebranie członkostwa działa przy następnym żądaniu. Prywatne zadania i sesja pozostają dostępne.
+
+Zaproszenie wygasa po 48 godzinach, a link potwierdzający adres po godzinie. Ponowne wysłanie na ten sam adres odświeża oczekujące zaproszenie. Mailpit przechwytuje pocztę lokalnie i nie dostarcza jej na zewnętrzne adresy.
 
 ## Co obejmuje wersja 0.1.0
 
@@ -23,7 +32,7 @@ Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Utwórz konto
 - Zadanie dziedziczy widoczność z listy. Na start przypada jedna lista na konto i jedna na gospodarstwo. Aplikacja weryfikuje zakres na serwerze, a PostgreSQL dodatkowo stosuje Row-Level Security. Zmiana statusu nie zmienia właściciela ani listy.
 - Ekran nawiązuje do Rytmu II. Szczegóły wyglądu całej aplikacji pozostają do ustalenia.
 
-Wersja służy do pracy lokalnej. Zaproszenie drugiej osoby i cofnięcie dostępu są pokryte testem Better Auth, a interfejs zaproszeń, wysyłka poczty, weryfikacja adresu i reset hasła należą do kolejnego etapu. Plan tygodnia, budżet i wykresy pozostają w projekcie UI. Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
+Wersja służy do pracy lokalnej. Plan tygodnia, budżet i wykresy pozostają w projekcie UI. Przed pilotażem z danymi osobistymi potrzebne są reset hasła i weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Weryfikacja
 
@@ -36,14 +45,13 @@ pnpm exec playwright install chromium
 pnpm run test:e2e
 ```
 
-Testy integracyjne i przeglądarkowe wymagają zmigrowanej bazy i tworzą fikcyjne konta oraz zadania. Użyj bazy przeznaczonej na testy. Do testu Playwright zwolnij port 3000, ponieważ runner uruchamia zbudowaną aplikację.
+Testy integracyjne i przeglądarkowe wymagają zmigrowanej bazy i tworzą fikcyjne konta oraz zadania. Użyj bazy przeznaczonej na testy. Test zaproszeń w Playwright wymaga też działającego Mailpit. Domyślne API skrzynki to `http://127.0.0.1:8025`; przy innym porcie ustaw `MAILPIT_API_URL` w środowisku testów. Zwolnij port 3000, ponieważ Playwright uruchamia zbudowaną aplikację.
 
 Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izolację od obcego gospodarstwa, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji. Sprawdza też odebranie członkostwa przy ważnej sesji i czyszczenie kontekstu użytkownika po transakcji.
 
 ## Następny etap
 
-1. Zaproszenie drugiej osoby, zarządzanie członkostwem i weryfikacja e-maila.
-2. Wspólny miesięczny plan budżetu z osobnymi wpłatami każdej osoby i limitami kategorii. Zakres ewidencji rzeczywistej puli i korekt wymaga decyzji opisanych w projekcie finansów.
-3. Rejestrowanie kosztów, historia i porównanie wydatków z planem na rzeczywistych danych gospodarstwa.
+1. Wspólny miesięczny plan budżetu z osobnymi wpłatami każdej osoby i limitami kategorii. Zakres ewidencji rzeczywistej puli i korekt wymaga decyzji opisanych w projekcie finansów.
+2. Rejestrowanie kosztów, historia i porównanie wydatków z planem na rzeczywistych danych gospodarstwa.
 
 [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) · [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) · [Prototyp Rytm II z historią budżetu](https://chatgpt.com/library?file_id=libfile_efcc1ae5fd4c8191a7710a699a114472&account_id=personal)
