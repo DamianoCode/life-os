@@ -110,28 +110,45 @@ button:disabled { cursor: wait; opacity: .7; }
 .section-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
 .budget-period { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
 .budget-period p { color: var(--muted); }
-.budget-period-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+.budget-period-name { min-width: 0; overflow-wrap: anywhere; }
+.budget-period-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; max-width: 100%; }
+.budget-month-summary { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+.budget-month-amounts { display: flex; flex-wrap: wrap; gap: .65rem clamp(1rem, 4vw, 3rem); margin: 0; font-variant-numeric: tabular-nums; }
+.budget-month-amounts > div { min-width: 0; }
+.budget-month-amounts dt { font-size: .875rem; color: var(--muted); }
+.budget-month-amounts dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.budget-month-amounts > div:first-child dd { font-size: 1.25rem; }
+.budget-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; margin-top: .85rem; }
+.budget-actions + .expense-hint { margin-top: .65rem; }
+.expense-entry { min-width: 0; }
+.expense-entry[open] { flex: 1 1 24rem; max-width: 30rem; }
+.expense-entry > summary { width: fit-content; max-width: 100%; }
+.expense-entry[open] .expense-draft-closed, .expense-entry:not([open]) .expense-draft-open { display: none; }
+.expense-entry > form { margin-top: .75rem; }
+.budget-plan-link { display: inline-flex; align-items: center; text-decoration: none; }
 .budget-form { margin-top: 1.5rem; align-items: start; }
 .budget-fields { gap: 1.5rem; }
 .budget-fields fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
 .budget-fields legend { width: 100%; padding: 0 0 .45rem; font-size: 1.13rem; font-weight: 650; }
 .field-stack .budget-input, .budget-former { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8rem); align-items: center; gap: .75rem; padding-block: .45rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .field-stack .budget-input input { margin-top: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.budget-input small { display: block; }
+.budget-field-error { grid-column: 1 / -1; }
+.expense-field-error { display: block; margin-top: .35rem; }
+.budget-dashboard .field-stack :where(input, select)[aria-invalid="true"] { border-color: var(--error); }
 .budget-former { font-size: .9rem; color: var(--muted); }
 .budget-former small { display: block; }
 .budget-former > span:last-child { text-align: right; }
+.budget-summary h3 { margin: 0 0 1rem; font-size: 1.13rem; font-weight: 650; }
 .budget-summary dl { display: grid; gap: .65rem; margin: 0; }
 .budget-summary dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
 .budget-summary dl div:last-child { padding-top: .65rem; border-top: 1px solid var(--line); font-weight: 650; }
 .budget-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
 .budget-summary button { width: 100%; margin-top: 1rem; }
 .budget-summary :where(.form-error, .form-notice) { margin-top: .75rem; }
-.expense-grid { margin-top: 1.5rem; align-items: start; }
-.expense-entry { grid-column: 2; grid-row: 1; }
-.expense-entry h2 { margin-bottom: .35rem; }
-.expense-entry .expense-hint { margin-bottom: .85rem; }
+.budget-expenses { margin-top: 1.5rem; }
 .expense-fields { border: 0; min-width: 0; margin: 0; padding: 0; }
-.expense-overview { grid-column: 1; grid-row: 1; min-width: 0; }
+.expense-overview { min-width: 0; }
 .expense-overview > section + section { margin-top: 2rem; }
 .expense-hint { color: var(--muted); font-size: .875rem; }
 .expense-table-wrap { overflow-x: auto; margin-top: .45rem; }
@@ -148,8 +165,10 @@ button:disabled { cursor: wait; opacity: .7; }
 .expense-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .expense-list li > span { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .budget-planning { border-top: 1px solid var(--line); margin-top: 2.25rem; padding-top: 1.25rem; }
+.budget-planning > h2 { scroll-margin-top: 1rem; }
+.budget-planning > .expense-hint { overflow-wrap: anywhere; }
 
 @media (max-width: 42rem) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
-  .expense-entry, .expense-overview { grid-area: auto; }
+  .budget-dashboard .dashboard-heading { margin-bottom: 1.15rem; }
 }

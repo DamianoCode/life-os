@@ -9,7 +9,7 @@ function Difference({ amount }: { amount: bigint }) {
   </span>;
 }
 
-export function ExpenseOverview({ expenses, limits, revision }: Pick<BudgetPlan, "expenses" | "limits" | "revision">) {
+export function getExpenseComparison({ expenses, limits }: Pick<BudgetPlan, "expenses" | "limits">) {
   const totalsByCategory = new Map<string, bigint>();
   for (const expense of expenses) {
     totalsByCategory.set(expense.category, (totalsByCategory.get(expense.category) ?? 0n) + expense.amountMinor);
@@ -19,12 +19,17 @@ export function ExpenseOverview({ expenses, limits, revision }: Pick<BudgetPlan,
   }));
   const totalSpent = comparison.reduce((total, item) => total + item.spent, 0n);
   const totalLimit = comparison.reduce((total, item) => total + item.limit, 0n);
+  return { comparison, totalSpent, totalLimit };
+}
 
+export function ExpenseOverview({ expenses, revision, totals }: Pick<BudgetPlan, "expenses" | "revision"> & {
+  totals: ReturnType<typeof getExpenseComparison>;
+}) {
+  const { comparison, totalSpent, totalLimit } = totals;
   return (
     <div className="expense-overview">
       <section aria-labelledby="expense-comparison">
         <h2 id="expense-comparison">Wydatki a plan</h2>
-        {revision === 0 && <p className="empty">Dla tego miesiąca nie zapisano jeszcze planu.</p>}
         <div className="expense-table-wrap" role="region" aria-label="Porównanie limitów i wydatków" tabIndex={0}>
           <table className="expense-table">
             <thead>
@@ -50,7 +55,7 @@ export function ExpenseOverview({ expenses, limits, revision }: Pick<BudgetPlan,
             </tfoot>
           </table>
         </div>
-        {revision > 0 && <p className="expense-hint">Różnica to wydatki pomniejszone o limit. Plus oznacza przekroczenie.</p>}
+        {revision > 0 && <p className="expense-hint">Różnica = wydatki − limit. Znak plus oznacza przekroczony limit.</p>}
       </section>
       <section aria-labelledby="expense-history">
         <h2 id="expense-history">Wydatki miesiąca</h2>
