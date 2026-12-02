@@ -1,6 +1,17 @@
 import { drizzle } from "drizzle-orm/node-postgres";
+import { sql } from "drizzle-orm";
+import type { PgTransactionConfig } from "drizzle-orm/pg-core";
 import { Pool } from "pg";
 import { requiredEnv } from "../lib/env";
 
 export const appPool = new Pool({ connectionString: requiredEnv("APP_DATABASE_URL"), max: 5 });
 export const db = drizzle(appPool);
+
+export type AppTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export function asUser<T>(userId: string, operation: (tx: AppTransaction) => Promise<T>, config?: PgTransactionConfig) {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('life_os.user_id', ${userId}, true)`);
+    return operation(tx);
+  }, config);
+}

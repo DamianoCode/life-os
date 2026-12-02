@@ -69,6 +69,7 @@ export default async function HomePage({ searchParams }: {
             </nav>
           )}
           {query.dom && !household && !personalOnly && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
+          {household && <Link className="section-link" href={`/budzet?dom=${encodeURIComponent(household.id)}`}>Plan budżetu</Link>}
         </div>
         <div className="dashboard-grid">
           <div>

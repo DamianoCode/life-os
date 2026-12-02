@@ -1,9 +1,12 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { createEmailVerificationToken } from "better-auth/api";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appPool } from "../../src/db/database";
+import { budgetMonths } from "../../src/db/budget-schema";
+import { appPool, asUser } from "../../src/db/database";
 import { auth } from "../../src/lib/auth";
+import { BudgetAccessError, readBudgetPlan, saveBudgetPlan } from "../../src/modules/budget/service";
 import { addTask, listTasks, setTaskStatus, TaskAccessError } from "../../src/modules/tasks/service";
 
 async function account(name: string) {
@@ -20,6 +23,14 @@ async function account(name: string) {
 }
 
 type Account = Awaited<ReturnType<typeof account>>;
+
+function monthlyPlan(householdId: string, month: string, owner: Account, member: Account) {
+  return {
+    householdId, month, revision: 0,
+    contributions: new Map([[owner.id, 250_009n], [member.id, 150_000n]]),
+    limits: { housing: 180_000n, bills: 40_000n, food: 90_000n, transport: 0n, other: 0n },
+  };
+}
 
 const privateTask = (title: string) => ({ scope: "personal" as const, title, plannedFor: null });
 const sharedTask = (title: string, householdId: string) => ({
@@ -128,7 +139,20 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
     expect(await listTasks(member.id, home)).toContainEqual(expect.objectContaining({ id: sharedId, status: "TODO" }));
   });
 
+  it("isolates a saved budget by household in the service and in PostgreSQL", async () => {
+    const input = monthlyPlan(home, "2026-12", owner, member);
+    await saveBudgetPlan(owner.id, input);
+    const memberPlan = await readBudgetPlan(member.id, input);
+    expect(memberPlan.contributions).toContainEqual({ userId: owner.id, name: "Iga testowa", amount: 250_009n });
+    await expect(readBudgetPlan(outsider.id, input)).rejects.toBeInstanceOf(BudgetAccessError);
+    await expect(saveBudgetPlan(outsider.id, { ...input, revision: 1 })).rejects.toBeInstanceOf(BudgetAccessError);
+    expect(await asUser(outsider.id, (tx) => tx.select().from(budgetMonths).where(eq(budgetMonths.householdId, home))))
+      .toEqual([]);
+  });
+
   it("removes shared access on the next request while preserving session and private data", async () => {
+    const period = monthlyPlan(home, "2027-01", owner, member);
+    await saveBudgetPlan(owner.id, period);
     await auth.api.removeMember({
       headers: owner.headers, body: { organizationId: home, memberIdOrEmail: member.email },
     });
@@ -136,5 +160,9 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
     expect(await listTasks(member.id, home)).toEqual([expect.objectContaining({ id: memberPersonalId })]);
     expect(await databaseTasks(member.id, sharedId)).toEqual([]);
     await expect(setTaskStatus(member.id, { id: sharedId, status: "DONE" })).rejects.toBeInstanceOf(TaskAccessError);
+    await expect(readBudgetPlan(member.id, period)).rejects.toBeInstanceOf(BudgetAccessError);
+    expect((await readBudgetPlan(owner.id, period)).formerContributions).toContainEqual(expect.objectContaining({
+      participantUserId: member.id, participantName: "Olek testowy", plannedMinor: 150_000n,
+    }));
   });
 });
