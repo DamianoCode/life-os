@@ -150,8 +150,8 @@ Wspólny stos fontów to Segoe UI z systemowymi zamiennikami. Znak tekstowy Life
 ## Layout
 
 - Górny pasek i obszar roboczy używają tego samego limitu szerokości (`70rem`) i płynnych marginesów wewnętrznych (`clamp(1.15rem, 4vw, 2.5rem)`). Znak Life OS jest po lewej, a konto i wylogowanie po prawej.
-- Powyżej `42rem` siatka ma płynną kolumnę główną i boczną kolumnę o szerokości `16–20rem`. Odstęp między nimi wynosi `clamp(2rem, 5vw, 4rem)`. Na ekranie zadań lista jest po lewej i formularz po prawej. Budżet powtarza ten układ w zestawieniu wydatków i edycji planu.
-- Przy szerokości do `42rem` siatka przechodzi w jedną kolumnę. Na ekranie zadań listy poprzedzają formularz, a w budżecie wprowadzanie wydatku, gdy formularz jest dostępny, poprzedza porównanie i historię. Tabela budżetu ma własny obszar przewijania w poziomie.
+- Powyżej `42rem` siatka ma płynną kolumnę główną i boczną kolumnę o szerokości `16–20rem`. Odstęp między nimi wynosi `clamp(2rem, 5vw, 4rem)`. Ekran zadań używa jej do listy i formularza, a edycja budżetu do pól planu i podsumowania.
+- Przy szerokości do `42rem` siatka przechodzi w jedną kolumnę, a listy zadań poprzedzają formularz. Na wszystkich szerokościach podsumowanie miesiąca w budżecie jest tuż pod wyborem okresu, przed porównaniem i historią. Formularz zakupu otwiera akcja „Dodaj wydatek”. Tabela ma własny obszar przewijania w poziomie.
 - Logowanie i zaproszenie mają wyśrodkowany panel o maksymalnej szerokości `25rem`. Na telefonie panel mieści się w szerokości ekranu z odstępem `1.15rem` po bokach.
 
 ## Elevation & Depth

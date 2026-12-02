@@ -9,7 +9,15 @@ import { auth } from "@/lib/auth";
 import { recordExpense } from "./expenses";
 import { categoryCodes, householdDay, monthSchema, parseAmount } from "./plan";
 
-type ExpenseState = { error?: string; notice?: string; requestKey: string };
+type ExpenseField = "title" | "category" | "expenseDate" | "payerId" | "amount";
+type ExpenseErrors = Partial<Record<ExpenseField, string>>;
+type ExpenseState = { error?: string; notice?: string; requestKey: string; fieldErrors?: ExpenseErrors; conflict?: boolean };
+const invalidFieldMessages = {
+  title: "Wpisz opis zakupu, maksymalnie 160 znaków.",
+  category: "Wybierz kategorię zakupu.",
+  expenseDate: "Wpisz prawidłową datę zakupu.",
+  payerId: "Wybierz, kto zapłacił za zakup.",
+} as const;
 const expenseSchema = z.object({
   householdId: z.string().min(1).max(128),
   month: monthSchema,
@@ -24,6 +32,7 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/logowanie");
   const failure = (error: string) => ({ error, requestKey: previous.requestKey });
+  const invalidFields = (fieldErrors: ExpenseErrors) => ({ fieldErrors, requestKey: previous.requestKey });
 
   const input = expenseSchema.safeParse({
     householdId: form.get("householdId"),
@@ -34,15 +43,25 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
     expenseDate: form.get("expenseDate"),
     payerId: form.get("payerId"),
   });
-  if (!input.success) return failure("Podaj opis i sprawdź kategorię, datę oraz płatnika.");
+  if (!input.success) {
+    const fieldErrors: ExpenseErrors = {};
+    for (const issue of input.error.issues) {
+      const field = issue.path[0] as keyof typeof invalidFieldMessages;
+      if (!Object.hasOwn(invalidFieldMessages, field)) {
+        return failure("Otwórz ponownie formularz wybranego miesiąca.");
+      }
+      fieldErrors[field] = invalidFieldMessages[field];
+    }
+    return invalidFields(fieldErrors);
+  }
 
   const { month, ...expense } = input.data;
   if (expense.expenseDate.slice(0, 7) !== month || expense.expenseDate > householdDay()) {
-    return failure("Wybierz dzień zakupu z wybranego miesiąca, najpóźniej dzisiaj.");
+    return invalidFields({ expenseDate: "Wybierz dzień zakupu z wybranego miesiąca, najpóźniej dzisiaj." });
   }
   const amountMinor = parseAmount(form.get("amount"));
   if (amountMinor === null || amountMinor === 0n) {
-    return failure("Podaj kwotę większą od zera, z dokładnością do dwóch miejsc po przecinku.");
+    return invalidFields({ amount: "Podaj kwotę większą od zera, np. 12,50." });
   }
 
   const result = await recordExpense(session.user.id, { ...expense, amountMinor });
@@ -51,12 +70,13 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
       revalidatePath("/budzet");
       return { notice: "Zapisano wydatek.", requestKey: randomUUID() };
     case "conflict":
-      return failure("Wydatek z tego formularza już zapisano z innymi danymi. Odśwież stronę przed dodaniem następnego.");
+      revalidatePath("/budzet");
+      return { conflict: true, requestKey: randomUUID() };
     case "forbidden":
       return failure("To gospodarstwo jest już niedostępne.");
     case "payer_unavailable":
       revalidatePath("/budzet");
-      return failure("Płatnik nie jest już domownikiem. Wybierz aktualnego płatnika.");
+      return invalidFields({ payerId: "Płatnik nie jest już domownikiem. Wybierz aktualnego płatnika." });
     case "invalid":
       return failure("Sprawdź kwotę, opis i datę wydatku.");
   }

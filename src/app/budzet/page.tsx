@@ -3,12 +3,12 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { formatMonth, householdDay, monthSchema } from "@/modules/budget/plan";
+import { formatAmount, formatMonth, householdDay, monthSchema } from "@/modules/budget/plan";
 import { BudgetAccessError, readBudgetPlan } from "@/modules/budget/service";
 import { LogOutButton } from "../forms";
 import { BudgetForm } from "./budget-form";
 import { ExpenseForm } from "./expense-form";
-import { ExpenseOverview } from "./expense-overview";
+import { ExpenseOverview, getExpenseComparison } from "./expense-overview";
 
 export const metadata = { title: "Plan budżetu" };
 
@@ -30,6 +30,10 @@ export default async function BudgetPage({ searchParams }: {
     if (error instanceof BudgetAccessError) return null;
     throw error;
   }) : null;
+  const totals = budget && getExpenseComparison(budget);
+  const future = month > today.slice(0, 7);
+  const monthLabel = formatMonth(month);
+  const planAction = budget?.revision ? "Edytuj plan" : "Utwórz plan";
 
   return (
     <>
@@ -39,7 +43,7 @@ export default async function BudgetPage({ searchParams }: {
           <div className="account"><span>{session.user.name}</span><LogOutButton /></div>
         </div>
       </header>
-      <main className="dashboard">
+      <main className="dashboard budget-dashboard">
         <div className="dashboard-heading">
           <Link className="section-link" href={household ? `/?dom=${encodeURIComponent(household.id)}` : "/"}>Wróć do zadań</Link>
           <h1>Plan budżetu</h1>
@@ -52,10 +56,10 @@ export default async function BudgetPage({ searchParams }: {
             </nav>
           )}
         </div>
-        {household && budget ? (
+        {household && budget && totals ? (
           <>
             <div className="budget-period">
-              <div><h2>{household.name}</h2><p>{formatMonth(month)} · kwoty w PLN</p></div>
+              <div className="budget-period-name"><h2>{household.name}</h2><p>{monthLabel}</p></div>
               <form className="field-stack budget-period-form" action="/budzet">
                 <input type="hidden" name="dom" value={household.id} />
                 <label>Miesiąc<input key={month} type="month" name="miesiac" defaultValue={month} required /></label>
@@ -63,17 +67,37 @@ export default async function BudgetPage({ searchParams }: {
               </form>
             </div>
             {query.miesiac && !parsedMonth.success && <p className="form-error">Nieprawidłowy miesiąc. Wyświetlam bieżący plan.</p>}
-            <div className="dashboard-grid expense-grid">
-              {month <= today.slice(0, 7) && (
-                <ExpenseForm key={`${household.id}:${month}`} householdId={household.id} month={month} today={today}
-                  requestKey={randomUUID()} payers={budget.contributions.map(({ userId, name }) => ({ userId, name }))}
-                  currentUserId={session.user.id} />
-              )}
-              <ExpenseOverview expenses={budget.expenses} limits={budget.limits} revision={budget.revision} />
+            <section className="budget-month-summary" aria-label="Podsumowanie miesiąca">
+              <dl className="budget-month-amounts">
+                <div><dt>Wydano</dt><dd>{formatAmount(totals.totalSpent)}</dd></div>
+                <div><dt>Limit miesiąca</dt><dd>{budget.revision ? formatAmount(totals.totalLimit) : "Brak planu"}</dd></div>
+                {budget.revision > 0 && (
+                  <div className={totals.totalSpent > totals.totalLimit ? "expense-over-limit" : undefined}>
+                    <dt>{totals.totalSpent > totals.totalLimit ? "Ponad limit" : "Do limitu"}</dt>
+                    <dd>{formatAmount(totals.totalSpent > totals.totalLimit
+                      ? totals.totalSpent - totals.totalLimit : totals.totalLimit - totals.totalSpent)}</dd>
+                  </div>
+                )}
+              </dl>
+              <div className="budget-actions">
+                {!future && (
+                  <ExpenseForm key={`${session.user.id}:${household.id}:${month}`} householdId={household.id} month={month} today={today}
+                    requestKey={randomUUID()} payers={budget.contributions.map(({ userId, name }) => ({ userId, name }))}
+                    currentUserId={session.user.id} />
+                )}
+                <a className="secondary budget-plan-link" href="#budget-plan-heading">{planAction}</a>
+              </div>
+              {future && <p className="expense-hint">Wydatki dodasz od {new Intl.DateTimeFormat("pl-PL", {
+                day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+              }).format(new Date(`${month}-01T00:00:00Z`))}.</p>}
+            </section>
+            <div className="budget-expenses">
+              <ExpenseOverview expenses={budget.expenses} revision={budget.revision} totals={totals} />
             </div>
             <section className="budget-planning" aria-labelledby="budget-plan-heading">
-              <h2 id="budget-plan-heading">Edytuj plan miesiąca</h2>
-              <BudgetForm key={`${household.id}:${month}`} householdId={household.id} month={month}
+              <h2 id="budget-plan-heading" tabIndex={-1}>{planAction}</h2>
+              <p className="expense-hint">{monthLabel} · {household.name}</p>
+              <BudgetForm key={`${session.user.id}:${household.id}:${month}`} userId={session.user.id} householdId={household.id} month={month}
                 plan={{ revision: budget.revision, limits: budget.limits, contributions: budget.contributions,
                   formerContributions: budget.formerContributions }} />
             </section>
