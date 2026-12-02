@@ -1,0 +1,44 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Pierwsi użytkownicy Life OS to Damian i drugi domownik. Korzystają z aplikacji, żeby na co dzień organizować własne zadania i wspólne sprawy domu, a w skali miesiąca planować budżet i sprawdzać wydatki gospodarstwa.
+
+## Product Purpose
+
+Life OS pomaga domownikom szybko ustalić, co jest do zrobienia i jakie wydatki ma dom. Każda osoba może prowadzić własną listę zadań, a obie widzą wspólne zadania, plan budżetu i zapisane zakupy gospodarstwa.
+
+## Positioning
+
+Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodarstwa, do jego przestrzeni wspólnej. Użytkownik może zobaczyć obie listy zadań obok siebie. Każda lista zachowuje własny zakres dostępu, a wspólne finanse są dostępne w kontekście wybranego gospodarstwa.
+
+## Operating Context
+
+- Life OS jest polskojęzyczną aplikacją webową projektowaną z myślą o obsłudze na telefonie. Obecna wersja służy do pracy lokalnej. Zaproszenia i linki weryfikacyjne można przetestować w Mailpit.
+- Zadanie może mieć zaplanowany dzień. Domownicy mogą tworzyć zadania wspólne, oznaczać je jako ukończone i przywracać do zrobienia. Konto pozwala od razu tworzyć zadania prywatne.
+- Budżet gospodarstwa jest planowany na miesiąc w PLN. Domownicy ustalają planowane wpłaty i limity kategorii, zapisują zakupy opłacone prywatnie i porównują wydatki z limitami. Domyślna data i miesiąc budżetu wynikają ze strefy `Europe/Warsaw`.
+
+## Capabilities and Constraints
+
+- Zadanie dziedziczy widoczność z listy. Zadania prywatne widzi właściciel konta, a zadania wspólne i budżet widzą aktywni członkowie danego gospodarstwa. Właściciel gospodarstwa zarządza zaproszeniami i członkostwem. Dołączenie wymaga potwierdzenia zaproszonego adresu e-mail.
+- Domownicy mogą edytować wspólny plan. Przy zapisie aplikacja sprawdza jego wersję i skład gospodarstwa. Kwoty zaplanowane dla byłych domowników pozostają w planach właściwych miesięcy i wliczają się do ich sum.
+- Kategorie budżetu są predefiniowane. Wpis wydatku zawiera opis, kwotę, kategorię, datę zakupu i płatnika. Domownicy mogą rejestrować zakupy także w miesiącu, dla którego jeszcze nie zapisano planu. Kwoty są przechowywane w groszach.
+- Otwarte pozostają zakres ewidencji wspólnej puli oraz zasady korekt i zwrotów. Trend wydatków jest kolejnym etapem. Plan tygodnia pozostaje w prototypie.
+- Pilotaż z danymi osobistymi wymaga obsługi resetu hasła i weryfikacji konfiguracji hostingu, poczty i dostępu do bazy.
+
+## Evidence on Hand
+
+- [README i scenariusze lokalne](README.md) opisują uruchomienie, zaproszenia, plan budżetu i wydatki. [Testy przeglądarkowe](tests/e2e/) obejmują zadania i zaproszenia.
+- [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) zawiera zatwierdzone decyzje o platformie, tożsamości i zakresach dostępu. [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) opisuje proponowany model finansów. Zakres działającej wersji wynika z kodu i README.
+
+## Product Principles
+
+1. Ułatwiaj sprawdzenie, które zadania są do zrobienia i ile dom wydał w wybranym miesiącu.
+2. Opieraj widoczność danych prywatnych na własności konta, a danych gospodarstwa na aktualnym członkostwie.
+3. Rozróżniaj planowane wpłaty i limity, rzeczywiste koszty domu oraz źródło ich finansowania.

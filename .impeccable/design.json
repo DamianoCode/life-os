@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T14:22:00Z",
+  "title": "Design System: Life OS",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Głęboka zieleń",
+        "tonalRamp": [
+          "oklch(15% 0.0154 170.5)",
+          "oklch(26% 0.0274 170.5)",
+          "oklch(37% 0.0428 170.5)",
+          "oklch(49% 0.0548 170.5)",
+          "oklch(61% 0.0499 170.5)",
+          "oklch(73% 0.0406 170.5)",
+          "oklch(84% 0.0274 170.5)",
+          "oklch(95% 0.0132 170.5)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Ciemniejsza zieleń akcji",
+        "tonalRamp": [
+          "oklch(15% 0.0141 171.3)",
+          "oklch(26% 0.0251 171.3)",
+          "oklch(37% 0.0392 171.3)",
+          "oklch(49% 0.0503 171.3)",
+          "oklch(61% 0.0457 171.3)",
+          "oklch(73% 0.0372 171.3)",
+          "oklch(84% 0.0251 171.3)",
+          "oklch(95% 0.0121 171.3)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Ciepła biel",
+        "tonalRamp": [
+          "oklch(15% 0.0011 106.5)",
+          "oklch(26% 0.0020 106.5)",
+          "oklch(37% 0.0031 106.5)",
+          "oklch(49% 0.0040 106.5)",
+          "oklch(61% 0.0036 106.5)",
+          "oklch(73% 0.0029 106.5)",
+          "oklch(84% 0.0020 106.5)",
+          "oklch(95% 0.0009 106.5)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Biel paneli",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(37% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(73% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Zielonkawy grafit",
+        "tonalRamp": [
+          "oklch(15% 0.0085 168.7)",
+          "oklch(26% 0.0152 168.7)",
+          "oklch(37% 0.0237 168.7)",
+          "oklch(49% 0.0303 168.7)",
+          "oklch(61% 0.0276 168.7)",
+          "oklch(73% 0.0225 168.7)",
+          "oklch(84% 0.0152 168.7)",
+          "oklch(95% 0.0073 168.7)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Zgaszona szarozieleń",
+        "tonalRamp": [
+          "oklch(15% 0.0071 162.2)",
+          "oklch(26% 0.0126 162.2)",
+          "oklch(37% 0.0197 162.2)",
+          "oklch(49% 0.0252 162.2)",
+          "oklch(61% 0.0229 162.2)",
+          "oklch(73% 0.0187 162.2)",
+          "oklch(84% 0.0126 162.2)",
+          "oklch(95% 0.0060 162.2)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Jasna linia",
+        "tonalRamp": [
+          "oklch(15% 0.0039 145.5)",
+          "oklch(26% 0.0069 145.5)",
+          "oklch(37% 0.0108 145.5)",
+          "oklch(49% 0.0138 145.5)",
+          "oklch(61% 0.0125 145.5)",
+          "oklch(73% 0.0102 145.5)",
+          "oklch(84% 0.0069 145.5)",
+          "oklch(95% 0.0033 145.5)"
+        ]
+      },
+      "control-line": {
+        "role": "neutral",
+        "displayName": "Obrys pól",
+        "tonalRamp": [
+          "oklch(15% 0.0094 158.6)",
+          "oklch(26% 0.0168 158.6)",
+          "oklch(37% 0.0262 158.6)",
+          "oklch(49% 0.0336 158.6)",
+          "oklch(61% 0.0305 158.6)",
+          "oklch(73% 0.0248 158.6)",
+          "oklch(84% 0.0168 158.6)",
+          "oklch(95% 0.0081 158.6)"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Jasna zieleń wyboru",
+        "tonalRamp": [
+          "oklch(15% 0.0032 141.3)",
+          "oklch(26% 0.0056 141.3)",
+          "oklch(37% 0.0088 141.3)",
+          "oklch(49% 0.0113 141.3)",
+          "oklch(61% 0.0102 141.3)",
+          "oklch(73% 0.0083 141.3)",
+          "oklch(84% 0.0056 141.3)",
+          "oklch(95% 0.0027 141.3)"
+        ]
+      },
+      "error": {
+        "role": "semantic",
+        "displayName": "Przygaszona czerwień",
+        "tonalRamp": [
+          "oklch(15% 0.0421 25.4)",
+          "oklch(26% 0.0752 25.4)",
+          "oklch(37% 0.1173 25.4)",
+          "oklch(49% 0.1503 25.4)",
+          "oklch(61% 0.1368 25.4)",
+          "oklch(73% 0.1113 25.4)",
+          "oklch(84% 0.0752 25.4)",
+          "oklch(95% 0.0361 25.4)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Tytuł ekranu",
+        "purpose": "Nagłówki zadań, budżetu, logowania i zaproszenia."
+      },
+      "title": {
+        "displayName": "Tytuł sekcji",
+        "purpose": "Grupy list, formularze i zestawienia."
+      },
+      "body": {
+        "displayName": "Tekst podstawowy",
+        "purpose": "Treść i wartości pól."
+      },
+      "label": {
+        "displayName": "Etykieta pola",
+        "purpose": "Nazwy pól i list wyboru."
+      },
+      "action": {
+        "displayName": "Tekst akcji",
+        "purpose": "Etykiety przycisków."
+      },
+      "wordmark": {
+        "displayName": "Znak tekstowy",
+        "purpose": "Nazwa Life OS w nagłówku i panelach wejściowych."
+      }
+    },
+    "breakpoints": [
+      {
+        "name": "single-column",
+        "value": "42rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Przycisk główny",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Główna akcja formularza.",
+      "html": "<button type=\"button\" class=\"ds-button-primary\">Dodaj zadanie</button>",
+      "css": ".ds-button-primary { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; min-height: 44px; font-size: .9rem; font-weight: 650; padding: .5rem .85rem; border-radius: 6px; cursor: pointer; background: var(--accent, #285446); color: var(--surface, #ffffff); border: 1px solid var(--accent, #285446); }\n.ds-button-primary:hover { background-color: var(--accent-hover, #1d4539); }\n.ds-button-primary:focus-visible { outline: 2px solid var(--accent, #285446); outline-offset: 3px; }\n.ds-button-primary:disabled { cursor: wait; opacity: .7; }"
+    },
+    {
+      "name": "Przycisk drugorzędny",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Akcja uzupełniająca, np. zmiana widocznego miesiąca.",
+      "html": "<button type=\"button\" class=\"ds-button-secondary\">Pokaż miesiąc</button>",
+      "css": ".ds-button-secondary { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; min-height: 44px; font-size: .9rem; font-weight: 650; padding: .5rem .85rem; border-radius: 6px; cursor: pointer; background: var(--surface, #ffffff); color: var(--accent, #285446); border: 1px solid var(--control-line, #788f81); }\n.ds-button-secondary:hover { background-color: var(--soft, #eaf0e9); }\n.ds-button-secondary:focus-visible { outline: 2px solid var(--accent, #285446); outline-offset: 3px; }\n.ds-button-secondary:disabled { cursor: wait; opacity: .7; }"
+    },
+    {
+      "name": "Przycisk dyskretny",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Akcja w wierszu listy lub w pasku konta.",
+      "html": "<button type=\"button\" class=\"ds-button-quiet\">Wyloguj</button>",
+      "css": ".ds-button-quiet { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; min-height: 44px; font-size: .9rem; font-weight: 650; padding: .5rem .85rem; border-radius: 6px; cursor: pointer; background: transparent; color: var(--accent, #285446); border: 1px solid transparent; white-space: nowrap; }\n.ds-button-quiet:hover { background-color: var(--soft, #eaf0e9); }\n.ds-button-quiet:focus-visible { outline: 2px solid var(--accent, #285446); outline-offset: 3px; }\n.ds-button-quiet:disabled { cursor: wait; opacity: .7; }"
+    },
+    {
+      "name": "Pole tekstowe",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Pole pełnej szerokości z widoczną etykietą.",
+      "html": "<label class=\"ds-field-label\">Nazwa zadania<input class=\"ds-field\" placeholder=\"np. Odebrać paczkę\" required></label>",
+      "css": ".ds-field-label { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; display: block; min-width: 0; font-size: .9rem; font-weight: 600; color: var(--ink, #263b33); }\n.ds-field { box-sizing: border-box; display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: .32rem; padding: .55rem .65rem; border: 1px solid var(--control-line, #788f81); border-radius: 6px; font: inherit; font-size: 1rem; font-weight: 400; color: var(--ink, #263b33); background: var(--surface, #ffffff); }\n.ds-field::placeholder { color: color-mix(in oklab, currentcolor 50%, transparent); }\n.ds-field:focus-visible { outline: 2px solid var(--accent, #285446); outline-offset: 3px; }"
+    },
+    {
+      "name": "Nawigacja zakresu",
+      "kind": "nav",
+      "refersTo": "scope-link",
+      "description": "Linki wyboru widoku, z wyróżnieniem bieżącej strony.",
+      "html": "<nav class=\"ds-scope-nav\" aria-label=\"Widok zadań\"><a class=\"ds-scope-link\" href=\"#prywatne\">Tylko prywatne</a><a class=\"ds-scope-link\" href=\"#gospodarstwo\" aria-current=\"page\">Gospodarstwo</a></nav>",
+      "css": ".ds-scope-nav { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; display: flex; flex-wrap: wrap; gap: .35rem; }\n.ds-scope-link { box-sizing: border-box; display: inline-flex; align-items: center; min-height: 44px; padding: .25rem .75rem; border: 1px solid transparent; border-radius: 6px; color: var(--muted, #52635a); font-size: .9rem; text-decoration: none; overflow-wrap: anywhere; }\n.ds-scope-link:hover, .ds-scope-link[aria-current=\"page\"] { color: var(--accent, #285446); background: var(--soft, #eaf0e9); }\n.ds-scope-link[aria-current=\"page\"] { border-color: var(--line, #d7dfd7); font-weight: 600; }\n.ds-scope-link:focus-visible { outline: 2px solid var(--accent, #285446); outline-offset: 3px; }"
+    },
+    {
+      "name": "Panel formularza",
+      "kind": "card",
+      "refersTo": "form-panel",
+      "description": "Biała powierzchnia dla pól formularza lub podsumowania.",
+      "html": "<section class=\"ds-form-panel\"><h2 class=\"ds-panel-title\">Dodaj wydatek</h2><p class=\"ds-expense-hint\">Zakup na potrzeby domu opłacony prywatnie przez domownika.</p></section>",
+      "css": ".ds-form-panel { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; color: var(--ink, #263b33); background: var(--surface, #ffffff); border: 1px solid var(--line, #d7dfd7); border-radius: 12px; padding: 1.2rem; }\n.ds-panel-title { margin: 0 0 .35rem; font-size: 1.13rem; font-weight: 650; }\n.ds-expense-hint { margin: 0; color: var(--muted, #52635a); font-size: .875rem; }"
+    },
+    {
+      "name": "Wiersz listy zadań",
+      "kind": "custom",
+      "refersTo": "task-row",
+      "description": "Tytuł z datą po lewej i zmiana statusu po prawej.",
+      "html": "<ul class=\"ds-task-list\"><li class=\"ds-task-row\"><div><p>Odebrać paczkę</p><time class=\"ds-task-date\" datetime=\"2026-12-02\">2 grudnia</time></div><button type=\"button\" class=\"ds-task-status\" aria-label=\"Ukończ zadanie Odebrać paczkę\">Ukończ</button></li><li class=\"ds-task-row\"><div><p class=\"ds-task-done\">Podlać rośliny</p></div><button type=\"button\" class=\"ds-task-status\" aria-label=\"Przywróć zadanie Podlać rośliny\">Przywróć</button></li></ul>",
+      "css": ".ds-task-list { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; margin: 0; padding: 0; list-style: none; color: var(--ink, #263b33); }\n.ds-task-row { display: flex; justify-content: space-between; gap: .5rem; align-items: center; border-bottom: 1px solid var(--line, #d7dfd7); padding-block: .65rem; }\n.ds-task-row p { margin: 0; overflow-wrap: anywhere; }\n.ds-task-date { font-size: .86rem; color: var(--muted, #52635a); }\n.ds-task-done { text-decoration: line-through; color: var(--muted, #52635a); }\n.ds-task-status { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; min-height: 44px; font-size: .9rem; font-weight: 650; padding: .5rem .85rem; border-radius: 6px; cursor: pointer; background: transparent; color: var(--accent, #285446); border: 1px solid transparent; white-space: nowrap; flex: 0 0 auto; }\n.ds-task-status:hover { background: var(--soft, #eaf0e9); }\n.ds-task-status:focus-visible { outline: 2px solid var(--accent, #285446); outline-offset: 3px; }\n.ds-task-status:disabled { cursor: wait; opacity: .7; }"
+    },
+    {
+      "name": "Wydatki a plan",
+      "kind": "custom",
+      "refersTo": "budget-table",
+      "description": "Wyrównana tabela limitów, wydatków i różnic.",
+      "html": "<div class=\"ds-budget-scroll\" role=\"region\" aria-label=\"Porównanie limitów i wydatków\" tabindex=\"0\"><table class=\"ds-budget-table\"><thead><tr><th scope=\"col\">Kategoria</th><th scope=\"col\">Limit</th><th scope=\"col\">Wydano</th><th scope=\"col\">Różnica</th></tr></thead><tbody><tr><th scope=\"row\">Żywność</th><td>300,00 zł</td><td>328,00 zł</td><td><span class=\"ds-over-limit\">+28,00 zł</span></td></tr></tbody><tfoot><tr><th scope=\"row\">Razem</th><td>300,00 zł</td><td>328,00 zł</td><td><span class=\"ds-over-limit\">+28,00 zł</span></td></tr></tfoot></table></div>",
+      "css": ".ds-budget-scroll { overflow-x: auto; }\n.ds-budget-scroll:focus-visible { outline: 2px solid var(--accent, #285446); outline-offset: 3px; }\n.ds-budget-table { font-family: \"Segoe UI\", system-ui, sans-serif; line-height: 1.5; border-collapse: collapse; width: 100%; font-size: .875rem; font-variant-numeric: tabular-nums; color: var(--ink, #263b33); }\n.ds-budget-table :where(th, td) { padding: .5rem .3rem; text-align: right; border-bottom: 1px solid var(--line, #d7dfd7); }\n.ds-budget-table :where(th, td):first-child { text-align: left; padding-left: 0; }\n.ds-budget-table tbody th { font-weight: 500; }\n.ds-budget-table tfoot td { font-weight: 650; }\n.ds-over-limit { color: var(--error, #9f2d2c); font-weight: 650; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Rytm domu",
+    "overview": "Life OS jest spokojny, praktyczny i czytelny. Głęboka zieleń na ciepłej bieli prowadzi do działań i pokazuje bieżący widok. Tekst i układ pomagają szybko odczytać nazwy zadań, ich stan i kwoty.\n\nBiałe panele skupiają uwagę na formularzach i podsumowaniach. Listy i tabele korzystają z płaskiego tła oraz cienkich separatorów. Na węższych ekranach sekcje układają się w jedną kolumnę.",
+    "keyCharacteristics": [
+      "Jasne tło, jeden zielony akcent i przygaszona czerwień sygnalizująca problem.",
+      "Proste, dyskretne i łatwe w obsłudze przyciski, pola i panele.",
+      "Wiersze zadań i wydatków oddzielone pojedynczą linią."
+    ],
+    "dos": [
+      "Zachowuj trzy poziomy przycisków. Wypełnienie w głębokiej zieleni sygnalizuje główną akcję formularza.",
+      "Zachowuj białe panele dla formularzy i podsumowań. Wiersze list i tabel oddzielaj cienką linią.",
+      "Utrzymuj minimalną wysokość podstawowych kontrolek i wyraźny obrys przy fokusie klawiaturą.",
+      "Łącz wyróżnienie kolorem z treścią. Przekroczenie limitu ma znak plus, ukończone zadanie ma przekreślenie i akcję przywrócenia, a komunikat formularza opisuje wynik słowami."
+    ]
+  }
+}
