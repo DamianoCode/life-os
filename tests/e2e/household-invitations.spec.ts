@@ -109,8 +109,21 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
       await owner.getByLabel("Olek testowy", { exact: true }).fill("1500");
       await owner.getByLabel("Mieszkanie", { exact: true }).fill("1800");
       await owner.getByLabel("Żywność", { exact: true }).fill("900,10");
-      await owner.getByRole("button", { name: "Zapisz plan" }).click();
+      const releaseSave = Promise.withResolvers<void>();
+      await owner.route(budgetUrl, async (route) => {
+        if (route.request().method() === "POST") await releaseSave.promise;
+        await route.continue();
+      });
+      try {
+        await owner.getByRole("button", { name: "Zapisz plan" }).click();
+        await expect(owner.getByLabel("Żywność", { exact: true })).toBeDisabled();
+        await expect(owner.getByRole("button", { name: "Zapisywanie…" })).toBeDisabled();
+      } finally {
+        releaseSave.resolve();
+      }
       await expect(owner.getByRole("status")).toContainText("Zapisano plan miesiąca.");
+      await owner.unroute(budgetUrl);
+      await expect(owner.getByLabel("Żywność", { exact: true })).toBeEnabled();
       await expect(owner.locator("dl")).toContainText(/1\s?299,99\s?zł/);
 
       await memberBudget.getByLabel("Olek testowy", { exact: true }).fill("444,44");

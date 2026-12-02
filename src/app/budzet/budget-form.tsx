@@ -30,7 +30,7 @@ export function BudgetForm({ householdId, month, plan }: { householdId: string; 
       <input type="hidden" name="month" value={month} />
       <input type="hidden" name="revision" value={plan.revision} />
       <div className="budget-fields field-stack" key={plan.revision}>
-        <fieldset>
+        <fieldset disabled={pending}>
           <legend>Planowane wpłaty</legend>
           {plan.contributions.map(({ userId, name, amount }) => (
             <AmountInput key={userId} field={`contribution:${userId}`} label={name} amount={amount} />
@@ -42,7 +42,7 @@ export function BudgetForm({ householdId, month, plan }: { householdId: string; 
             </p>
           ))}
         </fieldset>
-        <fieldset>
+        <fieldset disabled={pending}>
           <legend>Limity kategorii</legend>
           {plan.limits.map(({ category, amount }) => (
             <AmountInput key={category} field={`limit:${category}`} label={categoryLabels[category]} amount={amount} />
