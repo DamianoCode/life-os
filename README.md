@@ -29,7 +29,15 @@ Zaproszenie wygasa po 48 godzinach, a link potwierdzający adres po godzinie. Po
 
 Z widoku gospodarstwa otwórz „Plan budżetu”, wybierz miesiąc i zapisz planowane wpłaty domowników oraz limity kategorii. Zapisany plan pokazuje sumę wpłat, sumę limitów i różnicę między nimi. Kwoty przyjmują przecinek lub kropkę i są zapisywane w groszach. Domyślny miesiąc jest liczony w strefie Europe/Warsaw.
 
-Oboje domownicy mogą edytować plan. Jeśli ktoś zapisał nowszą wersję lub zmienił się skład gospodarstwa, odśwież plan przed kolejnym zapisem. Zapisane kwoty byłych domowników nadal widać w odpowiednich miesiącach i pozostają częścią sumy planu. Na tym etapie kategorie są predefiniowane, a ekran pokazuje wyłącznie kwoty planowane.
+Oboje domownicy mogą edytować plan. Jeśli ktoś zapisał nowszą wersję lub zmienił się skład gospodarstwa, odśwież plan przed kolejnym zapisem. Zapisane kwoty byłych domowników nadal widać w odpowiednich miesiącach i pozostają częścią sumy planu. Na tym etapie kategorie są predefiniowane.
+
+## Wydatki gospodarstwa
+
+W wybranym miesiącu można dodać zakup na potrzeby domu opłacony prywatnie przez domownika. Wpisz opis, kwotę, kategorię i datę zakupu, a następnie wybierz płatnika. Zapis jest widoczny dla aktywnych domowników także wtedy, gdy miesiąc nie ma jeszcze planu.
+
+Tabela „Wydatki a plan” pokazuje limit, wydaną kwotę i różnicę w każdej kategorii oraz łącznie. Dodatnia różnica oznacza przekroczenie limitu. Lista poniżej pokazuje zakupy wybranego miesiąca. Kwoty pozostają zapisane w groszach, a ponowienie tej samej operacji nie nalicza zakupu drugi raz.
+
+Zakup opłacony prywatnie zapisuje koszt gospodarstwa i finansowanie przez wskazanego domownika. Ewidencja wspólnej puli, zwroty, korekty i wykresy trendu pozostają osobnym etapem.
 
 ## Co obejmuje wersja 0.1.0
 
@@ -38,7 +46,7 @@ Oboje domownicy mogą edytować plan. Jeśli ktoś zapisał nowszą wersję lub 
 - Zadanie dziedziczy widoczność z listy. Na start przypada jedna lista na konto i jedna na gospodarstwo. Aplikacja weryfikuje zakres na serwerze, a PostgreSQL dodatkowo stosuje Row-Level Security. Zmiana statusu nie zmienia właściciela ani listy.
 - Ekran nawiązuje do Rytmu II. Szczegóły wyglądu całej aplikacji pozostają do ustalenia.
 
-Wersja służy do pracy lokalnej. Plan tygodnia, rejestrowanie kosztów i wykresy pozostają w projekcie UI. Przed pilotażem z danymi osobistymi potrzebne są reset hasła i weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
+Wersja służy do pracy lokalnej. Plan tygodnia i wykresy trendu pozostają w projekcie UI. Przed pilotażem z danymi osobistymi potrzebne są reset hasła i weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Weryfikacja
 
@@ -57,7 +65,7 @@ Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izo
 
 ## Następny etap
 
-1. Rejestrowanie kosztów, historia i porównanie wydatków z planem na rzeczywistych danych gospodarstwa.
-2. Zakres ewidencji rzeczywistej puli i korekt wymaga decyzji opisanych w projekcie finansów.
+1. Ustalenie zakresu ewidencji wspólnej puli oraz zasad korekt i zwrotów.
+2. Trend wydatków na podstawie zapisanych miesięcy.
 
 [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) · [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) · [Prototyp Rytm II z historią budżetu](https://chatgpt.com/library?file_id=libfile_efcc1ae5fd4c8191a7710a699a114472&account_id=personal)

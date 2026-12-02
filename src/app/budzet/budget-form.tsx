@@ -17,7 +17,9 @@ function AmountInput({ field, label, amount }: { field: string; label: string; a
   );
 }
 
-export function BudgetForm({ householdId, month, plan }: { householdId: string; month: string; plan: BudgetPlan }) {
+export function BudgetForm({ householdId, month, plan }: {
+  householdId: string; month: string; plan: Omit<BudgetPlan, "expenses">;
+}) {
   const [state, action, pending] = useActionState(saveBudgetAction, {});
   const contributions = plan.contributions.reduce((sum, item) => sum + item.amount, 0n)
     + plan.formerContributions.reduce((sum, item) => sum + item.plannedMinor, 0n);

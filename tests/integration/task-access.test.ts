@@ -2,10 +2,14 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { createEmailVerificationToken } from "better-auth/api";
 import { eq } from "drizzle-orm";
+import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { budgetMonths } from "../../src/db/budget-schema";
 import { appPool, asUser } from "../../src/db/database";
+import { expenses } from "../../src/db/expense-schema";
 import { auth } from "../../src/lib/auth";
+import { requiredEnv } from "../../src/lib/env";
+import { recordExpense } from "../../src/modules/budget/expenses";
 import { BudgetAccessError, readBudgetPlan, saveBudgetPlan } from "../../src/modules/budget/service";
 import { addTask, listTasks, setTaskStatus, TaskAccessError } from "../../src/modules/tasks/service";
 
@@ -148,6 +152,43 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
     await expect(saveBudgetPlan(outsider.id, { ...input, revision: 1 })).rejects.toBeInstanceOf(BudgetAccessError);
     expect(await asUser(outsider.id, (tx) => tx.select().from(budgetMonths).where(eq(budgetMonths.householdId, home))))
       .toEqual([]);
+  });
+
+  it("posts one balanced purchase on concurrent retries and isolates it by household", async () => {
+    const purchase = {
+      householdId: home, requestKey: randomUUID(), title: "Rachunek testowy", category: "bills" as const,
+      expenseDate: "2024-12-31", payerId: member.id, amountMinor: 12_050n,
+    };
+    expect(await Promise.all([recordExpense(owner.id, purchase), recordExpense(owner.id, purchase)]))
+      .toEqual(["saved", "saved"]);
+    await expect(recordExpense(owner.id, { ...purchase, amountMinor: 100n })).resolves.toBe("conflict");
+    await expect(recordExpense(outsider.id, purchase)).resolves.toBe("forbidden");
+    await expect(recordExpense(owner.id, { ...purchase, requestKey: randomUUID(), payerId: outsider.id }))
+      .resolves.toBe("payer_unavailable");
+
+    const december = await readBudgetPlan(member.id, { householdId: home, month: "2024-12" });
+    expect(december.expenses).toHaveLength(1);
+    expect(december.expenses[0]).toMatchObject({ amountMinor: 12_050n, payerName: "Olek testowy", category: "bills" });
+    expect(december.revision).toBe(0);
+    expect((await readBudgetPlan(member.id, { householdId: home, month: "2025-01" })).expenses).toEqual([]);
+    await expect(asUser(outsider.id, (tx) => tx.select().from(expenses).where(eq(expenses.householdId, home))))
+      .resolves.toEqual([]);
+    await expect(appPool.query("UPDATE expenses SET amount_minor = 1 WHERE household_id = $1", [home]))
+      .rejects.toMatchObject({ code: "42501" });
+
+    const inspection = new Pool({ connectionString: requiredEnv("MIGRATION_DATABASE_URL") });
+    try {
+      const { rows } = await inspection.query(
+        `SELECT account_key, debit_minor, credit_minor FROM journal_lines WHERE household_id = $1 ORDER BY line_number`,
+        [home],
+      );
+      expect(rows).toEqual([
+        { account_key: "expense", debit_minor: "12050", credit_minor: "0" },
+        { account_key: `member:${member.id}`, debit_minor: "0", credit_minor: "12050" },
+      ]);
+    } finally {
+      await inspection.end();
+    }
   });
 
   it("removes shared access on the next request while preserving session and private data", async () => {

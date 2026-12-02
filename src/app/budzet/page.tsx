@@ -1,11 +1,14 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { currentMonth, formatMonth, monthSchema } from "@/modules/budget/plan";
+import { formatMonth, householdDay, monthSchema } from "@/modules/budget/plan";
 import { BudgetAccessError, readBudgetPlan } from "@/modules/budget/service";
 import { LogOutButton } from "../forms";
 import { BudgetForm } from "./budget-form";
+import { ExpenseForm } from "./expense-form";
+import { ExpenseOverview } from "./expense-overview";
 
 export const metadata = { title: "Plan budżetu" };
 
@@ -18,11 +21,12 @@ export default async function BudgetPage({ searchParams }: {
 
   const query = await searchParams;
   const parsedMonth = monthSchema.safeParse(query.miesiac);
-  const month = parsedMonth.success ? parsedMonth.data : currentMonth();
+  const today = householdDay();
+  const month = parsedMonth.success ? parsedMonth.data : today.slice(0, 7);
   const households = (await auth.api.listOrganizations({ headers: requestHeaders }))
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
-  const plan = household ? await readBudgetPlan(session.user.id, { householdId: household.id, month }).catch((error: unknown) => {
+  const budget = household ? await readBudgetPlan(session.user.id, { householdId: household.id, month }).catch((error: unknown) => {
     if (error instanceof BudgetAccessError) return null;
     throw error;
   }) : null;
@@ -48,7 +52,7 @@ export default async function BudgetPage({ searchParams }: {
             </nav>
           )}
         </div>
-        {household && plan ? (
+        {household && budget ? (
           <>
             <div className="budget-period">
               <div><h2>{household.name}</h2><p>{formatMonth(month)} · kwoty w PLN</p></div>
@@ -59,7 +63,20 @@ export default async function BudgetPage({ searchParams }: {
               </form>
             </div>
             {query.miesiac && !parsedMonth.success && <p className="form-error">Nieprawidłowy miesiąc. Wyświetlam bieżący plan.</p>}
-            <BudgetForm key={`${household.id}:${month}`} householdId={household.id} month={month} plan={plan} />
+            <div className="dashboard-grid expense-grid">
+              {month <= today.slice(0, 7) && (
+                <ExpenseForm key={`${household.id}:${month}`} householdId={household.id} month={month} today={today}
+                  requestKey={randomUUID()} payers={budget.contributions.map(({ userId, name }) => ({ userId, name }))}
+                  currentUserId={session.user.id} />
+              )}
+              <ExpenseOverview expenses={budget.expenses} limits={budget.limits} revision={budget.revision} />
+            </div>
+            <section className="budget-planning" aria-labelledby="budget-plan-heading">
+              <h2 id="budget-plan-heading">Edytuj plan miesiąca</h2>
+              <BudgetForm key={`${household.id}:${month}`} householdId={household.id} month={month}
+                plan={{ revision: budget.revision, limits: budget.limits, contributions: budget.contributions,
+                  formerContributions: budget.formerContributions }} />
+            </section>
           </>
         ) : (
           <p>{query.dom || households.length ? "To gospodarstwo jest niedostępne." : "Utwórz gospodarstwo, aby rozpocząć planowanie budżetu."}</p>

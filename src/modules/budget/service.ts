@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { asUser, type AppTransaction } from "../../db/database";
 import { budgetLines, budgetMonths, monthlyContributionPlans } from "../../db/budget-schema";
+import { listMonthExpenses } from "./expenses";
 import { categoryCodes, type CategoryCode } from "./plan";
 
 export class BudgetAccessError extends Error {}
@@ -34,6 +35,7 @@ export function readBudgetPlan(userId: string, { householdId, month }: PlanScope
     const savedContributions = await tx.select().from(monthlyContributionPlans)
       .where(and(eq(monthlyContributionPlans.householdId, householdId), eq(monthlyContributionPlans.month, date)))
       .orderBy(monthlyContributionPlans.participantName, monthlyContributionPlans.participantUserId);
+    const expenses = await listMonthExpenses(tx, householdId, month);
 
     return {
       revision: plan?.revision ?? 0,
@@ -44,6 +46,7 @@ export function readBudgetPlan(userId: string, { householdId, month }: PlanScope
         ...member, amount: savedContributions.find((row) => row.participantUserId === member.userId)?.plannedMinor ?? 0n,
       })),
       formerContributions: savedContributions.filter((row) => !members.some((member) => member.userId === row.participantUserId)),
+      expenses,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

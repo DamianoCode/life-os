@@ -13,12 +13,18 @@ export const categoryLabels: Record<CategoryCode, string> = {
 export const monthSchema = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/);
 const householdTimeZone = "Europe/Warsaw";
 const monthFormat = new Intl.DateTimeFormat("pl-PL", { month: "long", year: "numeric", timeZone: "UTC" });
-const monthKeyFormat = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", timeZone: householdTimeZone });
+const dayKeyFormat = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric", month: "2-digit", day: "2-digit", timeZone: householdTimeZone,
+});
 const currency = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" });
 
 export function currentMonth(date = new Date()) {
-  const parts = monthKeyFormat.formatToParts(date);
-  return `${parts.find(({ type }) => type === "year")?.value}-${parts.find(({ type }) => type === "month")?.value}`;
+  return householdDay(date).slice(0, 7);
+}
+
+export function householdDay(date = new Date()) {
+  const parts = dayKeyFormat.formatToParts(date);
+  return ["year", "month", "day"].map((kind) => parts.find(({ type }) => type === kind)?.value).join("-");
 }
 
 export function formatMonth(month: string) {
