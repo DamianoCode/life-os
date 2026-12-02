@@ -55,7 +55,8 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
     case "forbidden":
       return failure("To gospodarstwo jest już niedostępne.");
     case "payer_unavailable":
-      return failure("Płatnik nie jest już domownikiem. Odśwież listę i wybierz aktualnego płatnika.");
+      revalidatePath("/budzet");
+      return failure("Płatnik nie jest już domownikiem. Wybierz aktualnego płatnika.");
     case "invalid":
       return failure("Sprawdź kwotę, opis i datę wydatku.");
   }

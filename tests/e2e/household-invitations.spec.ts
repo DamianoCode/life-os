@@ -179,6 +179,17 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
       await owner.goto(houseUrl);
     });
 
+    const householdId = new URL(houseUrl).searchParams.get("dom");
+    const budget = new URL(`/budzet?dom=${householdId}&miesiac=${budgetMonth}`, houseUrl);
+    const draftPage = await owner.context().newPage();
+    await draftPage.goto(budget.href);
+    const draft = draftPage.getByRole("form", { name: "Dodaj wydatek" });
+    await draft.getByLabel("Opis wydatku").fill("Środki czystości");
+    await draft.getByLabel("Kwota w PLN").fill("12,10");
+    await draft.getByLabel("Kategoria").selectOption("other");
+    await draft.getByLabel("Data zakupu").fill("2024-12-31");
+    await draft.getByLabel("Płatnik").selectOption({ label: "Olek testowy" });
+
     await owner.reload();
     await expect(owner.getByText("Prywatne zadanie Olka")).toHaveCount(0);
     await expect(owner.getByText("Opłacić rachunek domowy")).toBeVisible();
@@ -186,13 +197,21 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await owner.getByRole("button", { name: "Usuń domownika — Olek testowy" }).click();
     await expect(owner.getByText("Olek testowy")).toHaveCount(0);
 
+    await draft.getByRole("button", { name: "Zapisz wydatek" }).click();
+    await expect(draft.getByRole("alert")).toContainText("Płatnik nie jest już domownikiem");
+    await expect(draft.getByLabel("Opis wydatku")).toHaveValue("Środki czystości");
+    await expect(draft.getByLabel("Płatnik")).toHaveValue("");
+    await expect(draftPage.getByRole("region", { name: "Wydatki miesiąca" }).getByText("Środki czystości")).toHaveCount(0);
+    await draft.getByLabel("Płatnik").selectOption({ label: "Iga testowa (Ty)" });
+    await draft.getByRole("button", { name: "Zapisz wydatek" }).click();
+    await expect(draft.getByRole("status")).toContainText("Zapisano wydatek.");
+    await draftPage.close();
+
     await member.reload();
     await expect(member.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
     await expect(member.getByText("Opłacić rachunek domowy")).toHaveCount(0);
     await expect(member.getByText("Prywatne zadanie Olka")).toBeVisible();
     await expect(member.getByRole("button", { name: "Wyloguj" })).toBeVisible();
-    const householdId = new URL(houseUrl).searchParams.get("dom");
-    const budget = new URL(`/budzet?dom=${householdId}&miesiac=${budgetMonth}`, houseUrl);
     const revokedBudget = await memberContext.newPage();
     await revokedBudget.goto(budget.href);
     await expect(revokedBudget.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();

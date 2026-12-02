@@ -16,6 +16,7 @@ function ExpenseFields({ dates, payers, currentUserId, pending }: {
   const [category, setCategory] = useState("");
   const [payer, setPayer] = useState(currentUserId);
   const [expenseDate, setExpenseDate] = useState(dates.initial);
+  const selectedPayer = payers.some(({ userId }) => userId === payer) ? payer : "";
   return (
     <fieldset className="field-stack expense-fields" disabled={pending}>
       <label>Opis wydatku<input name="title" maxLength={160} required value={title}
@@ -28,7 +29,9 @@ function ExpenseFields({ dates, payers, currentUserId, pending }: {
       </select></label>
       <label>Data zakupu<input name="expenseDate" type="date" min={dates.first} max={dates.last}
         required value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} /></label>
-      <label>Płatnik<select name="payerId" required value={payer} onChange={(event) => setPayer(event.target.value)}>
+      <label>Płatnik<select key={payers.map(({ userId }) => userId).join(",")} name="payerId" required
+        value={selectedPayer} onChange={(event) => setPayer(event.target.value)}>
+        <option value="">Wybierz płatnika</option>
         {payers.map(({ userId, name }) => (
           <option key={userId} value={userId}>{name}{userId === currentUserId ? " (Ty)" : ""}</option>
         ))}
