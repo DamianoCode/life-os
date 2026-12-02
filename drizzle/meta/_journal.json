@@ -29,6 +29,13 @@
       "when": 1796206568296,
       "tag": "0003_monthly_budget_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796207429851,
+      "tag": "0004_household_expenses",
+      "breakpoints": true
     }
   ]
 }
