@@ -1,15 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { currentMonth, formatAmount } from "../../src/modules/budget/plan";
 
-test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do błędnego pola", async ({ page, context }) => {
-  const month = currentMonth();
-  const firstDay = new Date(`${month}-01T00:00:00Z`);
-  firstDay.setUTCMonth(firstDay.getUTCMonth() + 1);
-  const future = firstDay.toISOString().slice(0, 7);
-  const amount = (pln: number) => formatAmount(BigInt(pln) * 100n);
+const amount = (pln: number) => formatAmount(BigInt(pln) * 100n);
 
-  await page.setViewportSize({ width: 390, height: 844 });
+async function openNewHouseholdBudget(page: Page) {
   await page.goto("/logowanie");
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await page.getByLabel("Imię").fill("Iga testowa");
@@ -20,6 +15,16 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await page.getByLabel("Nazwa gospodarstwa").fill("Mieszkanie testowe");
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
   await page.getByRole("link", { name: "Plan budżetu" }).click();
+}
+
+test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do błędnego pola", async ({ page, context }) => {
+  const month = currentMonth();
+  const firstDay = new Date(`${month}-01T00:00:00Z`);
+  firstDay.setUTCMonth(firstDay.getUTCMonth() + 1);
+  const future = firstDay.toISOString().slice(0, 7);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNewHouseholdBudget(page);
 
   const overview = page.getByRole("region", { name: "Podsumowanie miesiąca" });
   await expect(overview.getByText(amount(0))).toBeInViewport();
@@ -44,7 +49,7 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   const monthInput = page.locator("input[type=month]");
   await monthInput.fill(future);
   await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
-  await expect(overview.getByText(/^Wydatki dodasz od/)).toBeVisible();
+  await expect(overview.getByText(/^Wydatki i wpłaty dodasz od/)).toBeVisible();
   await expect(page.getByLabel("Opis wydatku")).toHaveCount(0);
   await expect(food).toHaveValue("0,00");
   await monthInput.fill(month);
@@ -94,4 +99,51 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await expect(food).toHaveValue("432,00");
   await expect(bills).toHaveValue("75,00");
   await expect(overview.getByText("Dodaj wydatek", { exact: true })).toBeVisible();
+});
+
+test("wspólna pula przyjmuje wpłatę i odrzuca zakup przekraczający saldo", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNewHouseholdBudget(page);
+
+  const pool = page.getByRole("region", { name: "Wspólna pula" });
+  const balance = pool.locator("dl > div").filter({ hasText: "Bieżące saldo" }).locator("dd");
+  const monthContributions = pool.locator("dl > div").filter({ hasText: "Wpłaty w wybranym miesiącu" }).locator("dd");
+  const monthSummary = page.getByRole("region", { name: "Podsumowanie miesiąca" });
+  const spent = monthSummary.locator("dl > div").filter({ hasText: "Wydano" }).locator("dd");
+  await expect(balance).toHaveText(amount(0));
+  await pool.getByText("Dodaj wpłatę", { exact: true }).click();
+  const contributionAmount = pool.getByLabel("Kwota wpłaty w PLN");
+  await contributionAmount.fill("0");
+  await pool.getByRole("button", { name: "Zapisz wpłatę" }).click();
+  await expect(contributionAmount).toBeFocused();
+  await contributionAmount.fill("100,00");
+  await pool.getByRole("button", { name: "Zapisz wpłatę" }).click();
+  await expect(pool.getByText("Zapisano wpłatę do puli.")).toBeVisible();
+  await expect(balance).toHaveText(amount(100));
+  await expect(monthContributions).toHaveText(amount(100));
+  await expect(spent).toHaveText(amount(0));
+
+  await monthSummary.getByText("Dodaj wydatek", { exact: true }).click();
+  const purchase = page.getByRole("form", { name: "Dodaj wydatek" });
+  await purchase.getByLabel("Opis wydatku").fill("Zakupy do domu");
+  await purchase.getByLabel("Kwota w PLN").fill("120");
+  await purchase.getByLabel("Kategoria").selectOption("food");
+  await purchase.getByLabel("Źródło płatności").selectOption("pool");
+  await expect(purchase.getByLabel("Płatnik", { exact: true })).toHaveCount(0);
+  await purchase.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(purchase.getByRole("alert")).toContainText("W puli brakuje środków");
+  await expect(balance).toHaveText(amount(100));
+  await expect(purchase.getByLabel("Opis wydatku")).toHaveValue("Zakupy do domu");
+  await purchase.getByLabel("Kwota w PLN").fill("35");
+  await purchase.getByRole("button", { name: "Zapisz wydatek" }).click();
+
+  await expect(spent).toHaveText(amount(35));
+  await expect(balance).toHaveText(amount(65));
+  const history = page.getByRole("region", { name: "Wydatki miesiąca" });
+  await expect(history.getByText("Zakupy do domu", { exact: true })).toBeVisible();
+  await expect(history.getByText(/Ze wspólnej puli/)).toBeVisible();
+  await page.reload();
+  await expect(balance).toHaveText(amount(65));
+  await expect(monthContributions).toHaveText(amount(100));
+  await expect(history.getByText("Zakupy do domu", { exact: true })).toBeVisible();
 });

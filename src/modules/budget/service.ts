@@ -3,6 +3,7 @@ import { asUser, type AppTransaction } from "../../db/database";
 import { budgetLines, budgetMonths, monthlyContributionPlans } from "../../db/budget-schema";
 import { listMonthExpenses } from "./expenses";
 import { categoryCodes, type CategoryCode } from "./plan";
+import { readHouseholdPool } from "./pool";
 
 export class BudgetAccessError extends Error {}
 export class BudgetConflictError extends Error {}
@@ -36,6 +37,8 @@ export function readBudgetPlan(userId: string, { householdId, month }: PlanScope
       .where(and(eq(monthlyContributionPlans.householdId, householdId), eq(monthlyContributionPlans.month, date)))
       .orderBy(monthlyContributionPlans.participantName, monthlyContributionPlans.participantUserId);
     const expenses = await listMonthExpenses(tx, householdId, month);
+    const pool = await readHouseholdPool(tx, householdId, month);
+    if (!pool) throw new BudgetAccessError();
 
     return {
       revision: plan?.revision ?? 0,
@@ -47,6 +50,7 @@ export function readBudgetPlan(userId: string, { householdId, month }: PlanScope
       })),
       formerContributions: savedContributions.filter((row) => !members.some((member) => member.userId === row.participantUserId)),
       expenses,
+      pool,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

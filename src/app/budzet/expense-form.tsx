@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
-import { categoryCodes, categoryLabels, parseAmount } from "@/modules/budget/plan";
+import { categoryCodes, categoryLabels, lastDayOfMonth, parseAmount } from "@/modules/budget/plan";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 
 type Payer = { userId: string; name: string };
@@ -12,6 +12,7 @@ const fieldLabels = {
   amount: "Kwota w PLN",
   category: "Kategoria",
   expenseDate: "Data zakupu",
+  source: "Źródło płatności",
   payerId: "Płatnik",
 } as const;
 type ExpenseField = keyof typeof fieldLabels;
@@ -29,9 +30,10 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   const { values, save } = useFormDraft("expense", currentUserId, householdId, month);
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
-  const [year, monthNumber] = month.split("-").map(Number);
-  const endDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-  const defaults = { title: "", amount: "", category: "", payerId: currentUserId, expenseDate: current ? today : "" };
+  const defaults = {
+    title: "", amount: "", category: "", source: "private", payerId: currentUserId, expenseDate: current ? today : "",
+  };
+  const paidFromPool = values.source === "pool";
   const draftRequestKey = values.requestKey ?? state.requestKey;
   const hasChanges = Object.keys(defaults).some((field) => values[field] !== undefined);
   const hasConflict = state.conflict && resetConflict !== state;
@@ -74,7 +76,6 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
         {hasChanges ? <><span className="expense-draft-closed">Wróć do szkicu wydatku</span><span className="expense-draft-open">Szkic wydatku</span></> : "Dodaj wydatek"}
       </summary>
       <form ref={formRef} className="form-panel field-stack" action={action} aria-label="Dodaj wydatek">
-        <p className="expense-hint">Zakup na potrzeby domu opłacony prywatnie przez domownika.</p>
         <input type="hidden" name="householdId" value={householdId} />
         <input type="hidden" name="month" value={month} />
         <input type="hidden" name="requestKey" value={draftRequestKey} />
@@ -89,18 +90,27 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
             {fieldError("category")}
           </label>
           <label>{fieldLabels.expenseDate}
-            <input type="date" min={`${month}-01`} max={current ? today : `${month}-${endDay}`} {...fieldProps("expenseDate")} />
+            <input type="date" min={`${month}-01`} max={current ? today : lastDayOfMonth(month)} {...fieldProps("expenseDate")} />
             {fieldError("expenseDate")}
           </label>
-          <label>{fieldLabels.payerId}
-            <select key={payers.map(({ userId }) => userId).join(",")} {...fieldProps("payerId")}>
-              <option value="">Wybierz płatnika</option>
-              {payers.map(({ userId, name }) => (
-                <option key={userId} value={userId}>{name}{userId === currentUserId ? " (Ty)" : ""}</option>
-              ))}
+          <label>{fieldLabels.source}
+            <select {...fieldProps("source")}>
+              <option value="private">Prywatnie przez domownika</option>
+              <option value="pool">Ze wspólnej puli</option>
             </select>
-            {fieldError("payerId")}
+            {fieldError("source")}
           </label>
+          {!paidFromPool && (
+            <label>{fieldLabels.payerId}
+              <select key={payers.map(({ userId }) => userId).join(",")} {...fieldProps("payerId")}>
+                <option value="">Wybierz płatnika</option>
+                {payers.map(({ userId, name }) => (
+                  <option key={userId} value={userId}>{name}{userId === currentUserId ? " (Ty)" : ""}</option>
+                ))}
+              </select>
+              {fieldError("payerId")}
+            </label>
+          )}
         </fieldset>
         <FormMessage state={hasChanges ? { error: state.error } : state} />
         {hasConflict && (

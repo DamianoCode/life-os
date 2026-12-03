@@ -67,7 +67,7 @@ export function ExpenseOverview({ expenses, revision, totals }: Pick<BudgetPlan,
                   <p>{expense.title}</p>
                   <p className="expense-hint">
                     <time dateTime={expense.expenseDate}>{dayFormat.format(new Date(expense.expenseDate))}</time>
-                    {" · "}{categoryLabels[expense.category]}{" · "}{expense.payerName}
+                    {" · "}{categoryLabels[expense.category]}{" · "}{expense.payerName ?? "Ze wspólnej puli"}
                   </p>
                 </div>
                 <span>{formatAmount(expense.amountMinor)}</span>

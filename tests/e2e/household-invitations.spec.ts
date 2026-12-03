@@ -103,7 +103,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
       const budgetUrl = owner.url();
       const memberBudget = await memberContext.newPage();
       await memberBudget.goto(budgetUrl);
-      await expect(memberBudget.getByRole("heading", { name: "Nowy plan" })).toBeVisible();
+      await expect(memberBudget.getByRole("heading", { name: "Utwórz plan" })).toBeVisible();
       expect(await memberBudget.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
       await owner.getByLabel("Iga testowa", { exact: true }).fill("2500,09");
@@ -125,14 +125,16 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
       await expect(owner.getByRole("status")).toContainText("Zapisano plan miesiąca.");
       await owner.unroute(budgetUrl);
       await expect(owner.getByLabel("Żywność", { exact: true })).toBeEnabled();
-      await expect(owner.locator("dl")).toContainText(/1\s?299,99\s?zł/);
+      await expect(owner.getByLabel("Podsumowanie planu")).toContainText(/1\s?299,99\s?zł/);
 
       await memberBudget.getByLabel("Olek testowy", { exact: true }).fill("444,44");
       await memberBudget.getByRole("button", { name: "Zapisz plan" }).click();
       await expect(memberBudget.getByRole("main").getByRole("alert")).toContainText("Plan lub lista domowników zmieniły się");
       await expect(memberBudget.getByLabel("Olek testowy", { exact: true })).toHaveValue("444,44");
       await memberBudget.reload();
-      await expect(memberBudget.getByLabel("Olek testowy", { exact: true })).toHaveValue("1500,00");
+      await expect(memberBudget.getByLabel("Olek testowy", { exact: true })).toHaveValue("444,44");
+      await expect(memberBudget.getByText(/Zapisano 1\s?500,00\s?zł/)).toBeVisible();
+      await memberBudget.getByLabel("Olek testowy", { exact: true }).fill("1500,00");
       await memberBudget.getByLabel("Rachunki", { exact: true }).fill("100");
       await memberBudget.getByRole("button", { name: "Zapisz plan" }).click();
       await expect(memberBudget.getByRole("status")).toContainText("Zapisano plan miesiąca.");
@@ -140,6 +142,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
       await expect(owner.getByLabel("Rachunki", { exact: true })).toHaveValue("100,00");
 
       await test.step("Zakup opłacony prywatnie pojawia się na obu kontach i przekracza limit kategorii", async () => {
+        await memberBudget.getByText("Dodaj wydatek", { exact: true }).click();
         const expenseForm = memberBudget.getByRole("form", { name: "Dodaj wydatek" });
         await expenseForm.getByLabel("Opis wydatku").fill("Internet domowy");
         await expenseForm.getByLabel("Kwota w PLN").fill("120,50");
@@ -158,7 +161,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await expenseForm.getByLabel("Kategoria").selectOption("transport");
         await expenseForm.getByLabel("Data zakupu").fill("2024-12-30");
         await expenseForm.getByRole("button", { name: "Zapisz wydatek" }).click();
-        await expect(expenseForm.getByRole("alert")).toContainText("Podaj kwotę większą od zera");
+        await expect(expenseForm.getByLabel("Kwota w PLN")).toHaveAccessibleDescription(/Podaj kwotę większą od zera/);
         await expect(expenseForm.getByLabel("Opis wydatku")).toHaveValue("Bilet autobusowy");
         await expenseForm.getByLabel("Kwota w PLN").fill("5,00");
         await expenseForm.getByRole("button", { name: "Zapisz wydatek" }).click();
@@ -170,9 +173,33 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await expect(history.getByText("Bilet autobusowy")).toBeVisible();
       });
 
+      await test.step("Jedna osoba wpłaca, a druga płaci ze wspólnej puli", async () => {
+        const ownerPool = owner.getByRole("region", { name: "Wspólna pula" });
+        await ownerPool.getByText("Dodaj wpłatę", { exact: true }).click();
+        await ownerPool.getByLabel("Kwota wpłaty w PLN").fill("250");
+        await ownerPool.getByLabel("Data wpłaty").fill("2024-12-30");
+        await ownerPool.getByRole("button", { name: "Zapisz wpłatę" }).click();
+        await expect(ownerPool.getByRole("status")).toHaveText("Zapisano wpłatę do puli.");
+        await memberBudget.reload();
+        const memberPool = memberBudget.getByRole("region", { name: "Wspólna pula" });
+        await expect(memberPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/250,00\s*zł/);
+        await memberBudget.getByText("Dodaj wydatek", { exact: true }).click();
+        const expenseForm = memberBudget.getByRole("form", { name: "Dodaj wydatek" });
+        await expenseForm.getByLabel("Opis wydatku").fill("Zakupy ze wspólnej puli");
+        await expenseForm.getByLabel("Kwota w PLN").fill("35");
+        await expenseForm.getByLabel("Kategoria").selectOption("food");
+        await expenseForm.getByLabel("Data zakupu").fill("2024-12-31");
+        await expenseForm.getByLabel("Źródło płatności").selectOption("pool");
+        await expenseForm.getByRole("button", { name: "Zapisz wydatek" }).click();
+        await expect(expenseForm.getByRole("status")).toContainText("Zapisano wydatek.");
+        await owner.reload();
+        await expect(ownerPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/215,00\s*zł/);
+        await expect(owner.getByText("Zakupy ze wspólnej puli", { exact: true })).toBeVisible();
+      });
+
       await memberBudget.getByLabel("Miesiąc", { exact: true }).fill("2025-01");
       await memberBudget.getByRole("button", { name: "Pokaż miesiąc" }).click();
-      await expect(memberBudget.getByRole("heading", { name: "Nowy plan" })).toBeVisible();
+      await expect(memberBudget.getByRole("heading", { name: "Utwórz plan" })).toBeVisible();
       await expect(memberBudget.getByLabel("Rachunki", { exact: true })).toHaveValue("0,00");
       await expect(memberBudget.getByText("Internet domowy")).toHaveCount(0);
       await memberBudget.close();
@@ -183,6 +210,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     const budget = new URL(`/budzet?dom=${householdId}&miesiac=${budgetMonth}`, houseUrl);
     const draftPage = await owner.context().newPage();
     await draftPage.goto(budget.href);
+    await draftPage.getByText("Dodaj wydatek", { exact: true }).click();
     const draft = draftPage.getByRole("form", { name: "Dodaj wydatek" });
     await draft.getByLabel("Opis wydatku").fill("Środki czystości");
     await draft.getByLabel("Kwota w PLN").fill("12,10");
@@ -198,7 +226,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await expect(owner.getByText("Olek testowy")).toHaveCount(0);
 
     await draft.getByRole("button", { name: "Zapisz wydatek" }).click();
-    await expect(draft.getByRole("alert")).toContainText("Płatnik nie jest już domownikiem");
+    await expect(draft.getByLabel("Płatnik")).toHaveAccessibleDescription(/Płatnik nie jest już domownikiem/);
     await expect(draft.getByLabel("Opis wydatku")).toHaveValue("Środki czystości");
     await expect(draft.getByLabel("Płatnik")).toHaveValue("");
     await expect(draftPage.getByRole("region", { name: "Wydatki miesiąca" }).getByText("Środki czystości")).toHaveCount(0);
@@ -216,6 +244,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await revokedBudget.goto(budget.href);
     await expect(revokedBudget.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
     await expect(revokedBudget.getByRole("button", { name: "Zapisz plan" })).toHaveCount(0);
+    await expect(revokedBudget.getByRole("region", { name: "Wspólna pula" })).toHaveCount(0);
     await expect(revokedBudget.getByText("Internet domowy")).toHaveCount(0);
     await revokedBudget.close();
     await member.goto(first.url);

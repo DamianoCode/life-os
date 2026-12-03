@@ -31,6 +31,11 @@ export function formatMonth(month: string) {
   return monthFormat.format(new Date(`${month}-01T00:00:00Z`));
 }
 
+export function lastDayOfMonth(month: string) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  return `${month}-${new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()}`;
+}
+
 export function parseAmount(value: FormDataEntryValue | null): bigint | null {
   if (typeof value !== "string") return null;
   const match = /^(\d{1,12})(?:[,.](\d{1,2}))?$/.exec(value.trim());

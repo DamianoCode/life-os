@@ -113,6 +113,8 @@ button:disabled { cursor: wait; opacity: .7; }
 .budget-period-name { min-width: 0; overflow-wrap: anywhere; }
 .budget-period-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; max-width: 100%; }
 .budget-month-summary { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+.budget-pool { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+.budget-pool h2 { margin-bottom: .45rem; }
 .budget-month-amounts { display: flex; flex-wrap: wrap; gap: .65rem clamp(1rem, 4vw, 3rem); margin: 0; font-variant-numeric: tabular-nums; }
 .budget-month-amounts > div { min-width: 0; }
 .budget-month-amounts dt { font-size: .875rem; color: var(--muted); }
