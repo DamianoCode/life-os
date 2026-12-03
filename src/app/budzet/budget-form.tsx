@@ -35,7 +35,7 @@ export function BudgetForm({ userId, householdId, month, plan }: {
   userId: string;
   householdId: string;
   month: string;
-  plan: Omit<BudgetPlan, "expenses">;
+  plan: Pick<BudgetPlan, "revision" | "limits" | "contributions" | "formerContributions">;
 }) {
   const [state, action, pending] = useActionState(saveBudgetAction, {});
   const { values, save } = useFormDraft("plan", userId, householdId, month);

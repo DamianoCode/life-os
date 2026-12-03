@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function useFormDraft(kind: "plan" | "expense", userId: string, householdId: string, month: string) {
+export function useFormDraft(kind: "plan" | "expense" | "pool-contribution", userId: string, householdId: string, month: string) {
   const key = "life-os:budget-draft:" + JSON.stringify([kind, userId, householdId, month]);
   const [values, setValues] = useState<Record<string, string>>({});
 

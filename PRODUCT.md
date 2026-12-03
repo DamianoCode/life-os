@@ -22,14 +22,15 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 
 - Life OS jest polskojęzyczną aplikacją webową projektowaną z myślą o obsłudze na telefonie. Obecna wersja służy do pracy lokalnej. Zaproszenia i linki weryfikacyjne można przetestować w Mailpit.
 - Zadanie może mieć zaplanowany dzień. Domownicy mogą tworzyć zadania wspólne, oznaczać je jako ukończone i przywracać do zrobienia. Konto pozwala od razu tworzyć zadania prywatne.
-- Budżet gospodarstwa jest planowany na miesiąc w PLN. Domownicy ustalają planowane wpłaty i limity kategorii, zapisują zakupy opłacone prywatnie i porównują wydatki z limitami. Domyślna data i miesiąc budżetu wynikają ze strefy `Europe/Warsaw`.
+- Budżet gospodarstwa jest planowany na miesiąc w PLN. Domownicy ustalają planowane wpłaty i limity kategorii, zapisują zakupy opłacone prywatnie lub ze wspólnej puli i porównują wydatki z limitami. Domyślna data i miesiąc budżetu wynikają ze strefy `Europe/Warsaw`.
 
 ## Capabilities and Constraints
 
 - Zadanie dziedziczy widoczność z listy. Zadania prywatne widzi właściciel konta, a zadania wspólne i budżet widzą aktywni członkowie danego gospodarstwa. Właściciel gospodarstwa zarządza zaproszeniami i członkostwem. Dołączenie wymaga potwierdzenia zaproszonego adresu e-mail.
 - Domownicy mogą edytować wspólny plan. Przy zapisie aplikacja sprawdza jego wersję i skład gospodarstwa. Kwoty zaplanowane dla byłych domowników pozostają w planach właściwych miesięcy i wliczają się do ich sum.
-- Kategorie budżetu są predefiniowane. Wpis wydatku zawiera opis, kwotę, kategorię, datę zakupu i płatnika. Domownicy mogą rejestrować zakupy także w miesiącu, dla którego jeszcze nie zapisano planu. Kwoty są przechowywane w groszach.
-- Otwarte pozostają zakres ewidencji wspólnej puli oraz zasady korekt i zwrotów. Trend wydatków jest kolejnym etapem. Plan tygodnia pozostaje w prototypie.
+- Kategorie budżetu są predefiniowane. Wpis wydatku zawiera opis, kwotę, kategorię, datę zakupu i źródło płatności. Domownicy mogą rejestrować zakupy także w miesiącu, dla którego jeszcze nie zapisano planu. Kwoty są przechowywane w groszach.
+- Każde gospodarstwo ma jedną wspólną pulę. Rzeczywiste wpłaty zwiększają jej saldo, a zakupy z puli je zmniejszają. Bieżące saldo obejmuje wszystkie miesiące, niezależnie od wyświetlanego planu.
+- Otwarte pozostają zasady korekt i zwrotów. Trend wydatków jest kolejnym etapem. Plan tygodnia pozostaje w prototypie.
 - Pilotaż z danymi osobistymi wymaga obsługi resetu hasła i weryfikacji konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Evidence on Hand

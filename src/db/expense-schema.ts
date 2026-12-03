@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  bigint, check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
+  bigint, check, date, foreignKey, index, integer, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import { organization } from "./auth-schema";
 import { budgetCategory } from "./budget-schema";
@@ -12,7 +12,7 @@ export const expenses = pgTable("expenses", {
   title: text("title").notNull(),
   amountMinor: bigint("amount_minor", { mode: "bigint" }).notNull(),
   expenseDate: date("expense_date").notNull(),
-  payerName: text("payer_name").notNull(),
+  payerName: text("payer_name"),
 }, (table) => [
   unique("expenses_household_id_unique").on(table.householdId, table.id),
   index("expenses_household_date_idx").on(table.householdId, table.expenseDate),
@@ -20,29 +20,36 @@ export const expenses = pgTable("expenses", {
   check("expenses_title_length", sql`char_length(btrim(${table.title})) BETWEEN 1 AND 160`),
 ]);
 
-export const ledgerAccountKind = pgEnum("ledger_account_kind", ["expense", "member_funding"]);
+export const ledgerAccountKind = pgEnum("ledger_account_kind", ["expense", "member_funding", "shared_cash"]);
 
 export const ledgerAccounts = pgTable("ledger_accounts", {
   householdId: text("household_id").notNull().references(() => organization.id),
   accountKey: text("account_key").notNull(),
   kind: ledgerAccountKind("kind").notNull(),
   participantUserId: text("participant_user_id"),
+  balanceMinor: numeric("balance_minor"),
 }, (table) => [
   primaryKey({ columns: [table.householdId, table.accountKey] }),
   check("ledger_account_identity", sql`
     (${table.kind} = 'expense' AND ${table.participantUserId} IS NULL AND ${table.accountKey} = 'expense')
     OR (${table.kind} = 'member_funding' AND ${table.participantUserId} IS NOT NULL
       AND ${table.accountKey} = 'member:' || ${table.participantUserId})
+    OR (${table.kind}::text = 'shared_cash' AND ${table.participantUserId} IS NULL AND ${table.accountKey} = 'shared_cash')
+  `),
+  check("ledger_account_balance", sql`
+    (${table.kind}::text = 'shared_cash' AND ${table.balanceMinor} IS NOT NULL AND ${table.balanceMinor} >= 0)
+    OR (${table.kind}::text <> 'shared_cash' AND ${table.balanceMinor} IS NULL)
   `),
 ]);
 
-export const journalEntryKind = pgEnum("journal_entry_kind", ["purchase"]);
+export const journalEntryKind = pgEnum("journal_entry_kind", ["purchase", "contribution"]);
 
 export const journalEntries = pgTable("journal_entries", {
   id: uuid("id").defaultRandom().primaryKey(),
-  householdId: text("household_id").notNull(),
-  expenseId: uuid("expense_id").notNull(),
+  householdId: text("household_id").notNull().references(() => organization.id),
+  expenseId: uuid("expense_id"),
   kind: journalEntryKind("kind").notNull(),
+  contributionDate: date("contribution_date"),
   actorUserId: text("actor_user_id").notNull(),
   requestKey: uuid("request_key").notNull(),
   requestHash: text("request_hash").notNull(),
@@ -52,6 +59,12 @@ export const journalEntries = pgTable("journal_entries", {
   unique("journal_entries_request_unique").on(table.householdId, table.actorUserId, table.kind, table.requestKey),
   uniqueIndex("journal_entries_purchase_unique").on(table.householdId, table.expenseId)
     .where(sql`${table.kind} = 'purchase'`),
+  index("journal_entries_contribution_date_idx").on(table.householdId, table.contributionDate)
+    .where(sql`${table.contributionDate} IS NOT NULL`),
+  check("journal_entry_subject", sql`
+    (${table.kind} = 'purchase' AND ${table.expenseId} IS NOT NULL AND ${table.contributionDate} IS NULL)
+    OR (${table.kind}::text = 'contribution' AND ${table.expenseId} IS NULL AND ${table.contributionDate} IS NOT NULL)
+  `),
   foreignKey({
     name: "journal_entries_expense_fk",
     columns: [table.householdId, table.expenseId],

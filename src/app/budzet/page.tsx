@@ -9,6 +9,7 @@ import { LogOutButton } from "../forms";
 import { BudgetForm } from "./budget-form";
 import { ExpenseForm } from "./expense-form";
 import { ExpenseOverview, getExpenseComparison } from "./expense-overview";
+import { PoolContributionForm } from "./pool-contribution-form";
 
 export const metadata = { title: "Plan budżetu" };
 
@@ -87,9 +88,23 @@ export default async function BudgetPage({ searchParams }: {
                 )}
                 <a className="secondary budget-plan-link" href="#budget-plan-heading">{planAction}</a>
               </div>
-              {future && <p className="expense-hint">Wydatki dodasz od {new Intl.DateTimeFormat("pl-PL", {
+              {future && <p className="expense-hint">Wydatki i wpłaty dodasz od {new Intl.DateTimeFormat("pl-PL", {
                 day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
               }).format(new Date(`${month}-01T00:00:00Z`))}.</p>}
+            </section>
+            <section className="budget-pool" aria-labelledby="budget-pool-heading">
+              <h2 id="budget-pool-heading">Wspólna pula</h2>
+              <dl className="budget-month-amounts">
+                <div><dt>Bieżące saldo</dt><dd>{formatAmount(budget.pool.balance)}</dd></div>
+                <div><dt>Wpłaty w wybranym miesiącu</dt><dd>{formatAmount(budget.pool.monthContributions)}</dd></div>
+              </dl>
+              {!future && (
+                <div className="budget-actions">
+                  <PoolContributionForm key={`${session.user.id}:${household.id}:${month}`} householdId={household.id}
+                    month={month} today={today} requestKey={randomUUID()} currentUserId={session.user.id}
+                    members={budget.contributions.map(({ userId, name }) => ({ userId, name }))} />
+                </div>
+              )}
             </section>
             <div className="budget-expenses">
               <ExpenseOverview expenses={budget.expenses} revision={budget.revision} totals={totals} />

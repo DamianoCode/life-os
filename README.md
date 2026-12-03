@@ -33,11 +33,15 @@ Oboje domownicy mogą edytować plan. Jeśli ktoś zapisał nowszą wersję lub 
 
 ## Wydatki gospodarstwa
 
-W wybranym miesiącu można dodać zakup na potrzeby domu opłacony prywatnie przez domownika. Wpisz opis, kwotę, kategorię i datę zakupu, a następnie wybierz płatnika. Zapis jest widoczny dla aktywnych domowników także wtedy, gdy miesiąc nie ma jeszcze planu.
+W wybranym miesiącu można dodać zakup na potrzeby domu. Wpisz opis, kwotę, kategorię i datę zakupu. Wybierz płatność ze wspólnej puli albo płatność prywatną i wskaż płatnika. Zapis jest widoczny dla aktywnych domowników także wtedy, gdy miesiąc nie ma jeszcze planu.
 
 Tabela „Wydatki a plan” pokazuje limit, wydaną kwotę i różnicę w każdej kategorii oraz łącznie. Dodatnia różnica oznacza przekroczenie limitu. Lista poniżej pokazuje zakupy wybranego miesiąca. Kwoty pozostają zapisane w groszach, a ponowienie tej samej operacji nie nalicza zakupu drugi raz.
 
-Zakup opłacony prywatnie zapisuje koszt gospodarstwa i finansowanie przez wskazanego domownika. Ewidencja wspólnej puli, zwroty, korekty i wykresy trendu pozostają osobnym etapem.
+## Wspólna pula
+
+W sekcji „Wspólna pula” wybierz „Dodaj wpłatę” i zapisz kwotę, datę oraz osobę, która wpłaciła pieniądze. Zobaczysz sumę wpłat w wybranym miesiącu oraz bieżące saldo gospodarstwa obejmujące wszystkie miesiące. Budżet miesięczny przechowuje planowane wpłaty osobno.
+
+Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Przy niewystarczającym saldzie zapis jest odrzucany. Zakup opłacony prywatnie wlicza się do wydatków i pozostawia saldo puli bez zmian.
 
 ## Co obejmuje wersja 0.1.0
 
@@ -65,7 +69,7 @@ Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izo
 
 ## Następny etap
 
-1. Ustalenie zakresu ewidencji wspólnej puli oraz zasad korekt i zwrotów.
+1. Ustalenie zasad korekt i zwrotów.
 2. Trend wydatków na podstawie zapisanych miesięcy.
 
 [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) · [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) · [Prototyp Rytm II z historią budżetu](https://chatgpt.com/library?file_id=libfile_efcc1ae5fd4c8191a7710a699a114472&account_id=personal)

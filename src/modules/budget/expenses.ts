@@ -10,18 +10,17 @@ type ExpenseCommand = {
   category: CategoryCode;
   amountMinor: bigint;
   expenseDate: string;
-  payerId: string;
-};
+} & ({ source?: "private"; payerId: string } | { source: "pool"; payerId?: never });
 
-type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "invalid";
+type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "insufficient_pool_balance" | "invalid";
 
 export async function recordExpense(userId: string, expense: ExpenseCommand) {
   return asUser(userId, async (tx) => {
     const { rows } = await tx.execute<{ result: ExpenseResult }>(sql`
-      select public.record_private_household_expense(
+      select public.record_household_expense(
         ${expense.householdId}, ${expense.requestKey}::uuid, ${expense.title},
         ${expense.category}::public.budget_category, ${expense.amountMinor}::bigint,
-        ${expense.expenseDate}::date, ${expense.payerId}
+        ${expense.expenseDate}::date, ${expense.source ?? "private"}, ${expense.payerId ?? null}
       ) as result
     `);
     const result = rows[0]?.result;

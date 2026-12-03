@@ -9,24 +9,28 @@ import { auth } from "@/lib/auth";
 import { recordExpense } from "./expenses";
 import { categoryCodes, householdDay, monthSchema, parseAmount } from "./plan";
 
-type ExpenseField = "title" | "category" | "expenseDate" | "payerId" | "amount";
+type ExpenseField = "title" | "category" | "expenseDate" | "source" | "payerId" | "amount";
 type ExpenseErrors = Partial<Record<ExpenseField, string>>;
 type ExpenseState = { error?: string; notice?: string; requestKey: string; fieldErrors?: ExpenseErrors; conflict?: boolean };
 const invalidFieldMessages = {
   title: "Wpisz opis zakupu, maksymalnie 160 znaków.",
   category: "Wybierz kategorię zakupu.",
   expenseDate: "Wpisz prawidłową datę zakupu.",
+  source: "Wybierz źródło płatności.",
   payerId: "Wybierz, kto zapłacił za zakup.",
 } as const;
-const expenseSchema = z.object({
+const commonExpenseFields = z.object({
   householdId: z.string().min(1).max(128),
   month: monthSchema,
   requestKey: z.uuid(),
   title: z.string().trim().min(1).max(160),
   category: z.enum(categoryCodes),
   expenseDate: z.iso.date(),
-  payerId: z.string().min(1).max(128),
 });
+const expenseSchema = z.discriminatedUnion("source", [
+  commonExpenseFields.extend({ source: z.literal("private"), payerId: z.string().min(1).max(128) }),
+  commonExpenseFields.extend({ source: z.literal("pool") }),
+]);
 
 export async function addExpenseAction(previous: ExpenseState, form: FormData): Promise<ExpenseState> {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -41,6 +45,7 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
     title: form.get("title"),
     category: form.get("category"),
     expenseDate: form.get("expenseDate"),
+    source: form.get("source") ?? "private",
     payerId: form.get("payerId"),
   });
   if (!input.success) {
@@ -77,6 +82,9 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
     case "payer_unavailable":
       revalidatePath("/budzet");
       return invalidFields({ payerId: "Płatnik nie jest już domownikiem. Wybierz aktualnego płatnika." });
+    case "insufficient_pool_balance":
+      revalidatePath("/budzet");
+      return failure("W puli brakuje środków na ten zakup. Sprawdź saldo, wpłaty lub źródło płatności.");
     case "invalid":
       return failure("Sprawdź kwotę, opis i datę wydatku.");
   }

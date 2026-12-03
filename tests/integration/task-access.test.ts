@@ -10,6 +10,7 @@ import { expenses } from "../../src/db/expense-schema";
 import { auth } from "../../src/lib/auth";
 import { requiredEnv } from "../../src/lib/env";
 import { recordExpense } from "../../src/modules/budget/expenses";
+import { readHouseholdPool, recordPoolContribution } from "../../src/modules/budget/pool";
 import { BudgetAccessError, readBudgetPlan, saveBudgetPlan } from "../../src/modules/budget/service";
 import { addTask, listTasks, setTaskStatus, TaskAccessError } from "../../src/modules/tasks/service";
 
@@ -202,8 +203,87 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
     expect(await databaseTasks(member.id, sharedId)).toEqual([]);
     await expect(setTaskStatus(member.id, { id: sharedId, status: "DONE" })).rejects.toBeInstanceOf(TaskAccessError);
     await expect(readBudgetPlan(member.id, period)).rejects.toBeInstanceOf(BudgetAccessError);
+    await expect(asUser(member.id, (tx) => readHouseholdPool(tx, home, "2024-12"))).resolves.toBeUndefined();
+    const contribution = {
+      householdId: home, requestKey: randomUUID(), amountMinor: 100n, contributionDate: "2024-12-01",
+      contributorId: member.id,
+    };
+    await expect(recordPoolContribution(member.id, contribution)).resolves.toBe("forbidden");
+    await expect(recordPoolContribution(owner.id, contribution)).resolves.toBe("contributor_unavailable");
     expect((await readBudgetPlan(owner.id, period)).formerContributions).toContainEqual(expect.objectContaining({
       participantUserId: member.id, participantName: "Olek testowy", plannedMinor: 150_000n,
     }));
+  });
+
+  it("posts pool contributions once, prevents concurrent overdrafts and balances the journal", async () => {
+    const poolHome = await createHousehold(owner);
+    await auth.api.addMember({ body: { organizationId: poolHome, userId: member.id, role: "member" } });
+    const scope = { householdId: poolHome, month: "2024-12" };
+    const contribution = {
+      householdId: poolHome, requestKey: randomUUID(), contributionDate: "2024-12-29",
+      amountMinor: 10_000n, contributorId: member.id,
+    };
+    const purchase = {
+      householdId: poolHome, requestKey: randomUUID(), title: "Zakupy ze wspólnej puli", category: "food",
+      expenseDate: "2024-12-30", amountMinor: 8_000n, source: "pool",
+    } as const;
+
+    await expect(recordExpense(owner.id, purchase)).resolves.toBe("insufficient_pool_balance");
+    await expect(recordPoolContribution(outsider.id, contribution)).resolves.toBe("forbidden");
+    await expect(recordExpense(outsider.id, purchase)).resolves.toBe("forbidden");
+    await expect(asUser(outsider.id, (tx) => readHouseholdPool(tx, poolHome, scope.month))).resolves.toBeUndefined();
+    expect(await Promise.all([
+      recordPoolContribution(owner.id, contribution),
+      recordPoolContribution(owner.id, contribution),
+    ])).toEqual(["saved", "saved"]);
+    await expect(recordPoolContribution(owner.id, { ...contribution, amountMinor: 100n })).resolves.toBe("conflict");
+    expect((await readBudgetPlan(member.id, scope)).pool).toEqual({ balance: 10_000n, monthContributions: 10_000n });
+
+    const competingPurchase = { ...purchase, requestKey: randomUUID(), title: "Równoległe zakupy" };
+    const results = await Promise.all([
+      recordExpense(owner.id, purchase),
+      recordExpense(member.id, competingPurchase),
+    ]);
+    expect(results.sort()).toEqual(["insufficient_pool_balance", "saved"]);
+    const month = await readBudgetPlan(member.id, scope);
+    expect(month.expenses).toHaveLength(1);
+    expect(month.expenses[0]).toMatchObject({ amountMinor: 8_000n, payerName: null });
+    expect(month.pool).toEqual({ balance: 2_000n, monthContributions: 10_000n });
+    expect((await readBudgetPlan(owner.id, { ...scope, month: "2025-01" })).pool)
+      .toEqual({ balance: 2_000n, monthContributions: 0n });
+
+    const [actor, saved] = month.expenses[0].title === purchase.title
+      ? [owner, purchase] : [member, competingPurchase];
+    await expect(recordExpense(actor.id, saved)).resolves.toBe("saved");
+    await expect(recordExpense(actor.id, { ...saved, source: "private", payerId: actor.id })).resolves.toBe("conflict");
+    await expect(recordExpense(owner.id, {
+      ...purchase, requestKey: randomUUID(), source: "private", payerId: member.id,
+    })).resolves.toBe("saved");
+    const mixedMonth = await readBudgetPlan(owner.id, scope);
+    expect(mixedMonth.expenses).toHaveLength(2);
+    expect(mixedMonth.pool.balance).toBe(2_000n);
+
+    await expect(appPool.query("select balance_minor from ledger_accounts")).rejects.toMatchObject({ code: "42501" });
+    await expect(appPool.query("update ledger_accounts set balance_minor = 0")).rejects.toMatchObject({ code: "42501" });
+    const inspection = new Pool({ connectionString: requiredEnv("MIGRATION_DATABASE_URL") });
+    try {
+      const { rows } = await inspection.query(
+        `SELECT e.kind, count(*)::int AS line_count,
+           sum(l.debit_minor - l.credit_minor) AS net_minor,
+           sum(l.debit_minor - l.credit_minor) FILTER (WHERE l.account_key = 'shared_cash') AS pool_change
+         FROM journal_entries e JOIN journal_lines l ON l.household_id = e.household_id AND l.entry_id = e.id
+         WHERE e.household_id = $1 GROUP BY e.id ORDER BY pool_change NULLS LAST`,
+        [poolHome],
+      );
+      expect(rows).toEqual([
+        { kind: "purchase", line_count: 2, net_minor: "0", pool_change: "-8000" },
+        { kind: "contribution", line_count: 2, net_minor: "0", pool_change: "10000" },
+        { kind: "purchase", line_count: 2, net_minor: "0", pool_change: null },
+      ]);
+      expect(rows.reduce((balance, { pool_change }) => balance + BigInt(pool_change ?? "0"), 0n))
+        .toBe(mixedMonth.pool.balance);
+    } finally {
+      await inspection.end();
+    }
   });
 });
