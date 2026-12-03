@@ -109,7 +109,7 @@ test("wspólna pula przyjmuje wpłatę i odrzuca zakup przekraczający saldo", a
   const balance = pool.locator("dl > div").filter({ hasText: "Bieżące saldo" }).locator("dd");
   const monthContributions = pool.locator("dl > div").filter({ hasText: "Wpłaty w wybranym miesiącu" }).locator("dd");
   const monthSummary = page.getByRole("region", { name: "Podsumowanie miesiąca" });
-  const spent = monthSummary.locator("dl > div").filter({ hasText: "Wydano" }).locator("dd");
+  const spent = monthSummary.locator("dl > div").filter({ hasText: "Wydatki netto" }).locator("dd");
   await expect(balance).toHaveText(amount(0));
   await pool.getByText("Dodaj wpłatę", { exact: true }).click();
   const contributionAmount = pool.getByLabel("Kwota wpłaty w PLN");
@@ -146,4 +146,87 @@ test("wspólna pula przyjmuje wpłatę i odrzuca zakup przekraczający saldo", a
   await expect(balance).toHaveText(amount(65));
   await expect(monthContributions).toHaveText(amount(100));
   await expect(history.getByText("Zakupy do domu", { exact: true })).toBeVisible();
+});
+
+test("zwrot wcześniejszego zakupu liczy się w miesiącu zwrotu, a błędny wpis można anulować", async ({ page }) => {
+  const month = currentMonth();
+  const previousDay = new Date(`${month}-01T00:00:00Z`);
+  previousDay.setUTCMonth(previousDay.getUTCMonth() - 1);
+  const previous = previousDay.toISOString().slice(0, 7);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNewHouseholdBudget(page);
+  const monthInput = page.getByLabel("Miesiąc", { exact: true });
+  const summary = page.getByRole("region", { name: "Podsumowanie miesiąca" });
+  const netSpent = summary.locator("dl > div").filter({ hasText: "Wydatki netto" }).locator("dd");
+  const history = page.getByRole("region", { name: "Wydatki miesiąca" });
+
+  await test.step("Zakup w poprzednim miesiącu dostaje częściowy zwrot z dzisiejszą datą", async () => {
+    await monthInput.fill(previous);
+    await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
+    await summary.getByText("Dodaj wydatek", { exact: true }).click();
+    const purchase = page.getByRole("form", { name: "Dodaj wydatek" });
+    await purchase.getByLabel("Opis wydatku").fill("Kurtka zimowa");
+    await purchase.getByLabel("Kwota w PLN").fill("80");
+    await purchase.getByLabel("Kategoria").selectOption("other");
+    await purchase.getByLabel("Data zakupu").fill(`${previous}-01`);
+    await purchase.getByRole("button", { name: "Zapisz wydatek" }).click();
+    await expect(netSpent).toHaveText(amount(80));
+
+    const row = history.locator("li", { has: page.getByText("Kurtka zimowa", { exact: true }) });
+    await row.getByText("Zarejestruj zwrot", { exact: true }).click();
+    const refund = row.getByRole("form", { name: "Zwrot za zakup: Kurtka zimowa" });
+    await expect(refund.getByText(/zwrot należy się tej osobie/)).toBeVisible();
+    await refund.getByLabel("Kwota zwrotu w PLN").fill("90");
+    await refund.getByRole("button", { name: "Zapisz zwrot" }).click();
+    await expect(refund.getByLabel("Kwota zwrotu w PLN")).toBeFocused();
+    await expect(refund.getByLabel("Kwota zwrotu w PLN")).toHaveAccessibleDescription(/przekracza kwotę pozostałą/);
+    await expect(refund.getByLabel("Kwota zwrotu w PLN")).toHaveValue("90");
+    await refund.getByLabel("Kwota zwrotu w PLN").fill("30");
+    await refund.getByRole("button", { name: "Zapisz zwrot" }).click();
+    await expect(refund.getByRole("status")).toHaveText("Zapisano zwrot.");
+    await expect(row.getByText(`Zwrócono ${amount(30)} z ${amount(80)} · do zwrotu pozostaje ${amount(50)}`)).toBeVisible();
+    await expect(row.getByText("Anuluj błędny wpis", { exact: true })).toHaveCount(0);
+    await expect(netSpent).toHaveText(amount(80));
+  });
+
+  await test.step("Bieżący miesiąc pokazuje zwrot z odnośnikiem do zakupu", async () => {
+    await monthInput.fill(month);
+    await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
+    await expect(netSpent).toHaveText(amount(-30));
+    await expect(history.getByText("Zwrot: Kurtka zimowa")).toBeVisible();
+    await history.getByRole("link", { name: /^Zakup z .* w budżecie na/ }).click();
+    await expect(page).toHaveURL(new RegExp(`miesiac=${previous}#wydatek-`));
+    await expect(history.getByText("Kurtka zimowa", { exact: true })).toBeInViewport();
+    await monthInput.fill(month);
+    await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
+  });
+
+  await test.step("Błędny wpis wymaga powodu i znika z wydatków netto", async () => {
+    await summary.getByText("Dodaj wydatek", { exact: true }).click();
+    const purchase = page.getByRole("form", { name: "Dodaj wydatek" });
+    await purchase.getByLabel("Opis wydatku").fill("Zakupy zapisane dwa razy");
+    await purchase.getByLabel("Kwota w PLN").fill("20");
+    await purchase.getByLabel("Kategoria").selectOption("food");
+    await purchase.getByRole("button", { name: "Zapisz wydatek" }).click();
+    await expect(netSpent).toHaveText(amount(-10));
+
+    const row = history.locator("li", { has: page.getByText("Zakupy zapisane dwa razy", { exact: true }) });
+    await row.getByText("Anuluj błędny wpis", { exact: true }).click();
+    const cancel = row.getByRole("form", { name: "Anulowanie wpisu: Zakupy zapisane dwa razy" });
+    await cancel.getByLabel("Powód anulowania").fill("   ");
+    await cancel.getByRole("button", { name: "Potwierdź anulowanie" }).click();
+    await expect(cancel.getByLabel("Powód anulowania")).toBeFocused();
+    await expect(cancel.getByLabel("Powód anulowania")).toHaveAccessibleDescription(/Wpisz powód anulowania/);
+    await cancel.getByLabel("Powód anulowania").fill("Zakup zapisany dwa razy");
+    await cancel.getByRole("button", { name: "Potwierdź anulowanie" }).click();
+    await expect(row.getByRole("status")).toHaveText("Anulowano błędny wpis.");
+    await expect(row.getByText("Anulowany", { exact: true })).toBeVisible();
+    await expect(row.getByText(/Powód: Zakup zapisany dwa razy/)).toBeVisible();
+    await expect(row.getByText("Zarejestruj zwrot", { exact: true })).toHaveCount(0);
+    await expect(netSpent).toHaveText(amount(-30));
+    await page.reload();
+    await expect(netSpent).toHaveText(amount(-30));
+    await expect(row.getByText("Anuluj błędny wpis", { exact: true })).toHaveCount(0);
+  });
 });

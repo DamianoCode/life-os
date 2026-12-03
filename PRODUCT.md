@@ -30,7 +30,8 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 - Domownicy mogą edytować wspólny plan. Przy zapisie aplikacja sprawdza jego wersję i skład gospodarstwa. Kwoty zaplanowane dla byłych domowników pozostają w planach właściwych miesięcy i wliczają się do ich sum.
 - Kategorie budżetu są predefiniowane. Wpis wydatku zawiera opis, kwotę, kategorię, datę zakupu i źródło płatności. Domownicy mogą rejestrować zakupy także w miesiącu, dla którego jeszcze nie zapisano planu. Kwoty są przechowywane w groszach.
 - Każde gospodarstwo ma jedną wspólną pulę. Rzeczywiste wpłaty zwiększają jej saldo, a zakupy z puli je zmniejszają. Bieżące saldo obejmuje wszystkie miesiące, niezależnie od wyświetlanego planu.
-- Otwarte pozostają zasady korekt i zwrotów. Trend wydatków jest kolejnym etapem. Plan tygodnia pozostaje w prototypie.
+- Aktywni domownicy mogą zapisać zwrot od sprzedawcy do pierwotnego źródła płatności. Zwrot obniża wydatki w miesiącu otrzymania. Anulowanie omyłkowego zakupu bez zwrotów odwraca koszt w miesiącu zakupu i zachowuje powód w historii. Obie operacje dopisują zdarzenia do księgi.
+- Trend wydatków jest kolejnym etapem. Plan tygodnia pozostaje w prototypie.
 - Pilotaż z danymi osobistymi wymaga obsługi resetu hasła i weryfikacji konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Evidence on Hand

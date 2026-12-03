@@ -42,7 +42,7 @@ export const ledgerAccounts = pgTable("ledger_accounts", {
   `),
 ]);
 
-export const journalEntryKind = pgEnum("journal_entry_kind", ["purchase", "contribution"]);
+export const journalEntryKind = pgEnum("journal_entry_kind", ["purchase", "contribution", "refund", "cancellation"]);
 
 export const journalEntries = pgTable("journal_entries", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -50,6 +50,8 @@ export const journalEntries = pgTable("journal_entries", {
   expenseId: uuid("expense_id"),
   kind: journalEntryKind("kind").notNull(),
   contributionDate: date("contribution_date"),
+  adjustmentDate: date("adjustment_date"),
+  cancellationReason: text("cancellation_reason"),
   actorUserId: text("actor_user_id").notNull(),
   requestKey: uuid("request_key").notNull(),
   requestHash: text("request_hash").notNull(),
@@ -61,9 +63,22 @@ export const journalEntries = pgTable("journal_entries", {
     .where(sql`${table.kind} = 'purchase'`),
   index("journal_entries_contribution_date_idx").on(table.householdId, table.contributionDate)
     .where(sql`${table.contributionDate} IS NOT NULL`),
+  index("journal_entries_adjustment_date_idx").on(table.householdId, table.adjustmentDate)
+    .where(sql`${table.adjustmentDate} IS NOT NULL`),
+  index("journal_entries_expense_adjustment_idx").on(table.householdId, table.expenseId)
+    .where(sql`${table.adjustmentDate} IS NOT NULL`),
+  uniqueIndex("journal_entries_cancellation_unique").on(table.householdId, table.expenseId)
+    .where(sql`${table.cancellationReason} IS NOT NULL`),
   check("journal_entry_subject", sql`
-    (${table.kind} = 'purchase' AND ${table.expenseId} IS NOT NULL AND ${table.contributionDate} IS NULL)
-    OR (${table.kind}::text = 'contribution' AND ${table.expenseId} IS NULL AND ${table.contributionDate} IS NOT NULL)
+    (${table.kind} = 'purchase' AND ${table.expenseId} IS NOT NULL AND ${table.contributionDate} IS NULL
+      AND ${table.adjustmentDate} IS NULL AND ${table.cancellationReason} IS NULL)
+    OR (${table.kind}::text = 'contribution' AND ${table.expenseId} IS NULL AND ${table.contributionDate} IS NOT NULL
+      AND ${table.adjustmentDate} IS NULL AND ${table.cancellationReason} IS NULL)
+    OR (${table.kind}::text = 'refund' AND ${table.expenseId} IS NOT NULL AND ${table.contributionDate} IS NULL
+      AND ${table.adjustmentDate} IS NOT NULL AND ${table.cancellationReason} IS NULL)
+    OR (${table.kind}::text = 'cancellation' AND ${table.expenseId} IS NOT NULL AND ${table.contributionDate} IS NULL
+      AND ${table.adjustmentDate} IS NOT NULL AND ${table.cancellationReason} IS NOT NULL
+      AND char_length(${table.cancellationReason}) BETWEEN 1 AND 160 AND ${table.cancellationReason} ~ '[^[:space:]]')
   `),
   foreignKey({
     name: "journal_entries_expense_fk",

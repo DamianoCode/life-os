@@ -14,6 +14,18 @@ type ExpenseCommand = {
 
 type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "insufficient_pool_balance" | "invalid";
 
+type ExpenseAdjustmentCommand = {
+  householdId: string;
+  expenseId: string;
+  requestKey: string;
+} & (
+  { kind: "refund"; amountMinor: bigint; date: string; reason?: never }
+  | { kind: "cancellation"; reason: string; amountMinor?: never; date?: never }
+);
+
+type ExpenseAdjustmentResult = "saved" | "conflict" | "forbidden" | "not_found" | "invalid" | "invalid_date"
+  | "already_cancelled" | "has_refunds" | "refund_limit";
+
 export async function recordExpense(userId: string, expense: ExpenseCommand) {
   return asUser(userId, async (tx) => {
     const { rows } = await tx.execute<{ result: ExpenseResult }>(sql`
@@ -46,3 +58,33 @@ export function listMonthExpenses(tx: AppTransaction, householdId: string, month
 }
 
 export type ExpenseRow = Awaited<ReturnType<typeof listMonthExpenses>>[number];
+
+export async function recordExpenseAdjustment(userId: string, adjustment: ExpenseAdjustmentCommand) {
+  return asUser(userId, async (tx) => {
+    const { rows } = await tx.execute<{ result: ExpenseAdjustmentResult }>(sql`
+      select public.record_household_expense_adjustment(
+        ${adjustment.householdId}, ${adjustment.expenseId}::uuid, ${adjustment.requestKey}::uuid, ${adjustment.kind},
+        ${adjustment.amountMinor ?? null}::bigint, ${adjustment.date ?? null}::date, ${adjustment.reason ?? null}
+      ) as result
+    `);
+    const result = rows[0]?.result;
+    if (!result) throw new Error("Missing expense adjustment result");
+    return result;
+  }, { isolationLevel: "read committed" });
+}
+
+export type ExpenseAdjustmentRow = Pick<ExpenseRow, "id" | "title" | "expenseDate" | "payerName" | "category" | "amountMinor"> & {
+  expenseId: string;
+  kind: "refund" | "cancellation";
+  date: string;
+  reason: string | null;
+};
+
+export async function listExpenseAdjustments(tx: AppTransaction, householdId: string, month: string) {
+  const { rows } = await tx.execute<Omit<ExpenseAdjustmentRow, "amountMinor"> & { amountMinor: string }>(sql`
+    select id, expense_id as "expenseId", title, expense_date as "expenseDate", payer_name as "payerName",
+           category, kind, adjustment_date as date, amount_minor as "amountMinor", reason
+    from public.read_household_expense_adjustments(${householdId}, ${`${month}-01`}::date)
+  `);
+  return rows.map(({ amountMinor, ...row }) => ({ ...row, amountMinor: BigInt(amountMinor) }));
+}
