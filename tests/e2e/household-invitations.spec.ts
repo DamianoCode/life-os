@@ -195,12 +195,28 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await owner.reload();
         await expect(ownerPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/215,00\s*zł/);
         await expect(owner.getByText("Zakupy ze wspólnej puli", { exact: true })).toBeVisible();
+
+        const ownerHistory = owner.getByRole("region", { name: "Wydatki miesiąca" });
+        const purchase = ownerHistory.getByRole("listitem").filter({
+          has: owner.getByText("Zakupy ze wspólnej puli", { exact: true }),
+        });
+        await purchase.getByText("Zarejestruj zwrot", { exact: true }).click();
+        const refund = purchase.getByRole("form", { name: "Zwrot za zakup: Zakupy ze wspólnej puli" });
+        await refund.getByLabel("Kwota zwrotu w PLN").fill("10");
+        await refund.getByLabel("Data zwrotu").fill("2025-01-03");
+        await refund.getByRole("button", { name: "Zapisz zwrot" }).click();
+        await expect(refund.getByRole("status")).toHaveText("Zapisano zwrot.");
+        await memberBudget.reload();
+        await expect(memberPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/225,00\s*zł/);
+        await expect(memberBudget.getByText(/Zwrócono 10,00\s*zł z 35,00\s*zł/)).toBeVisible();
       });
 
       await memberBudget.getByLabel("Miesiąc", { exact: true }).fill("2025-01");
       await memberBudget.getByRole("button", { name: "Pokaż miesiąc" }).click();
       await expect(memberBudget.getByRole("heading", { name: "Utwórz plan" })).toBeVisible();
       await expect(memberBudget.getByLabel("Rachunki", { exact: true })).toHaveValue("0,00");
+      await expect(memberBudget.getByText("Zwrot: Zakupy ze wspólnej puli", { exact: true })).toBeVisible();
+      await expect(memberBudget.getByRole("region", { name: "Podsumowanie miesiąca" })).toContainText(/−10,00\s*zł/);
       await expect(memberBudget.getByText("Internet domowy")).toHaveCount(0);
       await memberBudget.close();
       await owner.goto(houseUrl);
@@ -245,6 +261,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await expect(revokedBudget.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
     await expect(revokedBudget.getByRole("button", { name: "Zapisz plan" })).toHaveCount(0);
     await expect(revokedBudget.getByRole("region", { name: "Wspólna pula" })).toHaveCount(0);
+    await expect(revokedBudget.getByText("Zarejestruj zwrot", { exact: true })).toHaveCount(0);
     await expect(revokedBudget.getByText("Internet domowy")).toHaveCount(0);
     await revokedBudget.close();
     await member.goto(first.url);

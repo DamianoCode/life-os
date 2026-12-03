@@ -43,6 +43,13 @@
       "when": 1796307547664,
       "tag": "0005_shared_household_pool",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796308868658,
+      "tag": "0006_household_expense_adjustments",
+      "breakpoints": true
     }
   ]
 }

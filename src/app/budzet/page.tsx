@@ -70,7 +70,7 @@ export default async function BudgetPage({ searchParams }: {
             {query.miesiac && !parsedMonth.success && <p className="form-error">Nieprawidłowy miesiąc. Wyświetlam bieżący plan.</p>}
             <section className="budget-month-summary" aria-label="Podsumowanie miesiąca">
               <dl className="budget-month-amounts">
-                <div><dt>Wydano</dt><dd>{formatAmount(totals.totalSpent)}</dd></div>
+                <div><dt>Wydatki netto</dt><dd>{formatAmount(totals.totalSpent)}</dd></div>
                 <div><dt>Limit miesiąca</dt><dd>{budget.revision ? formatAmount(totals.totalLimit) : "Brak planu"}</dd></div>
                 {budget.revision > 0 && (
                   <div className={totals.totalSpent > totals.totalLimit ? "expense-over-limit" : undefined}>
@@ -107,7 +107,8 @@ export default async function BudgetPage({ searchParams }: {
               )}
             </section>
             <div className="budget-expenses">
-              <ExpenseOverview expenses={budget.expenses} revision={budget.revision} totals={totals} />
+              <ExpenseOverview householdId={household.id} month={month} today={today} expenses={budget.expenses}
+                monthAdjustments={budget.monthAdjustments} revision={budget.revision} totals={totals} />
             </div>
             <section className="budget-planning" aria-labelledby="budget-plan-heading">
               <h2 id="budget-plan-heading" tabIndex={-1}>{planAction}</h2>

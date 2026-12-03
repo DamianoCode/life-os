@@ -35,7 +35,12 @@ Oboje domownicy mogą edytować plan. Jeśli ktoś zapisał nowszą wersję lub 
 
 W wybranym miesiącu można dodać zakup na potrzeby domu. Wpisz opis, kwotę, kategorię i datę zakupu. Wybierz płatność ze wspólnej puli albo płatność prywatną i wskaż płatnika. Zapis jest widoczny dla aktywnych domowników także wtedy, gdy miesiąc nie ma jeszcze planu.
 
-Tabela „Wydatki a plan” pokazuje limit, wydaną kwotę i różnicę w każdej kategorii oraz łącznie. Dodatnia różnica oznacza przekroczenie limitu. Lista poniżej pokazuje zakupy wybranego miesiąca. Kwoty pozostają zapisane w groszach, a ponowienie tej samej operacji nie nalicza zakupu drugi raz.
+Tabela „Wydatki a plan” pokazuje limit, wydatki netto i różnicę w każdej kategorii oraz łącznie. Dodatnia różnica oznacza przekroczenie limitu. Lista poniżej pokazuje zakupy wybranego miesiąca. Kwoty pozostają zapisane w groszach, a ponowienie tej samej operacji nie nalicza zakupu drugi raz.
+
+## Zwroty i anulowanie zakupów
+
+- Przy zakupie wybierz „Zarejestruj zwrot” i podaj kwotę oraz dzień otrzymania zwrotu od sprzedawcy. Możesz zapisać kilka zwrotów do łącznej kwoty zakupu. Koszt spada w miesiącu otrzymania zwrotu. Zapis wpływu do puli zwiększa jej saldo, a zwrot do prywatnego płatnika pozostawia saldo bez zmian. Miesiąc bez zakupów może pokazać ujemne wydatki netto.
+- Przy omyłkowym zakupie bez zwrotów wybierz „Anuluj błędny wpis” i podaj powód. Anulowanie odwraca koszt w miesiącu zakupu i przywraca środki, jeżeli zakup obciążył pulę. Oryginał pozostaje w historii z powodem anulowania. Poprawny zakup możesz zapisać jako nowy wpis.
 
 ## Wspólna pula
 
@@ -69,7 +74,6 @@ Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izo
 
 ## Następny etap
 
-1. Ustalenie zasad korekt i zwrotów.
-2. Trend wydatków na podstawie zapisanych miesięcy.
+1. Trend wydatków na podstawie zapisanych miesięcy.
 
 [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) · [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) · [Prototyp Rytm II z historią budżetu](https://chatgpt.com/library?file_id=libfile_efcc1ae5fd4c8191a7710a699a114472&account_id=personal)

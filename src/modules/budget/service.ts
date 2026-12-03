@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { asUser, type AppTransaction } from "../../db/database";
 import { budgetLines, budgetMonths, monthlyContributionPlans } from "../../db/budget-schema";
-import { listMonthExpenses } from "./expenses";
+import { listExpenseAdjustments, listMonthExpenses, type ExpenseAdjustmentRow } from "./expenses";
 import { categoryCodes, type CategoryCode } from "./plan";
 import { readHouseholdPool } from "./pool";
 
@@ -37,6 +37,13 @@ export function readBudgetPlan(userId: string, { householdId, month }: PlanScope
       .where(and(eq(monthlyContributionPlans.householdId, householdId), eq(monthlyContributionPlans.month, date)))
       .orderBy(monthlyContributionPlans.participantName, monthlyContributionPlans.participantUserId);
     const expenses = await listMonthExpenses(tx, householdId, month);
+    const adjustments = await listExpenseAdjustments(tx, householdId, month);
+    const adjustmentsByExpense = new Map<string, ExpenseAdjustmentRow[]>();
+    for (const adjustment of adjustments) {
+      const entries = adjustmentsByExpense.get(adjustment.expenseId);
+      if (entries) entries.push(adjustment);
+      else adjustmentsByExpense.set(adjustment.expenseId, [adjustment]);
+    }
     const pool = await readHouseholdPool(tx, householdId, month);
     if (!pool) throw new BudgetAccessError();
 
@@ -49,7 +56,8 @@ export function readBudgetPlan(userId: string, { householdId, month }: PlanScope
         ...member, amount: savedContributions.find((row) => row.participantUserId === member.userId)?.plannedMinor ?? 0n,
       })),
       formerContributions: savedContributions.filter((row) => !members.some((member) => member.userId === row.participantUserId)),
-      expenses,
+      expenses: expenses.map((expense) => ({ ...expense, adjustments: adjustmentsByExpense.get(expense.id) ?? [] })),
+      monthAdjustments: adjustments.filter((adjustment) => adjustment.date.slice(0, 7) === month),
       pool,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });

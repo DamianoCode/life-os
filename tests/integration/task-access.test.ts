@@ -9,7 +9,7 @@ import { appPool, asUser } from "../../src/db/database";
 import { expenses } from "../../src/db/expense-schema";
 import { auth } from "../../src/lib/auth";
 import { requiredEnv } from "../../src/lib/env";
-import { recordExpense } from "../../src/modules/budget/expenses";
+import { listExpenseAdjustments, recordExpense, recordExpenseAdjustment } from "../../src/modules/budget/expenses";
 import { readHouseholdPool, recordPoolContribution } from "../../src/modules/budget/pool";
 import { BudgetAccessError, readBudgetPlan, saveBudgetPlan } from "../../src/modules/budget/service";
 import { addTask, listTasks, setTaskStatus, TaskAccessError } from "../../src/modules/tasks/service";
@@ -285,5 +285,137 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
     } finally {
       await inspection.end();
     }
+  });
+
+  it("posts refunds to the original source and serializes the remaining refundable amount", async () => {
+    const householdId = await createHousehold(owner);
+    await auth.api.addMember({ body: { organizationId: householdId, userId: member.id, role: "member" } });
+    const december = { householdId, month: "2024-12" };
+    const january = { householdId, month: "2025-01" };
+    const purchase = { householdId, category: "food" as const, expenseDate: "2024-12-30" };
+    await expect(recordPoolContribution(owner.id, {
+      householdId, requestKey: randomUUID(), contributionDate: "2024-12-29", amountMinor: 10_000n, contributorId: owner.id,
+    })).resolves.toBe("saved");
+    await expect(recordExpense(owner.id, {
+      ...purchase, requestKey: randomUUID(), title: "Zakup z puli do zwrotu", source: "pool", amountMinor: 6_000n,
+    })).resolves.toBe("saved");
+    await expect(recordExpense(member.id, {
+      ...purchase, requestKey: randomUUID(), title: "Zakup prywatny do zwrotu", payerId: member.id, amountMinor: 5_000n,
+    })).resolves.toBe("saved");
+
+    const original = await readBudgetPlan(owner.id, december);
+    const poolPurchase = original.expenses.find(({ payerName }) => payerName === null)!;
+    const privatePurchase = original.expenses.find(({ payerName }) => payerName !== null)!;
+    const refund = {
+      householdId, expenseId: poolPurchase.id, requestKey: randomUUID(), kind: "refund" as const,
+      date: "2025-01-03", amountMinor: 4_000n,
+    };
+    const otherRefund = { ...refund, requestKey: randomUUID() };
+    await expect(recordExpenseAdjustment(outsider.id, refund)).resolves.toBe("forbidden");
+    await expect(recordExpenseAdjustment(outsider.id, { ...refund, householdId: otherHome })).resolves.toBe("not_found");
+    await expect(recordExpenseAdjustment(owner.id, { ...refund, date: "2024-12-29" })).resolves.toBe("invalid_date");
+    await expect(recordExpenseAdjustment(owner.id, { ...refund, date: "9999-12-31" })).resolves.toBe("invalid_date");
+    const results = await Promise.all([
+      recordExpenseAdjustment(owner.id, refund),
+      recordExpenseAdjustment(member.id, otherRefund),
+    ]);
+    expect([...results].sort()).toEqual(["refund_limit", "saved"]);
+    const [actor, saved] = results[0] === "saved" ? [owner, refund] : [member, otherRefund];
+    await expect(recordExpenseAdjustment(actor.id, saved)).resolves.toBe("saved");
+    await expect(recordExpenseAdjustment(actor.id, { ...saved, amountMinor: 100n })).resolves.toBe("conflict");
+    await expect(recordExpenseAdjustment(owner.id, {
+      householdId, requestKey: randomUUID(), expenseId: poolPurchase.id, kind: "cancellation", reason: "Omyłka",
+    })).resolves.toBe("has_refunds");
+    await expect(recordExpenseAdjustment(owner.id, {
+      ...refund, requestKey: randomUUID(), amountMinor: 2_000n,
+    })).resolves.toBe("saved");
+    await expect(recordExpenseAdjustment(actor.id, saved)).resolves.toBe("saved");
+    await expect(recordExpenseAdjustment(owner.id, {
+      ...refund, requestKey: randomUUID(), amountMinor: 1n,
+    })).resolves.toBe("refund_limit");
+
+    await auth.api.removeMember({
+      headers: owner.headers, body: { organizationId: householdId, memberIdOrEmail: member.email },
+    });
+    const privateRefund = { ...refund, expenseId: privatePurchase.id, requestKey: randomUUID(), amountMinor: 1_500n };
+    await expect(recordExpenseAdjustment(member.id, privateRefund)).resolves.toBe("forbidden");
+    await expect(recordExpenseAdjustment(owner.id, privateRefund)).resolves.toBe("saved");
+    await expect(asUser(member.id, (tx) => listExpenseAdjustments(tx, householdId, january.month))).resolves.toEqual([]);
+
+    const originalMonth = await readBudgetPlan(owner.id, december);
+    expect(originalMonth.monthAdjustments).toEqual([]);
+    expect(originalMonth.expenses).toContainEqual(expect.objectContaining({
+      id: poolPurchase.id, amountMinor: 6_000n, adjustments: expect.arrayContaining([
+        expect.objectContaining({ kind: "refund", amountMinor: 4_000n }),
+        expect.objectContaining({ kind: "refund", amountMinor: 2_000n }),
+      ]),
+    }));
+    const laterMonth = await readBudgetPlan(owner.id, january);
+    expect(laterMonth.expenses).toEqual([]);
+    expect(laterMonth.monthAdjustments.map(({ amountMinor }) => amountMinor).sort()).toEqual([1_500n, 2_000n, 4_000n]);
+    expect(laterMonth.pool).toEqual({ balance: 10_000n, monthContributions: 0n });
+
+    const inspection = new Pool({ connectionString: requiredEnv("MIGRATION_DATABASE_URL") });
+    try {
+      const { rows } = await inspection.query(
+        `SELECT l.account_key, l.debit_minor, l.credit_minor FROM journal_entries j
+         JOIN journal_lines l ON l.household_id = j.household_id AND l.entry_id = j.id
+         WHERE j.household_id = $1 AND j.kind = 'refund' AND j.expense_id = $2 ORDER BY l.line_number`,
+        [householdId, privatePurchase.id],
+      );
+      expect(rows).toEqual([
+        { account_key: `member:${member.id}`, debit_minor: "1500", credit_minor: "0" },
+        { account_key: "expense", debit_minor: "0", credit_minor: "1500" },
+      ]);
+    } finally {
+      await inspection.end();
+    }
+  });
+
+  it("cancels a purchase once, in the original month, and restores the original balance", async () => {
+    const householdId = await createHousehold(owner);
+    const december = { householdId, month: "2024-12" };
+    await expect(recordPoolContribution(owner.id, {
+      householdId, requestKey: randomUUID(), contributionDate: "2024-12-01", amountMinor: 7_000n, contributorId: owner.id,
+    })).resolves.toBe("saved");
+    await expect(recordExpense(owner.id, {
+      householdId, requestKey: randomUUID(), title: "Omyłkowy zakup", source: "pool", category: "bills",
+      expenseDate: "2024-12-20", amountMinor: 4_000n,
+    })).resolves.toBe("saved");
+    const [{ id: expenseId }] = (await readBudgetPlan(owner.id, december)).expenses;
+    const cancellation = {
+      householdId, expenseId, requestKey: randomUUID(), kind: "cancellation" as const, reason: "Wpis wprowadzony podwójnie",
+    };
+    await expect(recordExpenseAdjustment(owner.id, { ...cancellation, reason: "   " })).resolves.toBe("invalid");
+    const refund = {
+      householdId, expenseId, requestKey: randomUUID(), kind: "refund" as const, date: "2025-01-03", amountMinor: 1_000n,
+    };
+    expect(await Promise.all([
+      recordExpenseAdjustment(owner.id, cancellation),
+      recordExpenseAdjustment(owner.id, cancellation),
+    ])).toEqual(["saved", "saved"]);
+    await expect(recordExpenseAdjustment(owner.id, { ...cancellation, requestKey: randomUUID() })).resolves.toBe("already_cancelled");
+    await expect(recordExpenseAdjustment(owner.id, refund)).resolves.toBe("already_cancelled");
+    const report = await readBudgetPlan(owner.id, december);
+    expect(report.expenses).toEqual([expect.objectContaining({ id: expenseId, amountMinor: 4_000n })]);
+    expect(report.monthAdjustments).toEqual([expect.objectContaining({
+      expenseId, kind: "cancellation", date: "2024-12-20", amountMinor: 4_000n, reason: cancellation.reason,
+    })]);
+    expect(report.pool).toEqual({ balance: 7_000n, monthContributions: 7_000n });
+    expect((await readBudgetPlan(owner.id, { householdId, month: "2025-01" })).monthAdjustments).toEqual([]);
+
+    await expect(recordExpense(owner.id, {
+      householdId, requestKey: randomUUID(), title: "Wydatek do równoległej korekty", source: "pool", category: "other",
+      expenseDate: "2024-12-30", amountMinor: 4_000n,
+    })).resolves.toBe("saved");
+    const [competingPurchase] = (await readBudgetPlan(owner.id, december)).expenses;
+    const [cancelResult, refundResult] = await Promise.all([
+      recordExpenseAdjustment(owner.id, { ...cancellation, expenseId: competingPurchase.id, requestKey: randomUUID() }),
+      recordExpenseAdjustment(owner.id, { ...refund, expenseId: competingPurchase.id, requestKey: randomUUID() }),
+    ]);
+    expect([cancelResult, refundResult]).toEqual(cancelResult === "saved"
+      ? ["saved", "already_cancelled"]
+      : ["has_refunds", "saved"]);
+    expect((await readBudgetPlan(owner.id, december)).pool.balance).toBe(cancelResult === "saved" ? 7_000n : 4_000n);
   });
 });
