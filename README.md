@@ -74,6 +74,19 @@ Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izo
 
 ## Następny etap
 
-1. Trend wydatków na podstawie zapisanych miesięcy.
+### Trend wydatków netto z sześciu miesięcy
+
+W budżecie gospodarstwa, pod „Wydatki a plan”, pojawi się wykres słupkowy z widokiem „Razem” i filtrem kategorii. Pod wykresem będą dokładne kwoty i linki do szczegółów miesięcy.
+
+- Trend obejmie sześć miesięcy kalendarzowych do wybranego miesiąca włącznie. Przy oglądaniu planu na przyszłość okres zakończy się na bieżącym miesiącu, oznaczonym jako „W trakcie”.
+- Wykres i podsumowanie miesięczne będą liczyć wydatki netto według tych samych zasad. Zakup liczy się w miesiącu zakupu, zwrot w miesiącu otrzymania, a anulowanie odwraca koszt w miesiącu zakupu. Zakup za 120 zł w listopadzie i zwrot 40 zł w grudniu dają 120 zł w listopadzie i −40 zł w grudniu.
+- Miesiąc bez operacji ma etykietę „Brak zapisów”. Zakup w całości anulowany daje 0 zł. Miesiąc z samymi zwrotami ma słupek poniżej zera.
+- Jedno zapytanie pobierze sumy miesięczne dla wybranego gospodarstwa z kontrolą aktywnego członkostwa. Obliczenia pozostaną w groszach. Porównanie z limitami pozostanie w tabeli miesięcznej. Prognozy i eksport są poza zakresem tego PR-a.
+
+#### Warunki odbioru
+
+- [ ] Kwota dla każdego miesiąca i kategorii zgadza się z widokiem miesiąca.
+- [ ] Testy obejmują zwrot między miesiącami, anulowanie, kwotę ujemną, brak zapisów i przejście z grudnia na styczeń.
+- [ ] Test przeglądarkowy obejmuje filtr kategorii, przejście do szczegółów miesiąca oraz dostęp na dwóch kontach przed i po odebraniu członkostwa.
 
 [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) · [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) · [Prototyp Rytm II z historią budżetu](https://chatgpt.com/library?file_id=libfile_efcc1ae5fd4c8191a7710a699a114472&account_id=personal)
