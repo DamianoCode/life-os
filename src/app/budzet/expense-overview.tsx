@@ -6,6 +6,7 @@ import type { BudgetPlan } from "@/modules/budget/service";
 import type { ExpenseTrendMonth } from "@/modules/budget/trend";
 import { categoryLabels, formatAmount, formatMonth, type CategoryCode } from "@/modules/budget/plan";
 import { CategoryChip } from "../icons";
+import { PersonBadge, type Person } from "../person";
 import { Money } from "../money";
 import { barShare } from "@/modules/budget/summary";
 import { ExpenseAdjustmentForm } from "./expense-adjustment-form";
@@ -68,11 +69,13 @@ function sourceLabel(payerName: string | null, goalTitle: string | null = null) 
 
 const weekdayFormat = new Intl.DateTimeFormat("pl-PL", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
-function PayerAvatar({ payerName, goalTitle, payers }: { payerName: string | null; goalTitle: string | null; payers: string[] }) {
-  if (payerName) {
-    const index = Math.max(0, payers.indexOf(payerName));
-    return <span className={`payer-avatar payer-avatar-${index % 3}`} aria-hidden="true">{payerName.trim().charAt(0).toUpperCase()}</span>;
-  }
+function PayerAvatar({ payerName, payerId, goalTitle, people }: {
+  payerName: string | null;
+  payerId: string | null;
+  goalTitle: string | null;
+  people: Person[];
+}) {
+  if (payerName) return <PersonBadge people={people} userId={payerId} name={payerName} size="sm" />;
   return (
     <span className="payer-avatar payer-avatar-pool" aria-hidden="true">
       <svg viewBox="0 0 20 20" width="18" height="18" focusable="false">
@@ -192,7 +195,7 @@ export function ExpenseHistory({ householdId, month, today, expenses, monthAdjus
     today: string;
     trend: ExpenseTrendMonth[];
     /** Names of current members, in a stable order that picks each person's avatar colour. */
-    payers: string[];
+    payers: Person[];
     filter: ExpenseFilter;
   }) {
   // Events for purchases from this month are already shown on the purchase row. Cancellations take effect
@@ -201,14 +204,18 @@ export function ExpenseHistory({ householdId, month, today, expenses, monthAdjus
     .filter((refund) => matchesRefundFilter(refund, filter));
   const filterHref = (value?: string) =>
     `/budzet?dom=${encodeURIComponent(householdId)}&miesiac=${month}${value ? `&platnik=${encodeURIComponent(value)}` : ""}#expense-history`;
-  const payerNames = [...new Set([...payers, ...expenses.flatMap(({ payerName }) => payerName ? [payerName] : [])])];
+  // Members first, then former members who still appear as payers this month; colours follow this order.
+  const people: Person[] = [...payers];
+  for (const { payerId, payerName } of [...expenses, ...monthAdjustments]) {
+    if (payerId && payerName && !people.some(({ userId }) => userId === payerId)) people.push({ userId: payerId, name: payerName });
+  }
   // Counts leave out entries cancelled as mistakes; the rows stay listed with their "Anulowany" badge.
   const count = (target: ExpenseFilter) => expenses.filter((expense) => !isCanceled(expense) && matchesFilter(expense, target)).length;
   const filters = [
     { key: "all", label: "Wszystkie", href: filterHref(), count: count({ kind: "all" }), current: filter.kind === "all" },
-    ...payerNames.map((name) => ({
-      key: `payer:${name}`, label: name, href: filterHref(`osoba:${name}`),
-      count: count({ kind: "payer", name }), current: filter.kind === "payer" && filter.name === name,
+    ...people.map(({ userId, name }) => ({
+      key: `payer:${userId}`, label: name, person: userId, href: filterHref(`osoba:${userId}`),
+      count: count({ kind: "payer", id: userId }), current: filter.kind === "payer" && filter.id === userId,
     })),
     { key: "pool", label: "Wspólna pula", href: filterHref("pula"), count: count({ kind: "pool" }), current: filter.kind === "pool" },
     { key: "goal", label: "Z celów", href: filterHref("cel"), count: count({ kind: "goal" }), current: filter.kind === "goal" },
@@ -228,8 +235,9 @@ export function ExpenseHistory({ householdId, month, today, expenses, monthAdjus
         <h2 id="expense-history">Wydatki miesiąca</h2>
         {expenses.length > 0 && (
           <nav className="expense-filters" aria-label="Kto zapłacił">
-            {filters.map(({ key, label, href, count, current }) => (
+            {filters.map(({ key, label, href, count, current, ...rest }) => (
               <Link key={key} href={href} aria-current={current ? "true" : undefined} scroll={false}>
+                {"person" in rest && <PersonBadge people={people} userId={rest.person} name={label} size="sm" />}
                 {label}<span>{count}</span>
               </Link>
             ))}
@@ -255,7 +263,7 @@ export function ExpenseHistory({ householdId, month, today, expenses, monthAdjus
                     <ExpenseRow id={expense.id} summary={<>
                         <span className="expense-glyph">
                           <CategoryChip category={expense.category} />
-                          <PayerAvatar payerName={expense.payerName} goalTitle={expense.goalTitle} payers={payers} />
+                          <PayerAvatar payerName={expense.payerName} payerId={expense.payerId} goalTitle={expense.goalTitle} people={people} />
                         </span>
                         <span className="expense-row-text">
                           <span className="expense-row-title"><span>{expense.title}</span>{canceled && <span className="expense-badge">Anulowany</span>}</span>

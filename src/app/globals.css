@@ -58,10 +58,30 @@
   --cat-transport-soft: #e3e9f3;
   --cat-other: #87476f;
   --cat-other-soft: #f3e4ee;
+  /* People: each household member keeps one colour (by member order) on initials badges. */
+  --person-0: #285446;
+  --person-0-soft: #dcebe2;
+  --person-1: #3c4f6b;
+  --person-1-soft: #e3e8f1;
+  --person-2: #8c3f5d;
+  --person-2-soft: #f5e1ea;
+  --person-3: #5d4a9a;
+  --person-3-soft: #e9e5f6;
   --radius-card: 14px;
   --shadow-card: 0 1px 2px rgb(31 51 43 / .04), 0 4px 14px rgb(31 51 43 / .04);
 }
 
+[data-person="0"] { --person: var(--person-0); --person-soft: var(--person-0-soft); }
+[data-person="1"] { --person: var(--person-1); --person-soft: var(--person-1-soft); }
+[data-person="2"] { --person: var(--person-2); --person-soft: var(--person-2-soft); }
+[data-person="3"] { --person: var(--person-3); --person-soft: var(--person-3-soft); }
+[data-person="none"] { --person: var(--muted); --person-soft: var(--track); }
+.person-badge {
+  display: inline-grid; place-items: center; flex: none; border-radius: 999px;
+  background: var(--person); color: #fff; font-weight: 800; letter-spacing: .02em; line-height: 1;
+}
+.person-badge-md { width: 2rem; height: 2rem; font-size: .8125rem; }
+.person-badge-sm { width: 1.5rem; height: 1.5rem; font-size: .75rem; }
 [data-category="housing"] { --cat: var(--cat-housing); --cat-soft: var(--cat-housing-soft); }
 [data-category="bills"] { --cat: var(--cat-bills); --cat-soft: var(--cat-bills-soft); }
 [data-category="food"] { --cat: var(--cat-food); --cat-soft: var(--cat-food-soft); }
@@ -528,8 +548,6 @@ summary:where(.primary, .secondary, .quiet)::-webkit-details-marker { display: n
   display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 999px;
   font-size: .9rem; font-weight: 700; background: var(--soft); color: var(--accent);
 }
-.payer-avatar-1 { background: var(--warn-soft); color: var(--warn); }
-.payer-avatar-2 { background: var(--slate-soft); color: var(--slate); }
 .payer-avatar-pool { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .expense-list > li:target { margin-inline: -.5rem; padding-inline: .5rem; border-radius: 8px; background: var(--soft); }
 .expense-item { display: flex; justify-content: space-between; gap: .75rem; }
@@ -693,9 +711,12 @@ summary:where(.primary, .secondary, .quiet)::-webkit-details-marker { display: n
 }
 
 .expense-glyph { position: relative; display: inline-grid; }
-.expense-glyph > .payer-avatar {
-  position: absolute; right: -.4rem; bottom: -.35rem; width: 1.25rem; height: 1.25rem; border: 2px solid var(--surface);
-  font-size: .75rem; line-height: 1;
+.expense-glyph > :is(.payer-avatar, .person-badge) {
+  position: absolute; right: -.55rem; bottom: -.4rem; width: 1.45rem; height: 1.45rem; border: 2px solid var(--surface);
+  font-size: .75rem; letter-spacing: 0; line-height: 1;
 }
+.expense-filters a:has(.person-badge) { padding-left: .3rem; }
+.expense-filters a .person-badge { color: #fff; font-weight: 800; }
+.expense-filters a[aria-current="true"] .person-badge { box-shadow: 0 0 0 2px var(--surface); }
 .expense-glyph > .payer-avatar svg { width: 11px; height: 11px; }
 .expense-glyph > .payer-avatar-pool { border-color: var(--surface); background: var(--ink); color: var(--surface); }

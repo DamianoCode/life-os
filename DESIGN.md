@@ -38,6 +38,10 @@ colors:
   warn-line: "#e6d2ab"
   slate: "#3c4f6b"
   slate-soft: "#e8ecf3"
+  person-0: "#285446"
+  person-1: "#3c4f6b"
+  person-2: "#8c3f5d"
+  person-3: "#5d4a9a"
 typography:
   headline:
     fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
@@ -300,7 +304,7 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 - **Włosowa linia** (`line`): obrys kart, separatory wierszy i rączka arkusza. **Obrys pól** (`control-line`): pola, przycisk drugorzędny i najechanie na karty-linki.
 - **Jasna zieleń wyboru** (`soft`): najechanie na akcje, bieżąca ikona na pasku telefonu i domyślny awatar płacącego.
 - **Tor** (`track`): tło pasków postępu, nieaktywne słupki trendu i tor przełącznika sekcji.
-- **Łupek** (`slate` na `slate-soft`): awatar trzeciego domownika.
+- **Barwy osób** (`person-0` … `person-3`): zieleń, łupek, wiśnia i indygo. Każdy domownik dostaje jedną barwę według kolejności domowników (nazwa, potem identyfikator), a byli domownicy szarą. Plakietka ma białe inicjały (pierwsza litera imienia i nazwiska), więc dwie osoby o tym samym imieniu różnią się kolorem.
 
 ### Stany
 
@@ -420,7 +424,7 @@ Chip kategorii, nazwa i stan słowami („zostało …”, „blisko limitu”, 
 
 ### Wiersz księgi
 
-Wpisy są pogrupowane po dniach z sumą dnia. Wiersz ma chip kategorii z małym awatarem płacącego w rogu, opis, kwotę i strzałkę rozwinięcia (obrót 160 ms). Wspólna pula ma odwrócony awatar (grafit z białą ikoną domu). Rozwinięcie zawiera zwrot i anulowanie. Anulowana kwota jest przekreślona i przygaszona. Awatary płacących: pierwszy domownik ma jasną zieleń wyboru, trzeci łupek. Drugi ma dziś ochrę, co łamie Zasadę zastrzeżonej ochry; to rozbieżność do poprawy, nie wzór.
+Wpisy są pogrupowane po dniach z sumą dnia. Wiersz ma chip kategorii z małym awatarem płacącego w rogu, opis, kwotę i strzałkę rozwinięcia (obrót 160 ms). Wspólna pula ma odwrócony awatar (grafit z białą ikoną domu). Rozwinięcie zawiera zwrot i anulowanie. Anulowana kwota jest przekreślona i przygaszona. Płacący jest plakietką osoby (inicjały na barwie osoby) w rogu chipa kategorii. Ta sama plakietka stoi w filtrze „Kto zapłacił”, który rozróżnia osoby po identyfikatorze, nie po imieniu.
 
 ### Cele i słoiki
 

@@ -111,7 +111,7 @@ export default async function BudgetPage({ searchParams }: {
               </div>
             </div>
             <ExpenseHistory householdId={household.id} month={month} today={today} expenses={budget.expenses}
-              monthAdjustments={budget.monthAdjustments} trend={budget.trend} payers={payers.map(({ name }) => name)}
+              monthAdjustments={budget.monthAdjustments} trend={budget.trend} payers={payers}
               filter={parseExpenseFilter(payerFilter)} />
             <div className="budget-goals-view" data-tab="cele">
               <section className="panel budget-pool" aria-labelledby="budget-pool-heading">
