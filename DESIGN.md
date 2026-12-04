@@ -1,63 +1,145 @@
 ---
 name: Life OS
-description: "Rytm domu. Głęboka zieleń na ciepłej bieli w spokojnym, praktycznym i czytelnym interfejsie."
+description: "Rytm domu. Leśna zieleń modułów, ciepły papier i białe karty, w których miesiąc domu widać jednym spojrzeniem."
 colors:
   primary: "#285446"
   primary-hover: "#1d4539"
-  canvas: "#fafaf7"
+  accent-light: "#6f9a86"
+  on-accent-muted: "#d8e6df"
+  shell: "#1c3a30"
+  shell-ink: "#eaf2ec"
+  shell-muted: "#a9bfb2"
+  shell-hover: "rgb(255 255 255 / .07)"
+  shell-active: "rgb(255 255 255 / .12)"
+  leaf: "#b9dc8f"
+  brand-mark-ink: "#1c3a30"
+  brand-mark-accent: "#285446"
+  canvas: "#f3f4ef"
   surface: "#ffffff"
-  ink: "#263b33"
-  muted: "#52635a"
-  line: "#d7dfd7"
-  control-line: "#788f81"
-  soft: "#eaf0e9"
+  ink: "#1f332b"
+  muted: "#55665d"
+  line: "#dde3dc"
+  control-line: "#7b9183"
+  soft: "#e8efe8"
+  track: "#e9ece6"
+  cat-housing: "#1f6f6b"
+  cat-housing-soft: "#dcefed"
+  cat-bills: "#6656a8"
+  cat-bills-soft: "#ebe8f6"
+  cat-food: "#4c7a2a"
+  cat-food-soft: "#e7efdc"
+  cat-transport: "#3f5f8f"
+  cat-transport-soft: "#e3e9f3"
+  cat-other: "#87476f"
+  cat-other-soft: "#f3e4ee"
   error: "#9f2d2c"
+  warn: "#85570f"
+  warn-soft: "#f8efdd"
+  warn-line: "#e6d2ab"
+  slate: "#3c4f6b"
+  slate-soft: "#e8ecf3"
 typography:
   headline:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
-    fontWeight: 650
-    lineHeight: 1.12
-    letterSpacing: "-0.05em"
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
+    fontSize: "clamp(1.65rem, 3vw, 2.1rem)"
+    fontWeight: 760
+    lineHeight: 1.1
+    letterSpacing: "-0.03em"
+  amount-display:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
+    fontSize: "clamp(2.3rem, 5vw, 3.1rem)"
+    fontWeight: 780
+    lineHeight: 1.05
+    letterSpacing: "-0.035em"
+    fontFeature: "\"pnum\""
+  figure:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
+    fontSize: "1.65rem"
+    fontWeight: 780
+    letterSpacing: "-0.03em"
   title:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
     fontSize: "1.13rem"
-    fontWeight: 650
-    lineHeight: 1.5
+    fontWeight: 700
+    letterSpacing: "-0.01em"
+  title-card:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 700
+    letterSpacing: "-0.01em"
   body:
-    fontFamily: "Segoe UI, system-ui, sans-serif"
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.5
   label:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
     fontSize: "0.9rem"
     fontWeight: 600
   action:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
     fontSize: "0.9rem"
+    fontWeight: 700
+  small:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+  caption:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+  tab-label:
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.75rem"
     fontWeight: 650
   wordmark:
-    fontSize: "1.15rem"
-    fontWeight: 720
-    letterSpacing: "-0.03em"
+    fontFamily: "Schibsted Grotesk, Segoe UI, system-ui, sans-serif"
+    fontSize: "1.1rem"
+    fontWeight: 780
+    letterSpacing: "-0.02em"
 rounded:
-  control: "6px"
-  panel: "12px"
+  control: "8px"
+  segment: "9px"
+  chip: "10px"
+  group: "12px"
+  card: "14px"
+  sheet: "18px"
+  pill: "999px"
 spacing:
+  control-min-height: "44px"
   row: "0.65rem"
   field-stack: "0.95rem"
-  panel-inset: "1.2rem"
-  section-gap: "2rem"
-  mobile-column-gap: "1.75rem"
-  control-min-height: "44px"
+  grid-gap: "1rem"
+  category-gap: "0.9rem"
+  page-block: "clamp(1rem, 2.5vw, 1.75rem)"
+  page-inline: "clamp(1rem, 3vw, 2.25rem)"
+  page-max: "92rem"
+  sidebar-width: "15.5rem"
 components:
   app-canvas:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
     typography: "{typography.body}"
+  shell-sidebar:
+    backgroundColor: "{colors.shell}"
+    textColor: "{colors.shell-ink}"
+    width: "{spacing.sidebar-width}"
+    padding: "1rem 0.85rem"
+  shell-module:
+    textColor: "{colors.shell-muted}"
+    rounded: "{rounded.chip}"
+    padding: "0.4rem 0.7rem"
+    height: "42px"
+  shell-module-current:
+    backgroundColor: "{colors.shell-active}"
+    textColor: "{colors.shell-ink}"
   button-primary:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.surface}"
     typography: "{typography.action}"
     rounded: "{rounded.control}"
     padding: "0.5rem 0.85rem"
+    height: "{spacing.control-min-height}"
   button-primary-hover:
     backgroundColor: "{colors.primary-hover}"
   button-secondary:
@@ -66,13 +148,15 @@ components:
     typography: "{typography.action}"
     rounded: "{rounded.control}"
     padding: "0.5rem 0.85rem"
+    height: "{spacing.control-min-height}"
+  button-secondary-hover:
+    backgroundColor: "{colors.soft}"
   button-quiet:
     textColor: "{colors.primary}"
     typography: "{typography.action}"
     rounded: "{rounded.control}"
     padding: "0.5rem 0.85rem"
-  button-secondary-hover:
-    backgroundColor: "{colors.soft}"
+    height: "{spacing.control-min-height}"
   button-quiet-hover:
     backgroundColor: "{colors.soft}"
   field:
@@ -81,25 +165,83 @@ components:
     typography: "{typography.body}"
     rounded: "{rounded.control}"
     padding: "0.55rem 0.65rem"
+    height: "{spacing.control-min-height}"
     width: "100%"
-  scope-link:
-    textColor: "{colors.muted}"
-    rounded: "{rounded.control}"
-    padding: "0.25rem 0.75rem"
-  scope-link-current:
-    textColor: "{colors.primary}"
-    backgroundColor: "{colors.soft}"
-  form-panel:
+  card:
     backgroundColor: "{colors.surface}"
-    rounded: "{rounded.panel}"
-    padding: "{spacing.panel-inset}"
-  task-row:
     textColor: "{colors.ink}"
-    typography: "{typography.body}"
-    padding: "0.65rem 0"
-  budget-table:
+    rounded: "{rounded.card}"
+    padding: "1.1rem 1.25rem"
+  status-card:
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    width: "100%"
+    typography: "{typography.amount-display}"
+    rounded: "{rounded.card}"
+    padding: "1.35rem 1.5rem 1.25rem"
+  side-card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.figure}"
+    rounded: "{rounded.card}"
+    padding: "1rem 1.15rem"
+  side-card-warn:
+    backgroundColor: "{colors.warn-soft}"
+    textColor: "{colors.warn}"
+  month-switcher:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.group}"
+    padding: "3px"
+  segmented:
+    backgroundColor: "{colors.track}"
+    rounded: "{rounded.group}"
+    padding: "3px"
+  segmented-item:
+    textColor: "{colors.muted}"
+    rounded: "{rounded.segment}"
+    padding: "0.3rem 0.65rem"
+    height: "40px"
+  segmented-item-current:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+  filter-pill:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+    padding: "0.3rem 0.8rem"
+    height: "{spacing.control-min-height}"
+  filter-pill-current:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface}"
+  category-chip:
+    backgroundColor: "{colors.cat-housing-soft}"
+    textColor: "{colors.cat-housing}"
+    rounded: "{rounded.chip}"
+    size: "2.25rem"
+  category-bar:
+    backgroundColor: "{colors.track}"
+    rounded: "{rounded.pill}"
+    height: "0.5rem"
+  payer-avatar:
+    backgroundColor: "{colors.soft}"
+    textColor: "{colors.primary}"
+    rounded: "{rounded.pill}"
+    size: "2.25rem"
+  tabbar-mobile:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.muted}"
+    typography: "{typography.tab-label}"
+    height: "54px"
+  tabbar-add-mobile:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.pill}"
+    size: "3.6rem"
+  expense-sheet:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.sheet}"
+    width: "min(27rem, 100vw)"
 ---
 
 # Design System: Life OS
@@ -108,85 +250,202 @@ components:
 
 **Creative North Star: "Rytm domu"**
 
-Life OS jest spokojny, praktyczny i czytelny. Głęboka zieleń na ciepłej bieli prowadzi do działań i pokazuje bieżący widok. Tekst i układ pomagają szybko odczytać nazwy zadań, ich stan i kwoty.
+Life OS to sterownia domu, nie formularz administracyjny. Każdy moduł siedzi w tej samej ramie: leśnozielony pasek modułów niesie markę, a po prawej leży ciepły papier z białymi kartami. Miesiąc budżetu ma dać się przeczytać jednym spojrzeniem. Najpierw widać, ile zostało, potem które kategorie są napięte, ile ma pula i jak rosną cele.
 
-Białe panele skupiają uwagę na formularzach i podsumowaniach. Listy i tabele korzystają z płaskiego tła oraz cienkich separatorów. Na węższych ekranach sekcje układają się w jedną kolumnę.
+Gęstość jest dashboardowa, ale spokojna. Karty mają włosową linię i ledwie widoczny cień otoczenia. Liczby są duże, ciężkie i zawsze opisane słowami. Pięć barw kategorii prowadzi oko przez rysowane ikony, chipy i paski. Głęboka zieleń zostaje kolorem działania i bieżącego wyboru. Na telefonie ten sam świat kurczy się do jednej sekcji naraz, z dolnym paskiem w zasięgu kciuka i centralnym plusem.
 
-**Key Characteristics**
+Typografia to jedna rodzina, Schibsted Grotesk, hostowana lokalnie jako font zmienny. Charakter nadają jej ciężkie wagi (700–780) w tytułach i kwotach. Odrzucamy biały pasek boczny w stylu szablonu SaaS i stronę złożoną z ułożonych w stos sekcji.
 
-- Jasne tło, jeden zielony akcent i przygaszona czerwień sygnalizująca problem.
-- Proste, dyskretne i łatwe w obsłudze przyciski, pola i panele.
-- Wiersze zadań i wydatków oddzielone pojedynczą linią.
+**Key Characteristics:**
 
-Źródło wartości i reguł układu. `@src/app/globals.css`
+- Leśnozielona rama modułów, ciepły papier i białe karty z włosową linią.
+- Jedna duża kwota na ekranie, wypowiedziana zdaniem („Zostało …”).
+- Pięć barw kategorii na rysowanych ikonach, chipach i paskach.
+- Jedna rodzina ikon konturowych: siatka 24px, kreska 1.8, zaokrąglone łączenia.
+- Szuflada z prawej na desktopie i arkusz od dołu na telefonie dla szybkiego wpisu.
 
 ## Colors
 
+Leśna zieleń i ciepły papier, z pięcioma stonowanymi barwami kategorii i ochrą zastrzeżoną dla uwagi.
+
 ### Primary
 
-- **Głęboka zieleń** (`primary`) wypełnia przyciski główne. Pojawia się też w znaku tekstowym Life OS, linkach, tekście przycisków drugorzędnych i obrysie fokusu.
-- **Ciemniejsza zieleń akcji** (`primary-hover`) wypełnia przycisk główny po najechaniu.
+- **Głęboka zieleń** (`primary`): wypełnia przycisk główny, „Dodaj wydatek”, bieżącą pastylkę filtra, pasek stanu miesiąca, bieżący słupek trendu i płyn w słoiku celu. Rysuje też tekst przycisków drugorzędnych i dyskretnych oraz obrys fokusu.
+- **Ciemniejsza zieleń akcji** (`primary-hover`): przycisk główny i „Dodaj wydatek” po najechaniu.
+- **Jasna zieleń lustra** (`accent-light`): powierzchnia płynu w słoiku celu.
+- **Przygaszona biel na zieleni** (`on-accent-muted`): licznik w bieżącej pastylce filtra.
+
+### Secondary
+
+- **Zieleń lasu** (`shell`): pasek modułów na desktopie, górny pasek i rozwinięte menu na telefonie. To pole marki.
+- **Biel na lesie** (`shell-ink`) i **Szałwia na lesie** (`shell-muted`): tekst bieżący i spoczynkowy w ramie. Najechanie (`shell-hover`) i bieżący moduł (`shell-active`) to białe przejrzystości na zieleni lasu.
+- **Listek** (`leaf`): ikona bieżącego modułu, kafel znaku Life OS, awatar gospodarstwa i zaznaczenie tekstu. Znak rysuje dach w zieleni lasu (`brand-mark-ink`) i puls w głębokiej zieleni (`brand-mark-accent`).
+
+### Tertiary
+
+Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`).
+
+- **Morska zieleń** (`cat-housing`): Mieszkanie.
+- **Fiolet** (`cat-bills`): Rachunki. Rachunki dostały fiolet, bo ochra należy do ostrzeżeń.
+- **Oliwka** (`cat-food`): Żywność.
+- **Łupkowy błękit** (`cat-transport`): Transport.
+- **Śliwka** (`cat-other`): Pozostałe.
 
 ### Neutral
 
-- **Ciepła biel** (`canvas`) to tło ekranu. **Biel paneli** (`surface`) wypełnia formularze i pola oraz pełni rolę koloru tekstu na przycisku głównym.
-- **Zielonkawy grafit** (`ink`) służy tekstowi podstawowemu. **Zgaszona szarozieleń** (`muted`) oznacza informacje drugiego planu, m.in. daty, liczniki i puste stany.
-- **Jasna linia** (`line`) rozdziela wiersze i obrysowuje panele. **Obrys pól** (`control-line`) jest wyraźniejszy i pojawia się też na przyciskach drugorzędnych.
-- **Jasna zieleń wyboru** (`soft`) wypełnia bieżący widok nawigacji oraz linki zakresu i przyciski o niższym priorytecie po najechaniu.
+- **Ciepły papier** (`canvas`): tło obszaru roboczego i szkło słoika celu.
+- **Biel kart** (`surface`): karty, pola, przełącznik miesiąca, dolny pasek sekcji, szuflada i arkusz wpisu.
+- **Leśny grafit** (`ink`): tekst podstawowy, duże kwoty, znacznik „dziś” i kontur słoika.
+- **Zgaszona szarozieleń** (`muted`): daty, podpisy skal, nagłówki dni w księdze i nieaktywne zakładki.
+- **Włosowa linia** (`line`): obrys kart, separatory wierszy i rączka arkusza. **Obrys pól** (`control-line`): pola, przycisk drugorzędny i najechanie na karty-linki.
+- **Jasna zieleń wyboru** (`soft`): najechanie na akcje, bieżąca ikona na pasku telefonu i domyślny awatar płacącego.
+- **Tor** (`track`): tło pasków postępu, nieaktywne słupki trendu i tor przełącznika sekcji.
+- **Łupek** (`slate` na `slate-soft`): awatar trzeciego domownika.
 
 ### Stany
 
-- **Przygaszona czerwień** (`error`) sygnalizuje błąd formularza i kwotę przekroczenia limitu. Dodatnia różnica ma też znak plus i pogrubienie. Komunikaty o powodzeniu używają głębokiej zieleni.
+- **Przygaszona czerwień** (`error`): błędy formularzy, kwota „Ponad limit o …” i nadwyżka na pasku kategorii.
+- **Ochra uwagi** (`warn`, `warn-soft`, `warn-line`): kategoria blisko limitu (od 85%), karta „Planowany niedobór” i kropka przy zakładce Plan.
+
+### Named Rules
+
+**Zasada jednej zieleni działania.** Głęboka zieleń oznacza działanie, bieżący wybór albo postęp całości. Barwa kategorii nigdy nie wypełnia przycisku ani tekstu akcji.
+
+**Zasada zastrzeżonej ochry.** Ochra oznacza tylko stan wymagający uwagi i zawsze idzie w parze ze słowem („blisko limitu”, „Planowany niedobór”). Żadna kategoria nie dostaje ochry.
+
+**Zasada barwy na swoim miejscu.** Barwa kategorii pojawia się tylko na jej chipie, ikonie i pasku. Zawsze stoi obok nazwy kategorii, nigdy sama.
 
 ## Typography
 
-Wspólny stos fontów to Segoe UI z systemowymi zamiennikami. Znak tekstowy Life OS używa tej samej rodziny. Stopień i grubość pisma rozróżniają tytuły, etykiety, akcje i tekst podstawowy.
+**Display Font:** Schibsted Grotesk (z Segoe UI i system-ui jako zapasowymi)
+**Body Font:** Schibsted Grotesk
 
-- **Tytuł ekranu** używa wagi 650 i ciasnego odstępu między literami. Na ekranach zadań i budżetu skalowanie wynika z `clamp(2.15rem, 5vw, 3.25rem)`. Panel logowania i zaproszenia używa stałego `2rem`.
-- **Tytuł sekcji** (`title`) wyróżnia grupę listy, formularz lub zestawienie. Legenda w planie budżetu ma ten sam stopień i grubość.
-- **Tekst i pola** używają rozmiaru podstawowego. Podpisy dat, liczniki, komunikaty i pomocnicze informacje zajmują około `0.86–0.875rem`.
-- **Kwoty** w tabeli, podsumowaniu, polach planu i historii wydatków używają cyfr tabelarycznych. Tabela i pola kwot wyrównują liczby do prawej.
+**Character:** Jedna grotesk o wyraźnym, trochę gazetowym rysunku. Hierarchię budują ciężar (400 / 600–700 / 760–780) i ciasne światło w dużych stopniach, nie druga rodzina.
+
+### Hierarchy
+
+- **Kwota główna** (`amount-display`): kwota w zdaniu „Zostało …” na karcie stanu miesiąca. W stanie przekroczenia ma kolor `error`.
+- **Tytuł ekranu** (`headline`): „Budżet”, „Zadania”. Panel logowania używa stałego `2rem`.
+- **Liczba karty** (`figure`): główna kwota karty bocznej, np. środki puli „na zakupy”. Karty planu i sumy w Celach używają mniejszego kroku tej samej wagi (`1.25–1.35rem`).
+- **Tytuł sekcji** (`title`) i **tytuł karty** (`title-card`): nagłówki sekcji i nagłówki wewnątrz kart.
+- **Tekst** (`body`): treść, pola i nazwy w wierszach.
+- **Etykieta** (`label`) i **akcja** (`action`): etykiety pól nad polem i teksty przycisków.
+- **Drobny** (`small`): podpisy, daty, stany kategorii. **Podpis** (`caption`): skale pasków („276,40 zł z 1300,00 zł”) i podpowiedzi kart.
+- **Zakładka** (`tab-label`): podpisy dolnego paska na telefonie, liczniki i plakietki „wkrótce”.
+
+### Named Rules
+
+**Zasada cyfr według roli.** Kwoty, które mają się wyrównać w pionie (księga, trend, wiersze kart), składa komponent kwoty: cyfry tabelaryczne i proporcjonalny przecinek dziesiętny. Pojedyncze kwoty w zdaniach i nagłówkach używają cyfr proporcjonalnych. Tabelaryczny przecinek ma szerokość cyfry i rozbija „3702,34”.
+
+**Zasada jednej dużej kwoty.** Na ekranie jest jedna kwota w stopniu `amount-display`. Pozostałe liczby schodzą o stopień niżej.
 
 ## Layout
 
-- Górny pasek i obszar roboczy używają tego samego limitu szerokości (`70rem`) i płynnych marginesów wewnętrznych (`clamp(1.15rem, 4vw, 2.5rem)`). Znak Life OS jest po lewej, a konto i wylogowanie po prawej.
-- Powyżej `42rem` siatka ma płynną kolumnę główną i boczną kolumnę o szerokości `16–20rem`. Odstęp między nimi wynosi `clamp(2rem, 5vw, 4rem)`. Ekran zadań używa jej do listy i formularza, a edycja budżetu do pól planu i podsumowania.
-- Przy szerokości do `42rem` siatka przechodzi w jedną kolumnę, a listy zadań poprzedzają formularz. Na wszystkich szerokościach podsumowanie miesiąca w budżecie jest tuż pod wyborem okresu, przed porównaniem i historią. Formularz zakupu otwiera akcja „Dodaj wydatek”. Tabela ma własny obszar przewijania w poziomie.
-- Logowanie i zaproszenie mają wyśrodkowany panel o maksymalnej szerokości `25rem`. Na telefonie panel mieści się w szerokości ekranu z odstępem `1.15rem` po bokach.
+- **Rama.** Od `60rem` siatka ma pasek modułów o szerokości `15.5rem` (przyklejony, na pełną wysokość) i obszar roboczy. Poniżej `60rem` jest przyklejony górny pasek w zieleni lasu ze znakiem i menu, które rozwija moduły, gospodarstwo i konto.
+- **Obszar roboczy** ma maksymalnie `92rem`, płynne marginesy (`page-block`, `page-inline`) i odstęp `1rem` między kartami.
+- **Nagłówek budżetu** to jeden wiersz: tytuł, przełącznik miesiąca, przełącznik sekcji (Przegląd / Wydatki / Cele / Plan) i „Dodaj wydatek” na prawym końcu. Między `60rem` a `90rem` nagłówek chowa nazwę gospodarstwa i ikony zakładek, żeby zmieścić się w jednym wierszu.
+- **Przegląd** od `52rem` ma dwie kolumny (`1.7fr` / min. `17rem`). Lewa to karta stanu miesiąca i kategorie, prawa to pula, plan, cele i trend. Prawa kolumna przykleja się przy wysokości okna od `50rem`. Pierwszy widok na 1280×900 mieści się bez przewijania.
+- **Wydatki** od `64rem` mają księgę (`1.6fr`) i przyklejony trend obok.
+- **Telefon** (do `51.99rem`): widoczna jest jedna sekcja naraz. Dolny pasek ma pięć pól z centralnym plusem. Strona ma dolny odstęp na pasek i `scroll-padding-bottom`. Przełącznik miesiąca zajmuje całą szerokość. Podsumowanie planu przykleja się nad paskiem.
+- **Zadania** używają siatki z kolumną boczną `16–22rem`, która od `42rem` w dół przechodzi w jedną kolumnę.
+- **Rytm.** Wiersze list mają `0.65rem` w pionie, pola formularza `0.95rem` odstępu, a wiersze kategorii `0.9rem`.
 
 ## Elevation & Depth
 
-Układ jest płaski, z delikatnym podziałem na powierzchnie. Białe panele odcinają się od ciepłego tła obrysem o grubości `1px`. W listach i tabelach cienkie linie utrzymują rytm wierszy. Zieleń bieżącej nawigacji odróżnia stan wybrany.
+Układ jest hybrydowy. Karty spoczywają na papierze z włosową linią i cieniem otoczenia tak lekkim, że czyta się jako miękka krawędź. Mocniejszy cień dostaje tylko to, co unosi się nad treścią: szuflada, arkusz, menu na telefonie, plus na dolnym pasku i sam dolny pasek. Ciemne tło pod szufladą wycisza resztę strony.
+
+### Shadow Vocabulary
+
+- **Karta** (`box-shadow: 0 1px 2px rgb(31 51 43 / .04), 0 4px 14px rgb(31 51 43 / .04)`): każda karta (`--shadow-card`).
+- **Bieżąca zakładka** (`box-shadow: 0 1px 3px rgb(31 51 43 / .12)`): wybrany segment przełącznika sekcji.
+- **Szuflada** (`box-shadow: -12px 0 40px rgb(20 32 27 / .2)`) i **arkusz** (`box-shadow: 0 -12px 32px rgb(20 32 27 / .18)`): wpis wydatku. Tło pod nimi: `rgb(20 32 27 / .45)`.
+- **Menu ramy** (`box-shadow: 0 14px 30px rgb(20 32 27 / .3)`): rozwinięte menu na telefonie.
+- **Plus** (`box-shadow: 0 8px 18px rgb(40 84 70 / .32)`): centralny przycisk dolnego paska, dodatkowo w ramce `4px` w kolorze papieru.
+
+### Named Rules
+
+**Zasada cienia tylko dla unoszących się.** Karta ma jeden wspólny cień otoczenia. Głębszy cień przysługuje wyłącznie warstwom nad treścią (szuflada, arkusz, menu, plus).
 
 ## Shapes
 
-Kontrolki i linki wyboru mają niewielkie zaokrąglenie (`control`). Większe zaokrąglenie (`panel`) należy do panelu logowania, panelu zaproszenia, formularzy i podsumowania budżetu. Pola i przyciski mają co najmniej `44px` wysokości.
+Kształty są miękkie i stopniowane według skali elementu. Kontrolki mają `control`. Grupy kontrolek (przełącznik miesiąca, tor sekcji, przełącznik gospodarstwa) mają `group`, a ich elementy wewnętrzne `segment`. Chipy kategorii, pozycje ramy i awatar gospodarstwa mają `chip`. Karty mają `card`, szuflada i arkusz `sheet` od strony treści. Pastylki filtrów, paski postępu, awatary płacących i plakietki są w pełni zaokrąglone (`pill`). Słupki trendu mają zaokrąglony tylko wierzch.
 
 ## Components
 
-### Przyciski
+### Buttons
 
-Przycisk główny jest zielony z białym tekstem. Przycisk drugorzędny ma biały środek i wyraźniejszy obrys. Wariant dyskretny ma zielony tekst na przezroczystym tle i służy między innymi do ukończenia zadania oraz wylogowania. Zielony obrys fokusu ma grubość `2px` i odsunięcie `3px`. Niedostępny przycisk podczas zapisu jest przygaszony, a część formularzy dodatkowo zmienia etykietę na opis trwającej operacji. `@src/app/forms.tsx`
+Pewne, ciężkie w tekście i proste w formie.
 
-### Pola i komunikaty
+- **Shape:** łagodny róg (`control`), wysokość co najmniej `44px`.
+- **Primary:** głęboka zieleń z białym tekstem, waga 700. Po najechaniu ciemnieje.
+- **Secondary:** biały środek, obrys pól, zielony tekst. Po najechaniu jasna zieleń wyboru.
+- **Quiet:** zielony tekst na przezroczystym tle, np. „Wyloguj” i zmiana statusu zadania.
+- **Focus:** obrys `2px` w głębokiej zieleni z odsunięciem `3px`. Niedostępny przycisk podczas zapisu jest przygaszony, a etykieta mówi, co trwa („Zapisywanie…”).
 
-Pola i listy wyboru zajmują całą szerokość formularza. Mają białe wypełnienie, wyraźny obrys i stałą etykietę nad polem. Pola kwot w planie mają etykietę obok wartości. Wybór dnia i miesiąca korzysta z natywnych kontrolek przeglądarki. Błędy są oznaczane jako alert, a komunikaty o powodzeniu jako status. `@src/app/forms.tsx` · `@src/app/budzet/budget-form.tsx`
+### Chips
 
-### Nawigacja zakresu
+- **Chip kategorii:** kwadrat `2.25rem` (`1.75rem` w małym wariancie) z rogiem `chip`, jasnym podkładem kategorii i ikoną w pełnej barwie. Barwa pochodzi z atrybutu kategorii, nie z klasy komponentu.
+- **Pastylki filtrów** (Wszystkie / osoba / Wspólna pula): biała pastylka z licznikiem. Bieżąca ma zielone wypełnienie.
 
-Przełączniki widoków są linkami zawijanymi do kolejnego wiersza w razie potrzeby. Bieżący link ma jasne zielone tło, obrys i tęższy tekst. Stan aktualnej strony sygnalizuje też `aria-current="page"`. Przejście między zadaniami a budżetem ma postać podkreślonego linku. `@src/app/page.tsx` · `@src/app/budzet/page.tsx`
+### Cards / Containers
 
-### Panele i wiersze
+- **Corner Style:** `card`.
+- **Background:** biel kart. Karta planu w stanie niedoboru ma ochrę uwagi.
+- **Shadow Strategy:** cień karty (patrz Elevation & Depth).
+- **Border:** włosowa linia `1px`. Karta-link po najechaniu dostaje obrys pól.
+- **Internal Padding:** `1.1rem 1.25rem`, karta stanu `1.35rem 1.5rem`, karty boczne `1rem 1.15rem`. Na telefonie `1rem`.
+- **Nagłówek karty:** tytuł karty po lewej, a po prawej podsumowanie albo link „Szczegóły ›” w zieleni.
 
-Białe, obrysowane panele grupują dodawanie zadania, dodawanie wydatku i podsumowanie zapisanego planu. W widoku zadań tytuł i opcjonalna data są po lewej, a akcja jest po prawej. Ukończenie zmienia tytuł na przygaszony i przekreślony, a akcję na „Przywróć”. `@src/app/page.tsx` · `@src/app/budzet/page.tsx`
+### Inputs / Fields
 
-### Porównanie wydatków i planu
+- **Style:** pełna szerokość, biel, obrys pól, róg `control`, etykieta nad polem.
+- **Focus:** zielony obrys `2px` z odsunięciem `3px`.
+- **Error:** czerwony obrys pola i komunikat pod polem z rolą alertu.
+- **Kwota we wpisie:** pole `64px` z liczbą `2rem` / 750 i „zł” przypiętym do prawej.
 
-Tabela używa lewego wyrównania kategorii, prawego wyrównania liczb i osobnego wiersza sumy. Historia poniżej grupuje opis i metadane po lewej, a kwotę po prawej. W przypadku braku planu tabela nadal pokazuje wydaną kwotę. Limit i różnica mają znak „—”. `@src/app/budzet/expense-overview.tsx`
+### Navigation
+
+- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Moduły jeszcze niedostępne są przygaszone, z plakietką „wkrótce” i nie są linkami.
+- **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
+- **Dolny pasek (telefon):** cztery sekcje z ikoną i podpisem oraz centralny plus. Bieżąca ikona leży w zielonej pastylce, a podpis ma kolor zieleni.
+- **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
+
+### Karta stanu miesiąca
+
+Zdanie z kwotą główną („Zostało 1808,61 zł” lub „Ponad limit o …”), liczba dni i kwota na dzień, gruby pasek wydatków netto (`0.75rem`) ze znacznikiem „dziś” oraz skala: wydatki netto po lewej, limit miesiąca po prawej.
+
+### Wiersz kategorii
+
+Chip kategorii, nazwa i stan słowami („zostało …”, „blisko limitu”, „limit wykorzystany”, „ponad limit o …”), pasek w barwie kategorii i skala „wydano z limitu”. Blisko limitu pasek i stan przechodzą w ochrę. Przy przekroczeniu pasek dzieli się na część w limicie i czerwoną nadwyżkę.
+
+### Wiersz księgi
+
+Wpisy są pogrupowane po dniach z sumą dnia. Wiersz ma chip kategorii z małym awatarem płacącego w rogu, opis, kwotę i strzałkę rozwinięcia (obrót 160 ms). Wspólna pula ma odwrócony awatar (grafit z białą ikoną domu). Rozwinięcie zawiera zwrot i anulowanie. Anulowana kwota jest przekreślona i przygaszona. Awatary płacących: pierwszy domownik ma jasną zieleń wyboru, trzeci łupek. Drugi ma dziś ochrę, co łamie Zasadę zastrzeżonej ochry; to rozbieżność do poprawy, nie wzór.
+
+### Cele i słoiki
+
+Cel to słoik SVG: szkło w kolorze papieru, płyn w głębokiej zieleni, lustro w jasnej zieleni, kontur w grafiku i kreski progów 25/50/75%. Słoik raz podnosi poziom przy wejściu (900 ms, `cubic-bezier(.16, 1, .3, 1)`), bez ruchu przy `prefers-reduced-motion`. Na przeglądzie trzy małe słoiki stoją w rzędzie z procentem i nazwą.
+
+### Wpis wydatku
+
+Na desktopie szuflada z prawej (`min(27rem, 100vw)`, wjazd 280 ms), na telefonie arkusz od dołu z rączką (do `100dvh − 2.5rem`, wjazd od dołu). Nagłówek arkusza jest przyklejony, a strona pod spodem nie przewija się.
 
 ## Do's and Don'ts
 
-- Zachowuj trzy poziomy przycisków. Wypełnienie w głębokiej zieleni sygnalizuje główną akcję formularza.
-- Zachowuj białe panele dla formularzy i podsumowań. Wiersze list i tabel oddzielaj cienką linią.
-- Utrzymuj minimalną wysokość podstawowych kontrolek i wyraźny obrys przy fokusie klawiaturą.
-- Łącz wyróżnienie kolorem z treścią. Przekroczenie limitu ma znak plus, ukończone zadanie ma przekreślenie i akcję przywrócenia, a komunikat formularza opisuje wynik słowami.
+### Do:
+
+- **Do** trzymaj każdy moduł w ramie: zielony pasek od `60rem`, górny pasek z menu poniżej.
+- **Do** mów kwotą i słowem jednocześnie: „Zostało …”, „blisko limitu · zostało …”, „ponad limit o …”.
+- **Do** rysuj ikony z jednej rodziny konturowej (24px, kreska 1.8, zaokrąglone końce i łączenia) w `currentColor`.
+- **Do** nadawaj barwę kategorii przez jej tokeny (`cat-*`, `cat-*-soft`) na chipie, ikonie i pasku.
+- **Do** utrzymuj co najmniej `44px` dla przycisków, pól i pastylek filtrów oraz zielony obrys fokusu.
+- **Do** wyłączaj ruch (szuflada, arkusz, słoik, strzałka) przy `prefers-reduced-motion`.
+
+### Don't:
+
+- **Don't** dawaj ochry żadnej kategorii ani dekoracji. Należy do stanów uwagi.
+- **Don't** wypełniaj przycisków ani linków barwą kategorii.
+- **Don't** stawiaj drugiej kwoty w stopniu `amount-display` na tym samym ekranie.
+- **Don't** wracaj do białego paska bocznego ani do strony z sekcjami ułożonymi w stos.
+- **Don't** dodawaj głębszych cieni kartom spoczywającym na papierze.
+- **Don't** zastępuj ikon znakami tekstowymi ani emoji.
