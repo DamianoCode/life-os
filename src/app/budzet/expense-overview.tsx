@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import type { getExpenseComparison } from "@/modules/budget/comparison";
 import type { ExpenseAdjustmentRow } from "@/modules/budget/expenses";
 import type { BudgetPlan } from "@/modules/budget/service";
+import type { ExpenseTrendMonth } from "@/modules/budget/trend";
 import { categoryLabels, formatAmount, formatMonth } from "@/modules/budget/plan";
 import { ExpenseAdjustmentForm } from "./expense-adjustment-form";
+import { ExpenseTrend } from "./expense-trend";
 
 const dayFormat = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long", timeZone: "UTC" });
 const fullDayFormat = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -16,20 +19,6 @@ function Difference({ amount }: { amount: bigint }) {
 
 function Day({ date, withYear = false }: { date: string; withYear?: boolean }) {
   return <time dateTime={date}>{(withYear ? fullDayFormat : dayFormat).format(new Date(date))}</time>;
-}
-
-export function getExpenseComparison({ expenses, monthAdjustments, limits }: Pick<BudgetPlan, "expenses" | "monthAdjustments" | "limits">) {
-  const totalsByCategory = new Map<string, bigint>();
-  const add = (category: string, amount: bigint) => totalsByCategory.set(category, (totalsByCategory.get(category) ?? 0n) + amount);
-  for (const expense of expenses) add(expense.category, expense.amountMinor);
-  for (const adjustment of monthAdjustments) add(adjustment.category, -adjustment.amountMinor);
-  const comparison = limits.map(({ category, amount }) => ({
-    category, limit: amount, spent: totalsByCategory.get(category) ?? 0n,
-  }));
-  const totalSpent = comparison.reduce((total, item) => total + item.spent, 0n);
-  const totalLimit = comparison.reduce((total, item) => total + item.limit, 0n);
-  const totalAdjusted = monthAdjustments.reduce((total, item) => total + item.amountMinor, 0n);
-  return { comparison, totalSpent, totalLimit, totalAdjusted };
 }
 
 export const expenseAnchor = (expenseId: string) => `wydatek-${expenseId}`;
@@ -90,12 +79,13 @@ function EarlierPurchaseRefund({ adjustment, householdId }: { adjustment: Expens
   );
 }
 
-export function ExpenseOverview({ householdId, month, today, expenses, monthAdjustments, revision, totals }:
+export function ExpenseOverview({ householdId, month, today, expenses, monthAdjustments, revision, totals, trend }:
   Pick<BudgetPlan, "expenses" | "monthAdjustments" | "revision"> & {
     householdId: string;
     month: string;
     today: string;
     totals: ReturnType<typeof getExpenseComparison>;
+    trend: ExpenseTrendMonth[];
   }) {
   const { comparison, totalSpent, totalLimit, totalAdjusted } = totals;
   // Events for purchases from this month are already shown on the purchase row. Cancellations take effect
@@ -104,7 +94,7 @@ export function ExpenseOverview({ householdId, month, today, expenses, monthAdju
   return (
     <div className="expense-overview">
       <section aria-labelledby="expense-comparison">
-        <h2 id="expense-comparison">Wydatki a plan</h2>
+        <h2 id="expense-comparison" tabIndex={-1}>Wydatki a plan</h2>
         <div className="expense-table-wrap" role="region" aria-label="Porównanie limitów i wydatków" tabIndex={0}>
           <table className="expense-table">
             <thead>
@@ -137,6 +127,7 @@ export function ExpenseOverview({ householdId, month, today, expenses, monthAdju
           {revision > 0 && " Różnica = wydatki netto − limit. Znak plus oznacza przekroczony limit."}
         </p>
       </section>
+      <ExpenseTrend key={householdId} householdId={householdId} months={trend} currentMonth={today.slice(0, 7)} />
       <section aria-labelledby="expense-history">
         <h2 id="expense-history">Wydatki miesiąca</h2>
         {expenses.length === 0 && earlierPurchaseRefunds.length === 0 && (

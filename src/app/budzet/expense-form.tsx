@@ -3,7 +3,8 @@
 import { useActionState, useEffect, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
-import { categoryCodes, categoryLabels, lastDayOfMonth, parseAmount } from "@/modules/budget/plan";
+import { categoryCodes, categoryLabels, formatAmount, lastDayOfMonth, parseAmount } from "@/modules/budget/plan";
+import type { SavingsGoal } from "@/modules/budget/savings";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 
 type Payer = { userId: string; name: string };
@@ -14,16 +15,18 @@ const fieldLabels = {
   expenseDate: "Data zakupu",
   source: "Źródło płatności",
   payerId: "Płatnik",
+  goalId: "Cel oszczędzania",
 } as const;
 type ExpenseField = keyof typeof fieldLabels;
 
-export function ExpenseForm({ householdId, month, requestKey, payers, currentUserId, today }: {
+export function ExpenseForm({ householdId, month, requestKey, payers, currentUserId, today, goals }: {
   householdId: string;
   month: string;
   requestKey: string;
   payers: Payer[];
   currentUserId: string;
   today: string;
+  goals: SavingsGoal[];
 }) {
   const [state, action, pending] = useActionState(addExpenseAction, { requestKey });
   const [resetConflict, setResetConflict] = useState<typeof state>();
@@ -31,9 +34,9 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
   const defaults = {
-    title: "", amount: "", category: "", source: "private", payerId: currentUserId, expenseDate: current ? today : "",
+    title: "", amount: "", category: "", source: "private", payerId: currentUserId, goalId: "", expenseDate: current ? today : "",
   };
-  const paidFromPool = values.source === "pool";
+  const source = values.source ?? defaults.source;
   const draftRequestKey = values.requestKey ?? state.requestKey;
   const hasChanges = Object.keys(defaults).some((field) => values[field] !== undefined);
   const hasConflict = state.conflict && resetConflict !== state;
@@ -48,11 +51,13 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   }
 
   function fieldProps(field: ExpenseField) {
-    const value = values[field] ?? defaults[field];
+    let value = values[field] ?? defaults[field];
     const message = fieldMessage(field);
+    if (field === "payerId" && !payers.some(({ userId }) => userId === value)) value = "";
+    if (field === "goalId" && !goals.some(({ id }) => id === value)) value = "";
     return {
       name: field,
-      value: field === "payerId" && !payers.some(({ userId }) => userId === value) ? "" : value,
+      value,
       required: true,
       "aria-label": fieldLabels[field],
       "aria-invalid": message ? true as const : undefined,
@@ -97,10 +102,22 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
             <select {...fieldProps("source")}>
               <option value="private">Prywatnie przez domownika</option>
               <option value="pool">Ze wspólnej puli</option>
+              {(goals.length > 0 || source === "goal") && <option value="goal">Z rezerwacji na cel</option>}
             </select>
             {fieldError("source")}
           </label>
-          {!paidFromPool && (
+          {source === "goal" && (
+            <label>{fieldLabels.goalId}
+              <select {...fieldProps("goalId")}>
+                <option value="">Wybierz cel</option>
+                {goals.map(({ id, title, reservedMinor }) => (
+                  <option key={id} value={id}>{title} · {formatAmount(reservedMinor)}</option>
+                ))}
+              </select>
+              {fieldError("goalId")}
+            </label>
+          )}
+          {source === "private" && (
             <label>{fieldLabels.payerId}
               <select key={payers.map(({ userId }) => userId).join(",")} {...fieldProps("payerId")}>
                 <option value="">Wybierz płatnika</option>

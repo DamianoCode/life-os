@@ -9,7 +9,7 @@ import { auth } from "@/lib/auth";
 import { recordExpense } from "./expenses";
 import { categoryCodes, householdDay, monthSchema, parseAmount } from "./plan";
 
-type ExpenseField = "title" | "category" | "expenseDate" | "source" | "payerId" | "amount";
+type ExpenseField = "title" | "category" | "expenseDate" | "source" | "payerId" | "goalId" | "amount";
 type ExpenseErrors = Partial<Record<ExpenseField, string>>;
 type ExpenseState = { error?: string; notice?: string; requestKey: string; fieldErrors?: ExpenseErrors; conflict?: boolean };
 const invalidFieldMessages = {
@@ -18,6 +18,7 @@ const invalidFieldMessages = {
   expenseDate: "Wpisz prawidłową datę zakupu.",
   source: "Wybierz źródło płatności.",
   payerId: "Wybierz, kto zapłacił za zakup.",
+  goalId: "Wybierz cel oszczędzania.",
 } as const;
 const commonExpenseFields = z.object({
   householdId: z.string().min(1).max(128),
@@ -30,6 +31,7 @@ const commonExpenseFields = z.object({
 const expenseSchema = z.discriminatedUnion("source", [
   commonExpenseFields.extend({ source: z.literal("private"), payerId: z.string().min(1).max(128) }),
   commonExpenseFields.extend({ source: z.literal("pool") }),
+  commonExpenseFields.extend({ source: z.literal("goal"), goalId: z.uuid() }),
 ]);
 
 export async function addExpenseAction(previous: ExpenseState, form: FormData): Promise<ExpenseState> {
@@ -47,6 +49,7 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
     expenseDate: form.get("expenseDate"),
     source: form.get("source") ?? "private",
     payerId: form.get("payerId"),
+    goalId: form.get("goalId"),
   });
   if (!input.success) {
     const fieldErrors: ExpenseErrors = {};
@@ -84,7 +87,13 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
       return invalidFields({ payerId: "Płatnik nie jest już domownikiem. Wybierz aktualnego płatnika." });
     case "insufficient_pool_balance":
       revalidatePath("/budzet");
-      return failure("W puli brakuje środków na ten zakup. Sprawdź saldo, wpłaty lub źródło płatności.");
+      return failure("W puli brakuje środków dostępnych na ten zakup. Sprawdź saldo, wpłaty lub źródło płatności.");
+    case "insufficient_goal_reservation":
+      revalidatePath("/budzet");
+      return invalidFields({ goalId: "Na wybrany cel zarezerwowano mniej niż kwota zakupu." });
+    case "goal_not_found":
+      revalidatePath("/budzet");
+      return invalidFields({ goalId: "Ten cel jest już niedostępny. Wybierz inny cel lub źródło płatności." });
     case "invalid":
       return failure("Sprawdź kwotę, opis i datę wydatku.");
   }

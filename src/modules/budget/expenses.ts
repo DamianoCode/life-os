@@ -10,9 +10,15 @@ type ExpenseCommand = {
   category: CategoryCode;
   amountMinor: bigint;
   expenseDate: string;
-} & ({ source?: "private"; payerId: string } | { source: "pool"; payerId?: never });
+} & (
+  | { source?: "private"; payerId: string; goalId?: never }
+  | { source: "pool"; payerId?: never; goalId?: never }
+  // Spends the goal's reservation and the pool cash in one transaction; a retry never releases twice.
+  | { source: "goal"; goalId: string; payerId?: never }
+);
 
-type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "insufficient_pool_balance" | "invalid";
+type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "insufficient_pool_balance" | "invalid"
+  | "insufficient_goal_reservation" | "goal_not_found";
 
 type ExpenseAdjustmentCommand = {
   householdId: string;
@@ -32,7 +38,8 @@ export async function recordExpense(userId: string, expense: ExpenseCommand) {
       select public.record_household_expense(
         ${expense.householdId}, ${expense.requestKey}::uuid, ${expense.title},
         ${expense.category}::public.budget_category, ${expense.amountMinor}::bigint,
-        ${expense.expenseDate}::date, ${expense.source ?? "private"}, ${expense.payerId ?? null}
+        ${expense.expenseDate}::date, ${expense.source ?? "private"}, ${expense.payerId ?? null},
+        ${expense.goalId ?? null}::uuid
       ) as result
     `);
     const result = rows[0]?.result;

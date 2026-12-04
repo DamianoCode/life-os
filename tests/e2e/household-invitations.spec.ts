@@ -218,6 +218,37 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
       await expect(memberBudget.getByText("Zwrot: Zakupy ze wspólnej puli", { exact: true })).toBeVisible();
       await expect(memberBudget.getByRole("region", { name: "Podsumowanie miesiąca" })).toContainText(/−10,00\s*zł/);
       await expect(memberBudget.getByText("Internet domowy")).toHaveCount(0);
+      await test.step("Oba konta widzą trend, a filtr i odnośnik prowadzą do kwot kategorii", async () => {
+        const ownerTrend = owner.getByRole("region", { name: "Trend wydatków netto" });
+        const memberTrend = memberBudget.getByRole("region", { name: "Trend wydatków netto" });
+        await expect(ownerTrend.getByRole("row", { name: /grudzień 2024/ })).toContainText(/160,50\s*zł/);
+        await expect(memberTrend.getByRole("row", { name: /grudzień 2024/ })).toContainText(/160,50\s*zł/);
+        await expect(memberTrend.getByRole("row", { name: /styczeń 2025/ })).toContainText(/−10,00\s*zł/);
+        await memberTrend.getByLabel("Kategoria trendu").selectOption("food");
+        await expect(memberTrend.getByRole("row", { name: /grudzień 2024/ })).toContainText(/35,00\s*zł/);
+        await memberTrend.getByLabel("Kategoria trendu").selectOption("bills");
+        await expect(memberTrend.getByRole("row", { name: /grudzień 2024/ })).toContainText(/120,50\s*zł/);
+        await expect(memberTrend.getByRole("row", { name: /styczeń 2025/ })).toContainText("Brak zapisów");
+        await memberTrend.getByRole("link", { name: "grudzień 2024" }).click();
+        await expect(memberBudget).toHaveURL(/miesiac=2024-12#expense-comparison$/);
+        await expect(memberBudget.getByRole("heading", { name: "Wydatki a plan" })).toBeInViewport();
+        await expect(memberBudget.getByRole("row", { name: /Rachunki/ })).toContainText(/120,50\s*zł/);
+      });
+      await test.step("Cel i rezerwacja zapisane przez domownika są wspólne", async () => {
+        const memberSavings = memberBudget.getByRole("region", { name: "Cele oszczędzania" });
+        await memberSavings.getByText("Dodaj cel", { exact: true }).click();
+        await memberSavings.getByLabel("Nazwa celu").fill("Cel domowników");
+        await memberSavings.getByLabel("Kwota docelowa w PLN").fill("500");
+        await memberSavings.getByRole("button", { name: "Utwórz cel" }).click();
+        const goal = memberSavings.getByRole("listitem", { name: "Cel domowników" });
+        await goal.getByText("Zarządzaj rezerwacją", { exact: true }).click();
+        await goal.getByLabel("Kwota rezerwacji w PLN").fill("25");
+        await goal.getByRole("button", { name: "Zapisz rezerwację" }).click();
+        await expect(goal.getByRole("status")).toHaveText("Zarezerwowano środki na cel.");
+        await owner.reload();
+        const ownerSavings = owner.getByRole("region", { name: "Cele oszczędzania" });
+        await expect(ownerSavings.getByRole("listitem", { name: "Cel domowników" })).toContainText(/25,00\s*zł/);
+      });
       await memberBudget.close();
       await owner.goto(houseUrl);
     });
@@ -261,6 +292,8 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await expect(revokedBudget.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
     await expect(revokedBudget.getByRole("button", { name: "Zapisz plan" })).toHaveCount(0);
     await expect(revokedBudget.getByRole("region", { name: "Wspólna pula" })).toHaveCount(0);
+    await expect(revokedBudget.getByRole("region", { name: "Trend wydatków netto" })).toHaveCount(0);
+    await expect(revokedBudget.getByRole("region", { name: "Cele oszczędzania" })).toHaveCount(0);
     await expect(revokedBudget.getByText("Zarejestruj zwrot", { exact: true })).toHaveCount(0);
     await expect(revokedBudget.getByText("Internet domowy")).toHaveCount(0);
     await revokedBudget.close();
