@@ -121,6 +121,8 @@ export function BudgetTabs({ header, initialView, navigationKey, expenseCount, p
               </button>
             )}
             <a href={hrefs[name]} aria-current={view === name ? "page" : undefined} onClick={(event) => {
+              // Modified clicks keep their browser meaning, e.g. opening the section in a new tab.
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
               apply(name);
               window.scrollTo({ top: 0 });

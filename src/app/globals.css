@@ -139,7 +139,7 @@ button:disabled { cursor: wait; opacity: .7; }
 .shell-account-name { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-account .quiet { color: var(--shell-muted); }
 .shell-account .quiet:hover { background: var(--shell-hover); color: var(--shell-ink); }
-@media (min-width: 60rem) {
+@media (width >= 60rem) {
   .shell { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); }
   .shell-topbar { display: none; }
   .shell-sidebar {
@@ -256,7 +256,7 @@ summary:where(.primary, .secondary, .quiet)::-webkit-details-marker { display: n
 .budget-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-bottom: 1.1rem; }
 .budget-header > .page-title { display: flex; align-items: baseline; gap: .6rem; min-width: 0; }
 .budget-header > .form-error { flex-basis: 100%; }
-@media (min-width: 60rem) and (max-width: 89.99rem) {
+@media (width >= 60rem) and (width < 90rem) {
   /* The sidebar already names the household; the header keeps one row. */
   .budget-header > .page-title > p { display: none; }
   .budget-tabbar a .icon { display: none; }
@@ -277,7 +277,7 @@ summary:where(.primary, .secondary, .quiet)::-webkit-details-marker { display: n
 .month-nav-form .quiet { min-height: 40px; padding-inline: .5rem; }
 
 .budget-tabbar { display: none; }
-@media (min-width: 52rem) {
+@media (width >= 52rem) {
   .budget-tabbar {
     display: flex; gap: 3px; margin-left: auto; padding: 3px; border-radius: 12px; background: var(--track);
   }
@@ -318,10 +318,10 @@ summary:where(.primary, .secondary, .quiet)::-webkit-details-marker { display: n
 
 /* Overview: status and categories lead, pool, plan, goals and trend at the side */
 .budget-overview, .overview-main, .overview-side { display: grid; gap: 1rem; align-content: start; min-width: 0; }
-@media (min-width: 52rem) {
+@media (width >= 52rem) {
   .budget-overview { grid-template-columns: minmax(0, 1.7fr) minmax(17rem, 1fr); align-items: start; }
 }
-@media (min-width: 52rem) and (min-height: 50rem) {
+@media (width >= 52rem) and (min-height: 50rem) {
   .overview-side { position: sticky; top: 1rem; }
 }
 
@@ -424,7 +424,7 @@ summary:where(.primary, .secondary, .quiet)::-webkit-details-marker { display: n
 .budget-plan-section .budget-form { margin-top: .5rem; }
 .budget-plan-section > .panel-heading h2 { font-size: 1.35rem; font-weight: 780; letter-spacing: -.02em; }
 .budget-plan-section .budget-fields legend { font-size: 1rem; }
-@media (min-width: 52rem) {
+@media (width >= 52rem) {
   .budget-plan-section .budget-summary {
     position: sticky; top: 1rem; padding: .25rem 0 0 1.5rem; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none;
   }
@@ -619,7 +619,7 @@ summary:where(.primary, .secondary, .quiet)::-webkit-details-marker { display: n
 }
 
 /* Phones: one budget section at a time, chosen in a bottom bar within thumb reach */
-@media (max-width: 51.99rem) {
+@media (width < 52rem) {
   .budget-views[data-view="przeglad"] [data-tab]:not([data-tab="przeglad"]),
   .budget-views[data-view="wydatki"] [data-tab]:not([data-tab="wydatki"]),
   .budget-views[data-view="cele"] [data-tab]:not([data-tab="cele"]),
@@ -683,7 +683,7 @@ summary:where(.primary, .secondary, .quiet)::-webkit-details-marker { display: n
   .budget-plan-section .budget-summary dl div:last-child dt { color: var(--ink); }
   .budget-plan-section .budget-summary button { min-height: 44px; margin-top: .5rem; }
 }
-@media (max-width: 51.99rem) and (prefers-reduced-motion: no-preference) {
+@media (width < 52rem) and (prefers-reduced-motion: no-preference) {
   .expense-sheet[open] > form { animation-name: sheet-rise; }
   @keyframes sheet-rise { from { transform: translateY(100%); } }
 }
