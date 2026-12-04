@@ -31,11 +31,12 @@ function sumAmounts(amounts: (bigint | null)[]) {
   return amounts.reduce<bigint | null>((sum, amount) => sum === null || amount === null ? null : sum + amount, 0n);
 }
 
-export function BudgetForm({ userId, householdId, month, plan }: {
+export function BudgetForm({ userId, householdId, month, plan, plannedSavings }: {
   userId: string;
   householdId: string;
   month: string;
   plan: Pick<BudgetPlan, "revision" | "limits" | "contributions" | "formerContributions">;
+  plannedSavings: bigint;
 }) {
   const [state, action, pending] = useActionState(saveBudgetAction, {});
   const { values, save } = useFormDraft("plan", userId, householdId, month);
@@ -56,7 +57,7 @@ export function BudgetForm({ userId, householdId, month, plan }: {
     ...plan.formerContributions.map(({ plannedMinor }) => plannedMinor),
   ]);
   const limits = sumAmounts(limitFields.map(({ field }) => parseAmount(values[field] ?? savedValues[field])));
-  const margin = contributions === null || limits === null ? null : contributions - limits;
+  const margin = contributions === null || limits === null ? null : contributions - limits - plannedSavings;
   const marginLabel = margin === null ? "Saldo planu" :
     margin < 0n ? "Planowany niedobór" : margin > 0n ? "Planowana nadwyżka" : "Plan zrównoważony";
 
@@ -111,6 +112,7 @@ export function BudgetForm({ userId, householdId, month, plan }: {
         <dl aria-label="Podsumowanie planu">
           <div><dt>Planowane wpłaty</dt><dd>{contributions === null ? "—" : formatAmount(contributions)}</dd></div>
           <div><dt>Suma limitów</dt><dd>{limits === null ? "—" : formatAmount(limits)}</dd></div>
+          {plannedSavings > 0n && <div><dt>Plan odkładania na cele</dt><dd>{formatAmount(plannedSavings)}</dd></div>}
           <div><dt>{marginLabel}</dt><dd>{margin === null ? "—" : formatAmount(margin)}</dd></div>
         </dl>
         <FormMessage state={hasChanges ? { error: state.error } : state} />

@@ -45,11 +45,15 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await overview.getByText("Dodaj wydatek", { exact: true }).click();
   await page.getByLabel("Opis wydatku").fill("Zakupy spożywcze");
   await page.getByLabel("Kwota w PLN").fill("0");
-  await page.getByLabel("Kategoria").selectOption("food");
+  await page.getByLabel("Kategoria", { exact: true }).selectOption("food");
   const monthInput = page.locator("input[type=month]");
   await monthInput.fill(future);
   await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
   await expect(overview.getByText(/^Wydatki i wpłaty dodasz od/)).toBeVisible();
+  const futureTrend = page.getByRole("region", { name: "Trend wydatków netto" });
+  await expect(futureTrend.locator("tbody tr")).toHaveCount(6);
+  await expect(futureTrend.locator("tbody tr").last()).toContainText("W trakcie");
+  await expect(futureTrend.locator("tbody tr").last().getByRole("link")).toHaveAttribute("href", new RegExp(`miesiac=${month}#`));
   await expect(page.getByLabel("Opis wydatku")).toHaveCount(0);
   await expect(food).toHaveValue("0,00");
   await monthInput.fill(month);
@@ -57,7 +61,7 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await expect(food).toHaveValue("432,00");
   await overview.getByText("Wróć do szkicu wydatku").click();
   await expect(page.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
-  await expect(page.getByLabel("Kategoria")).toHaveValue("food");
+  await expect(page.getByLabel("Kategoria", { exact: true })).toHaveValue("food");
   await page.getByRole("button", { name: "Zapisz wydatek" }).click();
   const expenseAmount = page.getByLabel("Kwota w PLN");
   await expect(expenseAmount).toBeFocused();
@@ -228,5 +232,90 @@ test("zwrot wcześniejszego zakupu liczy się w miesiącu zwrotu, a błędny wpi
     await page.reload();
     await expect(netSpent).toHaveText(amount(-30));
     await expect(row.getByText("Anuluj błędny wpis", { exact: true })).toHaveCount(0);
+    const trend = page.getByRole("region", { name: "Trend wydatków netto" });
+    const currentRow = trend.getByRole("row").filter({ hasText: "W trakcie" });
+    await expect(currentRow).toContainText(amount(-30));
+    await trend.getByLabel("Kategoria trendu").selectOption("food");
+    await expect(currentRow.getByRole("cell")).toHaveText(amount(0));
+    await expect(trend.getByText("Brak zapisów")).toHaveCount(5);
   });
+});
+
+test("cel oszczędzania oddziela plan, rezerwację i zakup", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNewHouseholdBudget(page);
+
+  const pool = page.getByRole("region", { name: "Wspólna pula" });
+  const goals = page.getByRole("region", { name: "Cele oszczędzania" });
+  const poolAmount = (label: string) => pool.locator("dl > div").filter({ hasText: label }).locator("dd");
+  await pool.getByRole("link", { name: "Cele oszczędzania" }).click();
+  await goals.getByText("Dodaj cel", { exact: true }).click();
+  const create = goals.getByRole("form", { name: "Dodaj cel" });
+  await create.getByLabel("Nazwa celu").fill("Wyjazd");
+  await create.getByLabel("Kwota docelowa w PLN").fill("500");
+  await create.getByRole("button", { name: "Utwórz cel" }).click();
+
+  const goal = goals.getByRole("listitem", { name: "Wyjazd" });
+  const goalAmount = (label: string) => goal.locator("dl > div").filter({ hasText: label }).locator("dd");
+  await expect(goal.getByRole("heading", { name: "Wyjazd" })).toBeVisible();
+  await goal.getByText("Zaplanuj odłożenie", { exact: true }).click();
+  const plan = goal.getByRole("form", { name: "Zaplanuj odłożenie" });
+  await plan.getByLabel("Plan odkładania w PLN").fill("150");
+  await plan.getByRole("button", { name: "Zapisz plan odkładania" }).click();
+  await expect(plan.getByRole("status")).toHaveText("Zapisano plan odkładania.");
+  await expect(goalAmount("Plan ·")).toHaveText(amount(150));
+  await expect(goalAmount("Zarezerwowano")).toHaveText(amount(0));
+  await expect(poolAmount("Bieżące saldo")).toHaveText(amount(0));
+  await expect(page.getByLabel("Podsumowanie planu").getByText("Plan odkładania na cele")).toBeVisible();
+
+  await pool.getByText("Dodaj wpłatę", { exact: true }).click();
+  await pool.getByLabel("Kwota wpłaty w PLN").fill("250");
+  await pool.getByRole("button", { name: "Zapisz wpłatę" }).click();
+  await expect(poolAmount("Bieżące saldo")).toHaveText(amount(250));
+  await goal.getByText("Zarządzaj rezerwacją", { exact: true }).click();
+  const reservation = goal.getByRole("form", { name: "Zarządzaj rezerwacją" });
+  await reservation.getByLabel("Kwota rezerwacji w PLN").fill("260");
+  await reservation.getByRole("button", { name: "Zapisz rezerwację" }).click();
+  await expect(reservation.getByLabel("Kwota rezerwacji w PLN")).toBeFocused();
+  await expect(reservation.getByLabel("Kwota rezerwacji w PLN")).toHaveAccessibleDescription(/Dostępna kwota w puli jest mniejsza/);
+  await reservation.getByLabel("Kwota rezerwacji w PLN").fill("100");
+  await reservation.getByRole("button", { name: "Zapisz rezerwację" }).click();
+  await expect(reservation.getByRole("status")).toHaveText("Zarezerwowano środki na cel.");
+  await expect(goalAmount("Zarezerwowano")).toHaveText(amount(100));
+  await expect(poolAmount("Bieżące saldo")).toHaveText(amount(250));
+  await expect(poolAmount("Dostępne na zakupy")).toHaveText(amount(150));
+  const monthSummary = page.getByRole("region", { name: "Podsumowanie miesiąca" });
+  const spending = monthSummary.locator("dl > div").filter({ hasText: "Wydatki netto" }).locator("dd");
+  await expect(spending).toHaveText(amount(0));
+
+  await monthSummary.getByText("Dodaj wydatek", { exact: true }).click();
+  const purchase = page.getByRole("form", { name: "Dodaj wydatek" });
+  await purchase.getByLabel("Opis wydatku").fill("Bilety na wyjazd");
+  await purchase.getByLabel("Kwota w PLN").fill("160");
+  await purchase.getByLabel("Kategoria").selectOption("transport");
+  await purchase.getByLabel("Źródło płatności").selectOption("pool");
+  await purchase.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(purchase.getByRole("alert")).toContainText("W puli brakuje środków dostępnych");
+
+  await purchase.getByLabel("Źródło płatności").selectOption("goal");
+  await purchase.getByLabel("Cel oszczędzania").selectOption({ label: `Wyjazd · ${amount(100)}` });
+  await purchase.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(purchase.getByLabel("Cel oszczędzania")).toHaveAccessibleDescription(/zarezerwowano mniej/);
+  await expect(goalAmount("Zarezerwowano")).toHaveText(amount(100));
+  await purchase.getByLabel("Kwota w PLN").fill("80");
+  await purchase.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(spending).toHaveText(amount(80));
+  await expect(goalAmount("Zarezerwowano")).toHaveText(amount(20));
+  await expect(poolAmount("Bieżące saldo")).toHaveText(amount(170));
+  await expect(poolAmount("Dostępne na zakupy")).toHaveText(amount(150));
+
+  await reservation.getByLabel("Operacja").selectOption("release");
+  await reservation.getByLabel("Kwota rezerwacji w PLN").fill("20");
+  await reservation.getByRole("button", { name: "Zwolnij rezerwację" }).click();
+  await expect(reservation.getByRole("status")).toHaveText("Środki wróciły do dostępnej puli.");
+  await expect(spending).toHaveText(amount(80));
+  await expect(goalAmount("Zarezerwowano")).toHaveText(amount(0));
+  await expect(poolAmount("Dostępne na zakupy")).toHaveText(amount(170));
+  await expect(goalAmount("Plan ·")).toHaveText(amount(150));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

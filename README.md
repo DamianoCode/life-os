@@ -42,11 +42,23 @@ Tabela „Wydatki a plan” pokazuje limit, wydatki netto i różnicę w każdej
 - Przy zakupie wybierz „Zarejestruj zwrot” i podaj kwotę oraz dzień otrzymania zwrotu od sprzedawcy. Możesz zapisać kilka zwrotów do łącznej kwoty zakupu. Koszt spada w miesiącu otrzymania zwrotu. Zapis wpływu do puli zwiększa jej saldo, a zwrot do prywatnego płatnika pozostawia saldo bez zmian. Miesiąc bez zakupów może pokazać ujemne wydatki netto.
 - Przy omyłkowym zakupie bez zwrotów wybierz „Anuluj błędny wpis” i podaj powód. Anulowanie odwraca koszt w miesiącu zakupu i przywraca środki, jeżeli zakup obciążył pulę. Oryginał pozostaje w historii z powodem anulowania. Poprawny zakup możesz zapisać jako nowy wpis.
 
+## Trend wydatków netto
+
+Pod „Wydatki a plan” znajdziesz sześć miesięcy wydatków netto gospodarstwa. Wybierz kategorię lub „Razem”, a pod wykresem odczytasz dokładne kwoty i otworzysz porównanie wydatków z planem dla konkretnego miesiąca. Trend kończy się na wybranym miesiącu, a przy planie na przyszłość na bieżącym miesiącu oznaczonym jako „W trakcie”.
+
+Zakup liczy się w miesiącu zakupu, zwrot w miesiącu otrzymania, a anulowanie odwraca koszt w miesiącu zakupu. Zakup za 120 zł w listopadzie i zwrot 40 zł w grudniu dają 120 zł w listopadzie i −40 zł w grudniu. Miesiąc bez operacji ma etykietę „Brak zapisów”. Zakup w całości anulowany daje 0 zł.
+
 ## Wspólna pula
 
 W sekcji „Wspólna pula” wybierz „Dodaj wpłatę” i zapisz kwotę, datę oraz osobę, która wpłaciła pieniądze. Zobaczysz sumę wpłat w wybranym miesiącu oraz bieżące saldo gospodarstwa obejmujące wszystkie miesiące. Budżet miesięczny przechowuje planowane wpłaty osobno.
 
-Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Przy niewystarczającym saldzie zapis jest odrzucany. Zakup opłacony prywatnie wlicza się do wydatków i pozostawia saldo puli bez zmian.
+Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Przy niewystarczającej kwocie dostępnej na zakupy zapis jest odrzucany. Zakup opłacony prywatnie wlicza się do wydatków i pozostawia saldo puli bez zmian.
+
+## Cele oszczędzania
+
+1. W sekcji „Cele oszczędzania” dodaj cel z nazwą i kwotą docelową. Wybierz miesiąc i użyj „Zaplanuj odłożenie”. Kwota odkładania jest uwzględniana w podsumowaniu planu wybranego miesiąca.
+2. Po wpłacie do wspólnej puli wybierz „Zarządzaj rezerwacją”. Zarezerwowana kwota zwiększa postęp celu i zmniejsza środki dostępne na zwykłe zakupy. Całkowite saldo puli pozostaje takie samo. Z tej samej sekcji możesz zwolnić rezerwację.
+3. Przy zakupie finansowanym z celu wybierz źródło „Z rezerwacji na cel” i wskaż cel. Zapis zakupu jednocześnie zmniejsza rezerwację i saldo puli. Zwrot lub anulowanie takiego zakupu przywraca środki do części dostępnej na zakupy.
 
 ## Co obejmuje wersja 0.1.0
 
@@ -55,7 +67,7 @@ Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Pr
 - Zadanie dziedziczy widoczność z listy. Na start przypada jedna lista na konto i jedna na gospodarstwo. Aplikacja weryfikuje zakres na serwerze, a PostgreSQL dodatkowo stosuje Row-Level Security. Zmiana statusu nie zmienia właściciela ani listy.
 - Ekran nawiązuje do Rytmu II. Szczegóły wyglądu całej aplikacji pozostają do ustalenia.
 
-Wersja służy do pracy lokalnej. Plan tygodnia i wykresy trendu pozostają w projekcie UI. Przed pilotażem z danymi osobistymi potrzebne są reset hasła i weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
+Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pilotażem z danymi osobistymi potrzebne są reset hasła i weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Weryfikacja
 
@@ -71,22 +83,5 @@ pnpm run test:e2e
 Testy integracyjne i przeglądarkowe wymagają zmigrowanej bazy i tworzą fikcyjne konta oraz zadania. Użyj bazy przeznaczonej na testy. Test zaproszeń w Playwright wymaga też działającego Mailpit. Domyślne API skrzynki to `http://127.0.0.1:8025`; przy innym porcie ustaw `MAILPIT_API_URL` w środowisku testów. Zwolnij port 3000, ponieważ Playwright uruchamia zbudowaną aplikację.
 
 Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izolację od obcego gospodarstwa, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji. Sprawdza też odebranie członkostwa przy ważnej sesji i czyszczenie kontekstu użytkownika po transakcji.
-
-## Następny etap
-
-### Trend wydatków netto z sześciu miesięcy
-
-W budżecie gospodarstwa, pod „Wydatki a plan”, pojawi się wykres słupkowy z widokiem „Razem” i filtrem kategorii. Pod wykresem będą dokładne kwoty i linki do szczegółów miesięcy.
-
-- Trend obejmie sześć miesięcy kalendarzowych do wybranego miesiąca włącznie. Przy oglądaniu planu na przyszłość okres zakończy się na bieżącym miesiącu, oznaczonym jako „W trakcie”.
-- Wykres i podsumowanie miesięczne będą liczyć wydatki netto według tych samych zasad. Zakup liczy się w miesiącu zakupu, zwrot w miesiącu otrzymania, a anulowanie odwraca koszt w miesiącu zakupu. Zakup za 120 zł w listopadzie i zwrot 40 zł w grudniu dają 120 zł w listopadzie i −40 zł w grudniu.
-- Miesiąc bez operacji ma etykietę „Brak zapisów”. Zakup w całości anulowany daje 0 zł. Miesiąc z samymi zwrotami ma słupek poniżej zera.
-- Jedno zapytanie pobierze sumy miesięczne dla wybranego gospodarstwa z kontrolą aktywnego członkostwa. Obliczenia pozostaną w groszach. Porównanie z limitami pozostanie w tabeli miesięcznej. Prognozy i eksport są poza zakresem tego PR-a.
-
-#### Warunki odbioru
-
-- [ ] Kwota dla każdego miesiąca i kategorii zgadza się z widokiem miesiąca.
-- [ ] Testy obejmują zwrot między miesiącami, anulowanie, kwotę ujemną, brak zapisów i przejście z grudnia na styczeń.
-- [ ] Test przeglądarkowy obejmuje filtr kategorii, przejście do szczegółów miesiąca oraz dostęp na dwóch kontach przed i po odebraniu członkostwa.
 
 [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) · [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) · [Prototyp Rytm II z historią budżetu](https://chatgpt.com/library?file_id=libfile_efcc1ae5fd4c8191a7710a699a114472&account_id=personal)

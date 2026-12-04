@@ -161,6 +161,25 @@ button:disabled { cursor: wait; opacity: .7; }
 .expense-table tbody th { font-weight: 500; }
 .expense-table tfoot td { font-weight: 650; }
 .expense-table-wrap + .expense-hint { margin-top: .6rem; }
+.expense-trend-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .65rem 1rem; }
+.expense-trend-heading label { min-width: 10rem; }
+.expense-trend-chart {
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  height: 7rem; margin: 1.15rem 0 2.25rem 1.1rem; font-size: .8rem; color: var(--muted);
+}
+.expense-trend-zero {
+  position: absolute; z-index: 1; left: -1.1rem; right: 0; display: flex; align-items: center;
+  gap: .4rem; pointer-events: none; transform: translateY(-50%);
+}
+.expense-trend-zero::after { content: ""; flex: 1; border-top: 1px solid var(--control-line); }
+.expense-trend-column { position: relative; text-align: center; }
+.expense-trend-bar {
+  position: absolute; left: 50%; width: min(60%, 3.25rem); min-height: 1px;
+  transform: translateX(-50%); background: var(--accent);
+}
+.expense-trend-bar-negative { background: var(--muted); }
+.expense-trend-month { position: absolute; inset: calc(100% + .35rem) 0 auto; }
+.expense-trend-current { display: inline-block; margin-inline-start: .55rem; color: var(--muted); font-size: .8rem; }
 .expense-over-limit { color: var(--error); font-weight: 650; }
 .expense-list { list-style: none; margin: .45rem 0 0; padding: 0; }
 .expense-list > li { border-top: 1px solid var(--line); padding-block: .6rem; scroll-margin-top: 1rem; }
@@ -182,6 +201,17 @@ button:disabled { cursor: wait; opacity: .7; }
 .budget-planning { border-top: 1px solid var(--line); margin-top: 2.25rem; padding-top: 1.25rem; }
 .budget-planning > h2 { scroll-margin-top: 1rem; }
 .budget-planning > .expense-hint { overflow-wrap: anywhere; }
+.savings-goal-list { list-style: none; padding: 0; margin: .85rem 0 0; }
+.budget-planning > .budget-actions > .form-notice { align-self: center; }
+.savings-goal-list > li { border-top: 1px solid var(--line); padding-block: .9rem; }
+.savings-goal-list h3 { margin: 0 0 .45rem; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.savings-progress {
+  display: block; width: min(100%, 22rem); height: .45rem; margin-top: .65rem;
+  appearance: none; border: 0; background: var(--soft); color: var(--accent);
+}
+.savings-progress::-webkit-progress-bar { background: var(--soft); }
+.savings-progress::-webkit-progress-value { background: var(--accent); }
+.savings-progress::-moz-progress-bar { background: var(--accent); }
 
 @media (max-width: 42rem) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }

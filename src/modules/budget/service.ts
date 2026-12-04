@@ -4,8 +4,11 @@ import { budgetLines, budgetMonths, monthlyContributionPlans } from "../../db/bu
 import { listExpenseAdjustments, listMonthExpenses, type ExpenseAdjustmentRow } from "./expenses";
 import { categoryCodes, type CategoryCode } from "./plan";
 import { readHouseholdPool } from "./pool";
+import { BudgetAccessError } from "./access";
+import { readExpenseTrendInTransaction } from "./trend";
+import { readSavingsGoals } from "./savings";
 
-export class BudgetAccessError extends Error {}
+export { BudgetAccessError } from "./access";
 export class BudgetConflictError extends Error {}
 
 type Member = { userId: string; name: string };
@@ -25,7 +28,7 @@ async function getMembers(tx: AppTransaction, householdId: string) {
   return rows;
 }
 
-export function readBudgetPlan(userId: string, { householdId, month }: PlanScope) {
+export function readBudgetPlan(userId: string, { householdId, month, currentMonth }: PlanScope & { currentMonth?: string }) {
   return asUser(userId, async (tx) => {
     const members = await getMembers(tx, householdId);
     const date = `${month}-01`;
@@ -46,6 +49,8 @@ export function readBudgetPlan(userId: string, { householdId, month }: PlanScope
     }
     const pool = await readHouseholdPool(tx, householdId, month);
     if (!pool) throw new BudgetAccessError();
+    const trend = currentMonth ? await readExpenseTrendInTransaction(tx, { householdId, month, currentMonth }) : null;
+    const savings = await readSavingsGoals(tx, householdId, month);
 
     return {
       revision: plan?.revision ?? 0,
@@ -59,6 +64,8 @@ export function readBudgetPlan(userId: string, { householdId, month }: PlanScope
       expenses: expenses.map((expense) => ({ ...expense, adjustments: adjustmentsByExpense.get(expense.id) ?? [] })),
       monthAdjustments: adjustments.filter((adjustment) => adjustment.date.slice(0, 7) === month),
       pool,
+      trend,
+      savings,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

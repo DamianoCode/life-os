@@ -28,6 +28,8 @@ export const ledgerAccounts = pgTable("ledger_accounts", {
   kind: ledgerAccountKind("kind").notNull(),
   participantUserId: text("participant_user_id"),
   balanceMinor: numeric("balance_minor"),
+  // Part of the shared cash balance held for savings goals; ordinary pool purchases cannot spend it.
+  reservedMinor: numeric("reserved_minor"),
 }, (table) => [
   primaryKey({ columns: [table.householdId, table.accountKey] }),
   check("ledger_account_identity", sql`
@@ -37,8 +39,9 @@ export const ledgerAccounts = pgTable("ledger_accounts", {
     OR (${table.kind}::text = 'shared_cash' AND ${table.participantUserId} IS NULL AND ${table.accountKey} = 'shared_cash')
   `),
   check("ledger_account_balance", sql`
-    (${table.kind}::text = 'shared_cash' AND ${table.balanceMinor} IS NOT NULL AND ${table.balanceMinor} >= 0)
-    OR (${table.kind}::text <> 'shared_cash' AND ${table.balanceMinor} IS NULL)
+    (${table.kind}::text = 'shared_cash' AND ${table.balanceMinor} IS NOT NULL AND ${table.reservedMinor} IS NOT NULL
+      AND ${table.reservedMinor} >= 0 AND ${table.balanceMinor} >= ${table.reservedMinor})
+    OR (${table.kind}::text <> 'shared_cash' AND ${table.balanceMinor} IS NULL AND ${table.reservedMinor} IS NULL)
   `),
 ]);
 

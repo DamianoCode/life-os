@@ -3,13 +3,15 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { getExpenseComparison } from "@/modules/budget/comparison";
 import { formatAmount, formatMonth, householdDay, monthSchema } from "@/modules/budget/plan";
 import { BudgetAccessError, readBudgetPlan } from "@/modules/budget/service";
 import { LogOutButton } from "../forms";
 import { BudgetForm } from "./budget-form";
 import { ExpenseForm } from "./expense-form";
-import { ExpenseOverview, getExpenseComparison } from "./expense-overview";
+import { ExpenseOverview } from "./expense-overview";
 import { PoolContributionForm } from "./pool-contribution-form";
+import { SavingsGoals } from "./savings-goals";
 
 export const metadata = { title: "Plan budżetu" };
 
@@ -24,17 +26,20 @@ export default async function BudgetPage({ searchParams }: {
   const parsedMonth = monthSchema.safeParse(query.miesiac);
   const today = householdDay();
   const month = parsedMonth.success ? parsedMonth.data : today.slice(0, 7);
+  const currentMonth = today.slice(0, 7);
   const households = (await auth.api.listOrganizations({ headers: requestHeaders }))
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
-  const budget = household ? await readBudgetPlan(session.user.id, { householdId: household.id, month }).catch((error: unknown) => {
+  const budget = household ? await readBudgetPlan(session.user.id, { householdId: household.id, month, currentMonth }).catch((error: unknown) => {
     if (error instanceof BudgetAccessError) return null;
     throw error;
   }) : null;
   const totals = budget && getExpenseComparison(budget);
-  const future = month > today.slice(0, 7);
+  const future = month > currentMonth;
   const monthLabel = formatMonth(month);
   const planAction = budget?.revision ? "Edytuj plan" : "Utwórz plan";
+  const reserved = budget?.savings.reduce((total, goal) => total + goal.reservedMinor, 0n) ?? 0n;
+  const planned = budget?.savings.reduce((total, goal) => total + goal.plannedMinor, 0n) ?? 0n;
 
   return (
     <>
@@ -57,7 +62,7 @@ export default async function BudgetPage({ searchParams }: {
             </nav>
           )}
         </div>
-        {household && budget && totals ? (
+        {household && budget && totals && budget.trend ? (
           <>
             <div className="budget-period">
               <div className="budget-period-name"><h2>{household.name}</h2><p>{monthLabel}</p></div>
@@ -84,7 +89,7 @@ export default async function BudgetPage({ searchParams }: {
                 {!future && (
                   <ExpenseForm key={`${session.user.id}:${household.id}:${month}`} householdId={household.id} month={month} today={today}
                     requestKey={randomUUID()} payers={budget.contributions.map(({ userId, name }) => ({ userId, name }))}
-                    currentUserId={session.user.id} />
+                    currentUserId={session.user.id} goals={budget.savings} />
                 )}
                 <a className="secondary budget-plan-link" href="#budget-plan-heading">{planAction}</a>
               </div>
@@ -96,24 +101,32 @@ export default async function BudgetPage({ searchParams }: {
               <h2 id="budget-pool-heading">Wspólna pula</h2>
               <dl className="budget-month-amounts">
                 <div><dt>Bieżące saldo</dt><dd>{formatAmount(budget.pool.balance)}</dd></div>
+                {budget.savings.length > 0 && <>
+                  <div><dt>Zarezerwowano na cele</dt><dd>{formatAmount(reserved)}</dd></div>
+                  <div><dt>Dostępne na zakupy</dt><dd>{formatAmount(budget.pool.balance - reserved)}</dd></div>
+                </>}
                 <div><dt>Wpłaty w wybranym miesiącu</dt><dd>{formatAmount(budget.pool.monthContributions)}</dd></div>
               </dl>
-              {!future && (
-                <div className="budget-actions">
+              <div className="budget-actions">
+                {!future && (
                   <PoolContributionForm key={`${session.user.id}:${household.id}:${month}`} householdId={household.id}
                     month={month} today={today} requestKey={randomUUID()} currentUserId={session.user.id}
                     members={budget.contributions.map(({ userId, name }) => ({ userId, name }))} />
-                </div>
-              )}
+                )}
+                <a className="section-link" href="#savings-heading">Cele oszczędzania</a>
+              </div>
             </section>
             <div className="budget-expenses">
               <ExpenseOverview householdId={household.id} month={month} today={today} expenses={budget.expenses}
-                monthAdjustments={budget.monthAdjustments} revision={budget.revision} totals={totals} />
+                monthAdjustments={budget.monthAdjustments} revision={budget.revision} totals={totals} trend={budget.trend} />
             </div>
+            <SavingsGoals key={`${session.user.id}:${household.id}`} householdId={household.id} month={month}
+              goals={budget.savings} availableMinor={budget.pool.balance - reserved} />
             <section className="budget-planning" aria-labelledby="budget-plan-heading">
               <h2 id="budget-plan-heading" tabIndex={-1}>{planAction}</h2>
               <p className="expense-hint">{monthLabel} · {household.name}</p>
               <BudgetForm key={`${session.user.id}:${household.id}:${month}`} userId={session.user.id} householdId={household.id} month={month}
+                plannedSavings={planned}
                 plan={{ revision: budget.revision, limits: budget.limits, contributions: budget.contributions,
                   formerContributions: budget.formerContributions }} />
             </section>
