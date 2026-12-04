@@ -103,6 +103,8 @@ button:disabled { cursor: wait; opacity: .7; }
 .login-panel { width: min(100%, 25rem); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: clamp(1.25rem, 5vw, 2.25rem); }
 .login-panel h1 { font-size: 2rem; margin-block: 1rem 1.35rem; }
 .login-switch { margin-top: .8rem; width: 100%; }
+.login-panel a.login-switch { width: fit-content; }
+.login-recovery-link { justify-self: start; font-size: .9rem; }
 .invitation-copy { margin-bottom: .95rem; color: var(--muted); overflow-wrap: anywhere; }
 .invitation-footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .95rem; }
 .invitation-footer a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: .5rem; text-decoration: underline; }

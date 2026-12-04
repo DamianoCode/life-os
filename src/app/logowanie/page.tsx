@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { invitationIdSchema, invitationPath } from "@/modules/households/invitation-link";
 import { LoginForm } from "./login-form";
+import { recoveryPaths } from "./recovery-paths";
 
 export default async function LoginPage({ searchParams }: {
   searchParams: Promise<{ zaproszenie?: string | string[] }>;
@@ -12,12 +13,6 @@ export default async function LoginPage({ searchParams }: {
   const session = await auth.api.getSession({ headers: await headers() });
   if (session) redirect(returnTo);
 
-  return (
-    <main className="login-screen">
-      <section className="login-panel">
-        <p className="wordmark">Life OS</p>
-        <LoginForm returnTo={returnTo} fromInvitation={invite.success} />
-      </section>
-    </main>
-  );
+  return <LoginForm returnTo={returnTo} fromInvitation={invite.success}
+    recoveryPath={recoveryPaths(invite.data).request} />;
 }
