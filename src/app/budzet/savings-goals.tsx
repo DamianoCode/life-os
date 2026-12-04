@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { formatAmount, formatMonth } from "@/modules/budget/plan";
 import type { SavingsGoal } from "@/modules/budget/savings";
-import { goalForecast } from "@/modules/budget/summary";
+import { goalForecast, shiftMonth } from "@/modules/budget/summary";
 import { SavingsGoalForm } from "./savings-goal-form";
 
 const milestones = [
@@ -43,7 +43,10 @@ export function GoalJar({ id, percent }: { id: string; percent: number }) {
 export function SavingsGoals({ householdId, month, currentMonth, goals, availableMinor }: {
   householdId: string;
   month: string;
-  /** Reservations are today's state, so the forecast counts from the current month, never from a past one. */
+  /**
+   * Reservations are today's state and already include what was set aside this month, so the forecast is shown only
+   * for the current month and counts that month's plan from the next month on.
+   */
   currentMonth: string;
   goals: SavingsGoal[];
   availableMinor: bigint;
@@ -67,7 +70,7 @@ export function SavingsGoals({ householdId, month, currentMonth, goals, availabl
           {goals.map((goal) => {
             const progress = goal.reservedMinor >= goal.targetMinor ? 100 : Number(goal.reservedMinor * 10_000n / goal.targetMinor) / 100;
             const missing = goal.targetMinor - goal.reservedMinor;
-            const forecast = month < currentMonth ? null : goalForecast(missing, goal.plannedMinor, currentMonth);
+            const forecast = month === currentMonth ? goalForecast(missing, goal.plannedMinor, shiftMonth(currentMonth, 1)) : null;
             const milestone = milestones.find(({ percent }) => progress >= percent);
             return (
               <li key={goal.id} aria-labelledby={`savings-${goal.id}`}
@@ -87,8 +90,8 @@ export function SavingsGoals({ householdId, month, currentMonth, goals, availabl
                 </dl>
                 <p className="savings-goal-forecast">
                   {missing <= 0n ? "Pieniądze na ten cel są już odłożone."
-                    : forecast ? <>Brakuje {formatAmount(missing)}. Przy {formatAmount(goal.plannedMinor)} miesięcznie przewidywany termin to <strong>{formatMonth(forecast)}</strong>.</>
-                    : month < currentMonth ? <>Brakuje {formatAmount(missing)}.</>
+                    : forecast ? <>Brakuje {formatAmount(missing)}. Przy {formatAmount(goal.plannedMinor)} miesięcznie od przyszłego miesiąca przewidywany termin to <strong>{formatMonth(forecast)}</strong>.</>
+                    : month !== currentMonth ? <>Brakuje {formatAmount(missing)}.</>
                     : <>Brakuje {formatAmount(missing)}. Zaplanuj odłożenie, a pokażemy, kiedy osiągniecie cel.</>}
                 </p>
                 <div className="savings-goal-actions">
