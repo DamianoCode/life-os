@@ -10,6 +10,8 @@ import { Money } from "../money";
 import { barShare } from "@/modules/budget/summary";
 import { ExpenseAdjustmentForm } from "./expense-adjustment-form";
 import { ExpenseRow } from "./expense-row";
+import { isCanceled, matchesFilter, matchesRefundFilter, netAmount, type ExpenseFilter } from "./expense-filter";
+export { parseExpenseFilter, type ExpenseFilter } from "./expense-filter";
 import { ExpenseTrend } from "./expense-trend";
 
 const dayFormat = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -64,8 +66,6 @@ function sourceLabel(payerName: string | null, goalTitle: string | null = null) 
   return payerName ?? (goalTitle ? `Z celu: ${goalTitle}` : "Ze wspólnej puli");
 }
 
-export type ExpenseFilter = { kind: "all" } | { kind: "pool" } | { kind: "payer"; name: string };
-
 const weekdayFormat = new Intl.DateTimeFormat("pl-PL", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 function PayerAvatar({ payerName, goalTitle, payers }: { payerName: string | null; goalTitle: string | null; payers: string[] }) {
@@ -84,12 +84,6 @@ function PayerAvatar({ payerName, goalTitle, payers }: { payerName: string | nul
       </svg>
     </span>
   );
-}
-
-function matchesFilter(expense: { payerName: string | null }, filter: ExpenseFilter) {
-  if (filter.kind === "all") return true;
-  if (filter.kind === "pool") return expense.payerName === null;
-  return expense.payerName === filter.name;
 }
 
 function AdjustmentNotes({ expense, month }: { expense: BudgetPlan["expenses"][number]; month: string }) {
@@ -203,29 +197,30 @@ export function ExpenseHistory({ householdId, month, today, expenses, monthAdjus
   }) {
   // Events for purchases from this month are already shown on the purchase row. Cancellations take effect
   // on the purchase date, so only refunds can reach this month from an earlier purchase.
-  const earlierPurchaseRefunds = monthAdjustments.filter(({ kind, expenseDate }) => kind === "refund" && !expenseDate.startsWith(month));
+  const earlierPurchaseRefunds = monthAdjustments.filter(({ kind, expenseDate }) => kind === "refund" && !expenseDate.startsWith(month))
+    .filter((refund) => matchesRefundFilter(refund, filter));
   const filterHref = (value?: string) =>
     `/budzet?dom=${encodeURIComponent(householdId)}&miesiac=${month}${value ? `&platnik=${encodeURIComponent(value)}` : ""}#expense-history`;
   const payerNames = [...new Set([...payers, ...expenses.flatMap(({ payerName }) => payerName ? [payerName] : [])])];
+  // Counts leave out entries cancelled as mistakes; the rows stay listed with their "Anulowany" badge.
+  const count = (target: ExpenseFilter) => expenses.filter((expense) => !isCanceled(expense) && matchesFilter(expense, target)).length;
   const filters = [
-    { key: "all", label: "Wszystkie", href: filterHref(), count: expenses.length, current: filter.kind === "all" },
+    { key: "all", label: "Wszystkie", href: filterHref(), count: count({ kind: "all" }), current: filter.kind === "all" },
     ...payerNames.map((name) => ({
-      key: `payer:${name}`, label: name, href: filterHref(name),
-      count: expenses.filter((expense) => expense.payerName === name).length,
-      current: filter.kind === "payer" && filter.name === name,
+      key: `payer:${name}`, label: name, href: filterHref(`osoba:${name}`),
+      count: count({ kind: "payer", name }), current: filter.kind === "payer" && filter.name === name,
     })),
-    { key: "pool", label: "Wspólna pula", href: filterHref("pula"), count: expenses.filter(({ payerName }) => payerName === null).length,
-      current: filter.kind === "pool" },
-  ].filter(({ count, key }) => key === "all" || count > 0);
+    { key: "pool", label: "Wspólna pula", href: filterHref("pula"), count: count({ kind: "pool" }), current: filter.kind === "pool" },
+    { key: "goal", label: "Z celów", href: filterHref("cel"), count: count({ kind: "goal" }), current: filter.kind === "goal" },
+  ].filter(({ count, key, current }) => key === "all" || current || count > 0);
   const visible = expenses.filter((expense) => matchesFilter(expense, filter));
   const days: { date: string; items: typeof expenses; total: bigint }[] = [];
   for (const expense of visible) {
-    const canceled = expense.adjustments.some(({ kind }) => kind === "cancellation");
     const last = days.at(-1);
     const day = last?.date === expense.expenseDate ? last : { date: expense.expenseDate, items: [], total: 0n };
     if (day !== last) days.push(day);
     day.items.push(expense);
-    if (!canceled) day.total += expense.amountMinor;
+    day.total += netAmount(expense);
   }
   return (
     <div className="expense-overview" data-tab="wydatki">
@@ -252,7 +247,7 @@ export function ExpenseHistory({ householdId, month, today, expenses, monthAdjus
             </h3>
             <ul className="expense-list">
               {items.map((expense) => {
-                const canceled = expense.adjustments.some(({ kind }) => kind === "cancellation");
+                const canceled = isCanceled(expense);
                 const refunded = expense.adjustments.reduce((total, item) => total + (item.kind === "refund" ? item.amountMinor : 0n), 0n);
                 const remaining = canceled ? 0n : expense.amountMinor - refunded;
                 return (

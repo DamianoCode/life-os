@@ -12,7 +12,7 @@ import { BudgetForm } from "./budget-form";
 import { BudgetTabs } from "./budget-tabs";
 import { budgetViews, type BudgetView } from "./budget-views";
 import { ExpenseForm } from "./expense-form";
-import { CategoryComparison, ExpenseHistory } from "./expense-overview";
+import { CategoryComparison, ExpenseHistory, parseExpenseFilter } from "./expense-overview";
 import { MonthPicker } from "./month-picker";
 import { ArrowIcon, MonthStatus } from "./month-status";
 import { GoalsMini, PlanCard, PoolCard, TrendMini } from "./overview-cards";
@@ -71,7 +71,7 @@ export default async function BudgetPage({ searchParams }: {
       <main className="page budget-page">
         {household && budget && totals && budget.trend ? (
           <BudgetTabs initialView={view} navigationKey={`${household.id}:${month}:${payerFilter ?? ""}`}
-            expenseCount={budget.expenses.length} planWarning={budget.revision > 0 && (balance ?? 0n) < 0n} canAdd={!future}
+            expenseCount={budget.expenses.filter(({ adjustments }) => !adjustments.some(({ kind }) => kind === "cancellation")).length} planWarning={budget.revision > 0 && (balance ?? 0n) < 0n} canAdd={!future}
             hrefs={Object.fromEntries(budgetViews.map((name) => [name, viewHref(household.id, name)])) as Record<BudgetView, string>}
             header={<>
               <div className="page-title">
@@ -112,7 +112,7 @@ export default async function BudgetPage({ searchParams }: {
             </div>
             <ExpenseHistory householdId={household.id} month={month} today={today} expenses={budget.expenses}
               monthAdjustments={budget.monthAdjustments} trend={budget.trend} payers={payers.map(({ name }) => name)}
-              filter={payerFilter === undefined ? { kind: "all" } : payerFilter === "pula" ? { kind: "pool" } : { kind: "payer", name: payerFilter }} />
+              filter={parseExpenseFilter(payerFilter)} />
             <div className="budget-goals-view" data-tab="cele">
               <section className="panel budget-pool" aria-labelledby="budget-pool-heading">
                 <h2 id="budget-pool-heading">Wspólna pula</h2>

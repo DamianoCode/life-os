@@ -341,6 +341,9 @@ test("cel oszczędzania oddziela plan, rezerwację i zakup", async ({ page }) =>
   await closeExpenseSheet(page);
   await openTab(page, "Wydatki");
   await expect(page.getByRole("region", { name: "Wydatki miesiąca", includeHidden: true }).getByText(/Z celu: Wyjazd/)).toBeVisible();
+  const payerFilters = page.getByRole("navigation", { name: "Kto zapłacił" });
+  await expect(payerFilters.getByRole("link", { name: /^Z celów/ })).toContainText("1");
+  await expect(payerFilters.getByRole("link", { name: /^Wspólna pula/ })).toHaveCount(0);
   await expect(goalAmount("Zarezerwowano")).toHaveText(amount(20));
   await expect(poolAmount("Bieżące saldo")).toHaveText(amount(170));
   await expect(poolAmount("Dostępne na zakupy")).toHaveText(amount(150));
