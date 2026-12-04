@@ -32,7 +32,8 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 - Każde gospodarstwo ma jedną wspólną pulę. Rzeczywiste wpłaty zwiększają jej saldo, a zakupy z puli je zmniejszają. Bieżące saldo obejmuje wszystkie miesiące, niezależnie od wyświetlanego planu.
 - Aktywni domownicy mogą zapisać zwrot od sprzedawcy do pierwotnego źródła płatności. Zwrot obniża wydatki w miesiącu otrzymania. Anulowanie omyłkowego zakupu bez zwrotów odwraca koszt w miesiącu zakupu i zachowuje powód w historii. Obie operacje dopisują zdarzenia do księgi.
 - Trend wydatków netto obejmuje sześć miesięcy i można go filtrować według kategorii. Domownicy mogą planować odkładanie na wspólne cele i rezerwować na nie środki ze wspólnej puli. Plan tygodnia pozostaje w prototypie.
-- Pilotaż z danymi osobistymi wymaga obsługi resetu hasła i weryfikacji konfiguracji hostingu, poczty i dostępu do bazy.
+- Dostęp do konta można odzyskać jednorazowym linkiem przesłanym na adres konta. Ustawienie nowego hasła kończy dotychczasowe sesje.
+- Pilotaż z danymi osobistymi wymaga weryfikacji konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Evidence on Hand
 

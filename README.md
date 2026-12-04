@@ -25,6 +25,10 @@ Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Utwórz konto
 
 Zaproszenie wygasa po 48 godzinach, a link potwierdzający adres po godzinie. Ponowne wysłanie na ten sam adres odświeża oczekujące zaproszenie. Mailpit przechwytuje pocztę lokalnie i nie dostarcza jej na zewnętrzne adresy.
 
+## Odzyskiwanie dostępu do konta
+
+Na ekranie logowania wybierz „Nie pamiętam hasła” i podaj adres e-mail konta. Lokalnie wiadomość z linkiem znajdziesz w [Mailpit](http://localhost:8025). Link jest ważny przez godzinę i można go użyć raz. Ustaw nowe hasło o długości co najmniej 12 znaków, a następnie zaloguj się ponownie. Zapis nowego hasła kończy wszystkie dotychczasowe sesje konta.
+
 ## Miesięczny plan budżetu
 
 Z widoku gospodarstwa otwórz „Plan budżetu”, wybierz miesiąc i zapisz planowane wpłaty domowników oraz limity kategorii. Zapisany plan pokazuje sumę wpłat, sumę limitów i różnicę między nimi. Kwoty przyjmują przecinek lub kropkę i są zapisywane w groszach. Domyślny miesiąc jest liczony w strefie Europe/Warsaw.
@@ -67,7 +71,7 @@ Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Pr
 - Zadanie dziedziczy widoczność z listy. Na start przypada jedna lista na konto i jedna na gospodarstwo. Aplikacja weryfikuje zakres na serwerze, a PostgreSQL dodatkowo stosuje Row-Level Security. Zmiana statusu nie zmienia właściciela ani listy.
 - Ekran nawiązuje do Rytmu II. Szczegóły wyglądu całej aplikacji pozostają do ustalenia.
 
-Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pilotażem z danymi osobistymi potrzebne są reset hasła i weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
+Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Weryfikacja
 
@@ -80,7 +84,7 @@ pnpm exec playwright install chromium
 pnpm run test:e2e
 ```
 
-Testy integracyjne i przeglądarkowe wymagają zmigrowanej bazy i tworzą fikcyjne konta oraz zadania. Użyj bazy przeznaczonej na testy. Test zaproszeń w Playwright wymaga też działającego Mailpit. Domyślne API skrzynki to `http://127.0.0.1:8025`; przy innym porcie ustaw `MAILPIT_API_URL` w środowisku testów. Zwolnij port 3000, ponieważ Playwright uruchamia zbudowaną aplikację.
+Testy integracyjne i przeglądarkowe wymagają zmigrowanej bazy i tworzą fikcyjne konta oraz zadania. Użyj bazy przeznaczonej na testy. Testy zaproszeń i odzyskiwania konta w Playwright wymagają też działającego Mailpit. Domyślne API skrzynki to `http://127.0.0.1:8025`. Przy innym porcie ustaw `MAILPIT_API_URL` w środowisku testów. Zwolnij port 3000, ponieważ Playwright uruchamia zbudowaną aplikację.
 
 Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izolację od obcego gospodarstwa, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji. Sprawdza też odebranie członkostwa przy ważnej sesji i czyszczenie kontekstu użytkownika po transakcji.
 

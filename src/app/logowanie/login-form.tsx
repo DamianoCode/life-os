@@ -1,9 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 
-export function LoginForm({ returnTo, fromInvitation }: { returnTo: string; fromInvitation: boolean }) {
+export function LoginForm({ returnTo, fromInvitation, recoveryPath }: {
+  returnTo: string;
+  fromInvitation: boolean;
+  recoveryPath: string;
+}) {
   const [signup, setSignup] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -38,7 +43,7 @@ export function LoginForm({ returnTo, fromInvitation }: { returnTo: string; from
     <>
       <h1>{signup ? "Utwórz konto" : "Zaloguj się"}</h1>
       {fromInvitation && <p className="invitation-copy">Użyj adresu e-mail, na który wysłano zaproszenie.</p>}
-      <form className="field-stack" onSubmit={submit}>
+      <form className="field-stack" method="post" onSubmit={submit}>
         {signup && <label>Imię<input name="name" autoComplete="given-name" maxLength={64} required /></label>}
         <label>Adres e-mail<input name="email" type="email" autoComplete="email" required /></label>
         <label>
@@ -47,6 +52,7 @@ export function LoginForm({ returnTo, fromInvitation }: { returnTo: string; from
             minLength={signup ? 12 : undefined} required />
           {signup && <small>Minimum 12 znaków</small>}
         </label>
+        {!signup && <Link className="login-recovery-link section-link" href={recoveryPath}>Nie pamiętam hasła</Link>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="primary" disabled={pending}>{signup ? "Utwórz konto" : "Zaloguj się"}</button>
       </form>
