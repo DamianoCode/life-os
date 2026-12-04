@@ -1,10 +1,6 @@
-export const trendLength = 6;
+import { shiftMonth } from "./summary";
 
-function shiftMonth(month: string, offset: number) {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1));
-  return `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
-}
+export const trendLength = 6;
 
 /** Six calendar months ending with the chosen month, or with the current one when a future plan is open. */
 export function expenseTrendMonths(month: string, currentMonth: string) {

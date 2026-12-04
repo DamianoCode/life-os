@@ -5,6 +5,7 @@ import { FormMessage } from "@/app/forms";
 import { saveBudgetAction } from "@/modules/budget/actions";
 import { categoryLabels, formatAmount, inputAmount, parseAmount } from "@/modules/budget/plan";
 import type { BudgetPlan } from "@/modules/budget/service";
+import { planBalance, planBalanceLabel, sumAmounts } from "@/modules/budget/summary";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 
 function AmountInput({ field, label, value, saved, error, onChange }: {
@@ -25,10 +26,6 @@ function AmountInput({ field, label, value, saved, error, onChange }: {
       {error && <span id={errorId} className="form-error budget-field-error">{error}</span>}
     </label>
   );
-}
-
-function sumAmounts(amounts: (bigint | null)[]) {
-  return amounts.reduce<bigint | null>((sum, amount) => sum === null || amount === null ? null : sum + amount, 0n);
 }
 
 export function BudgetForm({ userId, householdId, month, plan, plannedSavings }: {
@@ -52,14 +49,15 @@ export function BudgetForm({ userId, householdId, month, plan, plannedSavings }:
   const hasChanges = Object.keys(savedValues).some((field) => values[field] !== undefined);
   const needsReview = (values.revision !== undefined && values.revision !== String(plan.revision))
     || (state.conflict && reviewedConflict !== state);
-  const contributions = sumAmounts([
+  const contributionAmounts = [
     ...contributionFields.map(({ field }) => parseAmount(values[field] ?? savedValues[field])),
     ...plan.formerContributions.map(({ plannedMinor }) => plannedMinor),
-  ]);
-  const limits = sumAmounts(limitFields.map(({ field }) => parseAmount(values[field] ?? savedValues[field])));
-  const margin = contributions === null || limits === null ? null : contributions - limits - plannedSavings;
-  const marginLabel = margin === null ? "Saldo planu" :
-    margin < 0n ? "Planowany niedobór" : margin > 0n ? "Planowana nadwyżka" : "Plan zrównoważony";
+  ];
+  const limitAmounts = limitFields.map(({ field }) => parseAmount(values[field] ?? savedValues[field]));
+  const contributions = sumAmounts(contributionAmounts);
+  const limits = sumAmounts(limitAmounts);
+  const margin = planBalance({ contributions: contributionAmounts, limits: limitAmounts, plannedSavings });
+  const marginLabel = planBalanceLabel(margin);
 
   useEffect(() => {
     if (state.notice) save({});
