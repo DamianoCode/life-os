@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { categoryCodes, categoryLabels, formatAmount, formatMonth, monthSchema, type CategoryCode } from "@/modules/budget/plan";
+import { categoryCodes, categoryLabels, formatMonth, monthSchema, type CategoryCode } from "@/modules/budget/plan";
 import type { ExpenseTrendMonth } from "@/modules/budget/trend";
+import { Money } from "../money";
 
 const shortMonth = new Intl.DateTimeFormat("pl-PL", { month: "short", timeZone: "UTC" });
 
@@ -73,7 +74,7 @@ export function ExpenseTrend({ householdId, months, currentMonth }: {
                 ) : formatMonth(month)}
                 {month === currentMonth && <span className="expense-trend-current">W trakcie</span>}
               </th>
-              <td>{amount === undefined ? "Brak zapisów" : formatAmount(amount)}</td>
+              <td>{amount === undefined ? "Brak zapisów" : <Money amount={amount} />}</td>
             </tr>
           ))}
         </tbody>

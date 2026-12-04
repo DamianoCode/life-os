@@ -36,6 +36,7 @@ test("rejestracja, prywatne i wspólne zadania, trwałość oraz widok mobilny",
   await expect(page.getByRole("button", { name: "Ukończ zadanie Zapłacić rachunek" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
+  await page.getByLabel("Menu", { exact: true }).click();
   await page.getByRole("button", { name: "Wyloguj" }).click();
   await expect(page).toHaveURL(/\/logowanie$/);
   await page.getByLabel("Adres e-mail").fill(email);

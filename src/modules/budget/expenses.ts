@@ -48,9 +48,19 @@ export async function recordExpense(userId: string, expense: ExpenseCommand) {
   });
 }
 
-export function listMonthExpenses(tx: AppTransaction, householdId: string, month: string) {
+/** Who paid each private purchase, by user id; pool and goal purchases have no entry. */
+async function readPayerIds(tx: AppTransaction, householdId: string, expenseIds: string[]) {
+  if (expenseIds.length === 0) return new Map<string, string>();
+  const { rows } = await tx.execute<{ expense_id: string; payer_user_id: string }>(sql`
+    select expense_id, payer_user_id
+    from public.read_household_expense_payers(${householdId}, ${`{${expenseIds.join(",")}}`}::uuid[])
+  `);
+  return new Map(rows.map(({ expense_id, payer_user_id }) => [expense_id, payer_user_id]));
+}
+
+export async function listMonthExpenses(tx: AppTransaction, householdId: string, month: string) {
   const start = `${month}-01`;
-  return tx.select({
+  const rows = await tx.select({
     id: expenses.id,
     category: expenses.category,
     title: expenses.title,
@@ -62,6 +72,14 @@ export function listMonthExpenses(tx: AppTransaction, householdId: string, month
     gte(expenses.expenseDate, start),
     lt(expenses.expenseDate, sql`(${start}::date + interval '1 month')::date`),
   )).orderBy(desc(expenses.expenseDate), desc(expenses.id));
+  // A purchase without a payer was paid from the pool, either from its available part or from a goal reservation.
+  const { rows: goals } = await tx.execute<{ expense_id: string; goal_title: string }>(sql`
+    select expense_id, goal_title
+    from public.read_household_expense_goals(${householdId}, ${start}::date, (${start}::date + interval '1 month')::date)
+  `);
+  const goalTitles = new Map(goals.map(({ expense_id, goal_title }) => [expense_id, goal_title]));
+  const payerIds = await readPayerIds(tx, householdId, rows.map(({ id }) => id));
+  return rows.map((row) => ({ ...row, payerId: payerIds.get(row.id) ?? null, goalTitle: goalTitles.get(row.id) ?? null }));
 }
 
 export type ExpenseRow = Awaited<ReturnType<typeof listMonthExpenses>>[number];
@@ -80,7 +98,7 @@ export async function recordExpenseAdjustment(userId: string, adjustment: Expens
   }, { isolationLevel: "read committed" });
 }
 
-export type ExpenseAdjustmentRow = Pick<ExpenseRow, "id" | "title" | "expenseDate" | "payerName" | "category" | "amountMinor"> & {
+export type ExpenseAdjustmentRow = Pick<ExpenseRow, "id" | "title" | "expenseDate" | "payerName" | "payerId" | "category" | "amountMinor"> & {
   expenseId: string;
   kind: "refund" | "cancellation";
   date: string;
@@ -88,10 +106,11 @@ export type ExpenseAdjustmentRow = Pick<ExpenseRow, "id" | "title" | "expenseDat
 };
 
 export async function listExpenseAdjustments(tx: AppTransaction, householdId: string, month: string) {
-  const { rows } = await tx.execute<Omit<ExpenseAdjustmentRow, "amountMinor"> & { amountMinor: string }>(sql`
+  const { rows } = await tx.execute<Omit<ExpenseAdjustmentRow, "amountMinor" | "payerId"> & { amountMinor: string }>(sql`
     select id, expense_id as "expenseId", title, expense_date as "expenseDate", payer_name as "payerName",
            category, kind, adjustment_date as date, amount_minor as "amountMinor", reason
     from public.read_household_expense_adjustments(${householdId}, ${`${month}-01`}::date)
   `);
-  return rows.map(({ amountMinor, ...row }) => ({ ...row, amountMinor: BigInt(amountMinor) }));
+  const payerIds = await readPayerIds(tx, householdId, [...new Set(rows.map(({ expenseId }) => expenseId))]);
+  return rows.map(({ amountMinor, ...row }) => ({ ...row, payerId: payerIds.get(row.expenseId) ?? null, amountMinor: BigInt(amountMinor) }));
 }

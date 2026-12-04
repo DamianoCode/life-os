@@ -39,16 +39,16 @@ Oboje domownicy mogą edytować plan. Jeśli ktoś zapisał nowszą wersję lub 
 
 W wybranym miesiącu można dodać zakup na potrzeby domu. Wpisz opis, kwotę, kategorię i datę zakupu. Wybierz płatność ze wspólnej puli albo płatność prywatną i wskaż płatnika. Zapis jest widoczny dla aktywnych domowników także wtedy, gdy miesiąc nie ma jeszcze planu.
 
-Tabela „Wydatki a plan” pokazuje limit, wydatki netto i różnicę w każdej kategorii oraz łącznie. Dodatnia różnica oznacza przekroczenie limitu. Lista poniżej pokazuje zakupy wybranego miesiąca. Kwoty pozostają zapisane w groszach, a ponowienie tej samej operacji nie nalicza zakupu drugi raz.
+Na górze budżetu karta miesiąca pokazuje, ile zostało do limitu, ile dni zostało i ile wypada na dzień. Strzałkami obok miesiąca przejdziesz do poprzedniego lub następnego. „Wydatki a plan” pokazuje każdą kategorię jako pasek z opisem „zostało …” albo „ponad limit o …”; czytniki ekranu dostają tabelę z limitem, wydatkami netto i różnicą. „Wydatki miesiąca” grupują zakupy po dniach i pozwalają filtrować je według osoby lub wspólnej puli. Kwoty pozostają zapisane w groszach, a ponowienie tej samej operacji nie nalicza zakupu drugi raz.
 
 ## Zwroty i anulowanie zakupów
 
-- Przy zakupie wybierz „Zarejestruj zwrot” i podaj kwotę oraz dzień otrzymania zwrotu od sprzedawcy. Możesz zapisać kilka zwrotów do łącznej kwoty zakupu. Koszt spada w miesiącu otrzymania zwrotu. Zapis wpływu do puli zwiększa jej saldo, a zwrot do prywatnego płatnika pozostawia saldo bez zmian. Miesiąc bez zakupów może pokazać ujemne wydatki netto.
-- Przy omyłkowym zakupie bez zwrotów wybierz „Anuluj błędny wpis” i podaj powód. Anulowanie odwraca koszt w miesiącu zakupu i przywraca środki, jeżeli zakup obciążył pulę. Oryginał pozostaje w historii z powodem anulowania. Poprawny zakup możesz zapisać jako nowy wpis.
+- Rozwiń zakup na liście, wybierz „Zarejestruj zwrot” i podaj kwotę oraz dzień otrzymania zwrotu od sprzedawcy. Możesz zapisać kilka zwrotów do łącznej kwoty zakupu. Koszt spada w miesiącu otrzymania zwrotu. Zapis wpływu do puli zwiększa jej saldo, a zwrot do prywatnego płatnika pozostawia saldo bez zmian. Miesiąc bez zakupów może pokazać ujemne wydatki netto.
+- Przy omyłkowym zakupie bez zwrotów rozwiń wpis, wybierz „Anuluj błędny wpis” i podaj powód. Anulowanie odwraca koszt w miesiącu zakupu i przywraca środki, jeżeli zakup obciążył pulę. Oryginał pozostaje w historii z powodem anulowania. Poprawny zakup możesz zapisać jako nowy wpis.
 
 ## Trend wydatków netto
 
-Pod „Wydatki a plan” znajdziesz sześć miesięcy wydatków netto gospodarstwa. Wybierz kategorię lub „Razem”, a pod wykresem odczytasz dokładne kwoty i otworzysz porównanie wydatków z planem dla konkretnego miesiąca. Trend kończy się na wybranym miesiącu, a przy planie na przyszłość na bieżącym miesiącu oznaczonym jako „W trakcie”.
+Pod „Wydatki miesiąca” znajdziesz sześć miesięcy wydatków netto gospodarstwa. Wybierz kategorię lub „Razem”, a pod wykresem odczytasz dokładne kwoty i otworzysz porównanie wydatków z planem dla konkretnego miesiąca. Trend kończy się na wybranym miesiącu, a przy planie na przyszłość na bieżącym miesiącu oznaczonym jako „W trakcie”.
 
 Zakup liczy się w miesiącu zakupu, zwrot w miesiącu otrzymania, a anulowanie odwraca koszt w miesiącu zakupu. Zakup za 120 zł w listopadzie i zwrot 40 zł w grudniu dają 120 zł w listopadzie i −40 zł w grudniu. Miesiąc bez operacji ma etykietę „Brak zapisów”. Zakup w całości anulowany daje 0 zł.
 
@@ -61,7 +61,7 @@ Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Pr
 ## Cele oszczędzania
 
 1. W sekcji „Cele oszczędzania” dodaj cel z nazwą i kwotą docelową. Wybierz miesiąc i użyj „Zaplanuj odłożenie”. Kwota odkładania jest uwzględniana w podsumowaniu planu wybranego miesiąca.
-2. Po wpłacie do wspólnej puli wybierz „Zarządzaj rezerwacją”. Zarezerwowana kwota zwiększa postęp celu i zmniejsza środki dostępne na zwykłe zakupy. Całkowite saldo puli pozostaje takie samo. Z tej samej sekcji możesz zwolnić rezerwację.
+2. Po wpłacie do wspólnej puli wybierz „Odłóż na cel”. Zarezerwowana kwota zwiększa postęp celu i zmniejsza środki dostępne na zwykłe zakupy. Całkowite saldo puli pozostaje takie samo. Z tej samej sekcji możesz zwolnić rezerwację.
 3. Przy zakupie finansowanym z celu wybierz źródło „Z rezerwacji na cel” i wskaż cel. Zapis zakupu jednocześnie zmniejsza rezerwację i saldo puli. Zwrot lub anulowanie takiego zakupu przywraca środki do części dostępnej na zakupy.
 
 ## Co obejmuje wersja 0.1.0

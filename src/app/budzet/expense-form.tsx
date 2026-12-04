@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
 import { categoryCodes, categoryLabels, formatAmount, lastDayOfMonth, parseAmount } from "@/modules/budget/plan";
@@ -30,6 +30,7 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
 }) {
   const [state, action, pending] = useActionState(addExpenseAction, { requestKey });
   const [resetConflict, setResetConflict] = useState<typeof state>();
+  const sheetRef = useRef<HTMLDetailsElement>(null);
   const { values, save } = useFormDraft("expense", currentUserId, householdId, month);
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
@@ -44,6 +45,12 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   useEffect(() => {
     if (state.notice) save({});
   }, [state, save]);
+
+  function close() {
+    if (!sheetRef.current) return;
+    sheetRef.current.open = false;
+    sheetRef.current.querySelector("summary")?.focus({ preventScroll: true });
+  }
 
   function fieldMessage(field: ExpenseField) {
     if (field === "amount" && (parseAmount(values.amount ?? defaults.amount) ?? 0n) > 0n) return undefined;
@@ -76,17 +83,31 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   }
 
   return (
-    <details className="expense-entry">
+    <details ref={sheetRef} className="expense-entry expense-sheet" onKeyDown={(event) => {
+      if (event.key === "Escape" && sheetRef.current?.open) {
+        event.preventDefault();
+        close();
+      }
+    }}>
       <summary className="primary">
         {hasChanges ? <><span className="expense-draft-closed">Wróć do szkicu wydatku</span><span className="expense-draft-open">Szkic wydatku</span></> : "Dodaj wydatek"}
       </summary>
+      <div className="sheet-backdrop" aria-hidden="true" onClick={close} />
       <form ref={formRef} className="form-panel field-stack" action={action} aria-label="Dodaj wydatek">
+        <div className="sheet-header">
+          <span className="sheet-handle" aria-hidden="true" />
+          <h2>Nowy wydatek</h2>
+          <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>
+        </div>
         <input type="hidden" name="householdId" value={householdId} />
         <input type="hidden" name="month" value={month} />
         <input type="hidden" name="requestKey" value={draftRequestKey} />
         <fieldset className="field-stack expense-fields" disabled={pending}>
+          <label className="expense-amount-field">{fieldLabels.amount}
+            <span className="expense-amount-input"><input inputMode="decimal" maxLength={15} placeholder="0,00" {...fieldProps("amount")} /><span aria-hidden="true">zł</span></span>
+            {fieldError("amount")}
+          </label>
           <label>{fieldLabels.title}<input maxLength={160} {...fieldProps("title")} />{fieldError("title")}</label>
-          <label>{fieldLabels.amount}<input inputMode="decimal" maxLength={15} {...fieldProps("amount")} />{fieldError("amount")}</label>
           <label>{fieldLabels.category}
             <select {...fieldProps("category")}>
               <option value="" disabled>Wybierz kategorię</option>
