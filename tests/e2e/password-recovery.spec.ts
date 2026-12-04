@@ -60,12 +60,15 @@ test("odzyskanie konta przez Mailpit unieważnia sesje i wykorzystany lub wygas�
     await expect(secondSession.getByRole("heading", { name: "Zadania" })).toBeVisible();
 
     await recovery.goto("/logowanie");
+    await expect(recovery.locator("form")).toHaveAttribute("method", "post");
     await recovery.getByRole("link", { name: "Nie pamiętam hasła" }).click();
+    await expect(recovery.locator("form")).toHaveAttribute("method", "post");
     await requestLink(recovery, `nieznany-${randomUUID()}@example.test`);
     await requestLink(recovery, email);
     const first = await mailLink(request, email, resetSubject);
     await recovery.goto(first.url);
     await expect(recovery.getByRole("heading", { name: "Ustaw nowe hasło" })).toBeVisible();
+    await expect(recovery.locator("form")).toHaveAttribute("method", "post");
     expect(await recovery.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
     await recovery.getByLabel("Nowe hasło", { exact: true }).fill(newPassword);

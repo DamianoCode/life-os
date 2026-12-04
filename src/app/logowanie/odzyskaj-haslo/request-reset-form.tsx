@@ -36,7 +36,7 @@ export function RequestResetForm({ loginPath, resetPath }: { loginPath: string; 
   return (
     <>
       <h1>Odzyskaj dostęp</h1>
-      <form className="field-stack" onSubmit={submit}>
+      <form className="field-stack" method="post" onSubmit={submit}>
         <label>Adres e-mail konta<input name="email" type="email" autoComplete="email" required disabled={pending} /></label>
         {error && <p className="form-error" role="alert">{error}</p>}
         {sent && <p className="form-notice" role="status">Jeśli pod tym adresem istnieje konto, wyślemy link do ustawienia nowego hasła. Sprawdź skrzynkę odbiorczą i spam.</p>}

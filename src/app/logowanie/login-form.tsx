@@ -43,7 +43,7 @@ export function LoginForm({ returnTo, fromInvitation, recoveryPath }: {
     <>
       <h1>{signup ? "Utwórz konto" : "Zaloguj się"}</h1>
       {fromInvitation && <p className="invitation-copy">Użyj adresu e-mail, na który wysłano zaproszenie.</p>}
-      <form className="field-stack" onSubmit={submit}>
+      <form className="field-stack" method="post" onSubmit={submit}>
         {signup && <label>Imię<input name="name" autoComplete="given-name" maxLength={64} required /></label>}
         <label>Adres e-mail<input name="email" type="email" autoComplete="email" required /></label>
         <label>

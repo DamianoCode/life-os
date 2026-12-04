@@ -68,7 +68,7 @@ export function ResetPasswordForm({ token, paths }: {
   return (
     <>
       <h1>Ustaw nowe hasło</h1>
-      <form className="field-stack" onSubmit={submit}>
+      <form className="field-stack" method="post" onSubmit={submit}>
         <div>
           <label htmlFor="new-password">Nowe hasło</label>
           <input id="new-password" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128}
