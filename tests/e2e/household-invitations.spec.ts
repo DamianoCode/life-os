@@ -13,6 +13,11 @@ async function signup(page: Page, name: string, email: string) {
   await page.getByRole("button", { name: "Utwórz konto" }).click();
 }
 
+/** The budget shows one section at a time; the switcher sits beside the title on wide screens and at the bottom on phones. */
+async function openTab(page: Page, name: "Przegląd" | "Wydatki" | "Cele" | "Plan") {
+  await page.getByRole("navigation", { name: "Sekcje budżetu" }).locator("a", { hasText: name }).click();
+}
+
 async function addTask(page: Page, title: string, scope: "personal" | "household") {
   await page.getByLabel("Nazwa zadania").fill(title);
   await page.getByLabel("Widoczność").selectOption(scope);
@@ -35,7 +40,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await owner.getByText("Nowe gospodarstwo", { exact: true }).click();
     await owner.getByLabel("Nazwa gospodarstwa").fill("Nasz dom testowy");
     await owner.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
-    await expect(owner.getByRole("region", { name: "Wspólne" })).toBeVisible();
+    await expect(owner.getByRole("region", { name: "Wspólne", includeHidden: true })).toBeVisible();
     const houseUrl = owner.url();
     await addTask(owner, "Prywatne zadanie Igi", "personal");
     await addTask(owner, "Opłacić rachunek domowy", "household");
@@ -88,9 +93,11 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
       const budgetUrl = owner.url();
       const memberBudget = await memberContext.newPage();
       await memberBudget.goto(budgetUrl);
+      await openTab(memberBudget, "Plan");
       await expect(memberBudget.getByRole("heading", { name: "Utwórz plan" })).toBeVisible();
       expect(await memberBudget.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
+      await openTab(owner, "Plan");
       await owner.getByLabel("Iga testowa", { exact: true }).fill("2500,09");
       await owner.getByLabel("Olek testowy", { exact: true }).fill("1500");
       await owner.getByLabel("Mieszkanie", { exact: true }).fill("1800");
@@ -127,6 +134,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
       await expect(owner.getByLabel("Rachunki", { exact: true })).toHaveValue("100,00");
 
       await test.step("Zakup opłacony prywatnie pojawia się na obu kontach i przekracza limit kategorii", async () => {
+        await openTab(memberBudget, "Przegląd");
         await memberBudget.getByText("Dodaj wydatek", { exact: true }).click();
         const expenseForm = memberBudget.getByRole("form", { name: "Dodaj wydatek" });
         await expenseForm.getByLabel("Opis wydatku").fill("Internet domowy");
@@ -152,21 +160,24 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await expenseForm.getByRole("button", { name: "Zapisz wydatek" }).click();
         await expect(expenseForm.getByRole("status")).toContainText("Zapisano wydatek.");
         await owner.reload();
-        const history = owner.getByRole("region", { name: "Wydatki miesiąca" });
+        await openTab(owner, "Wydatki");
+        const history = owner.getByRole("region", { name: "Wydatki miesiąca", includeHidden: true });
         await expect(history.getByText("Internet domowy")).toBeVisible();
-        await expect(history.getByText(/31 grudnia.*Olek testowy/)).toBeVisible();
+        await expect(history.getByRole("heading", { name: /31 grudnia/ })).toBeVisible();
+        await expect(history.getByText(/Olek testowy/).first()).toBeVisible();
         await expect(history.getByText("Bilet autobusowy")).toBeVisible();
       });
 
       await test.step("Jedna osoba wpłaca, a druga płaci ze wspólnej puli", async () => {
-        const ownerPool = owner.getByRole("region", { name: "Wspólna pula" });
+        const ownerPool = owner.getByRole("region", { name: "Wspólna pula", includeHidden: true });
+        await openTab(owner, "Cele");
         await ownerPool.getByText("Dodaj wpłatę", { exact: true }).click();
         await ownerPool.getByLabel("Kwota wpłaty w PLN").fill("250");
         await ownerPool.getByLabel("Data wpłaty").fill("2024-12-30");
         await ownerPool.getByRole("button", { name: "Zapisz wpłatę" }).click();
         await expect(ownerPool.getByRole("status")).toHaveText("Zapisano wpłatę do puli.");
         await memberBudget.reload();
-        const memberPool = memberBudget.getByRole("region", { name: "Wspólna pula" });
+        const memberPool = memberBudget.getByRole("region", { name: "Wspólna pula", includeHidden: true });
         await expect(memberPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/250,00\s*zł/);
         await memberBudget.getByText("Dodaj wydatek", { exact: true }).click();
         const expenseForm = memberBudget.getByRole("form", { name: "Dodaj wydatek" });
@@ -179,12 +190,14 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await expect(expenseForm.getByRole("status")).toContainText("Zapisano wydatek.");
         await owner.reload();
         await expect(ownerPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/215,00\s*zł/);
+        await openTab(owner, "Wydatki");
         await expect(owner.getByText("Zakupy ze wspólnej puli", { exact: true })).toBeVisible();
 
-        const ownerHistory = owner.getByRole("region", { name: "Wydatki miesiąca" });
+        const ownerHistory = owner.getByRole("region", { name: "Wydatki miesiąca", includeHidden: true });
         const purchase = ownerHistory.getByRole("listitem").filter({
           has: owner.getByText("Zakupy ze wspólnej puli", { exact: true }),
         });
+        await purchase.getByText("Zakupy ze wspólnej puli", { exact: true }).click();
         await purchase.getByText("Zarejestruj zwrot", { exact: true }).click();
         const refund = purchase.getByRole("form", { name: "Zwrot za zakup: Zakupy ze wspólnej puli" });
         await refund.getByLabel("Kwota zwrotu w PLN").fill("10");
@@ -193,19 +206,23 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await expect(refund.getByRole("status")).toHaveText("Zapisano zwrot.");
         await memberBudget.reload();
         await expect(memberPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/225,00\s*zł/);
+        await openTab(memberBudget, "Wydatki");
         await expect(memberBudget.getByText(/Zwrócono 10,00\s*zł z 35,00\s*zł/)).toBeVisible();
       });
 
       await memberBudget.getByLabel("Miesiąc", { exact: true }).fill("2025-01");
       await memberBudget.getByRole("button", { name: "Pokaż miesiąc" }).click();
+      await expect(memberBudget).toHaveURL(/miesiac=2025-01/);
+      await openTab(memberBudget, "Plan");
       await expect(memberBudget.getByRole("heading", { name: "Utwórz plan" })).toBeVisible();
       await expect(memberBudget.getByLabel("Rachunki", { exact: true })).toHaveValue("0,00");
+      await openTab(memberBudget, "Wydatki");
       await expect(memberBudget.getByText("Zwrot: Zakupy ze wspólnej puli", { exact: true })).toBeVisible();
-      await expect(memberBudget.getByRole("region", { name: "Podsumowanie miesiąca" })).toContainText(/−10,00\s*zł/);
+      await expect(memberBudget.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true })).toContainText(/−10,00\s*zł/);
       await expect(memberBudget.getByText("Internet domowy")).toHaveCount(0);
       await test.step("Oba konta widzą trend, a filtr i odnośnik prowadzą do kwot kategorii", async () => {
-        const ownerTrend = owner.getByRole("region", { name: "Trend wydatków netto" });
-        const memberTrend = memberBudget.getByRole("region", { name: "Trend wydatków netto" });
+        const ownerTrend = owner.getByRole("region", { name: "Trend wydatków netto", includeHidden: true });
+        const memberTrend = memberBudget.getByRole("region", { name: "Trend wydatków netto", includeHidden: true });
         await expect(ownerTrend.getByRole("row", { name: /grudzień 2024/ })).toContainText(/160,50\s*zł/);
         await expect(memberTrend.getByRole("row", { name: /grudzień 2024/ })).toContainText(/160,50\s*zł/);
         await expect(memberTrend.getByRole("row", { name: /styczeń 2025/ })).toContainText(/−10,00\s*zł/);
@@ -220,18 +237,20 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await expect(memberBudget.getByRole("row", { name: /Rachunki/ })).toContainText(/120,50\s*zł/);
       });
       await test.step("Cel i rezerwacja zapisane przez domownika są wspólne", async () => {
-        const memberSavings = memberBudget.getByRole("region", { name: "Cele oszczędzania" });
+        const memberSavings = memberBudget.getByRole("region", { name: "Cele oszczędzania", includeHidden: true });
+        await openTab(memberBudget, "Cele");
         await memberSavings.getByText("Dodaj cel", { exact: true }).click();
         await memberSavings.getByLabel("Nazwa celu").fill("Cel domowników");
         await memberSavings.getByLabel("Kwota docelowa w PLN").fill("500");
         await memberSavings.getByRole("button", { name: "Utwórz cel" }).click();
         const goal = memberSavings.getByRole("listitem", { name: "Cel domowników" });
-        await goal.getByText("Zarządzaj rezerwacją", { exact: true }).click();
+        await goal.getByText("Odłóż na cel", { exact: true }).click();
         await goal.getByLabel("Kwota rezerwacji w PLN").fill("25");
         await goal.getByRole("button", { name: "Zapisz rezerwację" }).click();
         await expect(goal.getByRole("status")).toHaveText("Zarezerwowano środki na cel.");
         await owner.reload();
-        const ownerSavings = owner.getByRole("region", { name: "Cele oszczędzania" });
+        await openTab(owner, "Cele");
+        const ownerSavings = owner.getByRole("region", { name: "Cele oszczędzania", includeHidden: true });
         await expect(ownerSavings.getByRole("listitem", { name: "Cel domowników" })).toContainText(/25,00\s*zł/);
       });
       await memberBudget.close();
@@ -242,7 +261,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     const budget = new URL(`/budzet?dom=${householdId}&miesiac=${budgetMonth}`, houseUrl);
     const draftPage = await owner.context().newPage();
     await draftPage.goto(budget.href);
-    await draftPage.getByText("Dodaj wydatek", { exact: true }).click();
+    await draftPage.getByRole("button", { name: "Dodaj wydatek" }).click();
     const draft = draftPage.getByRole("form", { name: "Dodaj wydatek" });
     await draft.getByLabel("Opis wydatku").fill("Środki czystości");
     await draft.getByLabel("Kwota w PLN").fill("12,10");
@@ -261,7 +280,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await expect(draft.getByLabel("Płatnik")).toHaveAccessibleDescription(/Płatnik nie jest już domownikiem/);
     await expect(draft.getByLabel("Opis wydatku")).toHaveValue("Środki czystości");
     await expect(draft.getByLabel("Płatnik")).toHaveValue("");
-    await expect(draftPage.getByRole("region", { name: "Wydatki miesiąca" }).getByText("Środki czystości")).toHaveCount(0);
+    await expect(draftPage.getByRole("region", { name: "Wydatki miesiąca", includeHidden: true }).getByText("Środki czystości")).toHaveCount(0);
     await draft.getByLabel("Płatnik").selectOption({ label: "Iga testowa (Ty)" });
     await draft.getByRole("button", { name: "Zapisz wydatek" }).click();
     await expect(draft.getByRole("status")).toContainText("Zapisano wydatek.");
@@ -271,14 +290,15 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await expect(member.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
     await expect(member.getByText("Opłacić rachunek domowy")).toHaveCount(0);
     await expect(member.getByText("Prywatne zadanie Olka")).toBeVisible();
+    await member.getByLabel("Menu", { exact: true }).click();
     await expect(member.getByRole("button", { name: "Wyloguj" })).toBeVisible();
     const revokedBudget = await memberContext.newPage();
     await revokedBudget.goto(budget.href);
     await expect(revokedBudget.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
     await expect(revokedBudget.getByRole("button", { name: "Zapisz plan" })).toHaveCount(0);
-    await expect(revokedBudget.getByRole("region", { name: "Wspólna pula" })).toHaveCount(0);
-    await expect(revokedBudget.getByRole("region", { name: "Trend wydatków netto" })).toHaveCount(0);
-    await expect(revokedBudget.getByRole("region", { name: "Cele oszczędzania" })).toHaveCount(0);
+    await expect(revokedBudget.getByRole("region", { name: "Wspólna pula", includeHidden: true })).toHaveCount(0);
+    await expect(revokedBudget.getByRole("region", { name: "Trend wydatków netto", includeHidden: true })).toHaveCount(0);
+    await expect(revokedBudget.getByRole("region", { name: "Cele oszczędzania", includeHidden: true })).toHaveCount(0);
     await expect(revokedBudget.getByText("Zarejestruj zwrot", { exact: true })).toHaveCount(0);
     await expect(revokedBudget.getByText("Internet domowy")).toHaveCount(0);
     await revokedBudget.close();

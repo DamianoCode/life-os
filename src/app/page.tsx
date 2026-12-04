@@ -3,7 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listTasks, type TaskRow } from "@/modules/tasks/service";
-import { CreateHouseholdForm, LogOutButton, TaskForm, TaskStatusForm } from "./forms";
+import { AppShell } from "./app-shell";
+import { CreateHouseholdForm, TaskForm, TaskStatusForm } from "./forms";
 import { HouseholdManagement } from "./household-management";
 
 const dayFormat = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -49,15 +50,10 @@ export default async function HomePage({ searchParams }: {
   const rows = await listTasks(session.user.id, household?.id);
 
   return (
-    <>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <Link className="wordmark" href="/">Life OS</Link>
-          <div className="account"><span>{session.user.name}</span><LogOutButton /></div>
-        </div>
-      </header>
-      <main className="dashboard">
-        <div className="dashboard-heading">
+    <AppShell module="zadania" userName={session.user.name} households={households} household={household}
+      householdHref={(item) => `/?dom=${encodeURIComponent(item.id)}`}>
+      <main className="page">
+        <div className="dashboard-heading page-title">
           <h1>Zadania</h1>
           {households.length > 0 && (
             <nav aria-label="Widok zadań" className="scope-nav">
@@ -91,6 +87,6 @@ export default async function HomePage({ searchParams }: {
           </aside>
         </div>
       </main>
-    </>
+    </AppShell>
   );
 }

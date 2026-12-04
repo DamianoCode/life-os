@@ -9,7 +9,7 @@ import { useFieldErrorFocus } from "./form-draft";
 const labels = {
   create: { open: "Dodaj cel", amount: "Kwota docelowa w PLN", submit: "Utwórz cel" },
   plan: { open: "Zaplanuj odłożenie", amount: "Plan odkładania w PLN", submit: "Zapisz plan odkładania" },
-  move: { open: "Zarządzaj rezerwacją", amount: "Kwota rezerwacji w PLN", submit: "Zapisz rezerwację" },
+  move: { open: "Odłóż na cel", amount: "Kwota rezerwacji w PLN", submit: "Zapisz rezerwację" },
 };
 
 type FormScope =
@@ -54,7 +54,7 @@ export function SavingsGoalForm({ householdId, requestKey, scope }: {
   return (
     <>
       <details className="expense-entry" ref={disclosure}>
-        <summary className="secondary">{fields.open}</summary>
+        <summary className={kind === "move" ? "primary" : "secondary"}>{fields.open}</summary>
         <form ref={ref} action={action} aria-label={fields.open} className="form-panel field-stack">
           <input type="hidden" name="householdId" value={householdId} />
           <input type="hidden" name="kind" value={kind === "move" ? operation : kind} />
