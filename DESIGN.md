@@ -163,6 +163,13 @@ components:
     height: "{spacing.control-min-height}"
   button-quiet-hover:
     backgroundColor: "{colors.soft}"
+  button-danger:
+    backgroundColor: "{colors.error}"
+    textColor: "{colors.surface}"
+    typography: "{typography.action}"
+    rounded: "{rounded.control}"
+    padding: "0.5rem 0.85rem"
+    height: "{spacing.control-min-height}"
   field:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -309,13 +316,13 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 ### Stany
 
 - **Przygaszona czerwień** (`error`): błędy formularzy, kwota „Ponad limit o …” i nadwyżka na pasku kategorii.
-- **Ochra uwagi** (`warn`, `warn-soft`, `warn-line`): kategoria blisko limitu (od 85%), karta „Planowany niedobór” i kropka przy zakładce Plan.
+- **Ochra uwagi** (`warn`, `warn-soft`, `warn-line`): kategoria blisko limitu (od 85%), karta „Planowany niedobór”, kropka przy zakładce Plan oraz nagłówek „Zaległe” i daty zaległych zadań.
 
 ### Named Rules
 
 **Zasada jednej zieleni działania.** Głęboka zieleń oznacza działanie, bieżący wybór albo postęp całości. Barwa kategorii nigdy nie wypełnia przycisku ani tekstu akcji.
 
-**Zasada zastrzeżonej ochry.** Ochra oznacza tylko stan wymagający uwagi i zawsze idzie w parze ze słowem („blisko limitu”, „Planowany niedobór”). Żadna kategoria nie dostaje ochry.
+**Zasada zastrzeżonej ochry.** Ochra oznacza tylko stan wymagający uwagi i zawsze idzie w parze ze słowem („blisko limitu”, „Planowany niedobór”, „Zaległe”). Żadna kategoria nie dostaje ochry.
 
 **Zasada barwy na swoim miejscu.** Barwa kategorii pojawia się tylko na jej chipie, ikonie i pasku. Zawsze stoi obok nazwy kategorii, nigdy sama.
 
@@ -351,7 +358,7 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 - **Przegląd** od `52rem` ma dwie kolumny (`1.7fr` / min. `17rem`). Lewa to karta stanu miesiąca i kategorie, prawa to pula, plan, cele i trend. Prawa kolumna przykleja się przy wysokości okna od `50rem`. Pierwszy widok na 1280×900 mieści się bez przewijania.
 - **Wydatki** od `64rem` mają księgę (`1.6fr`) i przyklejony trend obok.
 - **Telefon** (do `51.99rem`): widoczna jest jedna sekcja naraz. Dolny pasek ma pięć pól z centralnym plusem. Strona ma dolny odstęp na pasek i `scroll-padding-bottom`. Przełącznik miesiąca zajmuje całą szerokość. Podsumowanie planu przykleja się nad paskiem.
-- **Zadania** używają siatki z kolumną boczną `16–22rem`, która od `42rem` w dół przechodzi w jedną kolumnę.
+- **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (`1fr`) i kolumnę gospodarstwa (`16–22rem`). Poniżej `52rem` kolumny układają się jedna pod drugą, przełącznik zajmuje całą szerokość, a „Dodaj zadanie” staje się pływającą pastylką w prawym dolnym rogu.
 - **Rytm.** Wiersze list mają `0.65rem` w pionie, pola formularza `0.95rem` odstępu, a wiersze kategorii `0.9rem`.
 
 ## Elevation & Depth
@@ -383,7 +390,8 @@ Pewne, ciężkie w tekście i proste w formie.
 - **Shape:** łagodny róg (`control`), wysokość co najmniej `44px`.
 - **Primary:** głęboka zieleń z białym tekstem, waga 700. Po najechaniu ciemnieje.
 - **Secondary:** biały środek, obrys pól, zielony tekst. Po najechaniu jasna zieleń wyboru.
-- **Quiet:** zielony tekst na przezroczystym tle, np. „Wyloguj” i zmiana statusu zadania.
+- **Quiet:** zielony tekst na przezroczystym tle, np. „Wyloguj” i „Anuluj”.
+- **Danger:** przygaszona czerwień z białym tekstem. Tylko ostatni krok nieodwracalnej akcji („Tak, usuń”), nigdy pierwszy przycisk.
 - **Focus:** obrys `2px` w głębokiej zieleni z odsunięciem `3px`. Niedostępny przycisk podczas zapisu jest przygaszony, a etykieta mówi, co trwa („Zapisywanie…”).
 
 ### Chips
@@ -429,6 +437,18 @@ Wpisy są pogrupowane po dniach z sumą dnia. Wiersz ma chip kategorii z małym 
 ### Cele i słoiki
 
 Cel to słoik SVG: szkło w kolorze papieru, płyn w głębokiej zieleni, lustro w jasnej zieleni, kontur w grafiku i kreski progów 25/50/75%. Słoik raz podnosi poziom przy wejściu (900 ms, `cubic-bezier(.16, 1, .3, 1)`), bez ruchu przy `prefers-reduced-motion`. Na przeglądzie trzy małe słoiki stoją w rzędzie z procentem i nazwą.
+
+### Zadania
+
+Jedna biała karta z sekcjami agendy w stałej kolejności: Zaległe, Dziś, Jutro, Ten tydzień (do niedzieli bieżącego tygodnia), Później, Bez terminu i Ukończone. Puste sekcje znikają. Nagłówek sekcji to tytuł karty z liczbą słownie („2 zadania”), a „Zaległe” ma ochrę. Dzień liczy się zawsze w kalendarzu Warszawy.
+
+- **Wiersz zadania:** okrągły przełącznik (pole `44px`, kółko `1.375rem` w obrysie pól, po ukończeniu zielone z białym ptaszkiem), tytuł, linia daty i znaczników pod spodem, plakietka osoby i strzałka rozwinięcia. Ukończony tytuł jest przekreślony i przygaszony.
+- **Data słowem:** „wczoraj”, „jutro”, nazwa dnia tygodnia na najbliższe dni, dalej „16 grudnia” (rok tylko, gdy inny niż bieżący). W sekcjach Dziś i Jutro data się nie powtarza. Zaległa data ma ochrę i wagę 650.
+- **Wspólne:** w widoku „Wszystkie” zadanie gospodarstwa ma plakietkę „Wspólne” (włosowa linia, róg `8px`). Osoba przypisana to plakietka osoby z barwą domownika. Były domownik ma szarą plakietkę i dopisek „nie jest już domownikiem”.
+- **Rozwinięcie:** formularz edycji pod tytułem (nazwa na całą szerokość, dzień i osoba obok siebie), „Zapisz zmiany” i „Usuń zadanie”. Usunięcie otwiera w miejscu ramkę na papierze z pytaniem, „Tak, usuń” i „Anuluj”. Bez okien przeglądarki.
+- **Ukończone** są zwinięte na dole karty, z liczbą w nagłówku.
+- **Dodaj zadanie** używa tej samej szuflady i arkusza co wpis wydatku. Osoba pojawia się tylko dla zadania wspólnego.
+- **Kawałki dla Pulpitu:** karta „Na dziś” (zaległe i dzisiejsze, link „Wszystkie zadania ›”) i szybki wpis (nazwa, dzień, przełącznik Prywatne / Wspólne na torze).
 
 ### Wpis wydatku
 

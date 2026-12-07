@@ -19,9 +19,13 @@ async function openTab(page: Page, name: "Przegląd" | "Wydatki" | "Cele" | "Pla
 }
 
 async function addTask(page: Page, title: string, scope: "personal" | "household") {
-  await page.getByLabel("Nazwa zadania").fill(title);
-  await page.getByLabel("Widoczność").selectOption(scope);
-  await page.getByRole("button", { name: "Dodaj zadanie" }).click();
+  await page.getByText("Dodaj zadanie", { exact: true }).click();
+  const form = page.getByRole("form", { name: "Dodaj zadanie" });
+  await form.getByLabel("Nazwa zadania").fill(title);
+  await form.getByLabel("Widoczność").selectOption(scope);
+  await form.getByRole("button", { name: "Zapisz zadanie" }).click();
+  await expect(form.getByRole("status")).toHaveText("Dodano zadanie.");
+  await form.getByRole("button", { name: "Zamknij" }).click();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
 }
 
@@ -40,7 +44,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await owner.getByText("Nowe gospodarstwo", { exact: true }).click();
     await owner.getByLabel("Nazwa gospodarstwa").fill("Nasz dom testowy");
     await owner.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
-    await expect(owner.getByRole("region", { name: "Wspólne", includeHidden: true })).toBeVisible();
+    await expect(owner.getByRole("navigation", { name: "Widok zadań" })).toBeVisible();
     const houseUrl = owner.url();
     await addTask(owner, "Prywatne zadanie Igi", "personal");
     await addTask(owner, "Opłacić rachunek domowy", "household");
