@@ -9,6 +9,7 @@ export default defineConfig({
     "./src/db/expense-schema.ts",
     "./src/db/savings-schema.ts",
     "./src/db/dashboard-schema.ts",
+    "./src/db/kitchen-schema.ts",
   ],
   out: "./drizzle",
   strict: true,
