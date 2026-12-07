@@ -1,0 +1,112 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { ZodError } from "zod";
+import { auth } from "@/lib/auth";
+import {
+  addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, KitchenAccessError,
+  setShoppingItemChecked, updateShoppingItem,
+} from "./shopping";
+import {
+  parseRecipeToListForm, parseShoppingCheckForm, parseShoppingEditForm, parseShoppingHouseholdId,
+  parseShoppingItemId, parseShoppingTextForm,
+} from "./shopping-form";
+
+export type FormState = { error?: string; notice?: string; clearedCount?: number };
+
+const householdUnavailable = "Utracono dostęp do tego gospodarstwa.";
+const itemUnavailable = "Ta pozycja jest już niedostępna.";
+const plurals = new Intl.PluralRules("pl");
+
+async function currentUserId() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/logowanie");
+  return session.user.id;
+}
+
+async function applyShoppingChange(operation: () => Promise<FormState>, accessError: string): Promise<FormState> {
+  try {
+    const state = await operation();
+    revalidatePath("/zakupy");
+    revalidatePath("/");
+    return state;
+  } catch (error) {
+    if (error instanceof KitchenAccessError) return { error: accessError };
+    if (error instanceof ZodError) return { error: "Sprawdź ilości. Łączna ilość pozycji może być zbyt duża." };
+    throw error;
+  }
+}
+
+export async function addShoppingTextAction(_: FormState, form: FormData): Promise<FormState> {
+  const userId = await currentUserId();
+  const input = parseShoppingTextForm(form);
+  if (!input.success) return { error: "Wpisz produkty do dodania i sprawdź ich ilości." };
+
+  const { householdId, items } = input.data;
+  return applyShoppingChange(async () => {
+    await addShoppingItems(userId, householdId, items);
+    return { notice: "Dodano do listy." };
+  }, householdUnavailable);
+}
+
+export async function addRecipeToListAction(_: FormState, form: FormData): Promise<FormState> {
+  const userId = await currentUserId();
+  const input = parseRecipeToListForm(form);
+  if (!input.success) return { error: "Wybierz składniki i sprawdź liczbę porcji oraz ilości." };
+
+  const { householdId, recipeId, servings, items } = input.data;
+  return applyShoppingChange(async () => {
+    const { recipeTitle, addedCount } = await addRecipeToList(userId, householdId, recipeId, servings, items);
+    revalidatePath(`/przepisy/${recipeId}`);
+    const plural = plurals.select(addedCount);
+    const label = plural === "one" ? "pozycję" : plural === "few" ? "pozycje" : "pozycji";
+    return { notice: `Dodano ${addedCount} ${label} z przepisu „${recipeTitle}”.` };
+  }, householdUnavailable);
+}
+
+export async function setShoppingItemCheckedAction(_: FormState, form: FormData): Promise<FormState> {
+  const userId = await currentUserId();
+  const input = parseShoppingCheckForm(form);
+  if (!input.success) return { error: "Nieprawidłowa zmiana pozycji." };
+
+  return applyShoppingChange(async () => {
+    await setShoppingItemChecked(userId, input.data.id, input.data.checked);
+    return { notice: "Zapisano zmianę." };
+  }, itemUnavailable);
+}
+
+export async function updateShoppingItemAction(_: FormState, form: FormData): Promise<FormState> {
+  const userId = await currentUserId();
+  const input = parseShoppingEditForm(form);
+  if (!input.success) return { error: "Sprawdź nazwę, ilość, jednostkę i dział." };
+
+  const { id, ...item } = input.data;
+  return applyShoppingChange(async () => {
+    await updateShoppingItem(userId, id, item);
+    return { notice: "Zapisano zmiany." };
+  }, itemUnavailable);
+}
+
+export async function deleteShoppingItemAction(_: FormState, form: FormData): Promise<FormState> {
+  const userId = await currentUserId();
+  const input = parseShoppingItemId(form);
+  if (!input.success) return { error: itemUnavailable };
+
+  return applyShoppingChange(async () => {
+    await deleteShoppingItem(userId, input.data);
+    return { notice: "Usunięto pozycję." };
+  }, itemUnavailable);
+}
+
+export async function clearCheckedItemsAction(_: FormState, form: FormData): Promise<FormState> {
+  const userId = await currentUserId();
+  const input = parseShoppingHouseholdId(form);
+  if (!input.success) return { error: householdUnavailable };
+
+  return applyShoppingChange(async () => {
+    const clearedCount = await clearCheckedItems(userId, input.data);
+    return { notice: `Usunięto ${clearedCount} kupionych pozycji.`, clearedCount };
+  }, householdUnavailable);
+}

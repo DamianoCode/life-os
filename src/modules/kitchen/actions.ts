@@ -7,10 +7,10 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { parseRecipeForm, type RecipeFieldErrors } from "./recipe-form";
 import { createRecipe, deleteRecipe, getRecipe, KitchenAccessError, updateRecipe } from "./recipes";
+import { householdIdSchema } from "./validation";
 
 export type FormState = { error?: string; notice?: string; fieldErrors?: RecipeFieldErrors };
 
-const householdIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const targetSchema = z.object({ id: z.uuid(), householdId: householdIdSchema });
 const recipeUnavailable = "Ten przepis jest już niedostępny.";
 const householdUnavailable = "Utracono dostęp do tego gospodarstwa.";

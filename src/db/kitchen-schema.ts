@@ -33,6 +33,7 @@ export const recipeIngredients = pgTable("recipe_ingredients", {
   quantity: numeric("quantity", { precision: 10, scale: 3, mode: "number" }),
   unit: text("unit", { enum: ingredientUnits }),
   name: text("name").notNull(),
+  shoppingName: text("shopping_name"),
   note: text("note"),
   usuallyAtHome: boolean("usually_at_home").default(false).notNull(),
 }, (table) => [
@@ -41,6 +42,8 @@ export const recipeIngredients = pgTable("recipe_ingredients", {
   check("recipe_ingredient_quantity_positive", sql`${table.quantity} > 0 AND ${table.quantity} <> 'NaN'::numeric`),
   check("recipe_ingredient_unit", sql`${table.unit} IN (${units})`),
   check("recipe_ingredient_name_length", sql`char_length(btrim(${table.name})) >= 1 AND char_length(${table.name}) <= 120`),
+  check("recipe_ingredient_shopping_name_length", sql`${table.shoppingName} = btrim(${table.shoppingName})
+    AND char_length(${table.shoppingName}) BETWEEN 1 AND 120`),
   check("recipe_ingredient_note_length", sql`char_length(${table.note}) <= 200`),
 ]);
 

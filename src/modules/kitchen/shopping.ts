@@ -1,18 +1,59 @@
-import { and, asc, eq, sql } from "drizzle-orm";
-import { recipes, shoppingListItems } from "../../db/kitchen-schema";
+import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import type { AppTransaction } from "../../db/database";
+import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
 import { guessAisle } from "./aisles";
 import { mergeIntoList } from "./merge";
-import { shoppingItemInputSchema, updateShoppingItemSchema, type ShoppingItemInput, type ShoppingItemUpdate } from "./validation";
+import {
+  recipeServingsSchema, recipeShoppingItemsSchema, shoppingItemInputSchema, updateShoppingItemSchema,
+  type RecipeShoppingItemInput, type ShoppingItemInput, type ShoppingItemUpdate,
+} from "./validation";
 
 export { KitchenAccessError } from "./access";
 
 export function listShoppingItems(userId: string, householdId: string) {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
-    return tx.select().from(shoppingListItems).where(eq(shoppingListItems.householdId, householdId))
+    return tx.select({ ...getTableColumns(shoppingListItems), recipeTitle: recipes.title }).from(shoppingListItems)
+      .leftJoin(recipes, and(eq(recipes.id, shoppingListItems.recipeId), eq(recipes.householdId, shoppingListItems.householdId)))
+      .where(eq(shoppingListItems.householdId, householdId))
       .orderBy(asc(shoppingListItems.checked), asc(shoppingListItems.aisle), asc(shoppingListItems.createdAt), asc(shoppingListItems.id));
   });
+}
+
+function lockShoppingList(tx: AppTransaction, householdId: string) {
+  // The household lock also covers the empty list, where there are no rows to lock yet.
+  return tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('kitchen-shopping:' || ${householdId}, 0))`);
+}
+
+async function mergeShoppingItems(
+  tx: AppTransaction, userId: string, householdId: string, incoming: ShoppingItemInput[], recipeId?: string,
+) {
+  const existing = await tx.select({
+    id: shoppingListItems.id,
+    name: shoppingListItems.name,
+    quantity: shoppingListItems.quantity,
+    unit: shoppingListItems.unit,
+    checked: shoppingListItems.checked,
+  }).from(shoppingListItems).where(eq(shoppingListItems.householdId, householdId))
+    .orderBy(asc(shoppingListItems.createdAt), asc(shoppingListItems.id)).for("update");
+  const { updates, inserts } = mergeIntoList(existing, incoming);
+  const quantitySchema = shoppingItemInputSchema.shape.quantity;
+  for (const { id, quantity } of updates) {
+    const [updated] = await tx.update(shoppingListItems).set({ quantity: quantitySchema.parse(quantity), updatedAt: sql`now()` })
+      .where(eq(shoppingListItems.id, id)).returning({ id: shoppingListItems.id });
+    if (!updated) throw new KitchenAccessError();
+  }
+  if (inserts.length > 0) {
+    await tx.insert(shoppingListItems).values(inserts.map((item) => ({
+      ...item,
+      quantity: quantitySchema.parse(item.quantity),
+      aisle: item.aisle ?? guessAisle(item.name),
+      householdId,
+      addedByUserId: userId,
+      recipeId,
+    })));
+  }
 }
 
 export function addShoppingItems(
@@ -22,37 +63,51 @@ export function addShoppingItems(
     await requireKitchenMembership(tx, householdId);
     const incoming = items.map((item) => shoppingItemInputSchema.parse(item));
 
-    // The household lock also covers the empty list, where there are no rows to lock yet.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('kitchen-shopping:' || ${householdId}, 0))`);
+    await lockShoppingList(tx, householdId);
     if (recipeId) {
       const [recipe] = await tx.select({ id: recipes.id }).from(recipes)
         .where(and(eq(recipes.id, recipeId), eq(recipes.householdId, householdId))).for("key share");
       if (!recipe) throw new KitchenAccessError();
     }
 
-    const existing = await tx.select({
-      id: shoppingListItems.id,
-      name: shoppingListItems.name,
-      quantity: shoppingListItems.quantity,
-      unit: shoppingListItems.unit,
-      checked: shoppingListItems.checked,
-    }).from(shoppingListItems).where(eq(shoppingListItems.householdId, householdId))
-      .orderBy(asc(shoppingListItems.createdAt), asc(shoppingListItems.id)).for("update");
-    const { updates, inserts } = mergeIntoList(existing, incoming);
-    for (const { id, quantity } of updates) {
-      const [updated] = await tx.update(shoppingListItems).set({ quantity, updatedAt: sql`now()` })
-        .where(eq(shoppingListItems.id, id)).returning({ id: shoppingListItems.id });
+    await mergeShoppingItems(tx, userId, householdId, incoming, recipeId);
+  });
+}
+
+export function addRecipeToList(
+  userId: string, householdId: string, recipeId: string, servings: number, items: RecipeShoppingItemInput[],
+): Promise<{ recipeTitle: string; addedCount: number }> {
+  return asKitchenUser(userId, async (tx) => {
+    await requireKitchenMembership(tx, householdId);
+    recipeServingsSchema.parse(servings);
+    const selection = recipeShoppingItemsSchema.parse(items);
+
+    await lockShoppingList(tx, householdId);
+    // Recipe edits replace ingredient rows, so lock the recipe before checking their identities.
+    const [recipe] = await tx.select({ title: recipes.title }).from(recipes)
+      .where(and(eq(recipes.id, recipeId), eq(recipes.householdId, householdId))).for("no key update");
+    if (!recipe) throw new KitchenAccessError();
+
+    const ingredients = await tx.select({ id: recipeIngredients.id, name: recipeIngredients.name })
+      .from(recipeIngredients).where(and(
+        eq(recipeIngredients.recipeId, recipeId),
+        inArray(recipeIngredients.id, selection.map(({ ingredientId }) => ingredientId)),
+      ));
+    if (ingredients.length !== selection.length) throw new KitchenAccessError();
+    const names = new Map(ingredients.map(({ id, name }) => [id, name.trim()]));
+
+    for (const { ingredientId, name, rememberName } of selection) {
+      if (!rememberName) continue;
+      const [updated] = await tx.update(recipeIngredients)
+        .set({ shoppingName: name === names.get(ingredientId) ? null : name })
+        .where(eq(recipeIngredients.id, ingredientId)).returning({ id: recipeIngredients.id });
       if (!updated) throw new KitchenAccessError();
     }
-    if (inserts.length > 0) {
-      await tx.insert(shoppingListItems).values(inserts.map((item) => ({
-        ...item,
-        aisle: item.aisle ?? guessAisle(item.name),
-        householdId,
-        addedByUserId: userId,
-        recipeId,
-      })));
-    }
+
+    await mergeShoppingItems(tx, userId, householdId, selection.map(({ name, quantity, unit }) => ({
+      name, quantity, unit,
+    })), recipeId);
+    return { recipeTitle: recipe.title, addedCount: selection.length };
   });
 }
 

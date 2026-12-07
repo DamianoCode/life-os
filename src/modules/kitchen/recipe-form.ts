@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseIngredientList } from "./ingredients";
-import { recipeInputSchema } from "./validation";
+import { normalizeQuantityInput, recipeInputSchema } from "./validation";
 
 const fieldMessages = {
   title: "Wpisz nazwę przepisu o długości do 120 znaków.",
@@ -47,11 +47,7 @@ function readIngredients(form: FormData): unknown {
     if (typeof row.name === "string" && !row.name.trim()) return [];
     if (!("quantity" in row) || typeof row.quantity !== "string") return [row];
 
-    const amount = row.quantity.trim();
-    if (amount === "") return [{ ...row, quantity: null }];
-    return /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(amount)
-      ? [{ ...row, quantity: Number(amount.replace(",", ".")) }]
-      : [row];
+    return [{ ...row, quantity: normalizeQuantityInput(row.quantity) }];
   });
 }
 

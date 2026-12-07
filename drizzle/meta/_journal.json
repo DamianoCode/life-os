@@ -99,6 +99,13 @@
       "when": 1796643834531,
       "tag": "0013_recipes_shopping",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796646115540,
+      "tag": "0014_ingredient_shopping_name",
+      "breakpoints": true
     }
   ]
 }
