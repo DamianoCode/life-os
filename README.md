@@ -109,6 +109,30 @@ Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Pr
 
 Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
 
+## Pomysły do rozważenia
+
+### Import tygodniowego jadłospisu
+
+Piątkowe zadanie w ChatGPT generuje jadłospis w PDF i listę zakupów. W roboczym wariancie zadanie dodaje plik JSON z datami, posiłkami, przepisami, składnikami i liczbą porcji. Domownik wgrywa plik do Life OS, sprawdza podgląd tygodnia i zatwierdza wspólny jadłospis. Z planu można otworzyć przepisy i dodać składniki w odpowiednich ilościach do wspólnej listy zakupów. PDF pozostaje dostępny do pobrania lub wydruku.
+
+Import JSON to propozycja do zweryfikowania na przykładzie z piątkowego zadania. Jeśli uda się potwierdzić prostszą integrację z ChatGPT lub innym narzędziem AI, można zmienić sposób dostarczania jadłospisu do Life OS.
+
+### Dodawanie wydatku ze zdjęcia lub PDF
+
+Domownik robi zdjęcie paragonu albo wybiera plik PDF z fakturą. Life OS odczytuje sprzedawcę, datę zakupu, kwotę brutto i walutę oraz proponuje jedną z istniejących kategorii budżetowych. Wstępnie wypełniony formularz pozwala poprawić dane i potwierdzić źródło płatności przed zapisem. Nieczytelne pola pozostają do uzupełnienia. Ten sam przepływ można udostępnić przy kończeniu zakupów z listy.
+
+Roboczy zakres to jeden dokument i jeden szkic wydatku. Do porównania na polskich paragonach i fakturach są model z obsługą obrazu i PDF (np. OpenAI API) oraz gotowy ekstraktor dokumentów (np. Azure Document Intelligence). Przy wyborze dostawcy warto porównać poprawność odczytu kwoty i daty, trafność kategorii oraz koszt.
+
+### Zapasy domowe
+
+Wspólna lista zapasów pokazuje, jakie produkty są w domu i ile ich zostało. Domownik może szybko dodać produkt z ilością i jednostką oraz zwiększyć lub zmniejszyć stan po zakupach albo zużyciu. Termin ważności jest opcjonalny. Jeśli został podany, widać go przy produkcie, a lista wyróżnia pozycje z najbliższym terminem.
+
+Do rozważenia jest prosty tryb przeglądu zapasów. W jednym widoku można poprawić ilości kilku produktów, wyzerować zużyte pozycje i dopisać brakujące, a potem zapisać zmiany razem. Przy projektowaniu warto sprawdzić, czy potrzebne są osobne ilości dla tego samego produktu z różnymi terminami ważności.
+
+Po zakupach domownik może przenieść wybrane odhaczone pozycje z listy zakupów do zapasów. Przed zapisem może poprawić faktycznie kupioną ilość i opcjonalnie dodać termin ważności. Ponowienie tej samej operacji nie zwiększa stanu drugi raz.
+
+Przy układaniu jadłospisu można uwzględnić aktualne ilości w zapasach i w pierwszej kolejności wykorzystać produkty z bliskim terminem ważności. Lista zakupów z jadłospisu może wtedy obejmować tylko brakujące ilości składników.
+
 ## Weryfikacja
 
 ```powershell
