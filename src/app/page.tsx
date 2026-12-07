@@ -1,13 +1,41 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { PulpitView } from "./_pulpit/pulpit-view";
+import { AppShell } from "./app-shell";
 
-export default async function HomePage({ searchParams }: {
+export const metadata = { title: "Pulpit" };
+export const viewport = { viewportFit: "cover" };
+
+export default async function PulpitPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(await searchParams)) {
-    if (value === undefined) continue;
-    for (const item of Array.isArray(value) ? value : [value]) params.append(key, item);
+  const query = await searchParams;
+  // Task views used to live at "/" (e.g. "/?widok=wspolne"); keep those links reaching Zadania.
+  if (query.widok !== undefined) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      for (const item of value === undefined ? [] : Array.isArray(value) ? value : [value]) params.append(key, item);
+    }
+    redirect(`/zadania?${params}`);
   }
-  const search = params.toString();
-  redirect(search ? `/zadania?${search}` : "/zadania");
+
+  const requestHeaders = await headers();
+  const session = await auth.api.getSession({ headers: requestHeaders });
+  if (!session) redirect("/logowanie");
+
+  const households = (await auth.api.listOrganizations({ headers: requestHeaders }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
+
+  return (
+    <AppShell module="pulpit" userName={session.user.name} households={households} household={household}
+      householdHref={(item) => `/?dom=${encodeURIComponent(item.id)}`}>
+      <main className="page pulpit-page">
+        {query.dom && !household && <p className="form-error pulpit-error">To gospodarstwo jest niedostępne.</p>}
+        <PulpitView userId={session.user.id} userName={session.user.name} household={household}
+          households={households.map(({ id, name }) => ({ id, name }))} />
+      </main>
+    </AppShell>
+  );
 }

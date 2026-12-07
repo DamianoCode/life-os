@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { defaultWidgetIds, pulpitWidgetCatalog, pulpitWidgetIds, resolveWidgets } from "../../src/app/_pulpit/widget-catalog";
+
+describe("pulpit widget catalog", () => {
+  it("lists every id once, with metadata", () => {
+    expect(pulpitWidgetCatalog.map(({ id }) => id).sort()).toEqual([...pulpitWidgetIds].sort());
+    expect(new Set(pulpitWidgetCatalog.map(({ order }) => order)).size).toBe(pulpitWidgetCatalog.length);
+  });
+
+  it("turns on month, pool, categories near limit and goals by default", () => {
+    expect(defaultWidgetIds).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+  });
+
+  it("only the task widget works without a household", () => {
+    expect(pulpitWidgetCatalog.filter(({ requiresHousehold }) => !requiresHousehold).map(({ id }) => id)).toEqual(["upcoming-tasks"]);
+  });
+});
+
+describe("resolveWidgets", () => {
+  it.each([undefined, null, "month", 42, { month: true }])("falls back to defaults for %j", (saved) => {
+    expect(resolveWidgets(saved)).toEqual(defaultWidgetIds);
+  });
+
+  it("keeps the saved order", () => {
+    expect(resolveWidgets(["trend", "month", "upcoming-tasks"])).toEqual(["trend", "month", "upcoming-tasks"]);
+  });
+
+  it("drops unknown ids, non-strings and duplicates", () => {
+    expect(resolveWidgets(["pool", "weather", 3, "pool", null, "goals", "goals"])).toEqual(["pool", "goals"]);
+  });
+
+  it("falls back to defaults when nothing in the list is known", () => {
+    expect(resolveWidgets(["weather", "news"])).toEqual(defaultWidgetIds);
+  });
+
+  it("respects a deliberately empty list", () => {
+    expect(resolveWidgets([])).toEqual([]);
+  });
+
+  it("returns a fresh array the caller may change", () => {
+    const ids = resolveWidgets(undefined);
+    ids.pop();
+    expect(defaultWidgetIds).toHaveLength(4);
+  });
+});

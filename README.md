@@ -1,6 +1,6 @@
 # Life OS 0.1.0
 
-Pierwsza działająca wersja lokalna. Po założeniu konta otwiera się ekran „Zadania” pod adresem `/zadania`. Możesz od razu dodawać zadania prywatne, a po utworzeniu gospodarstwa także zadania wspólne. PostgreSQL zachowuje zmiany po odświeżeniu i ponownym zalogowaniu.
+Pierwsza działająca wersja lokalna. Po założeniu konta i po zalogowaniu otwiera się Pulpit pod adresem `/`. Zadania są pod adresem `/zadania`. Możesz od razu dodawać zadania prywatne, a po utworzeniu gospodarstwa także zadania wspólne. PostgreSQL zachowuje zmiany po odświeżeniu i ponownym zalogowaniu.
 
 ## Uruchomienie na Windowsie
 
@@ -15,6 +15,14 @@ pnpm dev
 ```
 
 Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Utwórz konto” i użyj danych testowych. Jeśli masz już plik `.env`, skopiuj do niego `SMTP_URL` i `MAIL_FROM` z `.env.example`. Do zatrzymania aplikacji użyj Ctrl+C, a do zatrzymania bazy i skrzynki `docker compose stop db mailpit`. Dane bazy pozostają w wolumenie Compose.
+
+## Pulpit
+
+Pulpit wita porą dnia, podaje datę i nazwę gospodarstwa. Przyciski „Dodaj zadanie” i „Dodaj wydatek” otwierają te same formularze co w Zadaniach i Budżecie. „Dodaj wydatek” pojawia się tylko w gospodarstwie. Karta „Na dziś” zbiera zadania zaległe i zaplanowane na dziś.
+
+Obok stoją karty budżetu bieżącego miesiąca: ile zostało do wydania i ile na dzień, wspólna pula, do trzech kategorii najbliżej limitu oraz cele. Każda karta prowadzi do właściwej części Budżetu. Bez gospodarstwa zamiast kart budżetu widać odnośnik „Utwórz gospodarstwo”. Zestaw kart jest na razie stały. Wybór kart pojawi się w kolejnej wersji.
+
+Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Zadań.
 
 ## Zadania
 

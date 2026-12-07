@@ -9,7 +9,7 @@ test("nowe konto tworzy gospodarstwo z ramy, a właściciel otwiera jego ustawie
   await page.getByLabel("Adres e-mail").fill(`${randomUUID()}@example.test`);
   await page.getByLabel("Hasło").fill(randomUUID());
   await page.getByRole("button", { name: "Utwórz konto" }).click();
-  await expect(page.getByRole("heading", { name: "Zadania" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
 
   const sidebar = page.locator(".shell-sidebar");
   await sidebar.getByRole("link", { name: /Utwórz gospodarstwo/ }).click();
@@ -19,9 +19,9 @@ test("nowe konto tworzy gospodarstwo z ramy, a właściciel otwiera jego ustawie
   await page.getByLabel("Nazwa gospodarstwa").fill("Dom pod lasem");
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
 
-  await expect(page).toHaveURL(/\/zadania\?dom=/);
+  await expect(page).toHaveURL(/\/\?dom=/);
   const householdId = new URL(page.url()).searchParams.get("dom");
-  await expect(page.getByRole("navigation", { name: "Widok zadań" })).toBeVisible();
+  await expect(page.locator(".pulpit-header .page-title").getByText(/· Dom pod lasem/)).toBeVisible();
   await expect(sidebar.getByRole("link", { name: /Utwórz gospodarstwo/ })).toHaveCount(0);
 
   await sidebar.locator(".shell-household > summary").click();

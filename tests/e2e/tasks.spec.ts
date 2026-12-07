@@ -37,7 +37,9 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await page.getByLabel("Adres e-mail").fill(email);
   await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Utwórz konto" }).click();
-  await expect(page).toHaveURL("/zadania");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
+  await page.goto("/zadania");
   await expect(page.getByRole("heading", { name: "Zadania" })).toBeVisible();
   await expect(page.getByText("Tu pojawią się zadania widoczne tylko dla Ciebie.")).toBeVisible();
 
@@ -49,7 +51,8 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await page.goto("/gospodarstwo");
   await page.getByLabel("Nazwa gospodarstwa").fill("Mieszkanie testowe");
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
-  await expect(page).toHaveURL(/\/zadania\?dom=/);
+  await expect(page).toHaveURL(/\/\?dom=/);
+  await page.goto(`/zadania?dom=${new URL(page.url()).searchParams.get("dom")}`);
   const scopes = page.getByRole("navigation", { name: "Widok zadań" });
   await expect(scopes.getByRole("link", { name: "Wszystkie" })).toHaveAttribute("aria-current", "page");
 
@@ -120,7 +123,10 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await page.getByLabel("Adres e-mail").fill(email);
   await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Zaloguj się" }).click();
-  await expect(page).toHaveURL("/zadania");
+  await expect(page).toHaveURL("/");
+  // Pulpit's "Na dziś" lists the overdue task; the rest is on Zadania.
+  await expect(page.getByRole("region", { name: "Na dziś" }).getByText("Odebrać paczkę", { exact: true })).toBeVisible();
+  await page.goto("/zadania");
   await expect(page.getByText("Odebrać paczkę", { exact: true })).toBeVisible();
   await expect(page.getByText("Zapłacić rachunek za prąd", { exact: true })).toBeVisible();
 });
