@@ -4,7 +4,9 @@ export const householdIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const title = z.string().trim().min(1, "Wpisz nazwę zadania.").max(160, "Nazwa może mieć do 160 znaków.");
 const plannedFor = z.union([z.literal(""), z.iso.date("Wybierz prawidłowy dzień.")])
   .transform((value) => value || null);
-const assignedUserId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, "Wybierz domownika.").nullish();
+const assignedUserId = z.union([z.literal(""), z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, "Wybierz domownika.")])
+  .transform((value) => value || null)
+  .nullish();
 
 export const newTaskSchema = z.discriminatedUnion("scope", [
   z.strictObject({ scope: z.literal("personal"), title, plannedFor }),

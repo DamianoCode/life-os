@@ -23,6 +23,11 @@ describe("task input", () => {
     expect(newTaskSchema.safeParse({ ...values, scope: "personal", assignedUserId: null }).success).toBe(false);
   });
 
+  it("normalizes an empty assignee field on a new household task", () => {
+    const input = { scope: "household", householdId: "dom-1", title: "Zadanie", plannedFor: "", assignedUserId: "" };
+    expect(newTaskSchema.parse(input)).toMatchObject({ assignedUserId: null });
+  });
+
   it("rejects a nonexistent calendar day", () => {
     expect(newTaskSchema.safeParse({
       scope: "household", householdId: "dom-1", title: "Zadanie", plannedFor: "2026-02-29",
@@ -36,6 +41,8 @@ describe("task input", () => {
   it("keeps an omitted assignee distinct from clearing it on update", () => {
     const input = { id: taskId, title: " Zmienione ", plannedFor: "" };
     expect(updateTaskSchema.parse(input)).toEqual({ id: taskId, title: "Zmienione", plannedFor: null });
+    expect(updateTaskSchema.parse({ ...input, assignedUserId: "" }))
+      .toEqual({ id: taskId, title: "Zmienione", plannedFor: null, assignedUserId: null });
     expect(updateTaskSchema.parse({ ...input, plannedFor: null, assignedUserId: null }))
       .toEqual({ id: taskId, title: "Zmienione", plannedFor: null, assignedUserId: null });
   });
@@ -44,7 +51,7 @@ describe("task input", () => {
     const input = { id: taskId, title: "Zmienione", plannedFor: "2026-12-10" };
     for (const invalid of [
       { id: "task-1" }, { title: " " }, { title: "a".repeat(161) }, { plannedFor: "2026-02-29" },
-      { assignedUserId: "" }, { assignedUserId: "invalid ID" }, { taskListId: taskId },
+      { assignedUserId: "invalid ID" }, { taskListId: taskId },
     ]) {
       expect(updateTaskSchema.safeParse({ ...input, ...invalid }).success).toBe(false);
     }

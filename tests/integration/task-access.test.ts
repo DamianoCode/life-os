@@ -13,7 +13,7 @@ import { listExpenseAdjustments, recordExpense, recordExpenseAdjustment } from "
 import { readHouseholdPool, recordPoolContribution } from "../../src/modules/budget/pool";
 import { BudgetAccessError, readBudgetPlan, saveBudgetPlan } from "../../src/modules/budget/service";
 import {
-  addTask, deleteTask, listTasks, setTaskStatus, TaskAccessError, TaskAssigneeError, updateTask,
+  addTask, deleteTask, listHouseholdPeople, listTasks, setTaskStatus, TaskAccessError, TaskAssigneeError, updateTask,
 } from "../../src/modules/tasks/service";
 
 async function account(name: string) {
@@ -116,6 +116,14 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
     expect(await databaseTasks(member.id, personalId)).toEqual([]);
     expect(await databaseTasks(member.id, sharedId)).toEqual([sharedId]);
     await expect(setTaskStatus(member.id, { id: personalId, status: "DONE" })).rejects.toBeInstanceOf(TaskAccessError);
+  });
+
+  it("only lists the active roster of a household for its members", async () => {
+    await expect(listHouseholdPeople(member.id, home)).resolves.toEqual([
+      { userId: owner.id, name: "Iga testowa" },
+      { userId: member.id, name: "Olek testowy" },
+    ]);
+    await expect(listHouseholdPeople(outsider.id, home)).resolves.toEqual([]);
   });
 
   it("denies outsiders even with exact task and household identifiers", async () => {
@@ -265,6 +273,8 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
       headers: owner.headers, body: { organizationId: home, memberIdOrEmail: member.email },
     });
     expect(await auth.api.getSession({ headers: member.headers })).toMatchObject({ user: { id: member.id } });
+    await expect(listHouseholdPeople(owner.id, home)).resolves.toEqual([{ userId: owner.id, name: "Iga testowa" }]);
+    await expect(listHouseholdPeople(member.id, home)).resolves.toEqual([]);
     expect(await listTasks(member.id, home)).toEqual([expect.objectContaining({ id: memberPersonalId })]);
     expect(await databaseTasks(member.id, sharedId)).toEqual([]);
     await expect(setTaskStatus(member.id, { id: sharedId, status: "DONE" })).rejects.toBeInstanceOf(TaskAccessError);

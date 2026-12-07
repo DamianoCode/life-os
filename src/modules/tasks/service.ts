@@ -22,6 +22,15 @@ function memberOf(householdId: string | typeof taskLists.householdId) {
   return sql<boolean>`public.is_household_member(${householdId})`;
 }
 
+export async function listHouseholdPeople(userId: string, householdId: string): Promise<{ userId: string; name: string }[]> {
+  return asUser(userId, async (tx) => {
+    const { rows } = await tx.execute<{ userId: string; name: string }>(sql`
+      select user_id as "userId", name from public.budget_household_members(${householdId})
+    `);
+    return rows.sort((a, b) => a.name.localeCompare(b.name, "pl") || a.userId.localeCompare(b.userId));
+  });
+}
+
 export async function listTasks(userId: string, householdId?: string) {
   return asUser(userId, (tx) => {
     const personal = eq(taskLists.ownerUserId, userId);
