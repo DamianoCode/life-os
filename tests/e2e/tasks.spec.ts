@@ -30,13 +30,14 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   const password = randomUUID();
   const today = todayInWarsaw();
 
-  await page.goto("/");
+  await page.goto("/zadania");
   await expect(page).toHaveURL(/\/logowanie$/);
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await page.getByLabel("Imię").fill("Iga testowa");
   await page.getByLabel("Adres e-mail").fill(email);
   await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await expect(page).toHaveURL("/zadania");
   await expect(page.getByRole("heading", { name: "Zadania" })).toBeVisible();
   await expect(page.getByText("Tu pojawią się zadania widoczne tylko dla Ciebie.")).toBeVisible();
 
@@ -48,6 +49,7 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await page.goto("/gospodarstwo");
   await page.getByLabel("Nazwa gospodarstwa").fill("Mieszkanie testowe");
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
+  await expect(page).toHaveURL(/\/zadania\?dom=/);
   const scopes = page.getByRole("navigation", { name: "Widok zadań" });
   await expect(scopes.getByRole("link", { name: "Wszystkie" })).toHaveAttribute("aria-current", "page");
 
@@ -59,7 +61,12 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await expect(billRow.locator(".person-badge")).toHaveText("IT");
 
   await scopes.getByRole("link", { name: "Prywatne" }).click();
-  await expect(page).toHaveURL(/widok=prywatne/);
+  await expect(page).toHaveURL(/\/zadania\?dom=[^&]+&widok=prywatne$/);
+  const legacyQuery = new URL(page.url()).searchParams;
+  legacyQuery.append("tag", "zażółć");
+  legacyQuery.append("tag", "");
+  await page.goto(`/?${legacyQuery}`);
+  await expect(page).toHaveURL(`/zadania?${legacyQuery}`);
   await expect(page.getByText("Zapłacić rachunek", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Odebrać paczkę", { exact: true })).toBeVisible();
   await scopes.getByRole("link", { name: "Wspólne" }).click();
@@ -113,6 +120,7 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await page.getByLabel("Adres e-mail").fill(email);
   await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Zaloguj się" }).click();
+  await expect(page).toHaveURL("/zadania");
   await expect(page.getByText("Odebrać paczkę", { exact: true })).toBeVisible();
   await expect(page.getByText("Zapłacić rachunek za prąd", { exact: true })).toBeVisible();
 });

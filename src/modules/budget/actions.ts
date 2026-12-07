@@ -1,11 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { categoryCodes, monthSchema, parseAmount, type CategoryCode } from "./plan";
+import { revalidateBudget } from "./revalidate";
 import { BudgetAccessError, BudgetConflictError, saveBudgetPlan } from "./service";
 
 type FormState = { error?: string; notice?: string; fieldErrors?: Record<string, string>; conflict?: boolean };
@@ -53,11 +53,11 @@ export async function saveBudgetAction(_: FormState, form: FormData): Promise<Fo
   } catch (error) {
     if (error instanceof BudgetAccessError) return { error: "To gospodarstwo jest już niedostępne." };
     if (error instanceof BudgetConflictError) {
-      revalidatePath("/budzet");
+      revalidateBudget();
       return { conflict: true };
     }
     throw error;
   }
-  revalidatePath("/budzet");
+  revalidateBudget();
   return { notice: "Zapisano plan miesiąca." };
 }

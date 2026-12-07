@@ -8,7 +8,7 @@ import { categoryLabels, formatAmount, formatMonth, type CategoryCode } from "@/
 import { CategoryChip } from "../icons";
 import { PersonBadge, type Person } from "../person";
 import { Money } from "../money";
-import { barShare } from "@/modules/budget/summary";
+import { barShare, nearLimitPercent } from "@/modules/budget/summary";
 import { ExpenseAdjustmentForm } from "./expense-adjustment-form";
 import { ExpenseRow } from "./expense-row";
 import { isCanceled, matchesFilter, matchesRefundFilter, netAmount, type ExpenseFilter } from "./expense-filter";
@@ -23,9 +23,6 @@ function Difference({ amount }: { amount: bigint }) {
     {amount > 0n ? "+" : ""}{formatAmount(amount)}
   </span>;
 }
-
-/** Share of the limit at which a category is shown as close to its limit. */
-const nearLimitPercent = 85;
 
 function CategoryProgress({ category, limit, spent, hasPlan }: { category: CategoryCode; limit: bigint; spent: bigint; hasPlan: boolean }) {
   const label = categoryLabels[category];

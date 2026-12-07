@@ -1,7 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { barShare, goalForecast, monthProgress, planBalance, planBalanceLabel, shiftMonth } from "../../src/modules/budget/summary";
+import type { BudgetPlan } from "../../src/modules/budget/service";
+import { barShare, budgetOverview, goalForecast, monthProgress, planBalance, planBalanceLabel, shiftMonth } from "../../src/modules/budget/summary";
 
 describe("budget month summary", () => {
+  it("derives net expenses, plan totals and available cash for a saved budget", () => {
+    const purchase = {
+      id: "food-1", category: "food", title: "Zakupy", amountMinor: 25_000n, expenseDate: "2026-12-01",
+      payerId: "active", payerName: "Iga", goalTitle: null,
+    } as const;
+    const refund = {
+      id: "refund-1", expenseId: purchase.id, title: purchase.title, category: purchase.category,
+      expenseDate: purchase.expenseDate, payerId: purchase.payerId, payerName: purchase.payerName,
+      amountMinor: 2_500n, kind: "refund", date: "2026-12-04", reason: null,
+    } as const;
+    const budget = {
+      revision: 1,
+      limits: [{ category: "food", amount: 80_000n }, { category: "bills", amount: 30_000n }],
+      contributions: [{ userId: "active", name: "Iga", amount: 100_000n }],
+      formerContributions: [{
+        householdId: "home", month: "2026-12-01", participantUserId: "former",
+        participantName: "Olek", plannedMinor: 45_000n,
+      }],
+      expenses: [{ ...purchase, adjustments: [refund] }],
+      monthAdjustments: [refund],
+      pool: { balance: 50_000n, monthContributions: 35_000n },
+      trend: null,
+      savings: [
+        { id: "goal-1", title: "Wyjazd", targetMinor: 80_000n, reservedMinor: 10_000n, plannedMinor: 15_000n },
+        { id: "goal-2", title: "Meble", targetMinor: 65_000n, reservedMinor: 5_000n, plannedMinor: 5_000n },
+      ],
+    } satisfies BudgetPlan;
+
+    expect(budgetOverview(budget)).toEqual({
+      totals: {
+        comparison: [
+          { category: "food", limit: 80_000n, spent: 22_500n },
+          { category: "bills", limit: 30_000n, spent: 0n },
+        ],
+        totalSpent: 22_500n,
+        totalLimit: 110_000n,
+        totalAdjusted: 2_500n,
+      },
+      reservedMinor: 15_000n,
+      plannedSavingsMinor: 20_000n,
+      plannedContributionsMinor: 145_000n,
+      planBalanceMinor: 15_000n,
+      availableMinor: 35_000n,
+      payers: [{ userId: "active", name: "Iga" }],
+    });
+  });
+
   it("counts the plan balance with former members and planned savings", () => {
     expect(planBalance({ contributions: [240_000n, 220_000n], limits: [437_000n], plannedSavings: 75_000n })).toBe(-52_000n);
     expect(planBalance({ contributions: [100n, null], limits: [50n], plannedSavings: 0n })).toBeNull();

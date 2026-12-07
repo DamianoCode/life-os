@@ -48,7 +48,7 @@ export async function inviteHouseholdMember(_: FormState, form: FormData): Promi
     }
     return { error: "Nie udało się utworzyć zaproszenia. Spróbuj ponownie." };
   }
-  revalidatePath("/");
+  revalidatePath("/gospodarstwo");
 
   try {
     const url = new URL(invitationPath(id), requiredEnv("BETTER_AUTH_URL"));
@@ -83,7 +83,7 @@ export async function cancelHouseholdInvitation(_: FormState, form: FormData): P
   } catch {
     return { error: "Nie udało się anulować zaproszenia. Odśwież stronę i spróbuj ponownie." };
   }
-  revalidatePath("/");
+  revalidatePath("/gospodarstwo");
   return { notice: "Anulowano zaproszenie." };
 }
 
@@ -111,6 +111,8 @@ export async function removeHouseholdMember(_: FormState, form: FormData): Promi
     return { error: "Nie udało się usunąć domownika. Odśwież stronę i spróbuj ponownie." };
   }
   revalidatePath("/");
+  revalidatePath("/zadania");
+  revalidatePath("/gospodarstwo");
   return { notice: "Usunięto domownika." };
 }
 
@@ -132,5 +134,7 @@ export async function acceptHouseholdInvitation(_: FormState, form: FormData): P
     return { error: "Nie można przyjąć tego zaproszenia. Sprawdź konto lub poproś o nowy link." };
   }
   revalidatePath("/");
-  redirect(`/?dom=${encodeURIComponent(organizationId)}`);
+  revalidatePath("/zadania");
+  revalidatePath("/gospodarstwo");
+  redirect(`/zadania?dom=${encodeURIComponent(organizationId)}`);
 }

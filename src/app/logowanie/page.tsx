@@ -9,7 +9,7 @@ export default async function LoginPage({ searchParams }: {
   searchParams: Promise<{ zaproszenie?: string | string[] }>;
 }) {
   const invite = invitationIdSchema.safeParse((await searchParams).zaproszenie);
-  const returnTo = invite.success ? invitationPath(invite.data) : "/";
+  const returnTo = invite.success ? invitationPath(invite.data) : "/zadania";
   const session = await auth.api.getSession({ headers: await headers() });
   if (session) redirect(returnTo);
 

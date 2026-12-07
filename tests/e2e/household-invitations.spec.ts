@@ -44,6 +44,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await owner.goto("/gospodarstwo");
     await owner.getByLabel("Nazwa gospodarstwa").fill("Nasz dom testowy");
     await owner.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
+    await expect(owner).toHaveURL(/\/zadania\?dom=/);
     await expect(owner.getByRole("navigation", { name: "Widok zadań" })).toBeVisible();
     const houseUrl = owner.url();
     const settingsUrl = new URL(`/gospodarstwo?dom=${new URL(houseUrl).searchParams.get("dom")}`, houseUrl).href;

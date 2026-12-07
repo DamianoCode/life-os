@@ -1,12 +1,12 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { monthSchema, parseAmount } from "./plan";
+import { revalidateBudget } from "./revalidate";
 import { saveSavingsGoal, type SavingsCommand } from "./savings";
 
 type Field = "title" | "amount";
@@ -72,10 +72,10 @@ export async function saveSavingsAction(previous: SavingsState, form: FormData):
   const result = await saveSavingsGoal(session.user.id, command);
   switch (result) {
     case "saved":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return { notice: notices[input.kind], requestKey: randomUUID() };
     case "conflict":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return {
         conflict: input.kind === "plan",
         error: input.kind === "plan"
@@ -88,10 +88,10 @@ export async function saveSavingsAction(previous: SavingsState, form: FormData):
     case "not_found":
       return failure("Ten cel jest już niedostępny.");
     case "insufficient_available":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return fieldError("amount", "Dostępna kwota w puli jest mniejsza. Wpisz niższą kwotę lub dodaj wpłatę.");
     case "insufficient_reserved":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return fieldError("amount", "Na ten cel zarezerwowano mniej. Wpisz niższą kwotę.");
     case "invalid":
       return failure("Sprawdź dane celu i spróbuj ponownie.");

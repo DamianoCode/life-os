@@ -25,7 +25,7 @@ async function openNewHouseholdBudget(page: Page) {
   await page.goto("/gospodarstwo");
   await page.getByLabel("Nazwa gospodarstwa").fill("Mieszkanie testowe");
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
-  await expect(page).toHaveURL(/\/\?dom=/);
+  await expect(page).toHaveURL(/\/zadania\?dom=/);
   const householdId = new URL(page.url()).searchParams.get("dom") ?? "";
   await page.goto(`/budzet?dom=${encodeURIComponent(householdId)}`);
 }

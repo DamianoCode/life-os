@@ -1,4 +1,26 @@
+import { getExpenseComparison } from "./comparison";
 import { lastDayOfMonth } from "./plan";
+import type { BudgetPlan } from "./service";
+
+/** Share of the limit at which a category is shown as close to its limit. */
+export const nearLimitPercent = 85;
+
+export function budgetOverview(budget: BudgetPlan) {
+  const totals = getExpenseComparison(budget);
+  const reservedMinor = budget.savings.reduce((total, goal) => total + goal.reservedMinor, 0n);
+  const plannedSavingsMinor = budget.savings.reduce((total, goal) => total + goal.plannedMinor, 0n);
+  const plannedContributionsMinor = budget.contributions.reduce((total, member) => total + member.amount, 0n)
+    + budget.formerContributions.reduce((total, member) => total + member.plannedMinor, 0n);
+  return {
+    totals,
+    reservedMinor,
+    plannedSavingsMinor,
+    plannedContributionsMinor,
+    planBalanceMinor: plannedContributionsMinor - totals.totalLimit - plannedSavingsMinor,
+    availableMinor: budget.pool.balance - reservedMinor,
+    payers: budget.contributions.map(({ userId, name }) => ({ userId, name })),
+  };
+}
 
 /** Sum of amounts, or `null` when any of them is not a valid amount. */
 export function sumAmounts(amounts: readonly (bigint | null)[]) {

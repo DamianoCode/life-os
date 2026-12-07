@@ -1,13 +1,13 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { recordExpense } from "./expenses";
 import { categoryCodes, householdDay, monthSchema, parseAmount } from "./plan";
+import { revalidateBudget } from "./revalidate";
 
 type ExpenseField = "title" | "category" | "expenseDate" | "source" | "payerId" | "goalId" | "amount";
 type ExpenseErrors = Partial<Record<ExpenseField, string>>;
@@ -75,24 +75,24 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
   const result = await recordExpense(session.user.id, { ...expense, amountMinor });
   switch (result) {
     case "saved":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return { notice: "Zapisano wydatek.", requestKey: randomUUID() };
     case "conflict":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return { conflict: true, requestKey: randomUUID() };
     case "forbidden":
       return failure("To gospodarstwo jest już niedostępne.");
     case "payer_unavailable":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return invalidFields({ payerId: "Płatnik nie jest już domownikiem. Wybierz aktualnego płatnika." });
     case "insufficient_pool_balance":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return failure("W puli brakuje środków dostępnych na ten zakup. Sprawdź saldo, wpłaty lub źródło płatności.");
     case "insufficient_goal_reservation":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return invalidFields({ goalId: "Na wybrany cel zarezerwowano mniej niż kwota zakupu." });
     case "goal_not_found":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return invalidFields({ goalId: "Ten cel jest już niedostępny. Wybierz inny cel lub źródło płatności." });
     case "invalid":
       return failure("Sprawdź kwotę, opis i datę wydatku.");

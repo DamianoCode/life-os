@@ -14,6 +14,11 @@ export type FormState = { error?: string; notice?: string };
 const taskUnavailable = "To zadanie jest już niedostępne.";
 const assigneeUnavailable = "Tę osobę można przypisać tylko, gdy jest domownikiem.";
 
+function revalidateTasks() {
+  revalidatePath("/");
+  revalidatePath("/zadania");
+}
+
 async function authenticatedRequest() {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
@@ -37,7 +42,7 @@ export async function createTaskAction(_: FormState, form: FormData): Promise<Fo
     if (error instanceof TaskAssigneeError) return { error: assigneeUnavailable };
     throw error;
   }
-  revalidatePath("/");
+  revalidateTasks();
   return { notice: "Dodano zadanie." };
 }
 
@@ -57,7 +62,7 @@ export async function updateTaskAction(_: FormState, form: FormData): Promise<Fo
     if (error instanceof TaskAssigneeError) return { error: assigneeUnavailable };
     throw error;
   }
-  revalidatePath("/");
+  revalidateTasks();
   return { notice: "Zapisano zmiany." };
 }
 
@@ -71,7 +76,7 @@ export async function deleteTaskAction(_: FormState, form: FormData): Promise<Fo
     if (error instanceof TaskAccessError) return { error: taskUnavailable };
     throw error;
   }
-  revalidatePath("/");
+  revalidateTasks();
   return { notice: "Usunięto zadanie." };
 }
 
@@ -85,7 +90,7 @@ export async function setTaskStatusAction(_: FormState, form: FormData): Promise
     if (error instanceof TaskAccessError) return { error: taskUnavailable };
     throw error;
   }
-  revalidatePath("/");
+  revalidateTasks();
   return {};
 }
 
