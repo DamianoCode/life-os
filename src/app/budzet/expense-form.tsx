@@ -35,6 +35,7 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   const [resetConflict, setResetConflict] = useState<typeof state>();
   const sheetRef = useRef<HTMLDetailsElement>(null);
   const { values, save } = useFormDraft("expense", currentUserId, householdId, month);
+  const [draftReady, setDraftReady] = useState(false);
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
   const defaults = {
@@ -44,6 +45,10 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   const draftRequestKey = values.requestKey ?? state.requestKey;
   const hasChanges = Object.keys(defaults).some((field) => values[field] !== undefined);
   const hasConflict = state.conflict && resetConflict !== state;
+
+  // Marks the form as hydrated with its draft restored. The form stays enabled in server HTML so it works
+  // without JavaScript; tests wait for data-ready before typing, because restoring the draft would overwrite earlier input.
+  useEffect(() => setDraftReady(true), []);
 
   useEffect(() => {
     if (state.notice) save({});
@@ -96,7 +101,7 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
         {hasChanges ? <><span className="expense-draft-closed">Wróć do szkicu wydatku</span><span className="expense-draft-open">Szkic wydatku</span></> : "Dodaj wydatek"}
       </summary>
       <div className="sheet-backdrop" aria-hidden="true" onClick={close} />
-      <form ref={formRef} className="form-panel field-stack" action={action} aria-label="Dodaj wydatek">
+      <form ref={formRef} className="form-panel field-stack" action={action} aria-label="Dodaj wydatek" data-ready={draftReady ? "true" : undefined}>
         <div className="sheet-header">
           <span className="sheet-handle" aria-hidden="true" />
           <h2>Nowy wydatek</h2>
