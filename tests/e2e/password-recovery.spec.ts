@@ -108,7 +108,7 @@ test("odzyskanie konta przez Mailpit unieważnia sesje i wykorzystany lub wygas�
     await expect(recovery.getByRole("heading", { name: "Link nie jest ważny" })).toBeVisible();
     await recovery.goto(second.url);
     await expect(recovery.getByRole("heading", { name: "Link nie jest ważny" })).toBeVisible();
-    await recovery.goto("/");
+    await recovery.goto("/zadania");
     await expect(recovery.getByRole("heading", { name: "Zadania" })).toBeVisible();
   } finally {
     await recovery.close();

@@ -19,7 +19,7 @@ test("nowe konto tworzy gospodarstwo z ramy, a właściciel otwiera jego ustawie
   await page.getByLabel("Nazwa gospodarstwa").fill("Dom pod lasem");
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
 
-  await expect(page).toHaveURL(/\/\?dom=/);
+  await expect(page).toHaveURL(/\/zadania\?dom=/);
   const householdId = new URL(page.url()).searchParams.get("dom");
   await expect(page.getByRole("navigation", { name: "Widok zadań" })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: /Utwórz gospodarstwo/ })).toHaveCount(0);

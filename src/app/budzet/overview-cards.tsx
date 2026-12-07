@@ -15,17 +15,18 @@ function More({ href, label }: { href: string; label: string }) {
 }
 
 /** The pool at a glance: what can be spent now, and how this month's contributions compare with the plan. */
-export function PoolCard({ balance, reserved, monthContributions, plannedContributions }: {
+export function PoolCard({ balance, reserved, monthContributions, plannedContributions, href = "#budget-pool-heading" }: {
   balance: bigint;
   reserved: bigint;
   monthContributions: bigint;
   plannedContributions: bigint;
+  href?: string;
 }) {
   return (
     <div className="panel side-card">
       <div className="panel-heading">
         <h2>Wspólna pula</h2>
-        <More href="#budget-pool-heading" label="Szczegóły" />
+        <More href={href} label="Szczegóły" />
       </div>
       <p className="side-card-figure">{formatAmount(balance - reserved)}<span>na zakupy</span></p>
       <dl className="side-card-rows">
@@ -44,10 +45,12 @@ export function PoolCard({ balance, reserved, monthContributions, plannedContrib
 }
 
 /** Contributions minus limits and savings; a deficit is the plan's one warning. */
-export function PlanCard({ balance, hasPlan, planAction }: { balance: bigint; hasPlan: boolean; planAction: string }) {
+export function PlanCard({ balance, hasPlan, planAction, href = "#budget-plan-heading" }: {
+  balance: bigint; hasPlan: boolean; planAction: string; href?: string;
+}) {
   const tone = !hasPlan ? "none" : balance < 0n ? "warn" : "ok";
   return (
-    <a className={`panel side-card plan-card plan-card-${tone}`} href="#budget-plan-heading">
+    <a className={`panel side-card plan-card plan-card-${tone}`} href={href}>
       <span className="plan-card-label">{hasPlan ? planBalanceLabel(balance) : "Plan miesiąca"}</span>
       <strong>{hasPlan ? formatAmount(balance < 0n ? -balance : balance) : planAction}</strong>
       <span className="plan-card-hint">
@@ -58,14 +61,14 @@ export function PlanCard({ balance, hasPlan, planAction }: { balance: bigint; ha
   );
 }
 
-export function GoalsMini({ goals }: { goals: SavingsGoal[] }) {
+export function GoalsMini({ goals, href = "#savings-heading" }: { goals: SavingsGoal[]; href?: string }) {
   const saved = goals.reduce((total, goal) => total + goal.reservedMinor, 0n);
   const target = goals.reduce((total, goal) => total + goal.targetMinor, 0n);
   return (
     <div className="panel side-card">
       <div className="panel-heading">
         <h2>Cele</h2>
-        <More href="#savings-heading" label={goals.length ? "Wszystkie" : "Dodaj cel"} />
+        <More href={href} label={goals.length ? "Wszystkie" : "Dodaj cel"} />
       </div>
       {goals.length === 0 ? <p className="expense-hint">Odkładajcie razem na wyjazd, sprzęt albo poduszkę finansową.</p> : (
         <>
@@ -91,7 +94,9 @@ export function GoalsMini({ goals }: { goals: SavingsGoal[] }) {
 const shortMonth = new Intl.DateTimeFormat("pl-PL", { month: "short", timeZone: "UTC" });
 
 /** Six months of net spending as bars, with the chosen month highlighted. Exact amounts live in the Wydatki view. */
-export function TrendMini({ months, month }: { months: ExpenseTrendMonth[]; month: string }) {
+export function TrendMini({ months, month, href = "#expense-trend" }: {
+  months: ExpenseTrendMonth[]; month: string; href?: string;
+}) {
   const totals = months.map(({ month: key, categories }) => ({
     key, total: Object.values(categories).reduce((sum, value) => sum + value, 0n), empty: Object.keys(categories).length === 0,
   }));
@@ -102,7 +107,7 @@ export function TrendMini({ months, month }: { months: ExpenseTrendMonth[]; mont
     <div className="panel side-card">
       <div className="panel-heading">
         <h2>Ostatnie 6 miesięcy</h2>
-        <More href="#expense-trend" label="Trend" />
+        <More href={href} label="Trend" />
       </div>
       <p className="expense-hint">Średnio {formatAmount(mean)} miesięcznie</p>
       <ol className="trend-mini" aria-label="Wydatki netto w ostatnich miesiącach">

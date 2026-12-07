@@ -1,6 +1,6 @@
 # Life OS 0.1.0
 
-Pierwsza działająca wersja lokalna. Po założeniu konta otwiera się ekran „Zadania”. Możesz od razu dodawać zadania prywatne, a po utworzeniu gospodarstwa także zadania wspólne. PostgreSQL zachowuje zmiany po odświeżeniu i ponownym zalogowaniu.
+Pierwsza działająca wersja lokalna. Po założeniu konta otwiera się ekran „Zadania” pod adresem `/zadania`. Możesz od razu dodawać zadania prywatne, a po utworzeniu gospodarstwa także zadania wspólne. PostgreSQL zachowuje zmiany po odświeżeniu i ponownym zalogowaniu.
 
 ## Uruchomienie na Windowsie
 

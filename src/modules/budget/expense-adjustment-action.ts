@@ -1,13 +1,13 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { recordExpenseAdjustment } from "./expenses";
 import { householdDay, parseAmount } from "./plan";
+import { revalidateBudget } from "./revalidate";
 
 type AdjustmentField = "amount" | "date" | "reason";
 type AdjustmentErrors = Partial<Record<AdjustmentField, string>>;
@@ -64,28 +64,28 @@ export async function adjustExpenseAction(previous: AdjustmentState, form: FormD
 
   switch (result) {
     case "saved":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return {
         notice: kind === "refund" ? "Zapisano zwrot." : "Anulowano błędny wpis.",
         requestKey: randomUUID(),
       };
     case "conflict":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return { conflict: true, requestKey: randomUUID() };
     case "forbidden":
     case "not_found":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return failure("Ten zakup jest już niedostępny.");
     case "invalid_date":
       return invalidFields({ date: dateError });
     case "already_cancelled":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return failure("Ten zakup został już anulowany.");
     case "has_refunds":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return failure("Zakup ma już zapisany zwrot. Anulowanie jest niedostępne.");
     case "refund_limit":
-      revalidatePath("/budzet");
+      revalidateBudget();
       return invalidFields({ amount: "Kwota przekracza kwotę pozostałą do zwrotu za ten zakup." });
     case "invalid":
       return failure("Sprawdź dane i spróbuj ponownie.");

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { agendaTasks } from "@/modules/tasks/grouping";
-import { listHouseholdPeople, listTasks } from "@/modules/tasks/service";
+import { getTaskSnapshot } from "@/modules/tasks/snapshot";
 import { taskCount } from "./task-dates";
 import { TaskRows } from "./task-groups";
 
@@ -15,13 +15,10 @@ export async function TaskAgenda({ userId, household, limit = 6 }: {
   limit?: number;
 }) {
   const today = todayInWarsaw();
-  const [rows, people] = await Promise.all([
-    listTasks(userId, household?.id),
-    household ? listHouseholdPeople(userId, household.id) : Promise.resolve([]),
-  ]);
+  const { rows, people } = await getTaskSnapshot(userId, household?.id);
   const all = agendaTasks(rows, today);
   const shown = all.slice(0, Math.max(0, limit));
-  const href = household ? `/?dom=${encodeURIComponent(household.id)}` : "/";
+  const href = household ? `/zadania?dom=${encodeURIComponent(household.id)}` : "/zadania";
 
   return (
     <section className="panel task-agenda" aria-labelledby="task-agenda-heading">

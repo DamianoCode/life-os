@@ -46,7 +46,7 @@ export default async function InvitationPage({ params, searchParams }: {
         )}
         <div className="invitation-footer">
           <LogOutButton returnTo={invitationLoginPath(id.data)} />
-          <Link href="/">Wróć do zadań</Link>
+          <Link href="/zadania">Wróć do zadań</Link>
         </div>
       </section>
     </main>
