@@ -1,0 +1,67 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, index, integer, numeric, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { aisleIds, ingredientUnits } from "../modules/kitchen/vocabulary";
+import { organization, user } from "./auth-schema";
+
+const units = sql.raw(ingredientUnits.map((unit) => `'${unit}'`).join(", "));
+const aisles = sql.raw(aisleIds.map((aisle) => `'${aisle}'`).join(", "));
+
+export const recipes = pgTable("recipes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  householdId: text("household_id").notNull().references(() => organization.id),
+  title: text("title").notNull(),
+  servings: integer("servings").notNull(),
+  prepMinutes: integer("prep_minutes"),
+  instructions: text("instructions").notNull(),
+  sourceUrl: text("source_url"),
+  createdByUserId: text("created_by_user_id").notNull().references(() => user.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("recipes_household_idx").on(table.householdId),
+  check("recipe_title_length", sql`char_length(btrim(${table.title})) >= 1 AND char_length(${table.title}) <= 120`),
+  check("recipe_servings_range", sql`${table.servings} BETWEEN 1 AND 50`),
+  check("recipe_prep_minutes_range", sql`${table.prepMinutes} BETWEEN 1 AND 1440`),
+  check("recipe_instructions_length", sql`char_length(${table.instructions}) <= 20000`),
+  check("recipe_source_url", sql`char_length(${table.sourceUrl}) <= 2000 AND ${table.sourceUrl} ~* '^https?://[^[:space:]]+$'`),
+]);
+
+export const recipeIngredients = pgTable("recipe_ingredients", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  recipeId: uuid("recipe_id").notNull().references(() => recipes.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  quantity: numeric("quantity", { precision: 10, scale: 3, mode: "number" }),
+  unit: text("unit", { enum: ingredientUnits }),
+  name: text("name").notNull(),
+  note: text("note"),
+  usuallyAtHome: boolean("usually_at_home").default(false).notNull(),
+}, (table) => [
+  unique("recipe_ingredient_position_unique").on(table.recipeId, table.position),
+  check("recipe_ingredient_position_nonnegative", sql`${table.position} >= 0`),
+  check("recipe_ingredient_quantity_positive", sql`${table.quantity} > 0 AND ${table.quantity} <> 'NaN'::numeric`),
+  check("recipe_ingredient_unit", sql`${table.unit} IN (${units})`),
+  check("recipe_ingredient_name_length", sql`char_length(btrim(${table.name})) >= 1 AND char_length(${table.name}) <= 120`),
+  check("recipe_ingredient_note_length", sql`char_length(${table.note}) <= 200`),
+]);
+
+export const shoppingListItems = pgTable("shopping_list_items", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  householdId: text("household_id").notNull().references(() => organization.id),
+  name: text("name").notNull(),
+  quantity: numeric("quantity", { precision: 10, scale: 3, mode: "number" }),
+  unit: text("unit", { enum: ingredientUnits }),
+  aisle: text("aisle", { enum: aisleIds }).default("inne").notNull(),
+  checked: boolean("checked").default(false).notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  addedByUserId: text("added_by_user_id").notNull().references(() => user.id),
+  recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("shopping_list_household_checked_aisle_idx").on(table.householdId, table.checked, table.aisle),
+  check("shopping_item_name_length", sql`char_length(btrim(${table.name})) >= 1 AND char_length(${table.name}) <= 120`),
+  check("shopping_item_quantity_positive", sql`${table.quantity} > 0 AND ${table.quantity} <> 'NaN'::numeric`),
+  check("shopping_item_unit", sql`${table.unit} IN (${units})`),
+  check("shopping_item_aisle", sql`${table.aisle} IN (${aisles})`),
+  check("shopping_item_checked_consistent", sql`${table.checked} = (${table.checkedAt} IS NOT NULL)`),
+]);

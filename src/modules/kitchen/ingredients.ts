@@ -1,0 +1,211 @@
+/**
+ * Ingredient lines as Polish recipes write them: "200 g mąki", "1 1/2 łyżki cukru", "sól do smaku",
+ * and as a shopping quick add types them: "mleko 2 l". Pure: no database, no UI.
+ */
+import { itemNameKey } from "./merge";
+import type { IngredientUnit } from "./vocabulary";
+
+export type ParsedIngredient = {
+  /** `null` when the line gives no amount ("sól do smaku"). */
+  quantity: number | null;
+  unit: IngredientUnit | null;
+  name: string;
+  note: string | null;
+};
+
+/** Unit words in the forms recipes use, compared without diacritics and a trailing dot. `factor` converts dag to g. */
+const unitWords: readonly [IngredientUnit, number, readonly string[]][] = [
+  ["szt", 1, ["szt", "sztuka", "sztuki", "sztuk", "sztukę"]],
+  ["g", 1, ["g", "gr", "gram", "gramy", "gramów", "grama"]],
+  ["g", 10, ["dag", "dkg", "deko", "dekagram", "dekagramy", "dekagramów"]],
+  ["kg", 1, ["kg", "kilogram", "kilogramy", "kilogramów", "kilograma", "kilo"]],
+  ["ml", 1, ["ml", "mililitr", "mililitry", "mililitrów", "mililitra"]],
+  ["l", 1, ["l", "litr", "litra", "litry", "litrów"]],
+  ["lyzka", 1, ["łyżka", "łyżki", "łyżek", "łyżkę", "łyż"]],
+  ["lyzeczka", 1, ["łyżeczka", "łyżeczki", "łyżeczek", "łyżeczkę", "łyżecz", "łyżeczk"]],
+  ["szklanka", 1, ["szklanka", "szklanki", "szklanek", "szklankę", "szkl"]],
+  ["opak", 1, ["opak", "op", "opakowanie", "opakowania", "opakowań"]],
+  ["szczypta", 1, ["szczypta", "szczypty", "szczypt", "szczyptę", "szczyptą"]],
+];
+const unitByWord = new Map<string, { unit: IngredientUnit; factor: number }>(
+  unitWords.flatMap(([unit, factor, words]) => words.map((word) => [itemNameKey(word), { unit, factor }] as const)),
+);
+
+function unitOf(word: string) {
+  return unitByWord.get(itemNameKey(word.replace(/\.$/, "")));
+}
+
+const fractions: Record<string, number> = {
+  "½": 1 / 2, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 1 / 4, "¾": 3 / 4, "⅕": 1 / 5, "⅛": 1 / 8, "⅜": 3 / 8, "⅝": 5 / 8, "⅞": 7 / 8,
+};
+const fractionChars = Object.keys(fractions).join("");
+
+/**
+ * One amount: "1 1/2", "1½", "½", "1/2", "0,5", "0.5", "2", or a range "2-3" (the upper end, so the list buys enough).
+ * Anchored at the start; group 1 is the whole amount.
+ */
+const amount = String.raw`(\d+\s+\d+\s*/\s*\d+|\d+\s*[${fractionChars}]|[${fractionChars}]|\d+\s*/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)`;
+const leadingAmount = new RegExp(String.raw`^${amount}(?![\d/])\s*`);
+/** "mleko 2 l", "jajka 10", "jajka x10": amount and an optional unit at the very end. */
+const trailingAmount = new RegExp(String.raw`\s+(?:x\s*)?${amount}\s*(\p{L}+\.?)?$`, "u");
+
+function amountValue(text: string): number | null {
+  const value = text.replace(/\s+/g, " ").trim();
+  const range = value.match(/^(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)$/);
+  if (range) return Math.max(decimal(range[1]), decimal(range[2]));
+  const mixed = value.match(/^(\d+) (\d+) ?\/ ?(\d+)$/);
+  if (mixed) return ratio(Number(mixed[1]), Number(mixed[2]), Number(mixed[3]));
+  const glyph = value.match(new RegExp(`^(\\d*) ?([${fractionChars}])$`));
+  if (glyph) return Number(glyph[1] || 0) + fractions[glyph[2]];
+  const simple = value.match(/^(\d+) ?\/ ?(\d+)$/);
+  if (simple) return ratio(0, Number(simple[1]), Number(simple[2]));
+  return decimal(value);
+}
+
+const decimal = (text: string) => Number(text.replace(",", "."));
+const ratio = (whole: number, numerator: number, denominator: number) => denominator === 0 ? NaN : whole + numerator / denominator;
+
+/** Phrases that say "as much as you like"; at the end of a line they become the note. */
+const vagueAmount = /\s+(do smaku|wg uznania|według uznania|opcjonalnie|do podania|do dekoracji)$/i;
+/** Words after which a trailing number is part of the name: "mąka typ 650", "ser nr 5". */
+const numberedName = /\s(typ|typu|nr|numer|rozmiar|klasa|klasy)$/i;
+
+function firstNoteComma(text: string): number {
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] !== ",") continue;
+    // "0,5 kg" is a number, not a note.
+    if (/\d/.test(text[index - 1] ?? "") && /\d/.test(text[index + 1] ?? "")) continue;
+    return index;
+  }
+  return -1;
+}
+
+/**
+ * Reads one ingredient line. Returns `null` for a blank line (or one that is only a bullet).
+ * Leading bullets and numbering ("- ", "• ", "1. ") are dropped. Notes come from brackets ("masło (miękkie)")
+ * and from the text after the first comma ("cebula, posiekana"). A unit word without an amount means one of it
+ * ("szczypta pieprzu" → 1 szczypta). A word that is not a unit stays in the name ("2 ząbki czosnku").
+ */
+export function parseIngredientLine(line: string): ParsedIngredient | null {
+  let text = line.normalize("NFC").replace(/\s+/g, " ").trim()
+    .replace(/^(?:[-–—•*·▪◦]|\d+[.)](?=\s))\s*/, "")
+    .trim();
+  if (!text) return null;
+
+  const notes: string[] = [];
+  text = text.replace(/\s*\(([^()]*)\)\s*/g, (_, inner: string) => {
+    if (inner.trim()) notes.push(inner.trim());
+    return " ";
+  }).trim();
+  const comma = firstNoteComma(text);
+  if (comma >= 0) {
+    const rest = text.slice(comma + 1).trim();
+    if (rest) notes.push(rest);
+    text = text.slice(0, comma).trim();
+  }
+  const vague = text.match(vagueAmount);
+  if (vague && vague.index! > 0) {
+    notes.unshift(vague[1]);
+    text = text.slice(0, vague.index).trim();
+  }
+
+  let quantity: number | null = null;
+  let unit: IngredientUnit | null = null;
+  let name = text;
+
+  const leading = text.match(leadingAmount);
+  if (leading) {
+    quantity = amountValue(leading[1]);
+    name = text.slice(leading[0].length);
+    // "200g mąki", "2 łyżki oliwy", "1 opak. makaronu"
+    const word = name.match(/^(\p{L}+\.?)(?:\s+|$)/u);
+    const found = word && unitOf(word[1]);
+    if (word && found) {
+      unit = found.unit;
+      quantity = quantity === null ? null : quantity * found.factor;
+      name = name.slice(word[0].length);
+    }
+  } else {
+    const word = text.match(/^(\p{L}+\.?)\s+/u);
+    const found = word && unitOf(word[1]);
+    const trailing = text.match(trailingAmount);
+    if (word && found) {
+      // "szczypta pieprzu", "łyżka masła"
+      unit = found.unit;
+      quantity = found.factor;
+      name = text.slice(word[0].length);
+    } else if (trailing && !numberedName.test(text.slice(0, trailing.index))) {
+      const trailingUnit = trailing[2] ? unitOf(trailing[2]) : undefined;
+      // A trailing word that is not a unit ("2 sztuki"-like words aside) means the number belongs to the name.
+      if (!trailing[2] || trailingUnit) {
+        quantity = amountValue(trailing[1]);
+        if (trailingUnit && quantity !== null) {
+          unit = trailingUnit.unit;
+          quantity *= trailingUnit.factor;
+        }
+        name = text.slice(0, trailing.index);
+      }
+    }
+  }
+
+  if (quantity !== null && !(Number.isFinite(quantity) && quantity > 0)) quantity = null;
+  if (quantity !== null) quantity = Math.round(quantity * 1000) / 1000;
+  name = name.trim();
+  if (!name) return { quantity: null, unit: null, name: text, note: notes.join(", ") || null };
+  return { quantity, unit, name, note: notes.join(", ") || null };
+}
+
+/** Every non-blank line of a pasted ingredient list. */
+export function parseIngredientList(text: string): ParsedIngredient[] {
+  return text.split(/\r?\n/).map(parseIngredientLine).filter((item) => item !== null);
+}
+
+/** Units weighed or measured finely enough that a fraction of one is noise. */
+const wholeUnits = new Set<IngredientUnit>(["g", "ml"]);
+
+/** Rounds a scaled amount: grams and millilitres to whole numbers, everything else to two decimals, never to zero. */
+export function roundQuantity(quantity: number, unit: IngredientUnit | null): number {
+  const step = unit && wholeUnits.has(unit) ? 1 : 0.01;
+  const rounded = Math.round(quantity / step) * step;
+  return quantity > 0 ? Math.max(Number(rounded.toFixed(2)), step) : Number(rounded.toFixed(2));
+}
+
+/**
+ * Ingredients for `toServings` instead of `fromServings`. Unspecified amounts stay unspecified.
+ * Throws for a non-positive or non-finite serving count.
+ */
+export function scaleIngredients<T extends { quantity: number | null; unit: IngredientUnit | null }>(
+  items: readonly T[], fromServings: number, toServings: number,
+): T[] {
+  for (const servings of [fromServings, toServings]) {
+    if (!Number.isFinite(servings) || servings <= 0) throw new RangeError("Liczba porcji musi być dodatnia.");
+  }
+  const factor = toServings / fromServings;
+  return items.map((item) => item.quantity === null ? { ...item } : { ...item, quantity: roundQuantity(item.quantity * factor, item.unit) });
+}
+
+/** Short forms that read right after any number, so no inflection is needed: "2 łyż.", "½ szkl.". */
+export const unitAbbreviations: Record<IngredientUnit, string> = {
+  szt: "szt.", g: "g", kg: "kg", ml: "ml", l: "l", lyzka: "łyż.", lyzeczka: "łyżecz.", szklanka: "szkl.", opak: "opak.", szczypta: "szczypta",
+};
+
+/** Spoons, glasses and pieces are counted in halves and quarters, so those read as fractions. */
+const fractionUnits = new Set<IngredientUnit | null>([null, "szt", "lyzka", "lyzeczka", "szklanka", "opak", "szczypta"]);
+const fractionGlyphs: [number, string][] = [[1 / 4, "¼"], [1 / 3, "⅓"], [1 / 2, "½"], [2 / 3, "⅔"], [3 / 4, "¾"]];
+const decimalFormat = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2, useGrouping: false });
+
+/**
+ * A quantity for display: "1,5 kg", "200 g", "1½ łyż.", "3". Without a quantity only the unit is shown
+ * ("szczypta"), or nothing.
+ */
+export function formatQuantity(quantity: number | null, unit: IngredientUnit | null): string {
+  const unitText = unit ? unitAbbreviations[unit] : "";
+  if (quantity === null) return unitText;
+  let number = decimalFormat.format(quantity);
+  if (fractionUnits.has(unit)) {
+    const whole = Math.floor(quantity);
+    const glyph = fractionGlyphs.find(([value]) => Math.abs(quantity - whole - value) < 0.005);
+    if (glyph) number = `${whole > 0 ? whole : ""}${glyph[1]}`;
+  }
+  return unitText ? `${number} ${unitText}` : number;
+}
