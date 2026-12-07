@@ -78,6 +78,13 @@
       "when": 1796386180797,
       "tag": "0010_household_expense_payers",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796636476753,
+      "tag": "0011_task_editing",
+      "breakpoints": true
     }
   ]
 }

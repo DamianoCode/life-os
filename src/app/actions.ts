@@ -6,10 +6,13 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { addTask, setTaskStatus, TaskAccessError } from "@/modules/tasks/service";
-import { newTaskSchema, taskStatusSchema } from "@/modules/tasks/validation";
+import { addTask, deleteTask, setTaskStatus, TaskAccessError, TaskAssigneeError, updateTask } from "@/modules/tasks/service";
+import { deleteTaskSchema, newTaskSchema, taskStatusSchema, updateTaskSchema } from "@/modules/tasks/validation";
 
-type FormState = { error?: string; notice?: string };
+export type FormState = { error?: string; notice?: string };
+
+const taskUnavailable = "To zadanie jest już niedostępne.";
+const assigneeUnavailable = "Tę osobę można przypisać tylko, gdy jest domownikiem.";
 
 async function authenticatedRequest() {
   const requestHeaders = await headers();
@@ -23,7 +26,7 @@ export async function createTaskAction(_: FormState, form: FormData): Promise<Fo
   const scope = form.get("scope");
   const values = { scope, title: form.get("title"), plannedFor: form.get("plannedFor") };
   const input = newTaskSchema.safeParse(scope === "household"
-    ? { ...values, householdId: form.get("householdId") }
+    ? { ...values, householdId: form.get("householdId"), assignedUserId: form.get("assignedUserId") ?? undefined }
     : values);
 
   if (!input.success) return { error: "Wpisz nazwę i sprawdź dzień oraz widoczność zadania." };
@@ -31,10 +34,45 @@ export async function createTaskAction(_: FormState, form: FormData): Promise<Fo
     await addTask(userId, input.data);
   } catch (error) {
     if (error instanceof TaskAccessError) return { error: "Utracono dostęp do tego gospodarstwa." };
+    if (error instanceof TaskAssigneeError) return { error: assigneeUnavailable };
     throw error;
   }
   revalidatePath("/");
   return { notice: "Dodano zadanie." };
+}
+
+export async function updateTaskAction(_: FormState, form: FormData): Promise<FormState> {
+  const { userId } = await authenticatedRequest();
+  const input = updateTaskSchema.safeParse({
+    id: form.get("id"),
+    title: form.get("title"),
+    plannedFor: form.get("plannedFor") ?? undefined,
+    assignedUserId: form.get("assignedUserId") ?? undefined,
+  });
+  if (!input.success) return { error: "Wpisz nazwę i sprawdź dzień oraz przypisanie zadania." };
+  try {
+    await updateTask(userId, input.data);
+  } catch (error) {
+    if (error instanceof TaskAccessError) return { error: taskUnavailable };
+    if (error instanceof TaskAssigneeError) return { error: assigneeUnavailable };
+    throw error;
+  }
+  revalidatePath("/");
+  return { notice: "Zapisano zmiany." };
+}
+
+export async function deleteTaskAction(_: FormState, form: FormData): Promise<FormState> {
+  const { userId } = await authenticatedRequest();
+  const input = deleteTaskSchema.safeParse({ id: form.get("id") });
+  if (!input.success) return { error: "Nieprawidłowe zadanie do usunięcia." };
+  try {
+    await deleteTask(userId, input.data);
+  } catch (error) {
+    if (error instanceof TaskAccessError) return { error: taskUnavailable };
+    throw error;
+  }
+  revalidatePath("/");
+  return { notice: "Usunięto zadanie." };
 }
 
 export async function setTaskStatusAction(_: FormState, form: FormData): Promise<FormState> {
@@ -44,7 +82,7 @@ export async function setTaskStatusAction(_: FormState, form: FormData): Promise
   try {
     await setTaskStatus(userId, input.data);
   } catch (error) {
-    if (error instanceof TaskAccessError) return { error: "To zadanie jest już niedostępne." };
+    if (error instanceof TaskAccessError) return { error: taskUnavailable };
     throw error;
   }
   revalidatePath("/");

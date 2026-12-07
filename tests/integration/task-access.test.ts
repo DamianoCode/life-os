@@ -2,7 +2,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { createEmailVerificationToken } from "better-auth/api";
 import { eq } from "drizzle-orm";
-import { Pool } from "pg";
+import { Pool, type QueryResultRow } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { budgetMonths } from "../../src/db/budget-schema";
 import { appPool, asUser } from "../../src/db/database";
@@ -12,7 +12,9 @@ import { requiredEnv } from "../../src/lib/env";
 import { listExpenseAdjustments, recordExpense, recordExpenseAdjustment } from "../../src/modules/budget/expenses";
 import { readHouseholdPool, recordPoolContribution } from "../../src/modules/budget/pool";
 import { BudgetAccessError, readBudgetPlan, saveBudgetPlan } from "../../src/modules/budget/service";
-import { addTask, listTasks, setTaskStatus, TaskAccessError } from "../../src/modules/tasks/service";
+import {
+  addTask, deleteTask, listHouseholdPeople, listTasks, setTaskStatus, TaskAccessError, TaskAssigneeError, updateTask,
+} from "../../src/modules/tasks/service";
 
 async function account(name: string) {
   const email = `${randomUUID()}@example.test`;
@@ -50,14 +52,12 @@ async function createHousehold(owner: Account) {
   return result.id;
 }
 
-async function databaseTasks(userId: string, taskId?: string) {
+async function queryAsUser<Row extends QueryResultRow>(userId: string, query: string, params: unknown[]) {
   const client = await appPool.connect();
   try {
     await client.query("begin");
     await client.query("select set_config('life_os.user_id', $1, true)", [userId]);
-    return (await client.query<{ id: string }>(
-      "select id from tasks where $1::uuid is null or id = $1", [taskId ?? null],
-    )).rows.map(({ id }) => id);
+    return await client.query<Row>(query, params);
   } finally {
     try {
       await client.query("rollback");
@@ -65,6 +65,13 @@ async function databaseTasks(userId: string, taskId?: string) {
       client.release();
     }
   }
+}
+
+async function databaseTasks(userId: string, taskId?: string) {
+  const { rows } = await queryAsUser<{ id: string }>(
+    userId, "select id from tasks where $1::uuid is null or id = $1", [taskId ?? null],
+  );
+  return rows.map(({ id }) => id);
 }
 
 describe("task authorization with Better Auth and PostgreSQL", () => {
@@ -111,12 +118,76 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
     await expect(setTaskStatus(member.id, { id: personalId, status: "DONE" })).rejects.toBeInstanceOf(TaskAccessError);
   });
 
+  it("only lists the active roster of a household for its members", async () => {
+    await expect(listHouseholdPeople(member.id, home)).resolves.toEqual([
+      { userId: owner.id, name: "Iga testowa" },
+      { userId: member.id, name: "Olek testowy" },
+    ]);
+    await expect(listHouseholdPeople(outsider.id, home)).resolves.toEqual([]);
+  });
+
   it("denies outsiders even with exact task and household identifiers", async () => {
     expect(await listTasks(outsider.id, home)).toEqual([]);
     expect(await listTasks(owner.id, otherHome)).toEqual([expect.objectContaining({ id: personalId })]);
     expect(await databaseTasks(outsider.id, sharedId)).toEqual([]);
     await expect(addTask(outsider.id, sharedTask("Niedostępne", home))).rejects.toBeInstanceOf(TaskAccessError);
     await expect(setTaskStatus(outsider.id, { id: sharedId, status: "DONE" })).rejects.toBeInstanceOf(TaskAccessError);
+  });
+
+  it("denies outsiders editing or deleting private and foreign household tasks", async () => {
+    for (const id of [personalId, sharedId]) {
+      await expect(updateTask(outsider.id, { id, title: "Zmiana", plannedFor: null, assignedUserId: outsider.id }))
+        .rejects.toBeInstanceOf(TaskAccessError);
+      await expect(deleteTask(outsider.id, { id })).rejects.toBeInstanceOf(TaskAccessError);
+      expect((await queryAsUser(outsider.id, "update tasks set title = $1 where id = $2", ["Zmiana", id])).rowCount)
+        .toBe(0);
+      expect((await queryAsUser(outsider.id, "delete from tasks where id = $1", [id])).rowCount).toBe(0);
+    }
+  });
+
+  it("lets a member edit and hard-delete a shared task", async () => {
+    const id = await addTask(owner.id, sharedTask("Wspólne do edycji", home));
+    const edit = { id, title: "Zmieniony tytuł", plannedFor: "2026-12-10", assignedUserId: member.id };
+    await updateTask(member.id, edit);
+    expect(await listTasks(owner.id, home)).toContainEqual(expect.objectContaining({
+      ...edit, assigneeName: "Olek testowy", assigneeIsActive: true,
+    }));
+    expect((await queryAsUser(outsider.id, "select * from public.read_task_assignee($1)", [id])).rows).toEqual([]);
+    expect((await queryAsUser(member.id, "update tasks set title = $1 where id = $2", ["Zmiana w SQL", id])).rowCount)
+      .toBe(1);
+    expect((await queryAsUser(member.id, "delete from tasks where id = $1", [id])).rowCount).toBe(1);
+    await deleteTask(member.id, { id });
+    expect(await databaseTasks(owner.id, id)).toEqual([]);
+    await expect(deleteTask(owner.id, { id })).rejects.toBeInstanceOf(TaskAccessError);
+    await expect(updateTask(owner.id, edit)).rejects.toBeInstanceOf(TaskAccessError);
+  });
+
+  it("refuses a private task assignee in the service and in PostgreSQL", async () => {
+    const invalid = { ...privateTask("Prywatne z przypisaniem"), assignedUserId: owner.id };
+    await expect(addTask(owner.id, invalid)).rejects.toBeInstanceOf(TaskAssigneeError);
+    await expect(updateTask(owner.id, { ...invalid, id: personalId })).rejects.toBeInstanceOf(TaskAssigneeError);
+
+    const violation = { code: "23514", constraint: "task_assignee_active_household_member" };
+    await expect(queryAsUser(owner.id, "update tasks set assigned_user_id = $1 where id = $2", [owner.id, personalId]))
+      .rejects.toMatchObject(violation);
+    await expect(queryAsUser(owner.id, `
+      insert into tasks (task_list_id, title, created_by_user_id, assigned_user_id)
+      select task_list_id, 'Prywatne z przypisaniem', $1, $1 from tasks where id = $2
+    `, [owner.id, personalId])).rejects.toMatchObject(violation);
+  });
+
+  it("only assigns tasks to active members of their own household", async () => {
+    const input = { ...sharedTask("Wspólne z przypisaniem", home), assignedUserId: outsider.id };
+    await expect(addTask(owner.id, input)).rejects.toBeInstanceOf(TaskAssigneeError);
+    await expect(updateTask(owner.id, { ...input, id: sharedId })).rejects.toBeInstanceOf(TaskAssigneeError);
+
+    const violation = { code: "23514", constraint: "task_assignee_active_household_member" };
+    await expect(queryAsUser(owner.id, "update tasks set assigned_user_id = $1 where id = $2", [outsider.id, sharedId]))
+      .rejects.toMatchObject(violation);
+    await expect(queryAsUser(owner.id, `
+      insert into tasks (task_list_id, title, created_by_user_id, assigned_user_id)
+      select task_list_id, 'Wspólne z przypisaniem', $1, $2 from tasks where id = $3
+    `, [owner.id, outsider.id, sharedId])).rejects.toMatchObject(violation);
   });
 
   it("does not leave the prior principal on the pooled connection", async () => {
@@ -135,6 +206,8 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
   it("does not grant auth table reads or task scope updates to life_app", async () => {
     await expect(appPool.query('select id from "session" limit 1')).rejects.toMatchObject({ code: "42501" });
     await expect(appPool.query("update task_lists set household_id = $1", [home])).rejects.toMatchObject({ code: "42501" });
+    await expect(queryAsUser(owner.id, "update tasks set task_list_id = task_list_id where id = $1", [sharedId]))
+      .rejects.toMatchObject({ code: "42501" });
   });
 
   it("allows a member to complete a shared task and the owner to reopen it", async () => {
@@ -194,14 +267,38 @@ describe("task authorization with Better Auth and PostgreSQL", () => {
 
   it("removes shared access on the next request while preserving session and private data", async () => {
     const period = monthlyPlan(home, "2027-01", owner, member);
+    const assignedId = await addTask(owner.id, { ...sharedTask("Przypisane domownikowi", home), assignedUserId: member.id });
     await saveBudgetPlan(owner.id, period);
     await auth.api.removeMember({
       headers: owner.headers, body: { organizationId: home, memberIdOrEmail: member.email },
     });
     expect(await auth.api.getSession({ headers: member.headers })).toMatchObject({ user: { id: member.id } });
+    await expect(listHouseholdPeople(owner.id, home)).resolves.toEqual([{ userId: owner.id, name: "Iga testowa" }]);
+    await expect(listHouseholdPeople(member.id, home)).resolves.toEqual([]);
     expect(await listTasks(member.id, home)).toEqual([expect.objectContaining({ id: memberPersonalId })]);
     expect(await databaseTasks(member.id, sharedId)).toEqual([]);
     await expect(setTaskStatus(member.id, { id: sharedId, status: "DONE" })).rejects.toBeInstanceOf(TaskAccessError);
+    await expect(updateTask(member.id, { id: assignedId, title: "Zmiana", plannedFor: null }))
+      .rejects.toBeInstanceOf(TaskAccessError);
+    await expect(deleteTask(member.id, { id: assignedId })).rejects.toBeInstanceOf(TaskAccessError);
+
+    const edit = { id: assignedId, title: "Nowy termin", plannedFor: "2026-12-11" };
+    await updateTask(owner.id, edit);
+    expect(await listTasks(owner.id, home)).toContainEqual(expect.objectContaining({
+      ...edit, assignedUserId: member.id, assigneeName: "Olek testowy", assigneeIsActive: false,
+    }));
+    await updateTask(owner.id, { ...edit, assignedUserId: member.id });
+    await setTaskStatus(owner.id, { id: assignedId, status: "DONE" });
+    await updateTask(owner.id, { ...edit, assignedUserId: null });
+    await expect(updateTask(owner.id, { ...edit, assignedUserId: member.id })).rejects.toBeInstanceOf(TaskAssigneeError);
+    await expect(addTask(owner.id, { ...sharedTask("Ponowne przypisanie", home), assignedUserId: member.id }))
+      .rejects.toBeInstanceOf(TaskAssigneeError);
+    await expect(queryAsUser(owner.id, "update tasks set assigned_user_id = $1 where id = $2", [member.id, assignedId]))
+      .rejects.toMatchObject({ code: "23514", constraint: "task_assignee_active_household_member" });
+    expect(await listTasks(owner.id, home)).toContainEqual(expect.objectContaining({
+      ...edit, status: "DONE", assignedUserId: null, assigneeName: null, assigneeIsActive: false,
+    }));
+
     await expect(readBudgetPlan(member.id, period)).rejects.toBeInstanceOf(BudgetAccessError);
     await expect(asUser(member.id, (tx) => readHouseholdPool(tx, home, "2024-12"))).resolves.toBeUndefined();
     const contribution = {

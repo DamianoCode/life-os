@@ -21,6 +21,7 @@ export const tasks = pgTable("tasks", {
   title: text("title").notNull(),
   status: taskStatus("status").default("TODO").notNull(),
   plannedFor: date("planned_for"),
+  assignedUserId: text("assigned_user_id").references(() => user.id),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdByUserId: text("created_by_user_id").notNull().references(() => user.id),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

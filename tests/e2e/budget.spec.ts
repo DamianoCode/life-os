@@ -21,10 +21,13 @@ async function openNewHouseholdBudget(page: Page) {
   await page.getByLabel("Adres e-mail").fill(`${randomUUID()}@example.test`);
   await page.getByLabel("Hasło").fill(randomUUID());
   await page.getByRole("button", { name: "Utwórz konto" }).click();
-  await page.getByText("Nowe gospodarstwo", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Zadania" })).toBeVisible();
+  await page.goto("/gospodarstwo");
   await page.getByLabel("Nazwa gospodarstwa").fill("Mieszkanie testowe");
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
-  await page.getByRole("link", { name: "Plan budżetu" }).click();
+  await expect(page).toHaveURL(/\/\?dom=/);
+  const householdId = new URL(page.url()).searchParams.get("dom") ?? "";
+  await page.goto(`/budzet?dom=${encodeURIComponent(householdId)}`);
 }
 
 test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do błędnego pola", async ({ page, context }) => {
