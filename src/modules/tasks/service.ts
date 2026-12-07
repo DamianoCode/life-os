@@ -1,9 +1,22 @@
-import { and, asc, desc, eq, exists, or, sql } from "drizzle-orm";
+import { and, asc, desc, DrizzleQueryError, eq, exists, or, sql } from "drizzle-orm";
+import { DatabaseError } from "pg";
 import { asUser } from "../../db/database";
 import { taskLists, tasks } from "../../db/task-schema";
-import type { NewTask, TaskStatus } from "./validation";
+import type { DeleteTask, NewTask, TaskStatus, UpdateTask } from "./validation";
 
 export class TaskAccessError extends Error {}
+export class TaskAssigneeError extends Error {}
+
+function rethrowTaskWriteError(error: unknown): never {
+  const cause = error instanceof DrizzleQueryError ? error.cause : error;
+  if (cause instanceof DatabaseError) {
+    if (cause.code === "23514" && cause.constraint === "task_assignee_active_household_member") {
+      throw new TaskAssigneeError();
+    }
+    if (cause.code === "42501") throw new TaskAccessError();
+  }
+  throw error;
+}
 
 function memberOf(householdId: string | typeof taskLists.householdId) {
   return sql<boolean>`public.is_household_member(${householdId})`;
@@ -19,9 +32,13 @@ export async function listTasks(userId: string, householdId?: string) {
       status: tasks.status,
       plannedFor: tasks.plannedFor,
       householdId: taskLists.householdId,
+      assignedUserId: tasks.assignedUserId,
+      assigneeName: sql<string | null>`assignee.name`,
+      assigneeIsActive: sql<boolean>`coalesce(assignee.is_active, false)`,
     })
       .from(tasks)
       .innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
+      .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`)
       .where(shared ? or(personal, shared) : personal)
       .orderBy(sql`(${tasks.status} = 'DONE')`, asc(tasks.plannedFor), desc(tasks.createdAt), asc(tasks.id));
   });
@@ -33,6 +50,8 @@ export async function addTask(userId: string, input: NewTask) {
     if (shared) {
       const result = await tx.execute<{ allowed: boolean }>(sql`select ${memberOf(input.householdId)} as allowed`);
       if (!result.rows[0]?.allowed) throw new TaskAccessError();
+    } else if ("assignedUserId" in input && input.assignedUserId != null) {
+      throw new TaskAssigneeError();
     }
 
     const owner = shared
@@ -46,9 +65,31 @@ export async function addTask(userId: string, input: NewTask) {
 
     if (!list) throw new TaskAccessError();
     const [task] = await tx.insert(tasks).values({
-      taskListId: list.id, title: input.title, plannedFor: input.plannedFor, createdByUserId: userId,
+      taskListId: list.id, title: input.title, plannedFor: input.plannedFor,
+      assignedUserId: shared ? input.assignedUserId : null,
+      createdByUserId: userId,
     }).returning({ id: tasks.id });
     return task.id;
+  }).catch(rethrowTaskWriteError);
+}
+
+export async function updateTask(userId: string, input: UpdateTask) {
+  return asUser(userId, async (tx) => {
+    const [updated] = await tx.update(tasks).set({
+      title: input.title,
+      plannedFor: input.plannedFor,
+      assignedUserId: input.assignedUserId,
+      updatedAt: sql`now()`,
+    }).where(eq(tasks.id, input.id)).returning({ id: tasks.id });
+
+    if (!updated) throw new TaskAccessError();
+  }).catch(rethrowTaskWriteError);
+}
+
+export async function deleteTask(userId: string, input: DeleteTask) {
+  return asUser(userId, async (tx) => {
+    const [deleted] = await tx.delete(tasks).where(eq(tasks.id, input.id)).returning({ id: tasks.id });
+    if (!deleted) throw new TaskAccessError();
   });
 }
 
