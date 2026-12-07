@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { getDashboardLayout } from "@/modules/pulpit/layout";
 import { PulpitView } from "./_pulpit/pulpit-view";
 import { AppShell } from "./app-shell";
 
@@ -24,8 +25,11 @@ export default async function PulpitPage({ searchParams }: {
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect("/logowanie");
 
-  const households = (await auth.api.listOrganizations({ headers: requestHeaders }))
-    .sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const [organizations, layout] = await Promise.all([
+    auth.api.listOrganizations({ headers: requestHeaders }),
+    getDashboardLayout(session.user.id),
+  ]);
+  const households = organizations.sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
 
   return (
@@ -34,7 +38,7 @@ export default async function PulpitPage({ searchParams }: {
       <main className="page pulpit-page">
         {query.dom && !household && <p className="form-error pulpit-error">To gospodarstwo jest niedostępne.</p>}
         <PulpitView userId={session.user.id} userName={session.user.name} household={household}
-          households={households.map(({ id, name }) => ({ id, name }))} />
+          households={households.map(({ id, name }) => ({ id, name }))} widgetIds={layout} configOpen={query.dostosuj === "1"} />
       </main>
     </AppShell>
   );

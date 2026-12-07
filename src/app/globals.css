@@ -856,3 +856,34 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
   }
 }
 .pulpit-error { margin-bottom: 1rem; }
+
+/* Dostosuj: a quiet entry by the title and a sheet listing every widget; checkbox, name, what it shows, move up/down */
+.pulpit-tools { display: flex; align-items: center; }
+.pulpit-tools > .expense-entry[open] { flex: none; }
+.pulpit-config-button { gap: .4rem; color: var(--muted); }
+.pulpit-config-button:hover { color: var(--accent); }
+.pulpit-config[open] > form { width: min(30rem, 100vw); }
+.pulpit-config-intro { margin: 0; color: var(--muted); font-size: .9rem; }
+.pulpit-config-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pulpit-config-list { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.pulpit-config-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "toggle move" "about move";
+  align-items: center; column-gap: .5rem; padding: .7rem 0; border-bottom: 1px solid var(--line);
+}
+.field-stack .pulpit-config-toggle { grid-area: toggle; display: flex; align-items: center; gap: .65rem; min-height: 44px; margin: 0; cursor: pointer; }
+.field-stack .pulpit-config-toggle input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.pulpit-config-label { font-weight: 650; }
+.pulpit-config-row:not([data-on]) .pulpit-config-label { color: var(--muted); }
+.pulpit-config-description { grid-area: about; margin: -.35rem 0 0 1.9rem; color: var(--muted); font-size: .85rem; }
+.pulpit-config-requires { color: var(--ink); }
+.pulpit-config-move { grid-area: move; display: flex; gap: .15rem; }
+.pulpit-config-move .quiet { display: grid; place-items: center; width: 44px; padding: 0; }
+.pulpit-config-move .quiet:disabled { color: var(--line); background: none; cursor: default; }
+.pulpit-config-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.pulpit-config-actions .primary { flex: 1 1 10rem; }
+.pulpit > .pulpit-empty { align-items: center; }
+@media (width < 52rem) {
+  .pulpit-header > .page-title { flex: 1 1 0; }
+  .pulpit-header { flex-wrap: nowrap; align-items: start; }
+  .pulpit-config-button { padding-inline: .5rem; }
+}

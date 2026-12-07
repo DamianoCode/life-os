@@ -4,14 +4,20 @@ import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 
 async function signUp(page: Page) {
+  const email = `${randomUUID()}@example.test`;
+  const password = randomUUID();
   await page.goto("/logowanie");
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await page.getByLabel("Imię").fill("Iga testowa");
-  await page.getByLabel("Adres e-mail").fill(`${randomUUID()}@example.test`);
-  await page.getByLabel("Hasło").fill(randomUUID());
+  await page.getByLabel("Adres e-mail").fill(email);
+  await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await expect(page).toHaveURL("/");
+  return { email, password };
 }
+
+const widgetOrder = (page: Page) => page.getByRole("main").locator("[data-widget]")
+  .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-widget")));
 
 test("pulpit bez gospodarstwa pokazuje dzień, zadania i drogę do gospodarstwa", async ({ page }) => {
   await signUp(page);
@@ -75,4 +81,69 @@ test("pulpit z gospodarstwem: szybkie dodawanie i linki do modułów", async ({ 
   await expect(page.getByText("Wynieść śmieci", { exact: true })).toBeVisible();
   await page.locator(".shell-sidebar").getByRole("link", { name: "Pulpit" }).click();
   await expect(page).toHaveURL(`/?dom=${householdId}`);
+});
+
+test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyślnych", async ({ page }) => {
+  const { email, password } = await signUp(page);
+  await page.goto("/gospodarstwo");
+  await page.getByLabel("Nazwa gospodarstwa").fill("Dom układu");
+  await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
+  await expect(page).toHaveURL(/\/\?dom=/);
+  const main = page.getByRole("main");
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+
+  await main.getByText("Dostosuj", { exact: true }).click();
+  const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
+  await expect(editor.getByRole("button", { name: "Miesiąc: w górę" })).toBeDisabled();
+  await editor.getByRole("checkbox", { name: "Wspólna pula" }).uncheck();
+  // Goals two places up; focus stays on the moved row's button, and on its other button at the top.
+  const goalsUp = editor.getByRole("button", { name: "Cele: w górę" });
+  await goalsUp.click();
+  await expect(goalsUp).toBeFocused();
+  await goalsUp.click();
+  await goalsUp.click();
+  await expect(goalsUp).toBeDisabled();
+  await expect(editor.getByRole("button", { name: "Cele: w dół" })).toBeFocused();
+  await editor.getByRole("button", { name: "Zapisz układ" }).click();
+  await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
+  await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
+  // Saved order stays in the editor: enabled first, hidden after them.
+  await expect(editor.getByRole("checkbox")).toHaveCount(7);
+  await expect(editor.getByRole("checkbox", { name: "Wspólna pula" })).not.toBeChecked();
+  await editor.getByRole("button", { name: "Zamknij" }).click();
+
+  await page.setViewportSize({ width: 360, height: 780 });
+  await main.getByText("Dostosuj", { exact: true }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await editor.getByRole("button", { name: "Zamknij" }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await page.reload();
+  await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
+  await page.locator(".shell-sidebar").getByRole("button", { name: "Wyloguj" }).click();
+  await expect(page).toHaveURL(/\/logowanie$/);
+  await page.getByLabel("Adres e-mail").fill(email);
+  await page.getByLabel("Hasło").fill(password);
+  await page.getByRole("button", { name: "Zaloguj się" }).click();
+  await expect(page).toHaveURL("/");
+  await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
+
+  // Everything hidden: only the fixed parts and a calm way back.
+  await main.getByText("Dostosuj", { exact: true }).click();
+  for (const box of await editor.getByRole("checkbox").all()) await box.uncheck();
+  await editor.getByRole("button", { name: "Zapisz układ" }).click();
+  await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
+  await editor.getByRole("button", { name: "Zamknij" }).click();
+  await expect(main.locator("[data-widget]")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Na dziś" })).toBeVisible();
+  await expect(main.getByText("Wszystkie karty są ukryte.", { exact: false })).toBeVisible();
+  await main.getByRole("link", { name: /Dostosuj Pulpit/ }).click();
+  await expect(editor).toBeVisible();
+
+  await editor.getByRole("button", { name: "Przywróć domyślne" }).click();
+  await expect(editor.getByRole("status")).toHaveText("Przywrócono domyślny układ.");
+  await expect(editor.getByRole("checkbox", { name: "Wspólna pula" })).toBeChecked();
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+  await page.reload();
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
 });
