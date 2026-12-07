@@ -1,6 +1,6 @@
 # Life OS 0.1.0
 
-Pierwsza działająca wersja lokalna. Po założeniu konta otwiera się ekran „Zadania” pod adresem `/zadania`. Możesz od razu dodawać zadania prywatne, a po utworzeniu gospodarstwa także zadania wspólne. PostgreSQL zachowuje zmiany po odświeżeniu i ponownym zalogowaniu.
+Pierwsza działająca wersja lokalna. Po założeniu konta i po zalogowaniu otwiera się Pulpit pod adresem `/`. Zadania są pod adresem `/zadania`. Możesz od razu dodawać zadania prywatne, a po utworzeniu gospodarstwa także zadania wspólne. PostgreSQL zachowuje zmiany po odświeżeniu i ponownym zalogowaniu.
 
 ## Uruchomienie na Windowsie
 
@@ -15,6 +15,16 @@ pnpm dev
 ```
 
 Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Utwórz konto” i użyj danych testowych. Jeśli masz już plik `.env`, skopiuj do niego `SMTP_URL` i `MAIL_FROM` z `.env.example`. Do zatrzymania aplikacji użyj Ctrl+C, a do zatrzymania bazy i skrzynki `docker compose stop db mailpit`. Dane bazy pozostają w wolumenie Compose.
+
+## Pulpit
+
+Pulpit wita porą dnia, podaje datę i nazwę gospodarstwa. Przyciski „Dodaj zadanie” i „Dodaj wydatek” otwierają te same formularze co w Zadaniach i Budżecie. „Dodaj wydatek” pojawia się tylko w gospodarstwie. Karta „Na dziś” zbiera zadania zaległe i zaplanowane na dziś.
+
+Obok stoją karty budżetu bieżącego miesiąca: ile zostało do wydania i ile na dzień, wspólna pula, do trzech kategorii najbliżej limitu oraz cele. Każda karta prowadzi do właściwej części Budżetu. Bez gospodarstwa zamiast kart budżetu widać odnośnik „Utwórz gospodarstwo”.
+
+„Dostosuj” w nagłówku Pulpitu pozwala włączyć i wyłączyć karty (także trend wydatków, saldo planu i najbliższe zadania) oraz ułożyć ich kolejność przyciskami „w górę” i „w dół”. Układ zapisuje się na koncie i obowiązuje we wszystkich gospodarstwach. Wygrywa ostatni zapis. „Przywróć domyślne” wraca do zestawu startowego. Powitanie, szybkie akcje i „Na dziś” są zawsze widoczne. Gdy wszystkie karty są ukryte, Pulpit pokazuje odnośnik „Dostosuj Pulpit”. Wybór kart i zapis działają też bez JavaScriptu.
+
+Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Zadań.
 
 ## Zadania
 
@@ -78,6 +88,7 @@ Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Pr
 - Konto daje dostęp do przestrzeni prywatnej od razu. Organizacja jest gospodarstwem. Dostęp do gospodarstwa ustala aktualne członkostwo Better Auth.
 - Zadanie dziedziczy widoczność z listy. Na start przypada jedna lista na konto i jedna na gospodarstwo. Aplikacja weryfikuje zakres na serwerze, a PostgreSQL dodatkowo stosuje Row-Level Security do odczytu, edycji i usuwania zadań.
 - Migracja `0011_task_editing` dodaje osobę przypisaną do zadania. Trigger PostgreSQL sprawdza każde nowe przypisanie i pozwala zachować dotychczasowe przypisanie po odebraniu członkostwa.
+- Migracja `0012_dashboard_layouts` dodaje układ Pulpitu zapisany dla konta. Row-Level Security pozwala odczytać i zmienić tylko własny układ.
 - Ekran nawiązuje do Rytmu II. Szczegóły wyglądu całej aplikacji pozostają do ustalenia.
 
 Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.

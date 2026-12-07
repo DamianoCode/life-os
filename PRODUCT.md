@@ -21,6 +21,7 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 ## Operating Context
 
 - Life OS jest polskojęzyczną aplikacją webową projektowaną z myślą o obsłudze na telefonie. Obecna wersja służy do pracy lokalnej. Zaproszenia i linki weryfikacyjne można przetestować w Mailpit.
+- Pulpit (`/`) otwiera się po zalogowaniu. Pokazuje zadania zaległe i dzisiejsze, stan miesiąca budżetu, wspólną pulę, kategorie najbliżej limitu i cele. Pozwala szybko dodać zadanie, a w gospodarstwie także wydatek. „Dostosuj” pozwala wybrać karty i ich kolejność. Układ należy do konta i obowiązuje we wszystkich gospodarstwach. Powitanie, szybkie akcje i „Na dziś” są stałe.
 - Ekran „Zadania” grupuje wpisy w sekcje „Zaległe”, „Dziś”, „Jutro”, „Ten tydzień”, „Później”, „Bez terminu” i „Ukończone”. „Dziś” wynika ze strefy `Europe/Warsaw`. Widok można filtrować przez „Wszystkie”, „Prywatne” i „Wspólne”.
 - Do strony `/gospodarstwo` prowadzi „Ustawienia gospodarstwa” w przełączniku. Osoba bez gospodarstwa wybiera „Utwórz gospodarstwo”.
 - Budżet gospodarstwa jest planowany na miesiąc w PLN. Domownicy ustalają planowane wpłaty i limity kategorii, zapisują zakupy opłacone prywatnie lub ze wspólnej puli i porównują wydatki z limitami. Domyślna data i miesiąc budżetu wynikają ze strefy `Europe/Warsaw`.

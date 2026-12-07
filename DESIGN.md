@@ -359,6 +359,7 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 - **Wydatki** od `64rem` mają księgę (`1.6fr`) i przyklejony trend obok.
 - **Telefon** (do `51.99rem`): widoczna jest jedna sekcja naraz. Dolny pasek ma pięć pól z centralnym plusem. Strona ma dolny odstęp na pasek i `scroll-padding-bottom`. Przełącznik miesiąca zajmuje całą szerokość. Podsumowanie planu przykleja się nad paskiem.
 - **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (do `60rem` szerokości). Zarządzanie gospodarstwem nie mieszka na Zadaniach, tylko na osobnym ekranie Gospodarstwo. Poniżej `52rem` przełącznik zajmuje całą szerokość, a „Dodaj zadanie” staje się pływającą pastylką w prawym dolnym rogu.
+- **Pulpit** (`/`) ma nagłówek z powitaniem, datą i gospodarstwem oraz szybkimi akcjami na prawym końcu. Pod nim siatka `1.5fr` / min. `17rem`: po lewej „Na dziś”, a pod nią pozostałe karty (siatka kart od `21rem`), po prawej pierwsze dwie karty (stan miesiąca i pula). Poniżej `52rem` jest jedna kolumna w kolejności: „Na dziś”, karty obok, reszta. Szybkie akcje stają się wtedy pływającymi pastylkami u dołu ekranu.
 - **Gospodarstwo** (`/gospodarstwo`) leży poza modułami, więc pasek nie podświetla żadnego. Lewa kolumna (`1fr`) to karty Domownicy i Zaproś domownika, prawa (`16–22rem`) to karta Nowe gospodarstwo. Poniżej `52rem` karty układają się w jedną kolumnę.
 - **Rytm.** Wiersze list mają `0.65rem` w pionie, pola formularza `0.95rem` odstępu, a wiersze kategorii `0.9rem`.
 
@@ -438,6 +439,16 @@ Wpisy są pogrupowane po dniach z sumą dnia. Wiersz ma chip kategorii z małym 
 ### Cele i słoiki
 
 Cel to słoik SVG: szkło w kolorze papieru, płyn w głębokiej zieleni, lustro w jasnej zieleni, kontur w grafiku i kreski progów 25/50/75%. Słoik raz podnosi poziom przy wejściu (900 ms, `cubic-bezier(.16, 1, .3, 1)`), bez ruchu przy `prefers-reduced-motion`. Na przeglądzie trzy małe słoiki stoją w rzędzie z procentem i nazwą.
+
+### Pulpit
+
+Jedno spojrzenie na dzień domu, nie ściana kart. Nagłówek mówi zdaniem: „Dzień dobry, Iga” (od 18:00 „Dobry wieczór”, liczone w Warszawie), pod nim „Poniedziałek, 7 grudnia · Mieszkanie na Woli”. „Dodaj zadanie” jest przyciskiem głównym, „Dodaj wydatek” drugorzędnym. Oba otwierają te same szuflady i arkusze co w modułach.
+
+- **Na dziś:** karta zadań zaległych i dzisiejszych z linkiem „Wszystkie zadania ›”. Wiersze są takie jak w Zadaniach.
+- **Karty:** stan miesiąca (karta stanu z jedyną dużą kwotą na ekranie i przyciskiem „Budżet miesiąca”), wspólna pula, kategorie przy limicie (do trzech, najpierw ponad limitem, potem wykorzystane i najbliżej limitu, z tymi samymi słowami i barwami co wiersze kategorii) i cele. Linki kart prowadzą do właściwej sekcji Budżetu. Katalog obejmuje też trend, saldo planu i najbliższe dni zadań, domyślnie wyłączone.
+- **Bez gospodarstwa:** jedna cicha karta „Budżet, wspólna pula i cele pojawią się tu…” z linkiem „Utwórz gospodarstwo ›” zamiast kart budżetu.
+- **Dostosuj:** cichy przycisk z ikoną suwaków obok tytułu (na telefonie zostaje u góry, bo dół należy do szybkich akcji). Otwiera tę samą szufladę co „Dodaj zadanie” (z prawej, na telefonie arkusz od dołu), szerszą: do `30rem`. Krótki wstęp mówi, że powitanie, szybkie akcje i „Na dziś” zostają zawsze. Lista obejmuje cały katalog: najpierw włączone w zapisanej kolejności, potem wyłączone. Wiersz to pole wyboru z nazwą, opis kart pod spodem (wcięty pod nazwę) i dwa przyciski strzałek 44×44 po prawej („Cele: w górę”, „Cele: w dół” dla czytników), wygaszone na krańcach listy. Wyłączona karta ma nazwę w kolorze wyciszonym. Bez gospodarstwa karty budżetu mają dopisek „Pokaże się, gdy będziesz mieć gospodarstwo.”. Na dole „Zapisz układ” (główny) i „Przywróć domyślne” (cichy) z komunikatem formularza nad nimi. Przesunięcie zostawia fokus na tym samym przycisku przesuniętego wiersza (na krańcu na drugim) i ogłasza „Cele: pozycja 1 z 7.”. Bez JavaScriptu działa wybór kart i oba przyciski; strzałki pojawiają się dopiero z JavaScriptem.
+- **Wszystko ukryte:** zostają nagłówek, szybkie akcje i „Na dziś”, a nad nimi cicha karta „Wszystkie karty są ukryte. Zostaje to, co na dziś.” z linkiem „Dostosuj Pulpit ›”, który otwiera szufladę (także bez JavaScriptu, przez `?dostosuj=1`).
 
 ### Zadania
 
