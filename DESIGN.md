@@ -361,6 +361,7 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 - **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (do `60rem` szerokości). Zarządzanie gospodarstwem nie mieszka na Zadaniach, tylko na osobnym ekranie Gospodarstwo. Poniżej `52rem` przełącznik zajmuje całą szerokość, a „Dodaj zadanie” staje się pływającą pastylką w prawym dolnym rogu.
 - **Pulpit** (`/`) ma nagłówek z powitaniem, datą i gospodarstwem oraz szybkimi akcjami na prawym końcu. Pod nim siatka `1.5fr` / min. `17rem`: po lewej „Na dziś”, a pod nią pozostałe karty (siatka kart od `21rem`), po prawej pierwsze dwie karty (stan miesiąca i pula). Poniżej `52rem` jest jedna kolumna w kolejności: „Na dziś”, karty obok, reszta. Szybkie akcje stają się wtedy pływającymi pastylkami u dołu ekranu.
 - **Gospodarstwo** (`/gospodarstwo`) leży poza modułami, więc pasek nie podświetla żadnego. Lewa kolumna (`1fr`) to karty Domownicy i Zaproś domownika, prawa (`16–22rem`) to karta Nowe gospodarstwo. Poniżej `52rem` karty układają się w jedną kolumnę.
+- **Przepisy** (`/przepisy`) mają nagłówek jak Zadania (tytuł z nazwą gospodarstwa, „Dodaj przepis” na prawym końcu), pod nim wyszukiwarkę (do `36rem`) i siatkę kart przepisów od `19rem` (do `72rem` szerokości). Szczegóły przepisu od `52rem` mają dwie kolumny: przyklejone składniki (`19–25rem`) i kroki obok. Poniżej `52rem` składniki idą pierwsze, kroki pod nimi, a „Dodaj przepis” staje się pływającą pastylką jak „Dodaj zadanie”. Edytor przepisu to osobna strona (do `60rem`), nie szuflada, bo przepis jest dłuższy niż szybki wpis.
 - **Rytm.** Wiersze list mają `0.65rem` w pionie, pola formularza `0.95rem` odstępu, a wiersze kategorii `0.9rem`.
 
 ## Elevation & Depth
@@ -419,7 +420,7 @@ Pewne, ciężkie w tekście i proste w formie.
 
 ### Navigation
 
-- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Moduły jeszcze niedostępne są przygaszone, z plakietką „wkrótce” i nie są linkami.
+- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Moduły jeszcze niedostępne (dziś „Zakupy”) są przygaszone, z plakietką „wkrótce” i nie są linkami.
 - **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
 - **Dolny pasek (telefon):** cztery sekcje z ikoną i podpisem oraz centralny plus. Bieżąca ikona leży w zielonej pastylce, a podpis ma kolor zieleni.
 - **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
@@ -461,6 +462,19 @@ Jedna biała karta z sekcjami agendy w stałej kolejności: Zaległe, Dziś, Jut
 - **Ukończone** są zwinięte na dole karty, z liczbą w nagłówku.
 - **Dodaj zadanie** używa tej samej szuflady i arkusza co wpis wydatku. Osoba pojawia się tylko dla zadania wspólnego.
 - **Kawałki dla Pulpitu:** karta „Na dziś” (zaległe i dzisiejsze, link „Wszystkie zadania ›”) i szybki wpis (nazwa, dzień, przełącznik Prywatne / Wspólne na torze).
+
+### Przepisy
+
+Wspólna książka kucharska gospodarstwa. Lista pomaga wybrać, szczegóły mają się dobrze czytać z telefonu opartego o cukiernicę, edytor ma wybaczać wklejony tekst.
+
+- **Karta przepisu:** biała karta-link z tytułem (`1.05rem`, 700), linią „4 porcje · 30 min · 3 składniki” w kolorze wyciszonym i strzałką. Najechanie zmienia obrys na obrys pól, jak karty planu.
+- **Wyszukiwarka:** pole z lupą i „Szukaj” (drugorzędny). Działa jako zwykły formularz GET (`?q=`), więc także bez JavaScriptu. Szuka w nazwach i składnikach, bez wielkości liter i polskich znaków. Nad wynikami zdanie „Wyniki dla „oliw”: 1 · Pokaż wszystkie”.
+- **Puste stany:** cicha karta z tytułem i jednym zdaniem. Brak przepisów kończy się „Dodaj pierwszy przepis” (główny), brak wyników „Pokaż wszystkie przepisy” (drugorzędny). Bez gospodarstwa karta z ikoną modułu mówi „Przepisy są wspólne dla gospodarstwa” i prowadzi do „Utwórz gospodarstwo”.
+- **Szczegóły:** „‹ Przepisy” nad tytułem, pod nim meta z ikonami (porcje, czas, domena źródła otwierana w nowej karcie) i akcje „Edytuj” (drugorzędny) oraz „Usuń” (cichy w kolorze błędu). Usunięcie otwiera w miejscu białą ramkę z pytaniem, „Tak, usuń” i „Anuluj”, jak w Zadaniach.
+- **Składniki:** wiersze z włosową linią, tekst `1.08rem`. Ilość ma własną, wspólną dla listy kolumnę (podsiatka) i wagę 750. Ilości czytają się jak w kuchni: „1½ łyż.”, „300 g”, „1,5 l”. „Zwykle w domu” to szara pastylka przy nazwie, a cały wiersz jest wtedy wyciszony. Uwagi stoją pod nazwą mniejszym, wyciszonym tekstem.
+- **Licznik porcji:** tor z dwoma białymi przyciskami 44×44 (−/+) i liczbą słownie („6 porcji”) pośrodku. Zmiana przelicza ilości od razu, niczego nie zapisuje. Po zmianie pod nagłówkiem pojawia się „Przepis podaje ilości na 4 porcje. Przywróć”.
+- **Kroki:** każda niepusta linia instrukcji to osobny krok z numerem w jasnozielonym kółku (`2rem`) i tekstem `1.08rem` o interlinii 1.6, oddzielony włosową linią. Numeracja wpisana przez autora („1.”, „-”) jest pomijana. Tekst jest zawsze zwykłym tekstem, bez HTML.
+- **Edytor:** trzy karty jedna pod drugą: podstawy (nazwa, porcje i czas obok siebie, źródło), składniki i przygotowanie. Na desktopie składnik to jeden wiersz z nagłówkami kolumn (ilość, jednostka, nazwa, uwagi, „W domu”, strzałki i usuń 44×44). Poniżej `48rem` wiersz układa się w blok: ilość i jednostka, nazwa, uwagi, a na dole pole „zwykle w domu” i narzędzia. „Wklej składniki” to rozwijany obszar (otwarty, gdy lista jest pusta): tekst rozpoznany przyciskiem „Rozpoznaj i dodaj” dopisuje wiersze, które można poprawić przed zapisem. Bez JavaScriptu zamiast wierszy jest jedno pole tekstowe, po jednym składniku w linii. Na telefonie „Zapisz” i „Anuluj” są przyklejone do dołu ekranu na białym pasku.
 
 ### Gospodarstwo
 

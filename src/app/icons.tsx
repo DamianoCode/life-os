@@ -11,13 +11,14 @@ export function StrokeIcon({ children, size = 20, className = "icon" }: { childr
   );
 }
 
-export type ModuleId = "pulpit" | "zadania" | "budzet" | "przepisy";
+export type ModuleId = "pulpit" | "zadania" | "budzet" | "przepisy" | "zakupy";
 
 const modulePaths: Record<ModuleId, ReactNode> = {
   pulpit: <path d="M4 4.5h7v7H4zM13 4.5h7v4h-7zM13 10.5h7v9h-7zM4 13.5h7v6H4z" />,
   zadania: <path d="M4.5 6.5 6 8l2.5-3M4.5 13.5 6 15l2.5-3M11.5 7h8M11.5 14h8M11.5 19h5" />,
   budzet: <path d="M3.5 8.5h17v11h-17zM3.5 8.5l2.5-4h12l2.5 4M15 14h2.5" />,
   przepisy: <path d="M5 20.5h14M6.5 20.5c-1.5-2.5-2-5-2-8h15c0 3-.5 5.5-2 8M9 9c0-2 1.5-2 1.5-4M13.5 9c0-2 1.5-2 1.5-4" />,
+  zakupy: <path d="M4.5 9h15l-1.3 9.2a1.5 1.5 0 0 1-1.5 1.3H7.3a1.5 1.5 0 0 1-1.5-1.3zM8.5 9V7.5a3.5 3.5 0 0 1 7 0V9M10 13.5l1.5 1.5 2.5-3" />,
 };
 
 export function ModuleIcon({ module, size }: { module: ModuleId; size?: number }) {

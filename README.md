@@ -34,6 +34,14 @@ Zaplanuj dzień, oznacz zadanie jako ukończone lub przywróć je do zrobienia. 
 
 Wybierz „Usuń zadanie” i potwierdź, aby usunąć je trwale.
 
+## Przepisy
+
+Przepisy pod adresem `/przepisy` należą do gospodarstwa: widzi je i zmienia każdy domownik. Bez gospodarstwa ekran zaprasza do jego utworzenia. Lista pokazuje porcje, czas i liczbę składników, a wyszukiwarka znajduje przepis po nazwie albo składniku, bez wielkości liter i polskich znaków.
+
+Na stronie przepisu licznik porcji przelicza ilości od razu, bez zapisu (np. 200 g mąki na 4 porcje to 300 g na 6). Składniki „zwykle w domu” są wyciszone. Kroki przygotowania to kolejne linie instrukcji. Link do źródła otwiera się w nowej karcie.
+
+„Dodaj przepis” i „Edytuj” otwierają formularz: nazwa, porcje, czas, źródło, przygotowanie i lista składników. Listę można wkleić („200 g mąki”, „2 łyżki oliwy”, „sól do smaku”). Aplikacja rozpozna ilość, jednostkę, nazwę i uwagi, a każdy wiersz można poprawić, przesunąć albo usunąć przed zapisem. Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Usuń” trwale usuwa przepis po potwierdzeniu. Lista zakupów jest w przygotowaniu.
+
 ## Zaproszenie do gospodarstwa
 
 1. Jeśli nie masz jeszcze gospodarstwa, wybierz „Utwórz gospodarstwo” i wpisz jego nazwę. Następnie w przełączniku wybierz „Ustawienia gospodarstwa”, aby przejść na stronę `/gospodarstwo`. W sekcji „Zaproś domownika” podaj testowy adres e-mail drugiej osoby.

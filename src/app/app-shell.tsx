@@ -9,7 +9,8 @@ const modules: { id: ModuleId; label: string; href?: (household?: Household) => 
   { id: "pulpit", label: "Pulpit", href: (household) => household ? `/?dom=${encodeURIComponent(household.id)}` : "/" },
   { id: "zadania", label: "Zadania", href: (household) => household ? `/zadania?dom=${encodeURIComponent(household.id)}` : "/zadania" },
   { id: "budzet", label: "Budżet", href: (household) => household ? `/budzet?dom=${encodeURIComponent(household.id)}` : "/budzet" },
-  { id: "przepisy", label: "Przepisy" },
+  { id: "przepisy", label: "Przepisy", href: (household) => household ? `/przepisy?dom=${encodeURIComponent(household.id)}` : "/przepisy" },
+  { id: "zakupy", label: "Zakupy" },
 ];
 
 function Mark() {
