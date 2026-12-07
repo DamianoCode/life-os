@@ -40,7 +40,15 @@ Przepisy pod adresem `/przepisy` należą do gospodarstwa: widzi je i zmienia ka
 
 Na stronie przepisu licznik porcji przelicza ilości od razu, bez zapisu (np. 200 g mąki na 4 porcje to 300 g na 6). Składniki „zwykle w domu” są wyciszone. Kroki przygotowania to kolejne linie instrukcji. Link do źródła otwiera się w nowej karcie.
 
-„Dodaj przepis” i „Edytuj” otwierają formularz: nazwa, porcje, czas, źródło, przygotowanie i lista składników. Listę można wkleić („200 g mąki”, „2 łyżki oliwy”, „sól do smaku”). Aplikacja rozpozna ilość, jednostkę, nazwę i uwagi, a każdy wiersz można poprawić, przesunąć albo usunąć przed zapisem. Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Usuń” trwale usuwa przepis po potwierdzeniu. Lista zakupów jest w przygotowaniu.
+„Dodaj przepis” i „Edytuj” otwierają formularz: nazwa, porcje, czas, źródło, przygotowanie i lista składników. Listę można wkleić („200 g mąki”, „2 łyżki oliwy”, „sól do smaku”). Aplikacja rozpozna ilość, jednostkę, nazwę i uwagi, a każdy wiersz można poprawić, przesunąć albo usunąć przed zapisem. Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Usuń” trwale usuwa przepis po potwierdzeniu.
+
+„Dodaj do listy zakupów” na stronie przepisu otwiera arkusz ze składnikami w ilościach dla wybranych porcji (startuje od porcji ustawionych na stronie). Składniki „zwykle w domu” są odznaczone. Nazwę na liście można zmienić, np. „dyni” na „dynia”. Zmiana zaznacza „zapamiętaj nazwę”, a przy następnym dodaniu przepis od razu podpowie tę nazwę. Nazwa w przepisie się nie zmienia.
+
+## Zakupy
+
+Lista zakupów pod adresem `/zakupy` jest jedna na gospodarstwo i wspólna dla wszystkich domowników. Bez gospodarstwa ekran zaprasza do jego utworzenia. Pole na górze przyjmuje wpis jak w sklepie („mleko 2 l”) albo kilka linii naraz. Enter dodaje pozycję i zostawia kursor w polu. Dopisywanie działa także bez JavaScriptu. Ta sama pozycja w tej samej jednostce się sumuje: „dynia 1 kg” dopisana do 1,5 kg dyni z przepisu daje 2,5 kg. Pozycje są w działach w kolejności sklepu: warzywa i owoce, pieczywo, nabiał, mięso i ryby, produkty suche, mrożonki, napoje, chemia i inne. Dział aplikacja zgaduje z nazwy, a w edycji pozycji można go zmienić razem z nazwą, ilością i jednostką.
+
+Dotknięcie wiersza odhacza pozycję od razu i przenosi ją do zwiniętej sekcji „Kupione”. Otwarta lista odświeża się co około 15 sekund, gdy karta jest widoczna i nikt niczego nie edytuje, więc dwie osoby w sklepie widzą swoje odhaczenia. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu. Potem aplikacja tylko proponuje zapisanie wydatku: kategoria Żywność, dzisiejsza data, opis „Zakupy spożywcze” i kwota wpisana z paragonu. Bez „Zapisz wydatek” budżet się nie zmienia. Lista nie zna cen.
 
 ## Zaproszenie do gospodarstwa
 

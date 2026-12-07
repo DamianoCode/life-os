@@ -6,7 +6,8 @@ import { auth, authDb } from "../../src/lib/auth";
 import { KitchenAccessError } from "../../src/modules/kitchen/access";
 import { createRecipe, deleteRecipe, getRecipe, listRecipes, updateRecipe } from "../../src/modules/kitchen/recipes";
 import {
-  addShoppingItems, clearCheckedItems, deleteShoppingItem, listShoppingItems, setShoppingItemChecked, updateShoppingItem,
+  addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, listShoppingItems,
+  setShoppingItemChecked, updateShoppingItem,
 } from "../../src/modules/kitchen/shopping";
 import type { RecipeInput } from "../../src/modules/kitchen/validation";
 
@@ -59,6 +60,7 @@ describe("household kitchen access and shopping list", () => {
   let home: string;
   let otherHome: string;
   let privateRecipeId: string;
+  let privateIngredientId: string;
   let privateItemId: string;
 
   beforeAll(async () => {
@@ -68,6 +70,7 @@ describe("household kitchen access and shopping list", () => {
     privateRecipeId = await createRecipe(owner.id, home, {
       ...soup, title: "Domowe placki", ingredients: [{ name: "Ziemniaki", quantity: 0.5, unit: "kg" }],
     });
+    privateIngredientId = (await getRecipe(owner.id, privateRecipeId)).ingredients[0].id;
     await addShoppingItems(owner.id, home, [{ name: "Ziemniaki", quantity: 0.5, unit: "kg" }], privateRecipeId);
     [ { id: privateItemId } ] = await listShoppingItems(owner.id, home);
   }, 20_000);
@@ -109,15 +112,98 @@ describe("household kitchen access and shopping list", () => {
     const id = await createRecipe(owner.id, home, soup);
     await addShoppingItems(member.id, home, [{ name: "Śmietanka", quantity: 0.125, unit: "l" }], id);
     const item = (await listShoppingItems(owner.id, home)).find(({ name }) => name === "Śmietanka")!;
-    expect(item.recipeId).toBe(id);
+    expect(item).toMatchObject({ recipeId: id, recipeTitle: soup.title });
     await expect(queryAsUser(member.id, "select id from recipe_ingredients where recipe_id = $1", [id]))
       .resolves.toMatchObject({ rowCount: 2 });
     await deleteRecipe(member.id, id);
     await expect(queryAsUser(owner.id, "select id from recipe_ingredients where recipe_id = $1", [id]))
       .resolves.toMatchObject({ rows: [] });
     await expect(listShoppingItems(owner.id, home)).resolves.toContainEqual(expect.objectContaining({
-      id: item.id, name: "Śmietanka", recipeId: null,
+      id: item.id, name: "Śmietanka", recipeId: null, recipeTitle: null,
     }));
+  });
+
+  it("merges a shopping name into an unchecked manual item and remembers only selected corrections", async () => {
+    const id = await createRecipe(owner.id, home, {
+      ...soup, title: "Krem z dyni", ingredients: [
+        { name: "mąki pszennej", quantity: 0.5, unit: "kg" },
+        { name: "dyni", quantity: 0.7, unit: "kg" },
+      ],
+    });
+    const [flour, pumpkin] = (await getRecipe(member.id, id)).ingredients;
+    await addShoppingItems(owner.id, home, [{ name: "Mąka pszenna", quantity: 0.25, unit: "kg" }]);
+    const manual = (await listShoppingItems(owner.id, home)).find(({ name }) => name === "Mąka pszenna")!;
+
+    await expect(addRecipeToList(member.id, home, id, 4, [
+      { ingredientId: flour.id, name: "Mąka pszenna", quantity: 0.5, unit: "kg", rememberName: true },
+      { ingredientId: pumpkin.id, name: "Dynia", quantity: 0.7, unit: "kg", rememberName: false },
+    ])).resolves.toEqual({ recipeTitle: "Krem z dyni", addedCount: 2 });
+    const items = await listShoppingItems(owner.id, home);
+    expect(items.filter(({ name }) => name === "Mąka pszenna")).toMatchObject([
+      { id: manual.id, quantity: 0.75, recipeId: null, recipeTitle: null },
+    ]);
+    expect(items).toContainEqual(expect.objectContaining({
+      name: "Dynia", quantity: 0.7, recipeId: id, recipeTitle: "Krem z dyni", addedByUserId: member.id,
+    }));
+    await expect(getRecipe(owner.id, id)).resolves.toMatchObject({
+      ingredients: [{ name: "mąki pszennej", shoppingName: "Mąka pszenna" }, { name: "dyni", shoppingName: null }],
+    });
+
+    await addRecipeToList(member.id, home, id, 4, [
+      { ingredientId: flour.id, name: "Mąka tortowa", quantity: 0.5, unit: "kg", rememberName: false },
+    ]);
+    expect((await getRecipe(owner.id, id)).ingredients[0].shoppingName).toBe("Mąka pszenna");
+    await addRecipeToList(member.id, home, id, 4, [
+      { ingredientId: flour.id, name: flour.name, quantity: 0.5, unit: "kg", rememberName: true },
+    ]);
+    expect((await getRecipe(owner.id, id)).ingredients[0].shoppingName).toBeNull();
+  });
+
+  it("preserves shopping names when recipe ingredients move, and discards aliases for renamed ingredients", async () => {
+    const input = {
+      ...soup, title: "Krem pomidorowy", ingredients: [
+        { name: "pomidorów", quantity: 0.5, unit: "kg" },
+        { name: "marchwi", quantity: 0.25, unit: "kg" },
+      ],
+    } satisfies RecipeInput;
+    const id = await createRecipe(owner.id, home, input);
+    const [tomato, carrot] = (await getRecipe(member.id, id)).ingredients;
+    await addRecipeToList(member.id, home, id, 4, [
+      { ingredientId: tomato.id, name: "Pomidory", quantity: 0.5, unit: "kg", rememberName: true },
+      { ingredientId: carrot.id, name: "Marchew", quantity: 0.25, unit: "kg", rememberName: true },
+    ]);
+
+    await updateRecipe(owner.id, id, {
+      ...input, ingredients: [{ ...input.ingredients[1], name: "selera" }, input.ingredients[0]],
+    });
+    await expect(getRecipe(member.id, id)).resolves.toMatchObject({
+      ingredients: [
+        { position: 0, name: "selera", shoppingName: null },
+        { position: 1, name: "pomidorów", shoppingName: "Pomidory" },
+      ],
+    });
+  });
+
+  it("rejects foreign ingredients before changing names or list items", async () => {
+    const foreignId = await createRecipe(stranger.id, otherHome, soup);
+    const [foreign] = (await getRecipe(stranger.id, foreignId)).ingredients;
+    await expect(addRecipeToList(member.id, home, privateRecipeId, 4, [
+      { ingredientId: privateIngredientId, name: "Ziemniaki młode", quantity: 0.5, unit: "kg", rememberName: true },
+      { ingredientId: foreign.id, name: "Śmietana obca", quantity: 0.125, unit: "l", rememberName: true },
+    ])).rejects.toBeInstanceOf(KitchenAccessError);
+    expect((await getRecipe(owner.id, privateRecipeId)).ingredients[0].shoppingName).toBeNull();
+    expect(await listShoppingItems(owner.id, home)).not.toContainEqual(expect.objectContaining({ name: "Ziemniaki młode" }));
+  });
+
+  it("rolls back remembered names if adding to the shopping list fails", async () => {
+    const maxQuantity = 9_999_999.999;
+    await addShoppingItems(owner.id, home, [{ name: "Młode ziemniaki", quantity: maxQuantity, unit: "kg" }]);
+    await expect(addRecipeToList(member.id, home, privateRecipeId, 4, [
+      { ingredientId: privateIngredientId, name: "Młode ziemniaki", quantity: 1, unit: "kg", rememberName: true },
+    ])).rejects.toMatchObject({ name: "ZodError" });
+    expect((await getRecipe(owner.id, privateRecipeId)).ingredients[0].shoppingName).toBeNull();
+    expect((await listShoppingItems(owner.id, home)).filter(({ name }) => name === "Młode ziemniaki"))
+      .toMatchObject([{ quantity: maxQuantity }]);
   });
 
   it("merges unchecked items, keeps checked rows separate, and clears only checked rows", async () => {
@@ -175,6 +261,9 @@ describe("household kitchen access and shopping list", () => {
     await expect(deleteRecipe(userId, privateRecipeId)).rejects.toBeInstanceOf(KitchenAccessError);
     await expect(listShoppingItems(userId, home)).rejects.toBeInstanceOf(KitchenAccessError);
     await expect(addShoppingItems(userId, home, [item])).rejects.toBeInstanceOf(KitchenAccessError);
+    await expect(addRecipeToList(userId, home, privateRecipeId, 4, [
+      { ingredientId: privateIngredientId, name: "Ziemniaki młode", quantity: 1, unit: "kg", rememberName: true },
+    ])).rejects.toBeInstanceOf(KitchenAccessError);
     await expect(setShoppingItemChecked(userId, privateItemId, true)).rejects.toBeInstanceOf(KitchenAccessError);
     await expect(updateShoppingItem(userId, privateItemId, item)).rejects.toBeInstanceOf(KitchenAccessError);
     await expect(deleteShoppingItem(userId, privateItemId)).rejects.toBeInstanceOf(KitchenAccessError);
@@ -193,6 +282,8 @@ describe("household kitchen access and shopping list", () => {
     await expect(queryAsUser(userId, "update recipes set title = 'Zmiana' where id = $1", [privateRecipeId]))
       .resolves.toMatchObject({ rowCount: 0 });
     await expect(queryAsUser(userId, "update shopping_list_items set name = 'Zmiana' where id = $1", [privateItemId]))
+      .resolves.toMatchObject({ rowCount: 0 });
+    await expect(queryAsUser(userId, "update recipe_ingredients set shopping_name = 'Zmiana' where id = $1", [privateIngredientId]))
       .resolves.toMatchObject({ rowCount: 0 });
     await expect(queryAsUser(userId, `
       insert into recipes (household_id, created_by_user_id, title, servings, instructions) values ($1, $2, 'Obcy przepis', 1, '')

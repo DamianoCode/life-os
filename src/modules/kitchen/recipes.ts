@@ -11,7 +11,9 @@ function recipeValues(input: RecipeInput) {
   return { ingredients, details: { ...details, prepMinutes: prepMinutes ?? null, sourceUrl: sourceUrl ?? null } };
 }
 
-async function insertIngredients(tx: AppTransaction, recipeId: string, ingredients: ReturnType<typeof recipeValues>["ingredients"]) {
+type IngredientInsert = ReturnType<typeof recipeValues>["ingredients"][number] & { shoppingName?: string | null };
+
+async function insertIngredients(tx: AppTransaction, recipeId: string, ingredients: IngredientInsert[]) {
   if (ingredients.length === 0) return;
   await tx.insert(recipeIngredients).values(ingredients.map((ingredient, position) => ({ ...ingredient, recipeId, position })));
 }
@@ -67,8 +69,24 @@ export function updateRecipe(userId: string, recipeId: string, input: RecipeInpu
     const [updated] = await tx.update(recipes).set({ ...details, updatedAt: sql`now()` })
       .where(eq(recipes.id, recipeId)).returning({ id: recipes.id });
     if (!updated) throw new KitchenAccessError();
+
+    // Keep aliases by exact name, using occurrence order only to distinguish duplicate names.
+    const previous = await tx.select({ name: recipeIngredients.name, shoppingName: recipeIngredients.shoppingName })
+      .from(recipeIngredients).where(eq(recipeIngredients.recipeId, recipeId))
+      .orderBy(asc(recipeIngredients.position)).for("update");
+    const shoppingNames = new Map<string, (string | null)[]>();
+    for (const { name, shoppingName } of previous) {
+      const key = name.trim();
+      const aliases = shoppingNames.get(key);
+      if (aliases) aliases.push(shoppingName);
+      else shoppingNames.set(key, [shoppingName]);
+    }
+
     await tx.delete(recipeIngredients).where(eq(recipeIngredients.recipeId, recipeId));
-    await insertIngredients(tx, recipeId, ingredients);
+    await insertIngredients(tx, recipeId, ingredients.map((ingredient) => ({
+      ...ingredient,
+      shoppingName: shoppingNames.get(ingredient.name)?.shift() ?? null,
+    })));
   });
 }
 

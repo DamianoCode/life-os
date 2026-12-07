@@ -5,12 +5,12 @@ import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
 
 type Household = { id: string; name: string };
 
-const modules: { id: ModuleId; label: string; href?: (household?: Household) => string }[] = [
+const modules: { id: ModuleId; label: string; href: (household?: Household) => string }[] = [
   { id: "pulpit", label: "Pulpit", href: (household) => household ? `/?dom=${encodeURIComponent(household.id)}` : "/" },
   { id: "zadania", label: "Zadania", href: (household) => household ? `/zadania?dom=${encodeURIComponent(household.id)}` : "/zadania" },
   { id: "budzet", label: "Budżet", href: (household) => household ? `/budzet?dom=${encodeURIComponent(household.id)}` : "/budzet" },
   { id: "przepisy", label: "Przepisy", href: (household) => household ? `/przepisy?dom=${encodeURIComponent(household.id)}` : "/przepisy" },
-  { id: "zakupy", label: "Zakupy" },
+  { id: "zakupy", label: "Zakupy", href: (household) => household ? `/zakupy?dom=${encodeURIComponent(household.id)}` : "/zakupy" },
 ];
 
 function Mark() {
@@ -25,7 +25,6 @@ function Mark() {
 
 /**
  * The frame shared by every module: a green sidebar on wide screens, a compact top bar on narrow ones.
- * Modules that do not exist yet stay listed so the shape of the product is visible, but they are not links.
  */
 export function AppShell({ module, userName, households, household, householdHref, children }: {
   /** Highlighted module; screens outside the modules (e.g. household settings) leave it out. */
@@ -41,15 +40,9 @@ export function AppShell({ module, userName, households, household, householdHre
     <ul className="shell-modules">
       {modules.map(({ id, label, href }) => (
         <li key={id}>
-          {href ? (
-            <Link href={href(household)} aria-current={module === id ? "page" : undefined}>
-              <ModuleIcon module={id} /><span>{label}</span>
-            </Link>
-          ) : (
-            <span className="shell-module-soon" aria-disabled="true">
-              <ModuleIcon module={id} /><span>{label}</span><small>wkrótce</small>
-            </span>
-          )}
+          <Link href={href(household)} aria-current={module === id ? "page" : undefined}>
+            <ModuleIcon module={id} /><span>{label}</span>
+          </Link>
         </li>
       ))}
     </ul>

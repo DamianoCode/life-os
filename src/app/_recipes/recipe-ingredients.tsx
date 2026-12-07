@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { formatQuantity, scaleIngredients } from "@/modules/kitchen/ingredients";
 import type { IngredientUnit } from "@/modules/kitchen/vocabulary";
+import { ServingsStepper, useShownServings } from "./recipe-servings";
 import { plural } from "./recipe-text";
 
 export type ShownIngredient = {
@@ -14,33 +14,19 @@ export type ShownIngredient = {
   usuallyAtHome: boolean;
 };
 
-const maxServings = 50;
-
 /**
  * The ingredient list with a servings stepper. Changing servings rescales amounts on the spot;
- * nothing is saved, so the recipe keeps its own serving count.
+ * nothing is saved, so the recipe keeps its own serving count. Inside `RecipeServingsProvider` the count is shared.
  */
 export function RecipeIngredients({ servings, ingredients }: { servings: number; ingredients: ShownIngredient[] }) {
-  const [shownServings, setShownServings] = useState(servings);
+  const [shownServings, setShownServings] = useShownServings(servings);
   const scaled = scaleIngredients(ingredients, servings, shownServings);
 
   return (
     <>
       <div className="recipe-ingredients-head">
         <h2 id="recipe-ingredients-heading">Składniki</h2>
-        <div className="servings-stepper" role="group" aria-label="Liczba porcji">
-          <button type="button" className="quiet" aria-label="Mniej porcji" disabled={shownServings <= 1}
-            onClick={() => setShownServings((value) => Math.max(1, value - 1))}>
-            <svg className="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 12h12" /></svg>
-          </button>
-          <output aria-live="polite" aria-label="Porcje">
-            <strong>{shownServings}</strong> {plural(shownServings, "porcja", "porcje", "porcji")}
-          </output>
-          <button type="button" className="quiet" aria-label="Więcej porcji" disabled={shownServings >= maxServings}
-            onClick={() => setShownServings((value) => Math.min(maxServings, value + 1))}>
-            <svg className="icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 6v12M6 12h12" /></svg>
-          </button>
-        </div>
+        <ServingsStepper value={shownServings} onChange={setShownServings} />
       </div>
       {shownServings !== servings && (
         <p className="recipe-scaled-note">

@@ -253,6 +253,14 @@ components:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.sheet}"
     width: "min(27rem, 100vw)"
+  shopping-row:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    height: "60px"
+  shopping-check:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface}"
+    size: "1.6rem"
 ---
 
 # Design System: Life OS
@@ -420,7 +428,7 @@ Pewne, ciężkie w tekście i proste w formie.
 
 ### Navigation
 
-- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Moduły jeszcze niedostępne (dziś „Zakupy”) są przygaszone, z plakietką „wkrótce” i nie są linkami.
+- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Wszystkie moduły (Pulpit, Zadania, Budżet, Przepisy, Zakupy) są linkami i zachowują wybrane gospodarstwo (`?dom=`).
 - **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
 - **Dolny pasek (telefon):** cztery sekcje z ikoną i podpisem oraz centralny plus. Bieżąca ikona leży w zielonej pastylce, a podpis ma kolor zieleni.
 - **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
@@ -473,8 +481,22 @@ Wspólna książka kucharska gospodarstwa. Lista pomaga wybrać, szczegóły maj
 - **Szczegóły:** „‹ Przepisy” nad tytułem, pod nim meta z ikonami (porcje, czas, domena źródła otwierana w nowej karcie) i akcje „Edytuj” (drugorzędny) oraz „Usuń” (cichy w kolorze błędu). Usunięcie otwiera w miejscu białą ramkę z pytaniem, „Tak, usuń” i „Anuluj”, jak w Zadaniach.
 - **Składniki:** wiersze z włosową linią, tekst `1.08rem`. Ilość ma własną, wspólną dla listy kolumnę (podsiatka) i wagę 750. Ilości czytają się jak w kuchni: „1½ łyż.”, „300 g”, „1,5 l”. „Zwykle w domu” to szara pastylka przy nazwie, a cały wiersz jest wtedy wyciszony. Uwagi stoją pod nazwą mniejszym, wyciszonym tekstem.
 - **Licznik porcji:** tor z dwoma białymi przyciskami 44×44 (−/+) i liczbą słownie („6 porcji”) pośrodku. Zmiana przelicza ilości od razu, niczego nie zapisuje. Po zmianie pod nagłówkiem pojawia się „Przepis podaje ilości na 4 porcje. Przywróć”.
+- **Dodaj do listy zakupów:** drugorzędny przycisk z ikoną koszyka między „Edytuj” a „Usuń”. Otwiera tę samą szufladę co „Dodaj zadanie” (szerszą: `31rem`, na telefonie arkusz od dołu), z tytułem „Na listę zakupów”. Na górze „Ilości na” z tym samym licznikiem porcji, startującym od porcji ustawionych na stronie. Każdy składnik to wiersz: pole wyboru 44×44 („Kup: dyni” dla czytników), pole nazwy na liście (domyślnie zapamiętana nazwa, inaczej nazwa z przepisu), a obok przeliczona ilość wagą 750. Składnik „zwykle w domu” startuje odznaczony, z szarą pastylką. Odznaczony wiersz ma przekreśloną nazwę na papierze. Pod nazwą pojawia się „zapamiętaj nazwę”, gdy nazwa różni się od przepisowej. Zmiana nazwy zaznacza je sama, chyba że domownik już je przełączył. Na dole „Dodaj 5 pozycji do listy” (główny), a po zapisie komunikat „Dodano … z przepisu „…”. Przejdź do listy”.
 - **Kroki:** każda niepusta linia instrukcji to osobny krok z numerem w jasnozielonym kółku (`2rem`) i tekstem `1.08rem` o interlinii 1.6, oddzielony włosową linią. Numeracja wpisana przez autora („1.”, „-”) jest pomijana. Tekst jest zawsze zwykłym tekstem, bez HTML.
 - **Edytor:** trzy karty jedna pod drugą: podstawy (nazwa, porcje i czas obok siebie, źródło), składniki i przygotowanie. Na desktopie składnik to jeden wiersz z nagłówkami kolumn (ilość, jednostka, nazwa, uwagi, „W domu”, strzałki i usuń 44×44). Poniżej `48rem` wiersz układa się w blok: ilość i jednostka, nazwa, uwagi, a na dole pole „zwykle w domu” i narzędzia. „Wklej składniki” to rozwijany obszar (otwarty, gdy lista jest pusta): tekst rozpoznany przyciskiem „Rozpoznaj i dodaj” dopisuje wiersze, które można poprawić przed zapisem. Bez JavaScriptu zamiast wierszy jest jedno pole tekstowe, po jednym składniku w linii. Na telefonie „Zapisz” i „Anuluj” są przyklejone do dołu ekranu na białym pasku.
+
+### Zakupy
+
+Jedna wspólna lista gospodarstwa, używana w sklepie z telefonem w jednej ręce. Kolumna ma najwyżej `44rem`, a na telefonie zajmuje cały ekran.
+
+- **Szybki wpis:** na górze pole `52px` z tekstem `1.08rem`, placeholder „np. mleko 2 l”, obok główny przycisk z plusem („Dodaj”; na telefonie sam plus 52×52). Enter dodaje pozycję i zostawia fokus w polu, więc można dopisywać dalej. Bez JavaScriptu to zwykły formularz. Wklejenie kilku linii zamienia pole w obszar tekstu z podpowiedzią „Każda linia to osobna pozycja” i linkiem „Wróć do jednego pola”.
+- **Działy:** jedna biała karta, pozycje w działach w kolejności sklepu: warzywa i owoce, pieczywo, nabiał, mięso i ryby, produkty suche, mrożonki, napoje, chemia i dom, inne. Nagłówek działu to małe wersaliki w kolorze wyciszonym z liczbą pozycji. Puste działy znikają.
+- **Wiersz:** cały wiersz (co najmniej `60px`) jest jednym przyciskiem, który odhacza pozycję: kwadrat `1.6rem` z rogiem `8px` w obrysie pól, po odhaczeniu zielony z białym ptaszkiem. Nazwa ma `1.08rem`. Pod nią, jeśli pozycja przyszła z przepisu, wyciszona linia „z przepisu: Zupa krem z dyni”. Po prawej ilość wagą 750 („1,5 kg”, „1½”). Na końcu ołówek 44×44 otwiera edycję. Odhaczenie działa od razu (optymistycznie) i przenosi pozycję do „Kupione”.
+- **Edycja:** pod wierszem, na papierze z rogiem `12px`: nazwa na całą szerokość, ilość i jednostka obok siebie, dział, potem „Zapisz” (główny) i „Anuluj”. Pod spodem cichy „Usuń z listy” w kolorze błędu, bez potwierdzenia, bo pozycję łatwo dopisać ponownie. Otwarty jest najwyżej jeden wiersz, a ołówek zmienia się w strzałkę w górę.
+- **Kupione:** zwinięta sekcja „Kupione (N)” na dole karty. Pozycje są w niej przekreślone i wyciszone, najnowsze na górze. Dotknięcie przywraca pozycję. Pod nimi drugorzędny przycisk „Wyczyść kupione”, który otwiera w miejscu ramkę na papierze z pytaniem, „Tak, wyczyść” (czerwony) i „Anuluj”.
+- **Propozycja wydatku:** po wyczyszczeniu nad listą pojawia się spokojna karta z chipem Żywności: „Zapisz wydatek za zakupy?” i jedno zdanie, że bez zapisu budżet się nie zmieni. Fokus przechodzi na jej tytuł. „Dodaj wydatek” otwiera zwykły wpis wydatku z opisem „Zakupy spożywcze”, kategorią Żywność i dzisiejszą datą. Kwotę wpisuje domownik. „Nie teraz” (cichy) zamyka kartę. Aplikacja nigdy nie zapisuje wydatku sama i nie zna cen.
+- **Puste stany:** pusta lista to cicha karta „Lista jest pusta” z linkiem „Wybierz przepis”. Gdy wszystko kupione, karta mówi „Wszystko kupione. Nowe pozycje pojawią się tutaj.” nad sekcją „Kupione”. Bez gospodarstwa karta z ikoną koszyka mówi „Lista zakupów jest wspólna dla gospodarstwa” i prowadzi do „Utwórz gospodarstwo”.
+- **Odświeżanie:** otwarta lista co około 15 sekund pobiera stan z serwera (`router.refresh()`), ale tylko gdy karta przeglądarki jest widoczna, żadne pole tekstowe nie ma fokusu, żaden wiersz nie jest w edycji (`data-pause-refresh`) i nie jest otwarty arkusz. Po powrocie do karty odświeża się od razu. Otwarte sekcje, edycja i propozycja wydatku przetrwają odświeżenie. Dzięki temu dwie osoby w jednym sklepie widzą nawzajem swoje odhaczenia.
 
 ### Gospodarstwo
 
