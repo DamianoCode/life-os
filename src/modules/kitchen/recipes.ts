@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, getTableColumns, or, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
 import { recipeIngredients, recipes } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
@@ -28,7 +28,10 @@ export function listRecipes(userId: string, householdId: string, search?: string
       eq(recipeIngredients.recipeId, recipes.id),
       sql`${fold(recipeIngredients.name)} LIKE ${fold(pattern)}`,
     ));
-    return tx.select().from(recipes).where(and(
+    return tx.select({
+      ...getTableColumns(recipes),
+      ingredientCount: tx.$count(recipeIngredients, eq(recipeIngredients.recipeId, recipes.id)).as("ingredientCount"),
+    }).from(recipes).where(and(
       eq(recipes.householdId, householdId),
       term ? or(sql`${fold(recipes.title)} LIKE ${fold(pattern)}`, exists(ingredientMatch)) : undefined,
     )).orderBy(asc(recipes.title), asc(recipes.id));
