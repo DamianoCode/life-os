@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { defineConfig, devices } from "@playwright/test";
 
 const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
@@ -12,6 +13,7 @@ export default defineConfig({
   },
   webServer: {
     command: "pnpm start",
+    env: { LIFE_OS_DISABLE_RATE_LIMIT: "1" },
     url: baseURL,
     timeout: 60_000,
   },

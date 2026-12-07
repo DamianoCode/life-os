@@ -7,10 +7,11 @@ import { after } from "next/server";
 import { Pool } from "pg";
 import * as schema from "../db/auth-schema";
 import { authOptions } from "./auth-options";
-import { requiredEnv } from "./env";
+import { authRateLimitDisabled, requiredEnv } from "./env";
 import { sendMail } from "./mail";
 
 const authPool = new Pool({ connectionString: requiredEnv("AUTH_DATABASE_URL"), max: 5 });
+const baseURL = requiredEnv("BETTER_AUTH_URL");
 export const authDb = drizzle(authPool);
 
 function deliverPasswordReset(to: string, url: string) {
@@ -55,7 +56,8 @@ export const auth = betterAuth({
   verification: {
     storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },
   },
-  baseURL: requiredEnv("BETTER_AUTH_URL"),
+  baseURL,
+  rateLimit: authRateLimitDisabled(baseURL) ? { enabled: false } : undefined,
   secret: requiredEnv("BETTER_AUTH_SECRET"),
   disabledPaths: ["/organization/invite-member", "/organization/cancel-invitation"],
   emailVerification: {
