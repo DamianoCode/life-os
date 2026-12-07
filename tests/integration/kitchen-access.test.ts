@@ -9,6 +9,7 @@ import {
   addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, listShoppingItems,
   setShoppingItemChecked, updateShoppingItem,
 } from "../../src/modules/kitchen/shopping";
+import { getShoppingSnapshot } from "../../src/modules/kitchen/shopping-snapshot";
 import type { RecipeInput } from "../../src/modules/kitchen/validation";
 
 async function account(name: string) {
@@ -298,6 +299,11 @@ describe("household kitchen access and shopping list", () => {
 
   it("denies a stranger even with the exact identifiers", async () => {
     await expectDenied(stranger.id);
+  });
+
+  it("gives the Pulpit snapshot to members and nothing to a stranger", async () => {
+    await expect(getShoppingSnapshot(member.id, home)).resolves.toEqual(await listShoppingItems(member.id, home));
+    await expect(getShoppingSnapshot(stranger.id, home)).resolves.toBeNull();
   });
 
   it("denies a former member on the next request while their session is still valid", async () => {

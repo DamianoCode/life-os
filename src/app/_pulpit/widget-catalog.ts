@@ -4,7 +4,7 @@
  */
 
 export const pulpitWidgetIds = [
-  "month", "pool", "goals", "categories-near-limit", "trend", "plan-balance", "upcoming-tasks",
+  "month", "pool", "goals", "categories-near-limit", "trend", "plan-balance", "upcoming-tasks", "shopping-list",
 ] as const;
 export type PulpitWidgetId = (typeof pulpitWidgetIds)[number];
 
@@ -12,7 +12,7 @@ export type PulpitWidgetInfo = {
   id: PulpitWidgetId;
   label: string;
   description: string;
-  /** Budget widgets need a household; without one the Pulpit shows a single "Utwórz gospodarstwo" note instead. */
+  /** Budget and shopping widgets need a household; without one the Pulpit shows a single "Utwórz gospodarstwo" note instead. */
   requiresHousehold: boolean;
   defaultOn: boolean;
   /** Default position; a saved list keeps its own order. */
@@ -24,6 +24,7 @@ export const pulpitWidgetCatalog: readonly PulpitWidgetInfo[] = [
   { id: "pool", label: "Wspólna pula", description: "Środki na zakupy, saldo puli i wpłaty w miesiącu.", requiresHousehold: true, defaultOn: true, order: 20 },
   { id: "categories-near-limit", label: "Kategorie przy limicie", description: "Do trzech kategorii najbliżej limitu albo ponad nim.", requiresHousehold: true, defaultOn: true, order: 30 },
   { id: "goals", label: "Cele", description: "Postęp celów oszczędzania.", requiresHousehold: true, defaultOn: true, order: 40 },
+  { id: "shopping-list", label: "Lista zakupów", description: "Co zostało do kupienia, w kolejności działów, i szybkie dopisanie pozycji.", requiresHousehold: true, defaultOn: false, order: 45 },
   { id: "upcoming-tasks", label: "Najbliższe zadania", description: "Zadania na jutro i na resztę tygodnia.", requiresHousehold: false, defaultOn: false, order: 50 },
   { id: "trend", label: "Trend wydatków", description: "Wydatki netto z ostatnich sześciu miesięcy.", requiresHousehold: true, defaultOn: false, order: 60 },
   { id: "plan-balance", label: "Saldo planu", description: "Czy wpłaty pokrywają limity i cele miesiąca.", requiresHousehold: true, defaultOn: false, order: 70 },

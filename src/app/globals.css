@@ -837,6 +837,18 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .pulpit-category-list .category-row { grid-template-columns: 1.75rem minmax(0, 1fr); column-gap: .65rem; }
 .pulpit-upcoming-group h3 { margin: .65rem 0 .1rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
 .pulpit-upcoming .task-list > .task-row:first-child { border-top: 0; }
+.pulpit-shopping-count { margin: 0 0 .2rem; color: var(--muted); font-size: .875rem; }
+.pulpit-shopping-list { margin: 0; padding: 0; list-style: none; }
+.pulpit-shopping-list li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding-block: .45rem; border-top: 1px solid var(--line); }
+.pulpit-shopping-list li:first-child { border-top: 0; }
+.pulpit-shopping-name { min-width: 0; overflow-wrap: anywhere; }
+.pulpit-shopping-amount { font-weight: 750; white-space: nowrap; font-variant-numeric: proportional-nums; }
+.pulpit-shopping-more { margin-top: .15rem; }
+/* The list's quick add, narrower: the plus alone, like on a phone. */
+.pulpit-shopping .shopping-quick-add { margin-top: .85rem; }
+.pulpit-shopping .shopping-quick-add :is(input:not([type="hidden"]), textarea) { min-height: 48px; font-size: 1rem; }
+.pulpit-shopping .shopping-quick-add .primary { width: 48px; min-height: 48px; justify-content: center; padding: 0; }
+.pulpit-shopping .shopping-quick-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (width < 52rem) {
   .pulpit { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }

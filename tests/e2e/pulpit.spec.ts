@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
+import { mailLink } from "./mailpit";
 
 async function signUp(page: Page) {
   const email = `${randomUUID()}@example.test`;
@@ -108,7 +109,7 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
   await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
   // Saved order stays in the editor: enabled first, hidden after them.
-  await expect(editor.getByRole("checkbox")).toHaveCount(7);
+  await expect(editor.getByRole("checkbox")).toHaveCount(8);
   await expect(editor.getByRole("checkbox", { name: "Wspólna pula" })).not.toBeChecked();
   await editor.getByRole("button", { name: "Zamknij" }).click();
 
@@ -146,4 +147,85 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
   await page.reload();
   await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+});
+
+test("lista zakupów na pulpicie: włączenie, szybkie dopisanie i pozycje drugiego domownika", async ({ page, browser, request }) => {
+  test.setTimeout(120_000);
+  await signUp(page);
+  await page.goto("/gospodarstwo");
+  await page.getByLabel("Nazwa gospodarstwa").fill("Dom zakupów pulpitu");
+  await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
+  await expect(page).toHaveURL(/\/\?dom=/);
+  const householdId = new URL(page.url()).searchParams.get("dom") ?? "";
+  const main = page.getByRole("main");
+  // Off by default, so layouts saved before it stay as they were.
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+
+  await main.getByText("Dostosuj", { exact: true }).click();
+  const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
+  await expect(editor.getByText("Co zostało do kupienia", { exact: false })).toBeVisible();
+  await editor.getByRole("checkbox", { name: "Lista zakupów" }).check();
+  await editor.getByRole("button", { name: "Zapisz układ" }).click();
+  await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
+  await editor.getByRole("button", { name: "Zamknij" }).click();
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals", "shopping-list"]);
+
+  const widget = page.getByRole("region", { name: "Lista zakupów" });
+  await expect(widget.getByText("Lista jest pusta.")).toBeVisible();
+  await expect(widget.getByRole("link", { name: /Cała lista/ })).toHaveAttribute("href", `/zakupy?dom=${householdId}`);
+
+  const quickAdd = widget.getByLabel("Dodaj do listy", { exact: true });
+  await quickAdd.fill("mleko 2 l");
+  await quickAdd.press("Enter");
+  await expect(widget.getByText("mleko", { exact: true })).toBeVisible();
+  await expect(quickAdd).toHaveValue("");
+  await quickAdd.fill("chleb");
+  await quickAdd.press("Enter");
+  // Shop order: bread (pieczywo) before milk (nabiał), whatever the order of adding.
+  await expect(widget.locator(".pulpit-shopping-name")).toHaveText(["chleb", "mleko"]);
+  await expect(widget.getByText("2 pozycje do kupienia")).toBeVisible();
+  await expect(widget.locator("li").filter({ hasText: "mleko" })).toContainText("2 l");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await widget.getByRole("link", { name: /Cała lista/ }).click();
+  await expect(page).toHaveURL(`/zakupy?dom=${householdId}`);
+  await expect(page.getByRole("region", { name: "Pieczywo" }).getByRole("button", { name: "chleb", exact: true })).toBeVisible();
+
+  const memberEmail = `pulpit-member-${randomUUID()}@example.test`;
+  const memberContext = await browser.newContext();
+  try {
+    const member = await memberContext.newPage();
+    await page.goto(`/gospodarstwo?dom=${householdId}`);
+    await page.getByLabel("Adres e-mail domownika").fill(memberEmail);
+    await page.getByRole("button", { name: "Wyślij zaproszenie" }).click();
+    await expect(page.getByRole("status").getByText("Wysłano zaproszenie.")).toBeVisible();
+    const invitation = await mailLink(request, memberEmail, "Life OS — zaproszenie do gospodarstwa");
+    await member.goto(invitation.url);
+    await member.getByRole("button", { name: "Utwórz konto" }).click();
+    await member.getByLabel("Imię").fill("Olek testowy");
+    await member.getByLabel("Adres e-mail").fill(memberEmail);
+    await member.getByLabel("Hasło").fill(randomUUID());
+    await member.getByRole("button", { name: "Utwórz konto" }).click();
+    await expect(member).toHaveURL(invitation.url);
+    await member.getByRole("button", { name: "Wyślij link potwierdzający" }).click();
+    const verification = await mailLink(request, memberEmail, "Life OS — potwierdź adres e-mail");
+    await member.goto(verification.url);
+    await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
+    await expect(member).not.toHaveURL(/zaproszenie/);
+
+    await member.goto(`/zakupy?dom=${householdId}`);
+    const memberAdd = member.getByLabel("Dodaj do listy", { exact: true });
+    await memberAdd.fill("jabłka 1 kg");
+    await memberAdd.press("Enter");
+    await expect(member.getByRole("button", { name: "jabłka, 1 kg" })).toBeVisible();
+  } finally {
+    await memberContext.close();
+  }
+
+  await page.goto(`/?dom=${householdId}`);
+  await expect(widget.locator(".pulpit-shopping-name")).toHaveText(["jabłka", "chleb", "mleko"]);
+  await expect(widget.getByText("3 pozycje do kupienia")).toBeVisible();
 });

@@ -22,7 +22,7 @@ Pulpit wita porą dnia, podaje datę i nazwę gospodarstwa. Przyciski „Dodaj z
 
 Obok stoją karty budżetu bieżącego miesiąca: ile zostało do wydania i ile na dzień, wspólna pula, do trzech kategorii najbliżej limitu oraz cele. Każda karta prowadzi do właściwej części Budżetu. Bez gospodarstwa zamiast kart budżetu widać odnośnik „Utwórz gospodarstwo”.
 
-„Dostosuj” w nagłówku Pulpitu pozwala włączyć i wyłączyć karty (także trend wydatków, saldo planu i najbliższe zadania) oraz ułożyć ich kolejność przyciskami „w górę” i „w dół”. Układ zapisuje się na koncie i obowiązuje we wszystkich gospodarstwach. Wygrywa ostatni zapis. „Przywróć domyślne” wraca do zestawu startowego. Powitanie, szybkie akcje i „Na dziś” są zawsze widoczne. Gdy wszystkie karty są ukryte, Pulpit pokazuje odnośnik „Dostosuj Pulpit”. Wybór kart i zapis działają też bez JavaScriptu.
+„Dostosuj” w nagłówku Pulpitu pozwala włączyć i wyłączyć karty (także trend wydatków, saldo planu i najbliższe zadania) oraz ułożyć ich kolejność przyciskami „w górę” i „w dół”. Karta „Lista zakupów” (domyślnie wyłączona) pokazuje, ile pozycji zostało do kupienia, do pięciu z nich w kolejności działów i to samo pole szybkiego dopisywania co ekran Zakupy. „Cała lista ›” prowadzi do `/zakupy`. Układ zapisuje się na koncie i obowiązuje we wszystkich gospodarstwach. Wygrywa ostatni zapis. „Przywróć domyślne” wraca do zestawu startowego. Powitanie, szybkie akcje i „Na dziś” są zawsze widoczne. Gdy wszystkie karty są ukryte, Pulpit pokazuje odnośnik „Dostosuj Pulpit”. Wybór kart i zapis działają też bez JavaScriptu.
 
 Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Zadań.
 
@@ -48,7 +48,7 @@ Na stronie przepisu licznik porcji przelicza ilości od razu, bez zapisu (np. 20
 
 Lista zakupów pod adresem `/zakupy` jest jedna na gospodarstwo i wspólna dla wszystkich domowników. Bez gospodarstwa ekran zaprasza do jego utworzenia. Pole na górze przyjmuje wpis jak w sklepie („mleko 2 l”) albo kilka linii naraz. Enter dodaje pozycję i zostawia kursor w polu. Dopisywanie działa także bez JavaScriptu. Ta sama pozycja w tej samej jednostce się sumuje: „dynia 1 kg” dopisana do 1,5 kg dyni z przepisu daje 2,5 kg. Pozycje są w działach w kolejności sklepu: warzywa i owoce, pieczywo, nabiał, mięso i ryby, produkty suche, mrożonki, napoje, chemia i inne. Dział aplikacja zgaduje z nazwy, a w edycji pozycji można go zmienić razem z nazwą, ilością i jednostką.
 
-Dotknięcie wiersza odhacza pozycję od razu i przenosi ją do zwiniętej sekcji „Kupione”. Otwarta lista odświeża się co około 15 sekund, gdy karta jest widoczna i nikt niczego nie edytuje, więc dwie osoby w sklepie widzą swoje odhaczenia. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu. Potem aplikacja tylko proponuje zapisanie wydatku: kategoria Żywność, dzisiejsza data, opis „Zakupy spożywcze” i kwota wpisana z paragonu. Bez „Zapisz wydatek” budżet się nie zmienia. Lista nie zna cen.
+Dotknięcie wiersza odhacza pozycję od razu i przenosi ją do zwiniętej sekcji „Kupione”. Otwarta lista odświeża się co około 15 sekund, gdy karta jest widoczna i nikt niczego nie edytuje, więc dwie osoby w sklepie widzą swoje odhaczenia. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu. Potem aplikacja tylko proponuje zapisanie wydatku: kategoria Żywność, dzisiejsza data, opis „Zakupy spożywcze” i kwota wpisana z paragonu. Bez „Zapisz wydatek” budżet się nie zmienia. Lista nie zna cen. Skrót listy z szybkim dopisywaniem można też włączyć na Pulpicie („Dostosuj” → „Lista zakupów”).
 
 ## Zaproszenie do gospodarstwa
 
