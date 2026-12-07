@@ -45,7 +45,7 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await expect(group(page, "Zaległe").getByText("Odebrać paczkę", { exact: true })).toBeVisible();
   await expect(group(page, "Zaległe").getByText("wczoraj", { exact: true })).toBeVisible();
 
-  await page.getByText("Nowe gospodarstwo", { exact: true }).click();
+  await page.goto("/gospodarstwo");
   await page.getByLabel("Nazwa gospodarstwa").fill("Mieszkanie testowe");
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
   const scopes = page.getByRole("navigation", { name: "Widok zadań" });

@@ -358,7 +358,8 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 - **Przegląd** od `52rem` ma dwie kolumny (`1.7fr` / min. `17rem`). Lewa to karta stanu miesiąca i kategorie, prawa to pula, plan, cele i trend. Prawa kolumna przykleja się przy wysokości okna od `50rem`. Pierwszy widok na 1280×900 mieści się bez przewijania.
 - **Wydatki** od `64rem` mają księgę (`1.6fr`) i przyklejony trend obok.
 - **Telefon** (do `51.99rem`): widoczna jest jedna sekcja naraz. Dolny pasek ma pięć pól z centralnym plusem. Strona ma dolny odstęp na pasek i `scroll-padding-bottom`. Przełącznik miesiąca zajmuje całą szerokość. Podsumowanie planu przykleja się nad paskiem.
-- **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (`1fr`) i kolumnę gospodarstwa (`16–22rem`). Poniżej `52rem` kolumny układają się jedna pod drugą, przełącznik zajmuje całą szerokość, a „Dodaj zadanie” staje się pływającą pastylką w prawym dolnym rogu.
+- **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (do `60rem` szerokości). Zarządzanie gospodarstwem nie mieszka na Zadaniach, tylko na osobnym ekranie Gospodarstwo. Poniżej `52rem` przełącznik zajmuje całą szerokość, a „Dodaj zadanie” staje się pływającą pastylką w prawym dolnym rogu.
+- **Gospodarstwo** (`/gospodarstwo`) leży poza modułami, więc pasek nie podświetla żadnego. Lewa kolumna (`1fr`) to karty Domownicy i Zaproś domownika, prawa (`16–22rem`) to karta Nowe gospodarstwo. Poniżej `52rem` karty układają się w jedną kolumnę.
 - **Rytm.** Wiersze list mają `0.65rem` w pionie, pola formularza `0.95rem` odstępu, a wiersze kategorii `0.9rem`.
 
 ## Elevation & Depth
@@ -417,7 +418,7 @@ Pewne, ciężkie w tekście i proste w formie.
 
 ### Navigation
 
-- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Moduły jeszcze niedostępne są przygaszone, z plakietką „wkrótce” i nie są linkami.
+- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Moduły jeszcze niedostępne są przygaszone, z plakietką „wkrótce” i nie są linkami.
 - **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
 - **Dolny pasek (telefon):** cztery sekcje z ikoną i podpisem oraz centralny plus. Bieżąca ikona leży w zielonej pastylce, a podpis ma kolor zieleni.
 - **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
@@ -449,6 +450,14 @@ Jedna biała karta z sekcjami agendy w stałej kolejności: Zaległe, Dziś, Jut
 - **Ukończone** są zwinięte na dole karty, z liczbą w nagłówku.
 - **Dodaj zadanie** używa tej samej szuflady i arkusza co wpis wydatku. Osoba pojawia się tylko dla zadania wspólnego.
 - **Kawałki dla Pulpitu:** karta „Na dziś” (zaległe i dzisiejsze, link „Wszystkie zadania ›”) i szybki wpis (nazwa, dzień, przełącznik Prywatne / Wspólne na torze).
+
+### Gospodarstwo
+
+Tytuł ekranu to nazwa gospodarstwa, pod nim „Domownicy i zaproszenia”.
+
+- **Domownicy:** wiersz z plakietką osoby (barwa jak w zadaniach i budżecie), imieniem, dopiskami „· Ty” i „· właściciel” oraz e-mailem. Właściciel ma przy domownikach „Usuń domownika”. Pozostali widzą listę bez akcji i zdanie, że zapraszać i usuwać może właściciel.
+- **Zaproś domownika** (tylko właściciel): pole e-mail i „Wyślij zaproszenie”, pod nimi oczekujące zaproszenia z „Anuluj zaproszenie”.
+- **Nowe gospodarstwo:** nazwa i „Utwórz gospodarstwo”. Na nowym koncie to jedyna karta pod tytułem „Twoje gospodarstwo” i zarazem pierwszy krok. Po utworzeniu aplikacja wraca do Zadań w nowym gospodarstwie.
 
 ### Wpis wydatku
 

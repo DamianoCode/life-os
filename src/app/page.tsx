@@ -7,8 +7,6 @@ import { listHouseholdPeople, listTasks } from "@/modules/tasks/service";
 import { AddTaskSheet } from "./_tasks/add-task-sheet";
 import { TaskGroups } from "./_tasks/task-groups";
 import { AppShell } from "./app-shell";
-import { CreateHouseholdForm } from "./forms";
-import { HouseholdManagement } from "./household-management";
 
 export const viewport = { viewportFit: "cover" };
 
@@ -77,20 +75,6 @@ export default async function TasksPage({ searchParams }: {
           <div className="panel task-board">
             <TaskGroups rows={shown} today={today} people={people} markShared={scope === "wszystkie"} empty={scopes[scope].empty} />
           </div>
-          <aside className="tasks-aside" aria-label="Gospodarstwo">
-            <section className="panel tasks-household">
-              <div className="panel-heading">
-                <h2>{household ? household.name : "Gospodarstwo"}</h2>
-                {household && <Link className="panel-more" href={`/budzet?dom=${encodeURIComponent(household.id)}`}>Plan budżetu ›</Link>}
-              </div>
-              {!household && <p className="task-aside-hint">Utwórz gospodarstwo, aby dzielić zadania i budżet z domownikami.</p>}
-              <details className="household-form">
-                <summary>Nowe gospodarstwo</summary>
-                <CreateHouseholdForm />
-              </details>
-              {household && <HouseholdManagement key={household.id} householdId={household.id} headers={requestHeaders} />}
-            </section>
-          </aside>
         </div>
       </main>
     </AppShell>

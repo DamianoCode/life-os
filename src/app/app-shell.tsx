@@ -27,7 +27,8 @@ function Mark() {
  * Modules that do not exist yet stay listed so the shape of the product is visible, but they are not links.
  */
 export function AppShell({ module, userName, households, household, householdHref, children }: {
-  module: ModuleId;
+  /** Highlighted module; screens outside the modules (e.g. household settings) leave it out. */
+  module?: ModuleId;
   userName: string;
   households: Household[];
   household?: Household;
@@ -52,7 +53,13 @@ export function AppShell({ module, userName, households, household, householdHre
       ))}
     </ul>
   );
-  const switcher = households.length > 0 && (
+  const settingsHref = household ? `/gospodarstwo?dom=${encodeURIComponent(household.id)}` : "/gospodarstwo";
+  const switcher = households.length === 0 ? (
+    <Link className="shell-household-create" href="/gospodarstwo">
+      <span className="shell-household-avatar" aria-hidden="true"><StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon></span>
+      <span className="shell-household-name"><small>Dziel zadania i budżet</small>Utwórz gospodarstwo</span>
+    </Link>
+  ) : (
     <details className="shell-household">
       <summary>
         <span className="shell-household-avatar" aria-hidden="true">{(household?.name ?? "P").charAt(0).toUpperCase()}</span>
@@ -65,6 +72,14 @@ export function AppShell({ module, userName, households, household, householdHre
             <Link href={householdHref(item)} aria-current={household?.id === item.id ? "true" : undefined}>{item.name}</Link>
           </li>
         ))}
+      </ul>
+      <ul className="shell-household-actions">
+        <li><Link href={settingsHref}>
+          <StrokeIcon size={18}><path d="M4.5 7h9M17.5 7h2M4.5 12h3M11.5 12h8M4.5 17h11M15.5 5v4M9.5 10v4M17.5 15v4" /></StrokeIcon>Ustawienia gospodarstwa
+        </Link></li>
+        <li><Link href="/gospodarstwo#nowe-gospodarstwo">
+          <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Nowe gospodarstwo
+        </Link></li>
       </ul>
     </details>
   );

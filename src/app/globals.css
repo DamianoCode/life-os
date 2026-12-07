@@ -155,6 +155,14 @@ button:disabled { cursor: wait; opacity: .7; }
 .shell-household ul { display: grid; gap: .1rem; margin: .35rem 0 0; padding: 0; list-style: none; }
 .shell-household ul a { display: flex; align-items: center; min-height: 40px; padding: .3rem .7rem; border-radius: 9px; color: var(--shell-muted); text-decoration: none; }
 .shell-household ul a:hover, .shell-household ul a[aria-current] { background: var(--shell-hover); color: var(--shell-ink); }
+.shell-household .shell-household-actions { margin-top: .35rem; padding-top: .35rem; border-top: 1px solid rgb(255 255 255 / .1); }
+.shell-household-actions a { gap: .55rem; font-size: .9rem; font-weight: 600; }
+.shell-household-actions .icon { flex: none; }
+.shell-household-create {
+  display: flex; align-items: center; gap: .65rem; min-height: 52px; padding: .45rem .6rem; border-radius: 12px;
+  border: 1px dashed rgb(255 255 255 / .24); color: var(--shell-ink); text-decoration: none;
+}
+.shell-household-create:hover { background: var(--shell-hover); }
 .shell-account { display: flex; align-items: center; gap: .6rem; padding-top: .75rem; border-top: 1px solid rgb(255 255 255 / .1); color: var(--shell-ink); font-size: .9rem; }
 .shell-account-name { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-account .quiet { color: var(--shell-muted); }
@@ -196,21 +204,11 @@ button:disabled { cursor: wait; opacity: .7; }
   padding: 1.2rem;
 }
 .form-panel h2 { margin-bottom: 1rem; }
-.household-form { margin-top: .9rem; }
-.household-form summary { min-height: 44px; padding: .65rem .15rem; color: var(--accent); font-weight: 600; }
-.household-form summary { list-style: none; }
-.household-form summary::-webkit-details-marker { display: none; }
-.household-form summary { display: inline-flex; align-items: center; gap: .4rem; }
-.household-form summary::before {
-  content: ""; width: 18px; height: 18px; background: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.household-form form { margin-top: .7rem; }
-.household-management h2 { margin-top: 1.25rem; }
 .membership-list { margin: .4rem 0 0; padding: 0; list-style: none; }
-.membership-list li { border-top: 1px solid var(--line); padding-block: .65rem; overflow-wrap: anywhere; }
-.membership-list li form { margin-top: .25rem; }
-.membership-list span, .membership-email { color: var(--muted); font-size: .875rem; }
+.membership-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; border-top: 1px solid var(--line); padding-block: .65rem; overflow-wrap: anywhere; }
+.membership-list li > div { flex: 1 1 10rem; min-width: 0; }
+.membership-list li > form { margin-left: auto; }
+.membership-list p > span, .membership-email { color: var(--muted); font-size: .875rem; }
 .field-stack { display: grid; gap: .95rem; }
 .field-stack label { display: block; min-width: 0; font-size: .9rem; font-weight: 600; }
 .field-stack :where(input:not([type="hidden"]), select) {
@@ -700,8 +698,8 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .expense-glyph > .payer-avatar svg { width: 11px; height: 11px; }
 .expense-glyph > .payer-avatar-pool { border-color: var(--surface); background: var(--ink); color: var(--surface); }
 
-/* Zadania: one card of agenda sections, a quiet household column beside it */
-.tasks-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-bottom: 1.25rem; }
+/* Zadania: one card of agenda sections */
+.tasks-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; max-width: 60rem; margin-bottom: 1.25rem; }
 .tasks-header > .page-title { min-width: 0; margin-right: auto; }
 .tasks-header > .form-error { flex-basis: 100%; }
 .task-scope { display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--track); }
@@ -714,7 +712,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .task-add-button { gap: .4rem; padding-left: .7rem; }
 .task-add-form:has(select[name="scope"] option[value="personal"]:checked) .task-assignee-field { display: none; }
 
-.tasks-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1rem; align-items: start; }
+.tasks-layout { display: grid; gap: 1rem; max-width: 60rem; }
 .task-board { padding-block: .4rem .65rem; }
 .task-empty { padding-block: 1rem; color: var(--muted); }
 .task-group-heading { display: flex; align-items: baseline; gap: .6rem; margin-top: .9rem; padding-bottom: .3rem; }
@@ -768,10 +766,6 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .task-delete-confirm p { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .task-row-chevron, .task-toggle > span { transition: none; } }
 
-.tasks-aside { min-width: 0; }
-.tasks-household .panel-heading h2 { overflow-wrap: anywhere; }
-.tasks-household .household-form { margin-top: 0; }
-.task-aside-hint { margin-bottom: .5rem; color: var(--muted); font-size: .875rem; }
 
 /* Reusable pieces for other screens (Pulpit): the agenda card and the quick add form */
 .task-agenda .task-list > .task-row:first-child { border-top: 0; }
@@ -793,7 +787,6 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .task-scope-toggle input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 @media (width < 52rem) {
-  .tasks-layout { grid-template-columns: minmax(0, 1fr); }
   .tasks-page { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
   .tasks-header > .page-title { flex: 1 1 100%; }
   .task-scope { flex: 1 1 100%; }
@@ -805,4 +798,17 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
     min-height: 3.25rem; padding: .5rem 1.2rem .5rem .95rem; border-radius: 999px; box-shadow: 0 8px 18px rgb(40 84 70 / .32);
   }
   .task-scope-toggle span { min-height: 44px; }
+}
+
+/* Gospodarstwo: who lives here and invitations on the left, a new household beside it */
+.household-title { margin-bottom: 1.25rem; }
+.household-error { margin: -.5rem 0 1rem; }
+.household-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1rem; align-items: start; max-width: 72rem; }
+.household-main { display: grid; gap: 1rem; min-width: 0; }
+.household-layout > .household-create:only-child { grid-column: 1; max-width: 32rem; }
+.household-invites h3 { margin: 1.35rem 0 0; font-size: 1rem; font-weight: 700; }
+.household-note { margin: .75rem 0 0; color: var(--muted); font-size: .875rem; }
+.household-create .household-note { margin: -.35rem 0 .95rem; }
+@media (width < 52rem) {
+  .household-layout { grid-template-columns: minmax(0, 1fr); }
 }

@@ -41,14 +41,15 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await owner.goto("/logowanie");
     await signup(owner, "Iga testowa", ownerEmail);
     await expect(owner.getByRole("heading", { name: "Zadania" })).toBeVisible();
-    await owner.getByText("Nowe gospodarstwo", { exact: true }).click();
+    await owner.goto("/gospodarstwo");
     await owner.getByLabel("Nazwa gospodarstwa").fill("Nasz dom testowy");
     await owner.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
     await expect(owner.getByRole("navigation", { name: "Widok zadań" })).toBeVisible();
     const houseUrl = owner.url();
+    const settingsUrl = new URL(`/gospodarstwo?dom=${new URL(houseUrl).searchParams.get("dom")}`, houseUrl).href;
     await addTask(owner, "Prywatne zadanie Igi", "personal");
     await addTask(owner, "Opłacić rachunek domowy", "household");
-    await owner.getByText("Domownicy i zaproszenia", { exact: true }).click();
+    await owner.goto(settingsUrl);
     const sendInvite = async () => {
       await owner.getByLabel("Adres e-mail domownika").fill(memberEmail);
       await owner.getByRole("button", { name: "Wyślij zaproszenie" }).click();
@@ -85,12 +86,19 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await expect(member).toHaveURL(houseUrl);
     await expect(member.getByText("Opłacić rachunek domowy")).toBeVisible();
     await expect(member.getByText("Prywatne zadanie Igi")).toHaveCount(0);
-    await expect(member.getByText("Domownicy i zaproszenia")).toHaveCount(0);
+    await member.goto(settingsUrl);
+    const memberList = member.getByRole("region", { name: "Domownicy" });
+    await expect(memberList.getByText("Iga testowa")).toBeVisible();
+    await expect(memberList.getByText("Olek testowy")).toBeVisible();
+    await expect(member.getByText("Zapraszać i usuwać domowników może właściciel gospodarstwa.")).toBeVisible();
+    await expect(member.getByRole("button", { name: "Wyślij zaproszenie" })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: /Usuń domownika/ })).toHaveCount(0);
+    await member.goto(houseUrl);
     await addTask(member, "Prywatne zadanie Olka", "personal");
 
     const budgetMonth = "2024-12";
     await test.step("Obie osoby widzą ten sam plan, a starszy formularz nie nadpisuje zapisu", async () => {
-      await owner.getByRole("link", { name: "Plan budżetu" }).click();
+      await owner.locator(".shell-sidebar").getByRole("link", { name: "Budżet" }).click();
       await owner.getByLabel("Miesiąc", { exact: true }).fill(budgetMonth);
       await owner.getByRole("button", { name: "Pokaż miesiąc" }).click();
       await expect(owner).toHaveURL(/miesiac=2024-12/);
@@ -276,7 +284,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await owner.reload();
     await expect(owner.getByText("Prywatne zadanie Olka")).toHaveCount(0);
     await expect(owner.getByText("Opłacić rachunek domowy")).toBeVisible();
-    await owner.getByText("Domownicy i zaproszenia", { exact: true }).click();
+    await owner.goto(settingsUrl);
     await owner.getByRole("button", { name: "Usuń domownika — Olek testowy" }).click();
     await expect(owner.getByText("Olek testowy")).toHaveCount(0);
 
