@@ -84,8 +84,8 @@ describe("household kitchen access and shopping list", () => {
       { position: 0, name: "Śmietanka", quantity: 0.125, unit: "l", note: "do zabielenia", usuallyAtHome: false },
       { position: 1, name: "Sól", quantity: null, unit: null, usuallyAtHome: true },
     ]);
-    await expect(listRecipes(owner.id, home, "ZOLTA")).resolves.toMatchObject([{ id }]);
-    await expect(listRecipes(member.id, home, "smietanka")).resolves.toMatchObject([{ id }]);
+    await expect(listRecipes(owner.id, home, "ZOLTA")).resolves.toMatchObject([{ id, ingredientCount: 2, prepMinutes: 45 }]);
+    await expect(listRecipes(member.id, home, "smietanka")).resolves.toMatchObject([{ id, ingredientCount: 2 }]);
     await expect(listRecipes(member.id, home, "%")).resolves.toEqual([]);
 
     await updateRecipe(owner.id, id, {
@@ -99,6 +99,8 @@ describe("household kitchen access and shopping list", () => {
       ingredients: [{ position: 0, name: "Cebula", unit: null }, { position: 1, name: "Pieprz", usuallyAtHome: true }],
     });
     await expect(listRecipes(owner.id, home, "smietanka")).resolves.toEqual([]);
+    await updateRecipe(owner.id, id, { title: "Zupa po zmianie", servings: 2, instructions: "", ingredients: [] });
+    await expect(listRecipes(member.id, home, "po zmianie")).resolves.toMatchObject([{ id, ingredientCount: 0 }]);
     await deleteRecipe(member.id, id);
     await expect(getRecipe(owner.id, id)).rejects.toBeInstanceOf(KitchenAccessError);
   });

@@ -23,6 +23,7 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 - Life OS jest polskojęzyczną aplikacją webową projektowaną z myślą o obsłudze na telefonie. Obecna wersja służy do pracy lokalnej. Zaproszenia i linki weryfikacyjne można przetestować w Mailpit.
 - Pulpit (`/`) otwiera się po zalogowaniu. Pokazuje zadania zaległe i dzisiejsze, stan miesiąca budżetu, wspólną pulę, kategorie najbliżej limitu i cele. Pozwala szybko dodać zadanie, a w gospodarstwie także wydatek. „Dostosuj” pozwala wybrać karty i ich kolejność. Układ należy do konta i obowiązuje we wszystkich gospodarstwach. Powitanie, szybkie akcje i „Na dziś” są stałe.
 - Ekran „Zadania” grupuje wpisy w sekcje „Zaległe”, „Dziś”, „Jutro”, „Ten tydzień”, „Później”, „Bez terminu” i „Ukończone”. „Dziś” wynika ze strefy `Europe/Warsaw`. Widok można filtrować przez „Wszystkie”, „Prywatne” i „Wspólne”.
+- Ekran „Przepisy” (`/przepisy`) to wspólna książka kucharska gospodarstwa: lista z wyszukiwaniem po nazwie i składniku, strona przepisu z przeliczaniem porcji i krokami oraz edytor, do którego można wkleić listę składników. Moduł „Zakupy” jest widoczny w nawigacji jako „wkrótce”.
 - Do strony `/gospodarstwo` prowadzi „Ustawienia gospodarstwa” w przełączniku. Osoba bez gospodarstwa wybiera „Utwórz gospodarstwo”.
 - Budżet gospodarstwa jest planowany na miesiąc w PLN. Domownicy ustalają planowane wpłaty i limity kategorii, zapisują zakupy opłacone prywatnie lub ze wspólnej puli i porównują wydatki z limitami. Domyślna data i miesiąc budżetu wynikają ze strefy `Europe/Warsaw`.
 
@@ -30,6 +31,7 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 
 - Zadanie dziedziczy widoczność z listy. Zadania prywatne widzi właściciel konta, a zadania wspólne i budżet widzą aktywni członkowie danego gospodarstwa. Właściciel gospodarstwa zarządza zaproszeniami i członkostwem. Dołączenie wymaga potwierdzenia zaproszonego adresu e-mail.
 - Zadania można edytować, kończyć, przywracać do zrobienia i trwale usuwać po potwierdzeniu. Edycja obejmuje tytuł i zaplanowany dzień, a w zadaniach wspólnych także osobę. Nowe przypisanie wymaga aktywnego członkostwa. Istniejące przypisanie pozostaje z dopiskiem „nie jest już domownikiem” po odebraniu członkostwa.
+- Przepisy należą wyłącznie do gospodarstwa i widzą je jego aktywni członkowie. Każdy domownik może dodać, edytować i trwale usunąć przepis po potwierdzeniu. Przeliczenie porcji na stronie przepisu niczego nie zapisuje.
 - Domownicy mogą edytować wspólny plan. Przy zapisie aplikacja sprawdza jego wersję i skład gospodarstwa. Kwoty zaplanowane dla byłych domowników pozostają w planach właściwych miesięcy i wliczają się do ich sum.
 - Kategorie budżetu są predefiniowane. Wpis wydatku zawiera opis, kwotę, kategorię, datę zakupu i źródło płatności. Domownicy mogą rejestrować zakupy także w miesiącu, dla którego jeszcze nie zapisano planu. Kwoty są przechowywane w groszach.
 - Każde gospodarstwo ma jedną wspólną pulę. Rzeczywiste wpłaty zwiększają jej saldo, a zakupy z puli je zmniejszają. Bieżące saldo obejmuje wszystkie miesiące, niezależnie od wyświetlanego planu.

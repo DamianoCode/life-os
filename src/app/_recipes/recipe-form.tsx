@@ -1,0 +1,265 @@
+"use client";
+
+import Link from "next/link";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { FormMessage } from "@/app/forms";
+import { createRecipeAction, updateRecipeAction, type FormState } from "@/modules/kitchen/actions";
+import { parseIngredientLine, parseIngredientList } from "@/modules/kitchen/ingredients";
+import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitchen/vocabulary";
+import { ingredientCountLabel, ingredientLine, quantityText } from "./recipe-text";
+
+export type RecipeFormValues = {
+  id: string;
+  title: string;
+  servings: number;
+  prepMinutes: number | null;
+  instructions: string;
+  sourceUrl: string | null;
+  ingredients: { quantity: number | null; unit: IngredientUnit | null; name: string; note: string | null; usuallyAtHome: boolean }[];
+};
+
+type Row = { key: number; quantity: string; unit: IngredientUnit | ""; name: string; note: string; usuallyAtHome: boolean };
+type Field = keyof NonNullable<FormState["fieldErrors"]>;
+
+/** A typed amount: "2", "0,5", "1/2", "1 1/2", "½". `undefined` when it is not a number. */
+function readQuantity(text: string): number | null | undefined {
+  const value = text.trim();
+  if (!value) return null;
+  const parsed = parseIngredientLine(`${value} x`);
+  if (!parsed || parsed.quantity === null || parsed.unit !== null || parsed.name !== "x") return undefined;
+  return parsed.quantity;
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  return message ? <span id={id} className="form-error recipe-field-error">{message}</span> : null;
+}
+
+function ArrowIcon({ path }: { path: string }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>
+  );
+}
+
+/**
+ * Add or edit a recipe. With JavaScript the ingredients are rows (amount, unit, name, note, "zwykle w domu")
+ * that can be pasted in bulk, reordered and corrected; the rows travel as JSON in `ingredients`.
+ * Without JavaScript the same form shows one plain text field (`ingredientsText`, one ingredient per line)
+ * that the server parses.
+ */
+export function RecipeForm({ householdId, recipe, cancelHref }: {
+  householdId: string;
+  recipe?: RecipeFormValues;
+  cancelHref: string;
+}) {
+  const [state, action, pending] = useActionState(recipe ? updateRecipeAction : createRecipeAction, {});
+  const nextKey = useRef(0);
+  const toRow = (item: Omit<Row, "key" | "quantity" | "unit" | "note"> & { quantity: number | null; unit: IngredientUnit | null; note: string | null }): Row => ({
+    key: nextKey.current++, quantity: quantityText(item.quantity), unit: item.unit ?? "", name: item.name, note: item.note ?? "", usuallyAtHome: item.usuallyAtHome,
+  });
+  const [rows, setRows] = useState<Row[]>(() => (recipe?.ingredients ?? []).map(toRow));
+  const [enhanced, setEnhanced] = useState(false);
+  const [paste, setPaste] = useState("");
+  const [pasteNotice, setPasteNotice] = useState("");
+  const [quantityError, setQuantityError] = useState<number | null>(null);
+  const pasteRef = useRef<HTMLDetailsElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const errors = state.fieldErrors ?? {};
+
+  // The editor replaces the plain text field only once React runs in the browser.
+  useEffect(() => setEnhanced(true), []);
+
+  const invalid = (field: Field) => errors[field] ? { "aria-invalid": true, "aria-describedby": `recipe-${field}-error` } : {};
+  const update = (key: number, patch: Partial<Row>) => {
+    setRows((current) => current.map((row) => row.key === key ? { ...row, ...patch } : row));
+    if (patch.quantity !== undefined && key === quantityError) setQuantityError(null);
+  };
+  const move = (index: number, by: -1 | 1) => setRows((current) => {
+    const next = [...current];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    return next;
+  });
+  const remove = (key: number) => setRows((current) => current.filter((row) => row.key !== key));
+  const focusRow = (key: number) => requestAnimationFrame(() =>
+    listRef.current?.querySelector<HTMLInputElement>(`[data-row="${key}"] input[data-field="name"]`)?.focus());
+
+  function addEmptyRow() {
+    const row = toRow({ quantity: null, unit: null, name: "", note: null, usuallyAtHome: false });
+    setRows((current) => [...current, row]);
+    focusRow(row.key);
+  }
+
+  function addPasted() {
+    const parsed = parseIngredientList(paste);
+    if (parsed.length === 0) {
+      setPasteNotice("Nie znaleziono składników. Wpisz każdy w osobnej linii, np. „200 g mąki”.");
+      return;
+    }
+    const added = parsed.map((item) => toRow({ ...item, usuallyAtHome: false }));
+    setRows((current) => [...current.filter((row) => row.name.trim() || row.quantity.trim() || row.note.trim()), ...added]);
+    setPaste("");
+    setPasteNotice(`Dodano ${ingredientCountLabel(added.length)}. Sprawdź je przed zapisaniem.`);
+  }
+
+  const ingredients = rows.map((row) => ({
+    quantity: readQuantity(row.quantity) ?? null,
+    unit: row.unit || null,
+    name: row.name.trim(),
+    note: row.note.trim() || null,
+    usuallyAtHome: row.usuallyAtHome,
+  }));
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    // Submitting by hand keeps everything typed in place when the server sends errors back.
+    event.preventDefault();
+    const wrong = rows.find((row) => row.name.trim() && readQuantity(row.quantity) === undefined);
+    if (wrong) {
+      setQuantityError(wrong.key);
+      listRef.current?.querySelector<HTMLInputElement>(`[data-row="${wrong.key}"] input[data-field="quantity"]`)?.focus();
+      return;
+    }
+    const form = new FormData(event.currentTarget);
+    startTransition(() => action(form));
+  }
+
+  const pasteOpen = rows.length === 0;
+
+  return (
+    <form className="recipe-form" action={action} onSubmit={enhanced ? submit : undefined} noValidate={enhanced}
+      aria-label={recipe ? "Edytuj przepis" : "Nowy przepis"}>
+      <input type="hidden" name="householdId" value={householdId} />
+      {recipe && <input type="hidden" name="id" value={recipe.id} />}
+      <fieldset className="recipe-form-fields" disabled={pending}>
+        <div className="panel field-stack recipe-form-basics">
+          <label className="recipe-form-title">Nazwa przepisu
+            <input name="title" required maxLength={120} defaultValue={recipe?.title} placeholder="np. Placki z cukinii" {...invalid("title")} />
+            <FieldError id="recipe-title-error" message={errors.title} />
+          </label>
+          <div className="recipe-form-row">
+            <label>Porcje
+              <input name="servings" type="number" inputMode="numeric" required min={1} max={50} step={1}
+                defaultValue={recipe?.servings ?? 4} {...invalid("servings")} />
+              <FieldError id="recipe-servings-error" message={errors.servings} />
+            </label>
+            <label>Czas <span className="optional">(min)</span>
+              <input name="prepMinutes" type="number" inputMode="numeric" min={1} max={1440} step={1}
+                defaultValue={recipe?.prepMinutes ?? ""} placeholder="np. 30" {...invalid("prepMinutes")} />
+              <FieldError id="recipe-prepMinutes-error" message={errors.prepMinutes} />
+            </label>
+          </div>
+          <label>Źródło <span className="optional">(adres strony, opcjonalnie)</span>
+            <input name="sourceUrl" type="url" inputMode="url" maxLength={2000} defaultValue={recipe?.sourceUrl ?? ""}
+              placeholder="https://" {...invalid("sourceUrl")} />
+            <FieldError id="recipe-sourceUrl-error" message={errors.sourceUrl} />
+          </label>
+        </div>
+
+        <section className="panel recipe-editor" aria-labelledby="recipe-editor-heading">
+          <div className="recipe-editor-head">
+            <h2 id="recipe-editor-heading">Składniki</h2>
+            {enhanced && rows.length > 0 && <span>{ingredientCountLabel(rows.length)}</span>}
+          </div>
+          {!enhanced ? (
+            <label className="recipe-plain-ingredients">Składniki <span className="optional">— jeden w linii, np. „200 g mąki”</span>
+              <textarea name="ingredientsText" rows={8} defaultValue={recipe?.ingredients.map(ingredientLine).join("\n")}
+                {...invalid("ingredients")} />
+            </label>
+          ) : (
+            <>
+              <input type="hidden" name="ingredients" value={JSON.stringify(ingredients)} />
+              {rows.length > 0 && (
+                <div className="ingredient-columns" aria-hidden="true">
+                  <span>Ilość</span><span>Jednostka</span><span>Składnik</span><span>Uwagi</span><span>W domu</span>
+                </div>
+              )}
+              <ol ref={listRef} className="ingredient-rows">
+                {rows.map((row, index) => {
+                  const n = index + 1;
+                  const label = row.name.trim() || `nr ${n}`;
+                  const wrongQuantity = quantityError === row.key;
+                  return (
+                    <li key={row.key} data-row={row.key} className="ingredient-row">
+                      <label className="ingredient-quantity">
+                        <span className="ingredient-label">Ilość</span><span className="sr-only"> składnika {n}</span>
+                        <input data-field="quantity" inputMode="decimal" autoComplete="off" value={row.quantity}
+                          aria-invalid={wrongQuantity || undefined} aria-describedby={wrongQuantity ? `quantity-error-${row.key}` : undefined}
+                          onChange={(event) => update(row.key, { quantity: event.target.value })} />
+                      </label>
+                      <label className="ingredient-unit">
+                        <span className="ingredient-label">Jednostka</span><span className="sr-only"> składnika {n}</span>
+                        <select value={row.unit} onChange={(event) => update(row.key, { unit: event.target.value as Row["unit"] })}>
+                          <option value="">—</option>
+                          {ingredientUnits.map((unit) => <option key={unit} value={unit}>{unitLabels[unit]}</option>)}
+                        </select>
+                      </label>
+                      <label className="ingredient-name">
+                        <span className="ingredient-label">Składnik</span><span className="sr-only"> {n}</span>
+                        <input data-field="name" maxLength={120} autoComplete="off" value={row.name}
+                          onChange={(event) => update(row.key, { name: event.target.value })} />
+                      </label>
+                      <label className="ingredient-note">
+                        <span className="ingredient-label">Uwagi</span><span className="sr-only"> do składnika {n}</span>
+                        <input maxLength={200} autoComplete="off" value={row.note} placeholder="np. posiekana"
+                          onChange={(event) => update(row.key, { note: event.target.value })} />
+                      </label>
+                      <label className="ingredient-home">
+                        <input type="checkbox" checked={row.usuallyAtHome}
+                          onChange={(event) => update(row.key, { usuallyAtHome: event.target.checked })} />
+                        <span>zwykle w domu</span><span className="sr-only"> ({label})</span>
+                      </label>
+                      <div className="ingredient-tools">
+                        <button type="button" className="quiet" aria-label={`Przesuń wyżej: ${label}`} disabled={index === 0}
+                          onClick={() => move(index, -1)}><ArrowIcon path="m6 14.5 6-6 6 6" /></button>
+                        <button type="button" className="quiet" aria-label={`Przesuń niżej: ${label}`} disabled={index === rows.length - 1}
+                          onClick={() => move(index, 1)}><ArrowIcon path="m6 9.5 6 6 6-6" /></button>
+                        <button type="button" className="quiet ingredient-remove" aria-label={`Usuń składnik: ${label}`}
+                          onClick={() => remove(row.key)}><ArrowIcon path="M6.5 6.5l11 11M17.5 6.5l-11 11" /></button>
+                      </div>
+                      {wrongQuantity && (
+                        <span id={`quantity-error-${row.key}`} className="form-error ingredient-error">
+                          Wpisz ilość liczbą, np. 2, 0,5 albo 1/2 — albo zostaw puste.
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+              {rows.length === 0 && <p className="recipe-editor-empty">Wklej listę składników albo dodaj je po jednym.</p>}
+              <button type="button" className="secondary recipe-add-row" onClick={addEmptyRow}>
+                <ArrowIcon path="M12 5v14M5 12h14" />Dodaj składnik
+              </button>
+              <details ref={pasteRef} className="recipe-paste" open={pasteOpen || undefined}>
+                <summary>
+                  <ArrowIcon path="M9 4.5h6v3H9zM9 6H6.5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1H15M9 12h6M9 15.5h4" />
+                  Wklej składniki
+                </summary>
+                <div className="field-stack recipe-paste-body">
+                  <label>Lista składników <span className="optional">— jeden w linii</span>
+                    <textarea rows={5} value={paste} onChange={(event) => { setPaste(event.target.value); setPasteNotice(""); }}
+                      placeholder={"200 g mąki\n2 łyżki oliwy\nsól do smaku"} />
+                  </label>
+                  <button type="button" className="secondary" onClick={addPasted} disabled={!paste.trim()}>Rozpoznaj i dodaj</button>
+                </div>
+              </details>
+              {pasteNotice && <p role="status" className="form-notice recipe-paste-notice">{pasteNotice}</p>}
+            </>
+          )}
+          <FieldError id="recipe-ingredients-error" message={errors.ingredients} />
+        </section>
+
+        <div className="panel field-stack recipe-form-steps">
+          <label>Przygotowanie <span className="optional">— każdy krok w osobnej linii</span>
+            <textarea name="instructions" rows={9} maxLength={20000} defaultValue={recipe?.instructions}
+              placeholder={"Wymieszaj mąkę z jajkami.\nSmaż na złoto z obu stron."} {...invalid("instructions")} />
+            <FieldError id="recipe-instructions-error" message={errors.instructions} />
+          </label>
+        </div>
+      </fieldset>
+      <div className="recipe-form-actions">
+        <FormMessage state={state} />
+        <button className="primary" disabled={pending}>{pending ? "Zapisywanie…" : recipe ? "Zapisz zmiany" : "Zapisz przepis"}</button>
+        <Link className="quiet" href={cancelHref}>Anuluj</Link>
+      </div>
+    </form>
+  );
+}
