@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
-import { categoryCodes, categoryLabels, formatAmount, lastDayOfMonth, parseAmount } from "@/modules/budget/plan";
+import { categoryCodes, categoryLabels, formatAmount, lastDayOfMonth, parseAmount, type CategoryCode } from "@/modules/budget/plan";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 
@@ -19,7 +19,7 @@ const fieldLabels = {
 } as const;
 type ExpenseField = keyof typeof fieldLabels;
 
-export function ExpenseForm({ householdId, month, requestKey, payers, currentUserId, today, goals }: {
+export function ExpenseForm({ householdId, month, requestKey, payers, currentUserId, today, goals, defaultCategory, defaultTitle }: {
   householdId: string;
   month: string;
   requestKey: string;
@@ -27,6 +27,9 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   currentUserId: string;
   today: string;
   goals: SavingsGoal[];
+  /** Prefilled category and description, e.g. when the shopping list suggests the expense. Empty when left out. */
+  defaultCategory?: CategoryCode;
+  defaultTitle?: string;
 }) {
   const [state, action, pending] = useActionState(addExpenseAction, { requestKey });
   const [resetConflict, setResetConflict] = useState<typeof state>();
@@ -35,7 +38,7 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
   const defaults = {
-    title: "", amount: "", category: "", source: "private", payerId: currentUserId, goalId: "", expenseDate: current ? today : "",
+    title: defaultTitle ?? "", amount: "", category: defaultCategory ?? "", source: "private", payerId: currentUserId, goalId: "", expenseDate: current ? today : "",
   };
   const source = values.source ?? defaults.source;
   const draftRequestKey = values.requestKey ?? state.requestKey;

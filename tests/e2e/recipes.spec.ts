@@ -36,8 +36,7 @@ test("przepisy: wklejanie składników, wyszukiwanie, porcje, edycja, drugi domo
     await expect(page.getByRole("heading", { name: "Przepisy są wspólne dla gospodarstwa" })).toBeVisible();
     await expect(page.getByRole("main").getByRole("link", { name: "Utwórz gospodarstwo" })).toHaveAttribute("href", "/gospodarstwo");
     await expect(page.getByRole("link", { name: "Dodaj przepis" })).toHaveCount(0);
-    await expect(page.locator(".shell-sidebar").getByText("Zakupy")).toBeVisible();
-    await expect(page.locator(".shell-sidebar").getByRole("link", { name: "Zakupy" })).toHaveCount(0);
+    await expect(page.locator(".shell-sidebar").getByRole("link", { name: "Zakupy" })).toHaveAttribute("href", "/zakupy");
     await page.goto("/przepisy/nowy");
     await expect(page.getByRole("heading", { name: "Przepisy są wspólne dla gospodarstwa" })).toBeVisible();
   });

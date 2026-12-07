@@ -1,0 +1,151 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useEffect, useOptimistic, useRef, useState } from "react";
+import { FormMessage } from "@/app/forms";
+import { ExpenseForm } from "@/app/budzet/expense-form";
+import { CategoryChip } from "@/app/icons";
+import type { SavingsGoal } from "@/modules/budget/savings";
+import { clearCheckedItemsAction, setShoppingItemCheckedAction, type FormState } from "@/modules/kitchen/shopping-actions";
+import { aisleIds, aisleLabels } from "@/modules/kitchen/vocabulary";
+import { plural } from "../_recipes/recipe-text";
+import { ShoppingRow, type ShoppingRowData } from "./shopping-row";
+
+type ExpenseContext = {
+  householdId: string;
+  month: string;
+  today: string;
+  requestKey: string;
+  currentUserId: string;
+  payers: { userId: string; name: string }[];
+  goals: SavingsGoal[];
+};
+
+const itemCount = (count: number) => `${count} ${plural(count, "pozycja", "pozycje", "pozycji")}`;
+
+function Chevron() {
+  return (
+    <svg className="icon shopping-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
+      fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+  );
+}
+
+/**
+ * The household's shopping list: items to buy grouped by aisle in shop order, bought ones folded at the bottom.
+ * Ticks show at once (optimistic) and move the item between the two parts. "Wyczyść kupione" removes the
+ * bought items and then only suggests an expense; nothing is saved to the budget without the user.
+ */
+export function ShoppingList({ householdId, items, recipesHref, expense }: {
+  householdId: string;
+  items: readonly ShoppingRowData[];
+  recipesHref: string;
+  /** What the expense suggestion needs; `null` hides it (e.g. no access to the budget). */
+  expense: ExpenseContext | null;
+}) {
+  const [shown, setChecked] = useOptimistic(items as ShoppingRowData[], (current, change: { id: string; checked: boolean }) =>
+    current.map((item) => item.id === change.id
+      ? { ...item, checked: change.checked, checkedAt: change.checked ? new Date().toISOString() : null }
+      : item));
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState("");
+  const [clearState, clearAction, clearing] = useActionState(clearCheckedItemsAction, {});
+  const [dismissed, setDismissed] = useState<FormState | null>(null);
+  const confirmRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    // "Wyczyść kupione" sits at the bottom of the list; the suggestion appears at the top, so bring it into view.
+    if ((clearState.clearedCount ?? 0) > 0) document.getElementById("shopping-suggestion-heading")?.focus();
+  }, [clearState]);
+
+  async function toggle(item: ShoppingRowData) {
+    setChecked({ id: item.id, checked: !item.checked });
+    setToggleError("");
+    const form = new FormData();
+    form.set("id", item.id);
+    form.set("checked", String(!item.checked));
+    const result = await setShoppingItemCheckedAction({}, form);
+    if (result.error) setToggleError(result.error);
+  }
+
+  const toBuy = shown.filter(({ checked }) => !checked);
+  const bought = shown.filter(({ checked }) => checked).sort((a, b) => (b.checkedAt ?? "").localeCompare(a.checkedAt ?? ""));
+  const aisles = aisleIds.map((aisle) => ({ aisle, items: toBuy.filter((item) => item.aisle === aisle) }))
+    .filter(({ items: inAisle }) => inAisle.length > 0);
+  const suggest = expense && (clearState.clearedCount ?? 0) > 0 && clearState !== dismissed;
+
+  const row = (item: ShoppingRowData) => (
+    <ShoppingRow key={item.id} item={item} open={openId === item.id} onToggle={toggle}
+      onOpenChange={(open) => setOpenId(open ? item.id : null)} />
+  );
+
+  return (
+    <>
+      {suggest && (
+        <section className="panel shopping-suggestion" aria-labelledby="shopping-suggestion-heading">
+          <CategoryChip category="food" />
+          <div>
+            <h2 id="shopping-suggestion-heading" tabIndex={-1}>Zapisz wydatek za zakupy?</h2>
+            <p>
+              Kupione pozycje zniknęły z listy. Wpisz kwotę z paragonu, a wydatek trafi do budżetu jako Żywność.
+              Bez zapisu budżet się nie zmieni.
+            </p>
+          </div>
+          <div className="shopping-suggestion-actions">
+            <ExpenseForm householdId={expense.householdId} month={expense.month} today={expense.today} requestKey={expense.requestKey}
+              payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals}
+              defaultCategory="food" defaultTitle="Zakupy spożywcze" />
+            <button type="button" className="quiet" onClick={() => setDismissed(clearState)}>Nie teraz</button>
+          </div>
+        </section>
+      )}
+      {shown.length === 0 ? (
+        !suggest && (
+          <div className="panel recipe-empty shopping-empty">
+            <h2>Lista jest pusta</h2>
+            <p>Dopisz wyżej, czego brakuje, albo dodaj składniki z przepisu — trafią do właściwych działów.</p>
+            <Link className="secondary recipe-empty-action" href={recipesHref}>Wybierz przepis</Link>
+          </div>
+        )
+      ) : (
+        <div className="panel shopping-board">
+          {toggleError && <p role="alert" className="form-error shopping-board-error">{toggleError}</p>}
+          {toBuy.length === 0 && <p className="shopping-done">Wszystko kupione. Nowe pozycje pojawią się tutaj.</p>}
+          {aisles.map(({ aisle, items: inAisle }) => (
+            <section key={aisle} className="shopping-aisle" aria-labelledby={`aisle-${aisle}`}>
+              <div className="shopping-aisle-heading">
+                <h2 id={`aisle-${aisle}`}>{aisleLabels[aisle]}</h2>
+                <span>{inAisle.length}</span>
+              </div>
+              <ul className="shopping-items">{inAisle.map(row)}</ul>
+            </section>
+          ))}
+          {bought.length > 0 && (
+            <details className="shopping-bought">
+              <summary>
+                <h2>Kupione ({bought.length})</h2>
+                <Chevron />
+              </summary>
+              <ul className="shopping-items">{bought.map(row)}</ul>
+              <details ref={confirmRef} className="shopping-clear">
+                <summary className="secondary shopping-clear-start">Wyczyść kupione</summary>
+                <form action={clearAction} className="shopping-clear-confirm" aria-label="Potwierdź czyszczenie kupionych">
+                  <input type="hidden" name="householdId" value={householdId} />
+                  <p>Usunąć z listy wszystko, co kupione ({itemCount(bought.length)})? Domownicy też przestaną to widzieć.</p>
+                  <div className="shopping-clear-actions">
+                    <button className="danger" disabled={clearing}>{clearing ? "Czyszczenie…" : "Tak, wyczyść"}</button>
+                    <button type="button" className="quiet" onClick={() => {
+                      if (!confirmRef.current) return;
+                      confirmRef.current.open = false;
+                      confirmRef.current.querySelector("summary")?.focus();
+                    }}>Anuluj</button>
+                  </div>
+                </form>
+              </details>
+            </details>
+          )}
+          {clearState.error && <FormMessage state={{ error: clearState.error }} />}
+        </div>
+      )}
+    </>
+  );
+}
