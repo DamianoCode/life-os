@@ -277,11 +277,13 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await draftPage.goto(budget.href);
     await draftPage.getByRole("button", { name: "Dodaj wydatek" }).click();
     const draft = draftPage.getByRole("form", { name: "Dodaj wydatek" });
+    await expect(draft).toHaveAttribute("data-ready", "true");
     await draft.getByLabel("Opis wydatku").fill("Środki czystości");
     await draft.getByLabel("Kwota w PLN").fill("12,10");
     await draft.getByLabel("Kategoria").selectOption("other");
     await draft.getByLabel("Data zakupu").fill("2024-12-31");
     await draft.getByLabel("Płatnik").selectOption({ label: "Olek testowy" });
+    await expect(draftPage.getByText("Szkic wydatku", { exact: true })).toBeAttached();
 
     await owner.reload();
     await expect(owner.getByText("Prywatne zadanie Olka")).toHaveCount(0);

@@ -11,6 +11,12 @@ describe("pulpit widget catalog", () => {
     expect(defaultWidgetIds).toEqual(["month", "pool", "categories-near-limit", "goals"]);
   });
 
+  it("offers the shopping list as an opt-in household widget", () => {
+    expect(pulpitWidgetCatalog.find(({ id }) => id === "shopping-list")).toMatchObject({
+      label: "Lista zakupów", requiresHousehold: true, defaultOn: false,
+    });
+  });
+
   it("only the task widget works without a household", () => {
     expect(pulpitWidgetCatalog.filter(({ requiresHousehold }) => !requiresHousehold).map(({ id }) => id)).toEqual(["upcoming-tasks"]);
   });
@@ -23,6 +29,11 @@ describe("resolveWidgets", () => {
 
   it("keeps the saved order", () => {
     expect(resolveWidgets(["trend", "month", "upcoming-tasks"])).toEqual(["trend", "month", "upcoming-tasks"]);
+    expect(resolveWidgets(["shopping-list", "month"])).toEqual(["shopping-list", "month"]);
+  });
+
+  it("does not add new widgets to a layout saved before them", () => {
+    expect(resolveWidgets(["month", "pool", "categories-near-limit", "goals"])).toEqual(["month", "pool", "categories-near-limit", "goals"]);
   });
 
   it("drops unknown ids, non-strings and duplicates", () => {

@@ -22,7 +22,7 @@ Pulpit wita porą dnia, podaje datę i nazwę gospodarstwa. Przyciski „Dodaj z
 
 Obok stoją karty budżetu bieżącego miesiąca: ile zostało do wydania i ile na dzień, wspólna pula, do trzech kategorii najbliżej limitu oraz cele. Każda karta prowadzi do właściwej części Budżetu. Bez gospodarstwa zamiast kart budżetu widać odnośnik „Utwórz gospodarstwo”.
 
-„Dostosuj” w nagłówku Pulpitu pozwala włączyć i wyłączyć karty (także trend wydatków, saldo planu i najbliższe zadania) oraz ułożyć ich kolejność przyciskami „w górę” i „w dół”. Układ zapisuje się na koncie i obowiązuje we wszystkich gospodarstwach. Wygrywa ostatni zapis. „Przywróć domyślne” wraca do zestawu startowego. Powitanie, szybkie akcje i „Na dziś” są zawsze widoczne. Gdy wszystkie karty są ukryte, Pulpit pokazuje odnośnik „Dostosuj Pulpit”. Wybór kart i zapis działają też bez JavaScriptu.
+„Dostosuj” w nagłówku Pulpitu pozwala włączyć i wyłączyć karty (także trend wydatków, saldo planu i najbliższe zadania) oraz ułożyć ich kolejność przyciskami „w górę” i „w dół”. Karta „Lista zakupów” (domyślnie wyłączona) pokazuje, ile pozycji zostało do kupienia, do pięciu z nich w kolejności działów i to samo pole szybkiego dopisywania co ekran Zakupy. „Cała lista ›” prowadzi do `/zakupy`. Układ zapisuje się na koncie i obowiązuje we wszystkich gospodarstwach. Wygrywa ostatni zapis. „Przywróć domyślne” wraca do zestawu startowego. Powitanie, szybkie akcje i „Na dziś” są zawsze widoczne. Gdy wszystkie karty są ukryte, Pulpit pokazuje odnośnik „Dostosuj Pulpit”. Wybór kart i zapis działają też bez JavaScriptu.
 
 Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Zadań.
 
@@ -48,7 +48,7 @@ Na stronie przepisu licznik porcji przelicza ilości od razu, bez zapisu (np. 20
 
 Lista zakupów pod adresem `/zakupy` jest jedna na gospodarstwo i wspólna dla wszystkich domowników. Bez gospodarstwa ekran zaprasza do jego utworzenia. Pole na górze przyjmuje wpis jak w sklepie („mleko 2 l”) albo kilka linii naraz. Enter dodaje pozycję i zostawia kursor w polu. Dopisywanie działa także bez JavaScriptu. Ta sama pozycja w tej samej jednostce się sumuje: „dynia 1 kg” dopisana do 1,5 kg dyni z przepisu daje 2,5 kg. Pozycje są w działach w kolejności sklepu: warzywa i owoce, pieczywo, nabiał, mięso i ryby, produkty suche, mrożonki, napoje, chemia i inne. Dział aplikacja zgaduje z nazwy, a w edycji pozycji można go zmienić razem z nazwą, ilością i jednostką.
 
-Dotknięcie wiersza odhacza pozycję od razu i przenosi ją do zwiniętej sekcji „Kupione”. Otwarta lista odświeża się co około 15 sekund, gdy karta jest widoczna i nikt niczego nie edytuje, więc dwie osoby w sklepie widzą swoje odhaczenia. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu. Potem aplikacja tylko proponuje zapisanie wydatku: kategoria Żywność, dzisiejsza data, opis „Zakupy spożywcze” i kwota wpisana z paragonu. Bez „Zapisz wydatek” budżet się nie zmienia. Lista nie zna cen.
+Dotknięcie wiersza odhacza pozycję od razu i przenosi ją do zwiniętej sekcji „Kupione”. Otwarta lista odświeża się co około 15 sekund, gdy karta jest widoczna i nikt niczego nie edytuje, więc dwie osoby w sklepie widzą swoje odhaczenia. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu. Potem aplikacja tylko proponuje zapisanie wydatku: kategoria Żywność, dzisiejsza data, opis „Zakupy spożywcze” i kwota wpisana z paragonu. Bez „Zapisz wydatek” budżet się nie zmienia. Lista nie zna cen. Skrót listy z szybkim dopisywaniem można też włączyć na Pulpicie („Dostosuj” → „Lista zakupów”).
 
 ## Zaproszenie do gospodarstwa
 
@@ -108,6 +108,30 @@ Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Pr
 - Ekran nawiązuje do Rytmu II. Szczegóły wyglądu całej aplikacji pozostają do ustalenia.
 
 Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
+
+## Pomysły do rozważenia
+
+### Import tygodniowego jadłospisu
+
+Piątkowe zadanie w ChatGPT generuje jadłospis w PDF i listę zakupów. W roboczym wariancie zadanie dodaje plik JSON z datami, posiłkami, przepisami, składnikami i liczbą porcji. Domownik wgrywa plik do Life OS, sprawdza podgląd tygodnia i zatwierdza wspólny jadłospis. Z planu można otworzyć przepisy i dodać składniki w odpowiednich ilościach do wspólnej listy zakupów. PDF pozostaje dostępny do pobrania lub wydruku.
+
+Import JSON to propozycja do zweryfikowania na przykładzie z piątkowego zadania. Jeśli uda się potwierdzić prostszą integrację z ChatGPT lub innym narzędziem AI, można zmienić sposób dostarczania jadłospisu do Life OS.
+
+### Dodawanie wydatku ze zdjęcia lub PDF
+
+Domownik robi zdjęcie paragonu albo wybiera plik PDF z fakturą. Life OS odczytuje sprzedawcę, datę zakupu, kwotę brutto i walutę oraz proponuje jedną z istniejących kategorii budżetowych. Wstępnie wypełniony formularz pozwala poprawić dane i potwierdzić źródło płatności przed zapisem. Nieczytelne pola pozostają do uzupełnienia. Ten sam przepływ można udostępnić przy kończeniu zakupów z listy.
+
+Roboczy zakres to jeden dokument i jeden szkic wydatku. Do porównania na polskich paragonach i fakturach są model z obsługą obrazu i PDF (np. OpenAI API) oraz gotowy ekstraktor dokumentów (np. Azure Document Intelligence). Przy wyborze dostawcy warto porównać poprawność odczytu kwoty i daty, trafność kategorii oraz koszt.
+
+### Zapasy domowe
+
+Wspólna lista zapasów pokazuje, jakie produkty są w domu i ile ich zostało. Domownik może szybko dodać produkt z ilością i jednostką oraz zwiększyć lub zmniejszyć stan po zakupach albo zużyciu. Termin ważności jest opcjonalny. Jeśli został podany, widać go przy produkcie, a lista wyróżnia pozycje z najbliższym terminem.
+
+Do rozważenia jest prosty tryb przeglądu zapasów. W jednym widoku można poprawić ilości kilku produktów, wyzerować zużyte pozycje i dopisać brakujące, a potem zapisać zmiany razem. Przy projektowaniu warto sprawdzić, czy potrzebne są osobne ilości dla tego samego produktu z różnymi terminami ważności.
+
+Po zakupach domownik może przenieść wybrane odhaczone pozycje z listy zakupów do zapasów. Przed zapisem może poprawić faktycznie kupioną ilość i opcjonalnie dodać termin ważności. Ponowienie tej samej operacji nie zwiększa stanu drugi raz.
+
+Przy układaniu jadłospisu można uwzględnić aktualne ilości w zapasach i w pierwszej kolejności wykorzystać produkty z bliskim terminem ważności. Lista zakupów z jadłospisu może wtedy obejmować tylko brakujące ilości składników.
 
 ## Weryfikacja
 

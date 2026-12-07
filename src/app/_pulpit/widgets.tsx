@@ -3,8 +3,13 @@ import type { ReactNode } from "react";
 import { categoryLabels, formatAmount } from "@/modules/budget/plan";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { barShare } from "@/modules/budget/summary";
+import { formatQuantity } from "@/modules/kitchen/ingredients";
+import { getShoppingSnapshot } from "@/modules/kitchen/shopping-snapshot";
+import { aisleIds } from "@/modules/kitchen/vocabulary";
 import { groupTasks } from "@/modules/tasks/grouping";
 import { getTaskSnapshot } from "@/modules/tasks/snapshot";
+import { plural } from "../_recipes/recipe-text";
+import { QuickAdd } from "../_shopping/quick-add";
 import { taskCount } from "../_tasks/task-dates";
 import { TaskRows } from "../_tasks/task-groups";
 import { MonthStatus } from "../budzet/month-status";
@@ -156,6 +161,52 @@ export async function UpcomingTasks({ userId, household, today }: PulpitWidgetPr
   );
 }
 
+/** How many items to buy the Pulpit lists before pointing to the whole list. */
+const shoppingPreview = 5;
+const aisleOrder = new Map<string, number>(aisleIds.map((aisle, index) => [aisle, index]));
+
+/** What is left to buy, in shop order like the list itself, with the list's quick add under it. */
+export async function ShoppingListWidget({ userId, household }: PulpitWidgetProps) {
+  if (!household) return <NoHouseholdNote />;
+  const items = await getShoppingSnapshot(userId, household.id);
+  if (!items) return <p className="panel side-card pulpit-note">Lista zakupów tego gospodarstwa jest niedostępna.</p>;
+  // The query keeps creation order inside an aisle; only the aisles need the shop's order.
+  const toBuy = items.filter(({ checked }) => !checked)
+    .sort((a, b) => (aisleOrder.get(a.aisle) ?? aisleIds.length) - (aisleOrder.get(b.aisle) ?? aisleIds.length));
+  const shown = toBuy.slice(0, shoppingPreview);
+  const more = toBuy.length - shown.length;
+  return (
+    <section className="panel side-card pulpit-shopping" aria-labelledby="pulpit-shopping-heading">
+      <div className="panel-heading">
+        <h2 id="pulpit-shopping-heading">Lista zakupów</h2>
+        <Link className="panel-more" href={`/zakupy?dom=${encodeURIComponent(household.id)}`}>Cała lista ›</Link>
+      </div>
+      {toBuy.length === 0 ? (
+        <p className="expense-hint">{items.length === 0 ? "Lista jest pusta." : "Wszystko kupione."}</p>
+      ) : (
+        <>
+          <p className="pulpit-shopping-count">
+            {toBuy.length} {plural(toBuy.length, "pozycja", "pozycje", "pozycji")} do kupienia
+          </p>
+          <ul className="pulpit-shopping-list">
+            {shown.map(({ id, name, quantity, unit }) => {
+              const amount = formatQuantity(quantity, unit);
+              return (
+                <li key={id}>
+                  <span className="pulpit-shopping-name">{name}</span>
+                  {amount && <span className="pulpit-shopping-amount">{amount}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {more > 0 && <p className="expense-hint pulpit-shopping-more">i jeszcze {more}</p>}
+        </>
+      )}
+      <QuickAdd householdId={household.id} />
+    </section>
+  );
+}
+
 const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   month: MonthWidget,
   pool: PoolWidget,
@@ -164,6 +215,7 @@ const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   trend: TrendWidget,
   "plan-balance": PlanBalanceWidget,
   "upcoming-tasks": UpcomingTasks,
+  "shopping-list": ShoppingListWidget,
 };
 
 /** Every widget the Pulpit can show, in default order, each loading its own data. */
