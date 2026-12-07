@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { currentMonthInWarsaw, todayInWarsaw } from "../../lib/warsaw-date";
 
 export const categoryCodes = ["housing", "bills", "food", "transport", "other"] as const;
 export type CategoryCode = (typeof categoryCodes)[number];
@@ -11,20 +12,15 @@ export const categoryLabels: Record<CategoryCode, string> = {
 };
 
 export const monthSchema = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/);
-const householdTimeZone = "Europe/Warsaw";
 const monthFormat = new Intl.DateTimeFormat("pl-PL", { month: "long", year: "numeric", timeZone: "UTC" });
-const dayKeyFormat = new Intl.DateTimeFormat("en-CA", {
-  year: "numeric", month: "2-digit", day: "2-digit", timeZone: householdTimeZone,
-});
 const currency = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" });
 
 export function currentMonth(date = new Date()) {
-  return householdDay(date).slice(0, 7);
+  return currentMonthInWarsaw(date);
 }
 
 export function householdDay(date = new Date()) {
-  const parts = dayKeyFormat.formatToParts(date);
-  return ["year", "month", "day"].map((kind) => parts.find(({ type }) => type === kind)?.value).join("-");
+  return todayInWarsaw(date);
 }
 
 export function formatMonth(month: string) {
