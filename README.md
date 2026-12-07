@@ -1,6 +1,6 @@
 # Life OS 0.1.0
 
-Pierwsza działająca wersja lokalna. Załóż konto i dodaj prywatne zadanie. Po utworzeniu gospodarstwa możesz dodawać też zadania wspólne. Zaplanuj dzień, ukończ zadanie lub przywróć je do zrobienia. PostgreSQL zachowuje zmiany po odświeżeniu i ponownym zalogowaniu.
+Pierwsza działająca wersja lokalna. Po założeniu konta otwiera się ekran „Zadania”. Możesz od razu dodawać zadania prywatne, a po utworzeniu gospodarstwa także zadania wspólne. PostgreSQL zachowuje zmiany po odświeżeniu i ponownym zalogowaniu.
 
 ## Uruchomienie na Windowsie
 
@@ -16,9 +16,17 @@ pnpm dev
 
 Otwórz [http://localhost:3000](http://localhost:3000). Wybierz „Utwórz konto” i użyj danych testowych. Jeśli masz już plik `.env`, skopiuj do niego `SMTP_URL` i `MAIL_FROM` z `.env.example`. Do zatrzymania aplikacji użyj Ctrl+C, a do zatrzymania bazy i skrzynki `docker compose stop db mailpit`. Dane bazy pozostają w wolumenie Compose.
 
+## Zadania
+
+Zadania są pogrupowane w sekcje „Zaległe”, „Dziś”, „Jutro”, „Ten tydzień”, „Później”, „Bez terminu” i „Ukończone”. Aplikacja wyznacza dzisiejszy dzień w strefie `Europe/Warsaw`. Filtry „Wszystkie”, „Prywatne” i „Wspólne” pozwalają zawęzić widok.
+
+Zaplanuj dzień, oznacz zadanie jako ukończone lub przywróć je do zrobienia. W edycji możesz poprawić tytuł, zmienić dzień i wskazać osobę. Przypisanie jest dostępne tylko w zadaniach wspólnych i tylko dla aktywnych domowników. Po odebraniu członkostwa dotychczasowe przypisanie zostaje z dopiskiem „nie jest już domownikiem”. Możesz je zachować, zmienić lub usunąć. Ponowne przypisanie tej osoby wymaga aktywnego członkostwa.
+
+Wybierz „Usuń zadanie” i potwierdź, aby usunąć je trwale.
+
 ## Zaproszenie do gospodarstwa
 
-1. Utwórz gospodarstwo, rozwiń „Domownicy i zaproszenia” i podaj testowy adres e-mail drugiej osoby.
+1. Jeśli nie masz jeszcze gospodarstwa, wybierz „Utwórz gospodarstwo” i wpisz jego nazwę. Następnie w przełączniku wybierz „Ustawienia gospodarstwa”, aby przejść na stronę `/gospodarstwo`. W sekcji „Zaproś domownika” podaj testowy adres e-mail drugiej osoby.
 2. Otwórz wiadomość w lokalnej [skrzynce Mailpit](http://localhost:8025). Otwórz link w osobnym profilu przeglądarki lub oknie prywatnym. Zaloguj się lub utwórz konto na zaproszony adres.
 3. Wyślij link potwierdzający adres, odbierz go w Mailpit i otwórz w tej samej sesji. Wybierz „Dołącz do gospodarstwa”.
 4. Właściciel może anulować oczekujące zaproszenie lub usunąć domownika. Odebranie członkostwa działa przy następnym żądaniu. Prywatne zadania i sesja pozostają dostępne.
@@ -68,7 +76,8 @@ Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Pr
 
 - Next.js App Router, TypeScript, PostgreSQL, Drizzle i Better Auth z Organization Plugin. Aplikacja używa osobnych połączeń do logowania i zapisu zadań. Migracje mają własną rolę.
 - Konto daje dostęp do przestrzeni prywatnej od razu. Organizacja jest gospodarstwem. Dostęp do gospodarstwa ustala aktualne członkostwo Better Auth.
-- Zadanie dziedziczy widoczność z listy. Na start przypada jedna lista na konto i jedna na gospodarstwo. Aplikacja weryfikuje zakres na serwerze, a PostgreSQL dodatkowo stosuje Row-Level Security. Zmiana statusu nie zmienia właściciela ani listy.
+- Zadanie dziedziczy widoczność z listy. Na start przypada jedna lista na konto i jedna na gospodarstwo. Aplikacja weryfikuje zakres na serwerze, a PostgreSQL dodatkowo stosuje Row-Level Security do odczytu, edycji i usuwania zadań.
+- Migracja `0011_task_editing` dodaje osobę przypisaną do zadania. Trigger PostgreSQL sprawdza każde nowe przypisanie i pozwala zachować dotychczasowe przypisanie po odebraniu członkostwa.
 - Ekran nawiązuje do Rytmu II. Szczegóły wyglądu całej aplikacji pozostają do ustalenia.
 
 Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
@@ -85,6 +94,8 @@ pnpm run test:e2e
 ```
 
 Testy integracyjne i przeglądarkowe wymagają zmigrowanej bazy i tworzą fikcyjne konta oraz zadania. Użyj bazy przeznaczonej na testy. Testy zaproszeń i odzyskiwania konta w Playwright wymagają też działającego Mailpit. Domyślne API skrzynki to `http://127.0.0.1:8025`. Przy innym porcie ustaw `MAILPIT_API_URL` w środowisku testów. Zwolnij port 3000, ponieważ Playwright uruchamia zbudowaną aplikację.
+
+Playwright wczytuje `.env` i ustawia `LIFE_OS_DISABLE_RATE_LIMIT=1` dla uruchamianego przez siebie serwera. Better Auth uwzględnia tę opcję tylko wtedy, gdy `BETTER_AUTH_URL` wskazuje lokalny adres HTTP (`localhost`, `127.0.0.1` lub `[::1]`). Limity w trybie produkcyjnym są domyślnie aktywne.
 
 Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izolację od obcego gospodarstwa, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji. Sprawdza też odebranie członkostwa przy ważnej sesji i czyszczenie kontekstu użytkownika po transakcji.
 

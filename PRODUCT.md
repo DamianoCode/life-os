@@ -21,12 +21,14 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 ## Operating Context
 
 - Life OS jest polskojęzyczną aplikacją webową projektowaną z myślą o obsłudze na telefonie. Obecna wersja służy do pracy lokalnej. Zaproszenia i linki weryfikacyjne można przetestować w Mailpit.
-- Zadanie może mieć zaplanowany dzień. Domownicy mogą tworzyć zadania wspólne, oznaczać je jako ukończone i przywracać do zrobienia. Konto pozwala od razu tworzyć zadania prywatne.
+- Ekran „Zadania” grupuje wpisy w sekcje „Zaległe”, „Dziś”, „Jutro”, „Ten tydzień”, „Później”, „Bez terminu” i „Ukończone”. „Dziś” wynika ze strefy `Europe/Warsaw`. Widok można filtrować przez „Wszystkie”, „Prywatne” i „Wspólne”.
+- Do strony `/gospodarstwo` prowadzi „Ustawienia gospodarstwa” w przełączniku. Osoba bez gospodarstwa wybiera „Utwórz gospodarstwo”.
 - Budżet gospodarstwa jest planowany na miesiąc w PLN. Domownicy ustalają planowane wpłaty i limity kategorii, zapisują zakupy opłacone prywatnie lub ze wspólnej puli i porównują wydatki z limitami. Domyślna data i miesiąc budżetu wynikają ze strefy `Europe/Warsaw`.
 
 ## Capabilities and Constraints
 
 - Zadanie dziedziczy widoczność z listy. Zadania prywatne widzi właściciel konta, a zadania wspólne i budżet widzą aktywni członkowie danego gospodarstwa. Właściciel gospodarstwa zarządza zaproszeniami i członkostwem. Dołączenie wymaga potwierdzenia zaproszonego adresu e-mail.
+- Zadania można edytować, kończyć, przywracać do zrobienia i trwale usuwać po potwierdzeniu. Edycja obejmuje tytuł i zaplanowany dzień, a w zadaniach wspólnych także osobę. Nowe przypisanie wymaga aktywnego członkostwa. Istniejące przypisanie pozostaje z dopiskiem „nie jest już domownikiem” po odebraniu członkostwa.
 - Domownicy mogą edytować wspólny plan. Przy zapisie aplikacja sprawdza jego wersję i skład gospodarstwa. Kwoty zaplanowane dla byłych domowników pozostają w planach właściwych miesięcy i wliczają się do ich sum.
 - Kategorie budżetu są predefiniowane. Wpis wydatku zawiera opis, kwotę, kategorię, datę zakupu i źródło płatności. Domownicy mogą rejestrować zakupy także w miesiącu, dla którego jeszcze nie zapisano planu. Kwoty są przechowywane w groszach.
 - Każde gospodarstwo ma jedną wspólną pulę. Rzeczywiste wpłaty zwiększają jej saldo, a zakupy z puli je zmniejszają. Bieżące saldo obejmuje wszystkie miesiące, niezależnie od wyświetlanego planu.
