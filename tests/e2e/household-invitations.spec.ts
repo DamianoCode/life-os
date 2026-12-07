@@ -40,11 +40,12 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
   try {
     await owner.goto("/logowanie");
     await signup(owner, "Iga testowa", ownerEmail);
-    await expect(owner.getByRole("heading", { name: "Zadania" })).toBeVisible();
+    await expect(owner.getByRole("heading", { name: "Na dziś" })).toBeVisible();
     await owner.goto("/gospodarstwo");
     await owner.getByLabel("Nazwa gospodarstwa").fill("Nasz dom testowy");
     await owner.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
-    await expect(owner).toHaveURL(/\/zadania\?dom=/);
+    await expect(owner).toHaveURL(/\/\?dom=/);
+    await owner.goto(`/zadania?dom=${new URL(owner.url()).searchParams.get("dom")}`);
     await expect(owner.getByRole("navigation", { name: "Widok zadań" })).toBeVisible();
     const houseUrl = owner.url();
     const settingsUrl = new URL(`/gospodarstwo?dom=${new URL(houseUrl).searchParams.get("dom")}`, houseUrl).href;

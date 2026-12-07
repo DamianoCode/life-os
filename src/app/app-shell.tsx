@@ -6,7 +6,7 @@ import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
 type Household = { id: string; name: string };
 
 const modules: { id: ModuleId; label: string; href?: (household?: Household) => string }[] = [
-  { id: "pulpit", label: "Pulpit" },
+  { id: "pulpit", label: "Pulpit", href: (household) => household ? `/?dom=${encodeURIComponent(household.id)}` : "/" },
   { id: "zadania", label: "Zadania", href: (household) => household ? `/zadania?dom=${encodeURIComponent(household.id)}` : "/zadania" },
   { id: "budzet", label: "Budżet", href: (household) => household ? `/budzet?dom=${encodeURIComponent(household.id)}` : "/budzet" },
   { id: "przepisy", label: "Przepisy" },

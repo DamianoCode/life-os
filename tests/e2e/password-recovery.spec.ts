@@ -53,11 +53,11 @@ test("odzyskanie konta przez Mailpit unieważnia sesje i wykorzystany lub wygas�
     await primary.getByLabel("Adres e-mail").fill(email);
     await primary.getByLabel("Hasło").fill(oldPassword);
     await primary.getByRole("button", { name: "Utwórz konto" }).click();
-    await expect(primary.getByRole("heading", { name: "Zadania" })).toBeVisible();
+    await expect(primary.getByRole("heading", { name: "Na dziś" })).toBeVisible();
 
     await secondSession.goto("/logowanie");
     await submitLogin(secondSession, email, oldPassword);
-    await expect(secondSession.getByRole("heading", { name: "Zadania" })).toBeVisible();
+    await expect(secondSession.getByRole("heading", { name: "Na dziś" })).toBeVisible();
 
     await recovery.goto("/logowanie");
     await expect(recovery.locator("form")).toHaveAttribute("method", "post");
@@ -91,7 +91,7 @@ test("odzyskanie konta przez Mailpit unieważnia sesje i wykorzystany lub wygas�
     await submitLogin(recovery, email, oldPassword);
     await expect(recovery.getByRole("main").getByRole("alert")).toHaveText("Sprawdź adres e-mail i hasło.");
     await submitLogin(recovery, email, newPassword);
-    await expect(recovery.getByRole("heading", { name: "Zadania" })).toBeVisible();
+    await expect(recovery.getByRole("heading", { name: "Na dziś" })).toBeVisible();
 
     await recovery.goto(first.url);
     await expect(recovery.getByRole("heading", { name: "Link nie jest ważny" })).toBeVisible();

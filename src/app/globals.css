@@ -812,3 +812,47 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 @media (width < 52rem) {
   .household-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Pulpit: one calm glance. What to do today on the left with the smaller widgets under it, the month and the pool beside it. */
+.pulpit-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-bottom: 1.25rem; }
+.pulpit-header > .page-title { min-width: 0; margin-right: auto; }
+.pulpit-header > .page-title p::first-letter { text-transform: uppercase; }
+.pulpit-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
+.pulpit-actions > .expense-entry[open] { flex: none; }
+.pulpit-actions > .expense-entry:not(.task-add) > summary { border-color: var(--control-line); background: var(--surface); color: var(--accent); }
+.pulpit-actions > .expense-entry:not(.task-add) > summary:hover { background: var(--soft); }
+.pulpit-layout {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr); grid-template-areas: "agenda side" "grid side";
+  grid-template-rows: auto 1fr; gap: 1rem; align-items: start;
+}
+.pulpit-agenda { grid-area: agenda; min-width: 0; }
+.pulpit-side { grid-area: side; display: grid; gap: 1rem; min-width: 0; }
+.pulpit-grid { grid-area: grid; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 1rem; align-items: start; min-width: 0; }
+.pulpit-layout:not(:has(.pulpit-side)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "agenda" "grid"; }
+.pulpit-widget { min-width: 0; }
+.pulpit-widget > .month-status .month-status-actions { margin-top: .9rem; }
+.pulpit-month-link { display: inline-flex; align-items: center; text-decoration: none; }
+.pulpit-note { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem .75rem; color: var(--muted); font-size: .9rem; }
+.pulpit-note .panel-more { margin: 0; }
+.pulpit > .pulpit-note { margin-bottom: 1rem; }
+.pulpit-category-list { display: grid; gap: .85rem; margin: 0; padding: 0; list-style: none; }
+.pulpit-category-list .category-row { grid-template-columns: 1.75rem minmax(0, 1fr); column-gap: .65rem; }
+.pulpit-upcoming-group h3 { margin: .65rem 0 .1rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
+.pulpit-upcoming .task-list > .task-row:first-child { border-top: 0; }
+
+@media (width < 52rem) {
+  .pulpit { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+  .pulpit-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "agenda" "side" "grid"; grid-template-rows: none; }
+  /* Quick actions float in thumb reach, like "Dodaj zadanie" on Zadania; their sheets rise from the bottom. */
+  .pulpit-actions {
+    position: fixed; z-index: 20; left: max(1rem, env(safe-area-inset-left)); right: max(1rem, env(safe-area-inset-right));
+    bottom: calc(1rem + env(safe-area-inset-bottom)); pointer-events: none;
+  }
+  .pulpit-actions > * { pointer-events: auto; }
+  .pulpit-actions .task-add > summary { position: static; }
+  .pulpit-actions > .expense-entry > summary {
+    min-height: 3.25rem; padding: .5rem 1.15rem .5rem 1rem; border-radius: 999px; white-space: nowrap;
+    box-shadow: 0 8px 18px rgb(40 84 70 / .32);
+  }
+}
+.pulpit-error { margin-bottom: 1rem; }
