@@ -15,7 +15,7 @@ import {
   type CalendarLocation,
 } from "../_calendar/calendar-url";
 import {
-  AgendaList, Arrow, Entries, KindChips, KindIcon, MonthGrid, WeekColumns, type EntryHref,
+  AgendaList, Arrow, Entries, KindFilters, KindIcon, MonthGrid, WeekColumns, type EntryHref,
 } from "../_calendar/calendar-views";
 import { DaySheet } from "../_calendar/day-sheet";
 import { DropEventParam } from "../_calendar/drop-event-param";
@@ -145,7 +145,7 @@ export default async function CalendarPage({ searchParams }: {
               </Link>
             ))}
           </nav>
-          <KindChips chips={chips} />
+          <KindFilters chips={chips} />
           <Link className="primary cal-add-event" href={addEventHref} scroll={false}>
             <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Dodaj wydarzenie
           </Link>

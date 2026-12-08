@@ -60,7 +60,8 @@ export async function PulpitView({ userId, userName, household, households, widg
         <AddTaskSheet key={household?.id ?? "personal"} household={household} people={people} />
         {household && snapshot && (
           <ExpenseForm key={`${userId}:${household.id}:${month}`} householdId={household.id} month={month} today={today}
-            requestKey={randomUUID()} payers={snapshot.overview.payers} currentUserId={userId} goals={snapshot.budget.savings} />
+            requestKey={randomUUID()} payers={snapshot.overview.payers} currentUserId={userId} goals={snapshot.budget.savings}
+            availableMinor={snapshot.overview.availableMinor} />
         )}
       </PulpitHeader>
       {layout.length === 0 && (

@@ -21,6 +21,7 @@ type ExpenseContext = {
   currentUserId: string;
   payers: { userId: string; name: string }[];
   goals: SavingsGoal[];
+  availableMinor: bigint;
 };
 
 const itemCount = (count: number) => `${count} ${plural(count, "pozycja", "pozycje", "pozycji")}`;
@@ -122,7 +123,7 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
           </div>
           <div className="shopping-suggestion-actions">
             <ExpenseForm householdId={expense.householdId} month={expense.month} today={expense.today} requestKey={expense.requestKey}
-              payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals}
+              payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals} availableMinor={expense.availableMinor}
               defaultCategory="food" defaultTitle="Zakupy spożywcze" />
             <button type="button" className="quiet" onClick={() => setDismissed(clearState)}>Nie teraz</button>
           </div>

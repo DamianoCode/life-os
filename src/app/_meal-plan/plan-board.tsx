@@ -17,7 +17,7 @@ import { servingsLabel } from "../_recipes/recipe-text";
 import { StrokeIcon } from "../icons";
 import { AddSheet, EntrySheet, filterRecipes, type AddSheetState, type PlanApi } from "./plan-sheet";
 import { applyPlanChange, cellEntries, entryTitle, type PlanChange, type PlanEntry, type PlanRecipe } from "./plan-state";
-import { cellLabel, dayMonthLabel, dayNumber, shortWeekdayLabel, slotLabels, weekdayLabel } from "./plan-text";
+import { cellLabel, dayLabel, dayMonthLabel, dayNumber, shortWeekdayLabel, slotLabels, weekdayLabel } from "./plan-text";
 
 /** What is being dragged. */
 type DragItem =
@@ -163,8 +163,11 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
   // Focus follows a dish that moved (its old element is gone), and a freshly added one once the server named it.
   useEffect(() => {
     if (!focusTarget) return;
-    const element = document.getElementById(focusTarget.id);
-    const inPlace = !focusTarget.day || element?.closest(`[data-day="${focusTarget.day}"][data-slot="${focusTarget.slot}"]`);
+    const target = document.getElementById(focusTarget.id);
+    const element = target?.getClientRects().length ? target
+      : focusTarget.day ? document.getElementById(`plan-add-day-${focusTarget.day}`) : null;
+    const inPlace = !focusTarget.day || element?.closest(`[data-day="${focusTarget.day}"][data-slot="${focusTarget.slot}"]`)
+      || element?.id === `plan-add-day-${focusTarget.day}`;
     if (element && inPlace && !document.querySelector("dialog[open]")) {
       element.focus();
       setFocusTarget(null);
@@ -231,7 +234,8 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
       // Focus goes to the next dish in the cell, else the cell's "+".
       const cell = cellEntries(shownRef.current, entry.day, entry.slot).filter(({ id }) => id !== entry.id);
       const next = cell[Math.min(entry.position, cell.length - 1)];
-      setFocusId(next ? `plan-entry-menu-${next.id}` : `plan-add-${entry.day}-${entry.slot}`);
+      setFocusId(next ? `plan-entry-menu-${next.id}` : `plan-add-${entry.day}-${entry.slot}`,
+        { day: entry.day, slot: entry.slot });
       run({ type: "delete", id: entry.id }, deleteMealPlanEntryAction, { id: entry.id });
     },
   }), [householdId, run]);
@@ -350,6 +354,10 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
                   <span className="plan-day-short" aria-hidden="true"><small>{shortWeekdayLabel(day)}</small>{dayNumber(day)}</span>
                   {day === today && <span className="plan-today">dziś</span>}
                 </h2>
+                <button type="button" className="quiet plan-day-add" id={`plan-add-day-${day}`} aria-haspopup="dialog"
+                  aria-label={`Dodaj danie: ${dayLabel(day)}`} onClick={() => openAdd({ dish: null, day })}>
+                  <StrokeIcon size={16}><path d="M12 5v14M5 12h14" /></StrokeIcon>Dodaj
+                </button>
                 {mealSlots.map((slot) => (
                   <PlanCell key={slot} day={day} slot={slot} entries={cellEntries(shown, day, slot)}
                     active={active} target={target?.day === day && target.slot === slot ? target.index : null}

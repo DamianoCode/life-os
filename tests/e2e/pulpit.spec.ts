@@ -58,8 +58,22 @@ test("pulpit z gospodarstwem: szybkie dodawanie i linki do modułów", async ({ 
   // An expense added from the Pulpit updates the month card.
   const month = page.getByRole("region", { name: "Podsumowanie miesiąca" });
   await expect(month).toContainText("Brak planu");
-  await main.getByText("Dodaj wydatek", { exact: true }).click();
+  const addExpense = main.getByText("Dodaj wydatek", { exact: true });
+  await addExpense.click();
   const expenseForm = page.getByRole("form", { name: "Dodaj wydatek" });
+  const expenseDialog = page.getByRole("dialog", { name: "Nowy wydatek" });
+  await expect(expenseForm.getByLabel("Kwota w PLN")).toBeFocused();
+  await expenseForm.getByRole("button", { name: "Zapisz wydatek" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("main :focus:not(dialog *)")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(expenseDialog).toBeHidden();
+  await expect(addExpense).toBeFocused();
+  await addExpense.click();
+  const source = expenseForm.getByLabel("Źródło płatności");
+  await source.selectOption("pool");
+  await expect(source).toHaveAccessibleDescription(`Dostępne we wspólnej puli: ${formatAmount(0n)}`);
+  await source.selectOption("private");
   await expenseForm.getByLabel("Kwota w PLN").fill("12,50");
   await expenseForm.getByLabel("Opis wydatku").fill("Chleb");
   await expenseForm.getByLabel("Kategoria").selectOption("food");
@@ -73,11 +87,10 @@ test("pulpit z gospodarstwem: szybkie dodawanie i linki do modułów", async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  // Widget links land on the right part of the budget and on Zadania.
-  const pool = main.locator('[data-widget="pool"]');
-  await pool.getByRole("link", { name: "Szczegóły" }).click();
-  await expect(page).toHaveURL(`/budzet?dom=${householdId}&widok=cele#budget-pool-heading`);
-  await expect(page.getByRole("heading", { name: "Wspólna pula", level: 2 })).toBeVisible();
+  // The missing plan has a direct action. The task agenda links to Zadania.
+  await month.getByRole("link", { name: "Utwórz plan" }).click();
+  await expect(page).toHaveURL(`/budzet?dom=${householdId}&widok=plan#budget-plan-heading`);
+  await expect(page.getByRole("heading", { name: "Utwórz plan", level: 2 })).toBeVisible();
   await page.goBack();
   await page.getByRole("region", { name: "Na dziś" }).getByRole("link", { name: /Wszystkie zadania/ }).click();
   await expect(page).toHaveURL(`/zadania?dom=${householdId}`);
@@ -93,23 +106,20 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
   await expect(page).toHaveURL(/\/\?dom=/);
   const main = page.getByRole("main");
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "shopping-list"]);
 
   await main.getByText("Dostosuj", { exact: true }).click();
   const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
   await expect(editor.getByRole("button", { name: "Miesiąc: w górę" })).toBeDisabled();
-  await editor.getByRole("checkbox", { name: "Wspólna pula" }).uncheck();
-  // Goals two places up; focus stays on the moved row's button, and on its other button at the top.
-  const goalsUp = editor.getByRole("button", { name: "Cele: w górę" });
-  await goalsUp.click();
-  await expect(goalsUp).toBeFocused();
-  await goalsUp.click();
-  await goalsUp.click();
-  await expect(goalsUp).toBeDisabled();
-  await expect(editor.getByRole("button", { name: "Cele: w dół" })).toBeFocused();
+  await editor.getByRole("checkbox", { name: "Cele" }).check();
+  // The shopping list moves to the top and focus stays on its remaining move button.
+  const shoppingUp = editor.getByRole("button", { name: "Lista zakupów: w górę" });
+  await shoppingUp.click();
+  await expect(shoppingUp).toBeDisabled();
+  await expect(editor.getByRole("button", { name: "Lista zakupów: w dół" })).toBeFocused();
   await editor.getByRole("button", { name: "Zapisz układ" }).click();
   await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
-  await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "goals"]);
   // Saved order stays in the editor: enabled first, hidden after them.
   await expect(editor.getByRole("checkbox")).toHaveCount(11);
   await expect(editor.getByRole("checkbox", { name: "Wspólna pula" })).not.toBeChecked();
@@ -122,14 +132,14 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await page.setViewportSize({ width: 1280, height: 900 });
 
   await page.reload();
-  await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "goals"]);
   await page.locator(".shell-sidebar").getByRole("button", { name: "Wyloguj" }).click();
   await expect(page).toHaveURL(/\/logowanie$/);
   await page.getByLabel("Adres e-mail").fill(email);
   await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Zaloguj się" }).click();
   await expect(page).toHaveURL("/");
-  await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "goals"]);
 
   // Everything hidden: only the fixed parts and a calm way back.
   await main.getByText("Dostosuj", { exact: true }).click();
@@ -145,13 +155,14 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
 
   await editor.getByRole("button", { name: "Przywróć domyślne" }).click();
   await expect(editor.getByRole("status")).toHaveText("Przywrócono domyślny układ.");
-  await expect(editor.getByRole("checkbox", { name: "Wspólna pula" })).toBeChecked();
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+  await expect(editor.getByRole("checkbox", { name: "Lista zakupów" })).toBeChecked();
+  await expect(editor.getByRole("checkbox", { name: "Cele" })).not.toBeChecked();
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "shopping-list"]);
   await page.reload();
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "shopping-list"]);
 });
 
-test("lista zakupów na pulpicie: włączenie, szybkie dopisanie i pozycje drugiego domownika", async ({ page, browser, request }) => {
+test("lista zakupów na pulpicie: domyślny skrót, szybkie dopisanie i pozycje drugiego domownika", async ({ page, browser, request }) => {
   test.setTimeout(120_000);
   await signUp(page);
   await page.goto("/gospodarstwo");
@@ -159,18 +170,7 @@ test("lista zakupów na pulpicie: włączenie, szybkie dopisanie i pozycje drugi
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
   await expect(page).toHaveURL(/\/\?dom=/);
   const householdId = new URL(page.url()).searchParams.get("dom") ?? "";
-  const main = page.getByRole("main");
-  // Off by default, so layouts saved before it stay as they were.
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals"]);
-
-  await main.getByText("Dostosuj", { exact: true }).click();
-  const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
-  await expect(editor.getByText("Co zostało do kupienia", { exact: false })).toBeVisible();
-  await editor.getByRole("checkbox", { name: "Lista zakupów" }).check();
-  await editor.getByRole("button", { name: "Zapisz układ" }).click();
-  await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
-  await editor.getByRole("button", { name: "Zamknij" }).click();
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "pool", "categories-near-limit", "goals", "shopping-list"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "shopping-list"]);
 
   const widget = page.getByRole("region", { name: "Lista zakupów" });
   await expect(widget.getByText("Lista jest pusta.")).toBeVisible();
