@@ -141,6 +141,13 @@
       "when": 1796731607543,
       "tag": "0019_meal_plan_imports",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796737201845,
+      "tag": "0020_calendar_events",
+      "breakpoints": true
     }
   ]
 }

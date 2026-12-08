@@ -1,22 +1,30 @@
 import { headers } from "next/headers";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { agendaRange, daysBetween, monthGrid, parseCalendarView, parseMonthParam, weekRangeOf, type CalendarView } from "@/modules/calendar/grid";
 import { groupByDay, parseKindsParam } from "@/modules/calendar/group";
+import { getCalendarEvent } from "@/modules/calendar/events";
 import { getCalendarSnapshot } from "@/modules/calendar/snapshot";
 import { calendarKinds, type CalendarItem, type CalendarKind } from "@/modules/calendar/types";
 import { entriesLabel, kindLabels, monthLabel, rangeLabel, dayLabel } from "../_calendar/calendar-text";
 import {
-  agendaDays, anchorForMonth, calendarHref, coveringRanges, parseDayParam, stepLocation, toggleKind, type CalendarLocation,
+  agendaDays, anchorForMonth, calendarHref, coveringRanges, newEventParam, parseDayParam, stepLocation, toggleKind,
+  type CalendarLocation,
 } from "../_calendar/calendar-url";
-import { AgendaList, Arrow, EntryLink, KindChips, KindIcon, MonthGrid, WeekColumns } from "../_calendar/calendar-views";
+import {
+  AgendaList, Arrow, Entries, KindChips, KindIcon, MonthGrid, WeekColumns, type EntryHref,
+} from "../_calendar/calendar-views";
 import { DaySheet } from "../_calendar/day-sheet";
+import { DropEventParam } from "../_calendar/drop-event-param";
+import { DeleteEvent, EventForm } from "../_calendar/event-form";
 import { RememberKinds } from "../_calendar/remember-kinds";
 import { taskDateLabel } from "../_tasks/task-dates";
 import { QuickAddTask } from "../_tasks/quick-add-task";
 import { AppShell } from "../app-shell";
+import { StrokeIcon } from "../icons";
 
 export const metadata = { title: "Kalendarz" };
 export const viewport = { viewportFit: "cover" };
@@ -26,7 +34,7 @@ const first = (value: string | string[] | undefined) => Array.isArray(value) ? v
 const viewLabels: Record<CalendarView, string> = { miesiac: "Miesiąc", tydzien: "Tydzień", agenda: "Agenda" };
 
 export default async function CalendarPage({ searchParams }: {
-  searchParams: Promise<Record<"dom" | "widok" | "miesiac" | "dzien" | "rodzaje" | "panel", string | string[] | undefined>>;
+  searchParams: Promise<Record<"dom" | "widok" | "miesiac" | "dzien" | "rodzaje" | "panel" | "wydarzenie", string | string[] | undefined>>;
 }) {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
@@ -76,6 +84,11 @@ export default async function CalendarPage({ searchParams }: {
   const allDays = [...new Set([...shown.flatMap((layout) => daysBetween(rangeOf(layout))), ...(panel ? [panel] : [])])];
   const byDay = groupByDay(items, allDays);
   const dayHref = (day: string) => href({ panel: day });
+  // Events open in their day's panel at this same address, so the view and filters stay as they are.
+  const entryHref: EntryHref = (item) => item.kind === "event" ? href({ panel: item.date, event: item.id }) : item.href;
+  const calendarBase = href({ panel: undefined });
+  const addEventHref = href({ panel: panel ?? today, event: newEventParam });
+  const sharedHousehold = household && householdAccessible ? household : undefined;
 
   const chips = calendarKinds.map((kind) => {
     const next = toggleKind(kinds, kind);
@@ -85,9 +98,9 @@ export default async function CalendarPage({ searchParams }: {
   const note = (!household || !householdAccessible) && (
     <p className="cal-note" role="note">
       {dom && !household ? "To gospodarstwo jest niedostępne. " : !household ? "" : "Nie masz już dostępu do tego gospodarstwa. "}
-      Bez gospodarstwa kalendarz pokazuje tylko Twoje prywatne zadania.{" "}
+      Bez gospodarstwa kalendarz pokazuje tylko Twoje prywatne zadania i wydarzenia.{" "}
       <Link href="/gospodarstwo">{households.length === 0 ? "Utwórz gospodarstwo" : "Przejdź do gospodarstw"}</Link>
-      {", aby widzieć też wspólne zadania, jadłospis, terminy i wydatki."}
+      {", aby widzieć też wspólne zadania i wydarzenia, jadłospis, terminy i wydatki."}
     </p>
   );
 
@@ -133,19 +146,108 @@ export default async function CalendarPage({ searchParams }: {
             ))}
           </nav>
           <KindChips chips={chips} />
+          <Link className="primary cal-add-event" href={addEventHref} scroll={false}>
+            <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Dodaj wydarzenie
+          </Link>
         </header>
         {note}
         {layout === "miesiac" && (
           <MonthGrid label={label} days={grid.days} byDay={byDay} today={today} dayHref={dayHref} />
         )}
-        {layout === "tydzien" && <WeekColumns days={days} byDay={byDay} today={today} dayHref={dayHref} />}
-        {layout === "agenda" && <AgendaList days={days} byDay={byDay} today={today} dayHref={dayHref} />}
+        {layout === "tydzien" && <WeekColumns days={days} byDay={byDay} today={today} dayHref={dayHref} entryHref={entryHref} />}
+        {layout === "agenda" && <AgendaList days={days} byDay={byDay} today={today} dayHref={dayHref} entryHref={entryHref} />}
       </div>
     );
   }
 
   const panelItems = panel ? byDay.get(panel) ?? [] : [];
   const filtered = kinds.length < calendarKinds.length;
+  const panelHref = href({ panel });
+  const backToDay = panel && (
+    <Link className="quiet plan-sheet-back cal-sheet-back" href={panelHref} scroll={false}>
+      <Arrow direction="left" />{dayLabel(panel)}
+    </Link>
+  );
+
+  // The panel shows the day's list, the add form (`?wydarzenie=nowe`) or one event's edit form (`?wydarzenie=<id>`).
+  const eventParam = panel ? first(query.wydarzenie) : undefined;
+  const editedEvent = eventParam && eventParam !== newEventParam && eventIdPattern.test(eventParam)
+    ? await getCalendarEvent(session.user.id, eventParam) : null;
+  let sheet: { title: string; subtitle: string; body: ReactNode } = { title: "", subtitle: "", body: null };
+  if (panel && eventParam === newEventParam) {
+    sheet = {
+      title: "Nowe wydarzenie",
+      subtitle: dayLabel(panel),
+      body: (
+        <>
+          {backToDay}
+          <EventForm key={`new:${panel}`} mode="create" day={panel} householdId={sharedHousehold?.id ?? ""}
+            canChooseVisibility={sharedHousehold !== undefined} defaultVisibility={sharedHousehold ? "shared" : "private"}
+            calendarBase={calendarBase} />
+        </>
+      ),
+    };
+  } else if (panel && eventParam && editedEvent) {
+    // Only the author may switch between Wspólne and Prywatne, and only for an event kept in a household.
+    const owner = editedEvent.ownerUserId === session.user.id;
+    sheet = {
+      title: editedEvent.title,
+      subtitle: [
+        dayLabel(editedEvent.day), eventTimeLabel(editedEvent.startTime, editedEvent.endTime),
+        editedEvent.visibility === "private" ? "Prywatne" : "Wspólne",
+      ].join(" · "),
+      body: (
+        <>
+          {backToDay}
+          <EventForm key={`edit:${editedEvent.id}`} mode="edit" day={editedEvent.day} event={{
+            id: editedEvent.id, householdId: editedEvent.householdId, visibility: editedEvent.visibility, day: editedEvent.day,
+            startTime: editedEvent.startTime, endTime: editedEvent.endTime, title: editedEvent.title,
+            location: editedEvent.location, note: editedEvent.note,
+          }}
+            canChooseVisibility={owner && editedEvent.householdId !== null}
+            defaultVisibility={editedEvent.visibility} calendarBase={calendarBase} />
+          <DeleteEvent id={editedEvent.id} title={editedEvent.title} />
+        </>
+      ),
+    };
+  } else if (panel) {
+    sheet = {
+      title: dayLabel(panel),
+      subtitle: panelSubtitle(panel, today, panelItems.length),
+      body: (
+        <>
+          {eventParam && (
+            // A deleted event (also right after "Tak, usuń") or one this account cannot see: the day instead.
+            <p className="plan-sheet-note" role="status">
+              <DropEventParam />Tego wydarzenia nie ma już w kalendarzu.
+            </p>
+          )}
+          {filtered && (
+            <p className="plan-sheet-note">
+              Widoczne rodzaje: {kinds.map((kind) => kindLabels[kind].toLowerCase()).join(", ")}.{" "}
+              <Link href={href({ kinds: [...calendarKinds] })} scroll={false}>Pokaż wszystkie</Link>
+            </p>
+          )}
+          {kinds.map((kind) => {
+            const group = panelItems.filter((item) => item.kind === kind);
+            if (group.length === 0) return null;
+            return <DayGroup key={kind} kind={kind} items={group} today={today} entryHref={entryHref} />;
+          })}
+          {panelItems.length === 0 && <p className="cal-empty">Nic nie zaplanowano na ten dzień.</p>}
+          <section className="cal-sheet-add" aria-labelledby="cal-add-task-heading">
+            <div className="cal-sheet-add-head">
+              <h3 id="cal-add-task-heading">Dodaj zadanie na ten dzień</h3>
+              <Link className="secondary cal-sheet-add-event" href={href({ panel, event: newEventParam })} scroll={false}>
+                <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Dodaj wydarzenie
+              </Link>
+            </div>
+            <QuickAddTask key={panel} household={sharedHousehold} plannedFor={panel}
+              defaultScope={sharedHousehold ? "household" : "personal"} label="Dodaj zadanie na ten dzień" />
+          </section>
+        </>
+      ),
+    };
+  }
 
   return (
     <AppShell module="kalendarz" userName={session.user.name} households={households} household={household}
@@ -159,25 +261,8 @@ export default async function CalendarPage({ searchParams }: {
           </>
         ) : screen(view, false)}
         {panel && (
-          <DaySheet key={panel} day={panel} title={dayLabel(panel)} closeHref={href({ panel: undefined })}
-            subtitle={panelSubtitle(panel, today, panelItems.length)}>
-            {filtered && (
-              <p className="plan-sheet-note">
-                Widoczne rodzaje: {kinds.map((kind) => kindLabels[kind].toLowerCase()).join(", ")}.{" "}
-                <Link href={href({ kinds: [...calendarKinds] })} scroll={false}>Pokaż wszystkie</Link>
-              </p>
-            )}
-            {kinds.map((kind) => {
-              const group = panelItems.filter((item) => item.kind === kind);
-              if (group.length === 0) return null;
-              return <DayGroup key={kind} kind={kind} items={group} today={today} />;
-            })}
-            {panelItems.length === 0 && <p className="cal-empty">Nic nie zaplanowano na ten dzień.</p>}
-            <section className="cal-sheet-add" aria-labelledby="cal-add-task-heading">
-              <h3 id="cal-add-task-heading">Dodaj zadanie na ten dzień</h3>
-              <QuickAddTask key={panel} household={household && householdAccessible ? household : undefined} plannedFor={panel}
-                defaultScope={household && householdAccessible ? "household" : "personal"} label="Dodaj zadanie na ten dzień" />
-            </section>
+          <DaySheet key={panel} day={panel} title={sheet.title} closeHref={href({ panel: undefined })} subtitle={sheet.subtitle}>
+            {sheet.body}
           </DaySheet>
         )}
       </main>
@@ -192,14 +277,23 @@ function panelSubtitle(day: string, today: string, count: number) {
   return ["wczoraj", "dziś", "jutro"].includes(relative) ? `${relative} · ${counted}` : counted;
 }
 
-function DayGroup({ kind, items, today }: { kind: CalendarKind; items: CalendarItem[]; today: string }) {
+/** Event ids are UUIDs; anything else never reaches the database. */
+const eventIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** "14:30–15:15", "14:30" or "cały dzień". */
+function eventTimeLabel(start: string | null, end: string | null) {
+  if (!start) return "cały dzień";
+  return end ? `${start.slice(0, 5)}–${end.slice(0, 5)}` : start.slice(0, 5);
+}
+
+function DayGroup({ kind, items, today, entryHref }: {
+  kind: CalendarKind; items: CalendarItem[]; today: string; entryHref: EntryHref;
+}) {
   const id = `cal-group-${kind}`;
   return (
     <section className="cal-group" data-kind={kind} aria-labelledby={id}>
       <h3 id={id}><span className="cal-group-icon" aria-hidden="true"><KindIcon kind={kind} size={16} /></span>{kindLabels[kind]}</h3>
-      <ul className="cal-entries">
-        {items.map((item) => <li key={`${item.kind}:${item.id}`}><EntryLink item={item} today={today} /></li>)}
-      </ul>
+      <Entries items={items} today={today} entryHref={entryHref} />
     </section>
   );
 }

@@ -28,11 +28,13 @@ Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Z
 
 ## Kalendarz
 
-Kalendarz pod adresem `/kalendarz` (w menu zaraz po Pulpicie) zbiera w jednym miejscu to, co przypada na dany dzień: zadania z zaplanowanym dniem, dania z jadłospisu, terminy ważności z zapasów i dzienne sumy wydatków. Nie przechowuje własnej kopii danych, tylko czyta je z modułów, więc każda zmiana w Zadaniach, Jadłospisie, Zapasach, Przepisach czy Budżecie od razu jest w kalendarzu. Prywatne zadania widzi tylko ich właściciel. Bez gospodarstwa kalendarz pokazuje same prywatne zadania i notkę z odnośnikiem do `/gospodarstwo`.
+Kalendarz pod adresem `/kalendarz` (w menu zaraz po Pulpicie) zbiera w jednym miejscu to, co przypada na dany dzień: zadania z zaplanowanym dniem, dania z jadłospisu, terminy ważności z zapasów i dzienne sumy wydatków. Nie przechowuje własnej kopii danych, tylko czyta je z modułów, więc każda zmiana w Zadaniach, Jadłospisie, Zapasach, Przepisach czy Budżecie od razu jest w kalendarzu. Prywatne zadania widzi tylko ich właściciel. Bez gospodarstwa kalendarz pokazuje same prywatne zadania i wydarzenia oraz notkę z odnośnikiem do `/gospodarstwo`.
+
+Kalendarz ma też własne wydarzenia, np. „Dentysta 14:30–15:15”. Wydarzenie ma dzień, opcjonalnie godzinę początku i końca (czas lokalny, bez strefy; bez godzin to wydarzenie na cały dzień), tytuł, miejsce i notatkę. „Wspólne” należy do gospodarstwa: widzą je i mogą edytować wszyscy aktywni domownicy. „Prywatne” widzi i zmienia tylko autor. W gospodarstwie domyślne jest „Wspólne”, bez gospodarstwa jedyną możliwością jest „Prywatne”. Wydarzenie dodaje się przyciskiem „Dodaj wydarzenie” w nagłówku (na dziś albo na otwarty dzień) lub z panelu dnia. Kliknięcie wydarzenia otwiera w panelu formularz edycji z usuwaniem (z potwierdzeniem). W dniu wydarzenia z godziną stoją pierwsze, według godziny, po nich całodniowe, a dalej zadania i reszta wpisów. Wydarzenia nie powtarzają się i nie mają przypomnień.
 
 Widoki to Miesiąc (siatka sześciu tygodni od poniedziałku), Tydzień (siedem kolumn, na węższym ekranie dni jeden pod drugim) i Agenda (najbliższe 14 dni, kolejne puste dni zwinięte w jedną linię „Brak wpisów”). Bez wybranego widoku szeroki ekran pokazuje miesiąc, a telefon agendę; na telefonie miesiąc to siatka numerów dni z kropkami w barwach rodzajów. Strzałki przechodzą o miesiąc, tydzień albo 14 dni, „Dziś” wraca do bieżącego okresu. Pastylki Wydarzenia, Zadania, Jadłospis, Terminy i Wydatki włączają i wyłączają rodzaje wpisów. Wybrany filtr jest w adresie i przeglądarka go zapamiętuje.
 
-Kliknięcie dnia otwiera panel dnia: wszystkie wpisy pogrupowane według rodzaju, każdy z odnośnikiem do miejsca, z którego pochodzi (Zadania, przepis albo tydzień jadłospisu, Zapasy, wydatki miesiąca w Budżecie), oraz formularz „Dodaj zadanie na ten dzień” z wpisaną datą (w gospodarstwie domyślnie jako wspólne). Cały stan ekranu jest w adresie: `?widok=miesiac|tydzien|agenda`, `?miesiac=2026-12`, `?dzien=2026-12-08` (tydzień i początek agendy), `?rodzaje=task,meal` i `?panel=2026-12-08` (otwarty dzień), więc odnośniki, odświeżenie i przycisk „Wstecz” wracają do tego samego widoku. Wszystko działa też bez JavaScriptu.
+Kliknięcie dnia otwiera panel dnia: wszystkie wpisy pogrupowane według rodzaju, każdy z odnośnikiem do miejsca, z którego pochodzi (Zadania, przepis albo tydzień jadłospisu, Zapasy, wydatki miesiąca w Budżecie), oraz formularz „Dodaj zadanie na ten dzień” z wpisaną datą (w gospodarstwie domyślnie jako wspólne) i przycisk „Dodaj wydarzenie”. Cały stan ekranu jest w adresie: `?widok=miesiac|tydzien|agenda`, `?miesiac=2026-12`, `?dzien=2026-12-08` (tydzień i początek agendy), `?rodzaje=task,meal`, `?panel=2026-12-08` (otwarty dzień) i `?wydarzenie=nowe` albo `?wydarzenie=<id>` (formularz wydarzenia w panelu), więc odnośniki, odświeżenie i przycisk „Wstecz” wracają do tego samego widoku. Wszystko działa też bez JavaScriptu.
 
 ## Zadania
 
@@ -167,10 +169,11 @@ Lista zakupów z jadłospisu odejmuje już ilości z zapasów (opis wyżej). Do 
 
 ### Kalendarz
 
-Kalendarz z zadaniami, jadłospisem, terminami i wydatkami jest gotowy (opis wyżej). Zostaje:
+Kalendarz z własnymi wydarzeniami, zadaniami, jadłospisem, terminami i wydatkami jest gotowy (opis wyżej). Zostaje:
 
-- Wydarzenia z godziną (np. „dentysta 14:30”) we własnej tabeli, z dodawaniem z panelu dnia. Pastylka „Wydarzenia” już jest w filtrze. To następny krok (PR 3).
-- Integracja z Google Calendar, później: prostszy wariant to subskrybowany kanał ICS tylko do odczytu, pełna synchronizacja jest znacznie bardziej złożona.
+- Kanał ICS albo integracja z Google Calendar: prostszy wariant to subskrybowany kanał ICS tylko do odczytu, pełna synchronizacja jest znacznie bardziej złożona.
+- Wydarzenia cykliczne (np. co tydzień, co miesiąc).
+- Przypomnienia o wydarzeniach.
 
 ## Weryfikacja
 

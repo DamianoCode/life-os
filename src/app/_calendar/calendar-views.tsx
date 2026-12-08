@@ -23,6 +23,15 @@ export function KindIcon({ kind, size = 16 }: { kind: CalendarKind; size?: numbe
   return <StrokeIcon size={size}>{kindPaths[kind]}</StrokeIcon>;
 }
 
+/** A small padlock for private events. */
+export function LockIcon({ size = 14 }: { size?: number }) {
+  return <StrokeIcon size={size}><path d="M6.5 10.5h11v9h-11zM9 10.5V8a3 3 0 0 1 6 0v2.5" /></StrokeIcon>;
+}
+
+/** Where an entry leads; the calendar passes its own for events, so the open view and filters are kept. */
+export type EntryHref = (item: CalendarItem) => string;
+const ownHref: EntryHref = (item) => item.href;
+
 /** Expiry items take the /zapasy tone of their date: past, within three days, within a week. */
 const toneOf = (item: CalendarItem, today: string) => item.kind === "expiry" ? expiryTone(expiryStatus(item.date, today)) : undefined;
 
@@ -33,6 +42,7 @@ function Chip({ item, today }: { item: CalendarItem; today: string }) {
       data-tone={toneOf(item, today)}>
       <span className="cal-dot" aria-hidden="true" />
       <span className="cal-chip-text">{chipText(item)}</span>
+      {item.kind === "event" && item.private && <span className="cal-chip-lock"><LockIcon size={12} /><span className="sr-only"> (prywatne)</span></span>}
       {item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}
     </span>
   );
@@ -56,26 +66,35 @@ export function entryMeta(item: CalendarItem, today: string): string | null {
   }
 }
 
-/** One entry as a link to where it lives (the task list, the recipe or week, the pantry, the month's expenses). */
-export function EntryLink({ item, today }: { item: CalendarItem; today: string }) {
+/**
+ * One entry as a link to where it lives (the task list, the recipe or week, the pantry, the month's expenses,
+ * an event's edit form in the day panel). Private events add a padlock and "Prywatne" to the second line.
+ */
+export function EntryLink({ item, today, href = ownHref }: { item: CalendarItem; today: string; href?: EntryHref }) {
   const meta = entryMeta(item, today);
+  const locked = item.kind === "event" && item.private;
   const title = item.kind === "expenses" ? `Wydatki ${formatExpenseTotal(item.totalMinor)}` : item.title;
   return (
-    <Link className="cal-entry" href={item.href} data-kind={item.kind}
+    <Link className="cal-entry" href={href(item)} data-kind={item.kind}
       data-done={(item.kind === "task" && item.done) || undefined} data-tone={toneOf(item, today)}>
       <span className="cal-entry-icon" aria-hidden="true"><KindIcon kind={item.kind} /></span>
       <span className="cal-entry-text">
         <span className="cal-entry-title">{title}{item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}</span>
-        {meta && <span className="cal-entry-meta">{meta}</span>}
+        {(meta || locked) && (
+          <span className="cal-entry-meta">
+            {meta}
+            {locked && <>{meta && " · "}<span className="cal-private"><LockIcon size={13} />Prywatne</span></>}
+          </span>
+        )}
       </span>
     </Link>
   );
 }
 
-function Entries({ items, today }: { items: readonly CalendarItem[]; today: string }) {
+export function Entries({ items, today, entryHref }: { items: readonly CalendarItem[]; today: string; entryHref?: EntryHref }) {
   return (
     <ul className="cal-entries">
-      {items.map((item) => <li key={`${item.kind}:${item.id}`}><EntryLink item={item} today={today} /></li>)}
+      {items.map((item) => <li key={`${item.kind}:${item.id}`}><EntryLink item={item} today={today} href={entryHref} /></li>)}
     </ul>
   );
 }
@@ -131,11 +150,12 @@ export function MonthGrid({ label, days, byDay, today, dayHref }: {
 }
 
 /** Seven days side by side (stacked on narrow screens), every entry listed. */
-export function WeekColumns({ days, byDay, today, dayHref }: {
+export function WeekColumns({ days, byDay, today, dayHref, entryHref }: {
   days: readonly string[];
   byDay: ReadonlyMap<string, CalendarItem[]>;
   today: string;
   dayHref: (day: string) => string;
+  entryHref?: EntryHref;
 }) {
   return (
     <ol className="cal-week">
@@ -149,7 +169,7 @@ export function WeekColumns({ days, byDay, today, dayHref }: {
                 <small>{shortWeekdayLabel(date)}</small><span>{dayNumber(date)}</span>
               </Link>
             </h3>
-            {items.length > 0 ? <Entries items={items} today={today} /> : <p className="cal-empty">Brak wpisów</p>}
+            {items.length > 0 ? <Entries items={items} today={today} entryHref={entryHref} /> : <p className="cal-empty">Brak wpisów</p>}
           </li>
         );
       })}
@@ -158,11 +178,12 @@ export function WeekColumns({ days, byDay, today, dayHref }: {
 }
 
 /** Days with entries as headed groups; each run of empty days folds into one muted line. */
-export function AgendaList({ days, byDay, today, dayHref }: {
+export function AgendaList({ days, byDay, today, dayHref, entryHref }: {
   days: readonly string[];
   byDay: ReadonlyMap<string, CalendarItem[]>;
   today: string;
   dayHref: (day: string) => string;
+  entryHref?: EntryHref;
 }) {
   const rows: ({ kind: "day"; date: string; items: CalendarItem[] } | { kind: "empty"; days: string[] })[] = [];
   for (const date of days) {
@@ -182,7 +203,7 @@ export function AgendaList({ days, byDay, today, dayHref }: {
               {dayLabel(row.date)}{row.date === today && <span className="cal-today-badge">dziś</span>}
             </Link>
           </h3>
-          <Entries items={row.items} today={today} />
+          <Entries items={row.items} today={today} entryHref={entryHref} />
         </li>
       ) : (
         <li key={row.days[0]} className="cal-agenda-empty" data-date={row.days[0]}>
