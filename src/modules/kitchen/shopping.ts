@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
 import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
@@ -21,7 +21,7 @@ export function listShoppingItems(userId: string, householdId: string) {
   });
 }
 
-function lockShoppingList(tx: AppTransaction, householdId: string) {
+export function lockShoppingList(tx: AppTransaction, householdId: string) {
   // The household lock also covers the empty list, where there are no rows to lock yet.
   return tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('kitchen-shopping:' || ${householdId}, 0))`);
 }
@@ -29,13 +29,14 @@ function lockShoppingList(tx: AppTransaction, householdId: string) {
 async function mergeShoppingItems(
   tx: AppTransaction, userId: string, householdId: string, incoming: ShoppingItemInput[], recipeId?: string,
 ) {
+  // A transferred row represents stock already counted, even if someone unchecks it later.
   const existing = await tx.select({
     id: shoppingListItems.id,
     name: shoppingListItems.name,
     quantity: shoppingListItems.quantity,
     unit: shoppingListItems.unit,
     checked: shoppingListItems.checked,
-  }).from(shoppingListItems).where(eq(shoppingListItems.householdId, householdId))
+  }).from(shoppingListItems).where(and(eq(shoppingListItems.householdId, householdId), isNull(shoppingListItems.transferredAt)))
     .orderBy(asc(shoppingListItems.createdAt), asc(shoppingListItems.id)).for("update");
   const { updates, inserts } = mergeIntoList(existing, incoming);
   const quantitySchema = shoppingItemInputSchema.shape.quantity;
@@ -116,6 +117,8 @@ export function setShoppingItemChecked(userId: string, itemId: string, checked: 
     const [updated] = await tx.update(shoppingListItems).set({
       checked,
       checkedAt: checked ? sql`coalesce(${shoppingListItems.checkedAt}, now())` : null,
+      // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry once more.
+      ...(checked ? {} : { transferredAt: null }),
       updatedAt: sql`now()`,
     }).where(eq(shoppingListItems.id, itemId)).returning({ id: shoppingListItems.id });
     if (!updated) throw new KitchenAccessError();
@@ -142,6 +145,7 @@ export function deleteShoppingItem(userId: string, itemId: string): Promise<void
 export function clearCheckedItems(userId: string, householdId: string): Promise<number> {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
+    await lockShoppingList(tx, householdId);
     const result = await tx.delete(shoppingListItems)
       .where(and(eq(shoppingListItems.householdId, householdId), eq(shoppingListItems.checked, true)));
     return result.rowCount ?? 0;

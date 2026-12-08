@@ -23,6 +23,16 @@ export const pantryAddInputSchema = z.strictObject({
 
 export const pantryAddItemsSchema = z.array(pantryAddInputSchema);
 
+const shoppingTransferItemSchema = pantryAddInputSchema.omit({ name: true }).extend({
+  shoppingItemId: z.uuid().transform((id) => id.toLowerCase()),
+});
+
+export const transferShoppingToPantrySchema = z.strictObject({
+  requestKey: z.uuid(),
+  items: z.array(shoppingTransferItemSchema).min(1)
+    .refine((items) => new Set(items.map(({ shoppingItemId }) => shoppingItemId)).size === items.length),
+});
+
 export const adjustPantryProductSchema = z.strictObject({
   name,
   unit,
@@ -50,3 +60,4 @@ export type PantryAddInput = z.output<typeof pantryAddInputSchema>;
 export type AdjustPantryProductInput = z.input<typeof adjustPantryProductSchema>;
 export type UpdatePantryItemInput = z.input<typeof updatePantryItemSchema>;
 export type SavePantryReviewInput = z.input<typeof savePantryReviewSchema>;
+export type TransferShoppingToPantryInput = z.input<typeof transferShoppingToPantrySchema>;

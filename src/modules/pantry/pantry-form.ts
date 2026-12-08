@@ -4,7 +4,7 @@ import { householdIdSchema, normalizeQuantityInput, shoppingItemInputSchema } fr
 import { stepFor } from "./consumption";
 import {
   adjustPantryProductSchema, pantryAddInputSchema, pantryAddItemsSchema, pantryQuantitySchema,
-  savePantryReviewSchema, updatePantryItemSchema, type PantryAddInput,
+  savePantryReviewSchema, transferShoppingToPantrySchema, updatePantryItemSchema, type PantryAddInput,
 } from "./validation";
 
 const itemIdSchema = z.uuid().transform((id) => id.toLowerCase());
@@ -40,6 +40,7 @@ const reviewAdditionsSchema = z.string().trim().pipe(z.union([
   z.string().transform((text) => readPantryAdditions(text, null)).pipe(pantryAddItemsSchema.min(1)),
 ]));
 const reviewInputSchema = savePantryReviewSchema.extend({ householdId: householdIdSchema });
+const transferFormSchema = transferShoppingToPantrySchema.extend({ householdId: householdIdSchema });
 const reviewFormSchema = z.object({
   householdId: householdIdSchema,
   requestKey: savePantryReviewSchema.shape.requestKey,
@@ -112,6 +113,25 @@ export function parsePantryReviewForm(form: FormData) {
 
 export function parsePantryItemId(form: FormData) {
   return itemIdSchema.safeParse(form.get("id"));
+}
+
+export function parsePantryTransferForm(form: FormData) {
+  const items = [...form.entries()].flatMap(([key, value]) => {
+    if (!key.startsWith("sel_") || value !== "on") return [];
+    const shoppingItemId = key.slice(4);
+    return [{
+      shoppingItemId,
+      quantity: normalizeQuantityInput(form.get(`q_${shoppingItemId}`)),
+      unit: blankToNull(form.get(`unit_${shoppingItemId}`)),
+      expiresOn: blankToNull(form.get(`exp_${shoppingItemId}`)),
+      location: blankToNull(form.get(`loc_${shoppingItemId}`)) ?? undefined,
+    }];
+  });
+  return transferFormSchema.safeParse({
+    householdId: form.get("householdId"),
+    requestKey: form.get("requestKey"),
+    items,
+  });
 }
 
 export function parsePantryToShoppingForm(form: FormData) {

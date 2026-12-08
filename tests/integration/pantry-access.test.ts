@@ -5,14 +5,17 @@ import { headers } from "next/headers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
-import { addShoppingItems, listShoppingItems, setShoppingItemChecked } from "../../src/modules/kitchen/shopping";
 import {
-  addPantryTextAction, addPantryToShoppingAction, savePantryReviewAction, updatePantryItemAction,
+  addShoppingItems, clearCheckedItems, deleteShoppingItem, listShoppingItems, setShoppingItemChecked,
+} from "../../src/modules/kitchen/shopping";
+import {
+  addPantryTextAction, addPantryToShoppingAction, savePantryReviewAction, transferToPantryAction, updatePantryItemAction,
 } from "../../src/modules/pantry/actions";
 import {
   addPantryItems, adjustPantryProduct, deletePantryItem, listPantryItems, PantryAccessError, PantryConflictError,
   PantryNotFoundError, savePantryReview, updatePantryItem,
 } from "../../src/modules/pantry/service";
+import { transferShoppingToPantry } from "../../src/modules/pantry/transfer";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
@@ -377,6 +380,160 @@ describe("household pantry access and stock", () => {
     ]);
     expect(results.map(({ shortfall }) => shortfall).sort()).toEqual([0, 1]);
     expect(await batches(owner.id, "Awokado")).toMatchObject([{ quantity: 0 }]);
+  });
+
+  describe("shopping transfer", () => {
+    async function shoppingItem(userId: string, householdId: string, name: string, checked = true) {
+      await addShoppingItems(userId, householdId, [{ name, quantity: null, unit: null }]);
+      const item = (await listShoppingItems(userId, householdId)).find((row) => row.name === name);
+      if (!item) throw new Error("Missing test shopping item");
+      if (checked) await setShoppingItemChecked(userId, item.id, true);
+      return item.id;
+    }
+
+    const selection = (shoppingItemId: string) => ({ shoppingItemId, quantity: 2, unit: null, expiresOn: null });
+    const operation = (...shoppingItemIds: string[]) => ({ requestKey: randomUUID(), items: shoppingItemIds.map(selection) });
+
+    it("adds the corrected amount, marks the shopping row, and replays after the row is gone", async () => {
+      const name = "Mleko kozie";
+      const id = await shoppingItem(owner.id, home, name);
+      const { requestKey } = operation(id);
+      const input = form({
+        householdId: home, requestKey, [`sel_${id}`]: "on", [`q_${id}`]: "0,75",
+        [`unit_${id}`]: "l", [`exp_${id}`]: "2028-02-29", [`loc_${id}`]: "",
+      });
+
+      vi.mocked(headers).mockResolvedValueOnce(member.headers);
+      vi.mocked(revalidatePath).mockClear();
+      const result = await transferToPantryAction({ requestKey }, input);
+      expect(result).toEqual({ notice: "Przeniesiono 1 pozycję do zapasów.", requestKey: expect.any(String) });
+      expect(result.requestKey).not.toBe(requestKey);
+      expect(vi.mocked(revalidatePath).mock.calls.flat()).toEqual(["/zakupy", "/zapasy", "/zapasy/przeglad", "/"]);
+      expect(await batches(owner.id, name)).toMatchObject([
+        { quantity: 0.75, unit: "l", expiresOn: "2028-02-29", location: "lodowka", addedByUserId: member.id },
+      ]);
+      expect(await listShoppingItems(owner.id, home)).toContainEqual(expect.objectContaining({
+        id, checked: true, transferredAt: expect.any(Date), quantity: null, unit: null,
+      }));
+      await expect(queryAsUser(owner.id, "select kind from pantry_operations where request_key = $1", [requestKey]))
+        .resolves.toMatchObject({ rows: [{ kind: "transfer" }] });
+
+      const [batch] = await batches(owner.id, name);
+      await deleteShoppingItem(owner.id, id);
+      vi.mocked(headers).mockResolvedValueOnce(member.headers);
+      const replay = await transferToPantryAction(result, input);
+      expect(replay).toEqual({ notice: "To przeniesienie było już zapisane.", requestKey: expect.any(String) });
+      expect(replay.requestKey).not.toBe(result.requestKey);
+      expect(await batches(owner.id, name)).toEqual([batch]);
+    });
+
+    it("skips a previously transferred row and merges a new row into an equal batch", async () => {
+      const name = "Kakao naturalne";
+      const firstId = await shoppingItem(owner.id, home, name);
+      const { requestKey, items } = operation(firstId);
+      const stock = { quantity: 1.5, unit: "kg", expiresOn: "2029-03-01", location: "inne" } as const;
+      await expect(transferShoppingToPantry(owner.id, home, { requestKey, items: [{ ...items[0], ...stock }] }))
+        .resolves.toEqual({ added: 1, skipped: 0, replayed: false });
+      const [batch] = await batches(owner.id, name);
+      // The checked first row does not absorb the new one, so both rows exist side by side.
+      const newId = await shoppingItem(owner.id, home, "kakao naturalne");
+      const firstTimestamp = (await listShoppingItems(owner.id, home)).find(({ id }) => id === firstId)?.transferredAt;
+      await expect(transferShoppingToPantry(member.id, home, {
+        requestKey: randomUUID(),
+        items: [selection(firstId), { ...selection(newId), ...stock, quantity: 2, location: "szafka" }],
+      })).resolves.toEqual({ added: 1, skipped: 1, replayed: false });
+      expect(await listShoppingItems(owner.id, home)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: firstId, transferredAt: firstTimestamp }),
+        expect.objectContaining({ id: newId, transferredAt: expect.any(Date) }),
+      ]));
+      expect(await batches(owner.id, name)).toMatchObject([{ ...stock, id: batch.id, quantity: 3.5, revision: 1 }]);
+    });
+
+    it("un-ticking a transferred row makes it transferable again", async () => {
+      const name = "Herbata zielona";
+      const id = await shoppingItem(owner.id, home, name);
+      await transferShoppingToPantry(owner.id, home, operation(id));
+      await setShoppingItemChecked(owner.id, id, false);
+      expect(await listShoppingItems(owner.id, home)).toContainEqual(expect.objectContaining({ id, transferredAt: null }));
+      await setShoppingItemChecked(owner.id, id, true);
+      await expect(transferShoppingToPantry(owner.id, home, operation(id)))
+        .resolves.toEqual({ added: 1, skipped: 0, replayed: false });
+    });
+
+    it("rejects a request key already claimed by another household", async () => {
+      const otherId = await shoppingItem(stranger.id, otherHome, "Kawa");
+      const input = operation(otherId);
+      await transferShoppingToPantry(stranger.id, otherHome, input);
+      const id = await shoppingItem(owner.id, home, "Kawa zbożowa");
+      await expect(transferShoppingToPantry(owner.id, home, { ...input, items: [selection(id)] }))
+        .rejects.toBeInstanceOf(PantryAccessError);
+      expect(await batches(owner.id, "Kawa zbożowa")).toEqual([]);
+      expect(await listShoppingItems(owner.id, home)).toContainEqual(expect.objectContaining({ id, transferredAt: null }));
+    });
+
+    it("rejects unchecked and cross-household rows atomically and allows retry with the same key", async () => {
+      const name = "Owsianka";
+      const id = await shoppingItem(owner.id, home, name);
+      const uncheckedId = await shoppingItem(owner.id, home, "Suszone śliwki", false);
+      const secondHome = await household(owner);
+      const crossHouseholdId = await shoppingItem(owner.id, secondHome, "Mandarynki");
+      const { requestKey } = operation(id);
+
+      for (const invalidId of [uncheckedId, crossHouseholdId]) {
+        await expect(transferShoppingToPantry(owner.id, home, { requestKey, items: [selection(id), selection(invalidId)] }))
+          .rejects.toBeInstanceOf(PantryAccessError);
+        expect(await batches(owner.id, name)).toEqual([]);
+        expect(await listShoppingItems(owner.id, home)).toContainEqual(expect.objectContaining({ id, transferredAt: null }));
+      }
+
+      await expect(transferShoppingToPantry(owner.id, home, { requestKey, items: [selection(id)] }))
+        .resolves.toEqual({ added: 1, skipped: 0, replayed: false });
+    });
+
+    it("rolls back a stock overflow and keeps the action key through validation errors", async () => {
+      const name = "Otręby";
+      await addPantryItems(owner.id, home, [{ name, quantity: 9_999_999, unit: null, expiresOn: null }]);
+      const id = await shoppingItem(owner.id, home, name);
+      const { requestKey } = operation(id);
+      const input = form({ householdId: home, requestKey, [`sel_${id}`]: "on", [`q_${id}`]: "0" });
+      vi.mocked(revalidatePath).mockClear();
+      vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+      await expect(transferToPantryAction({ requestKey }, input)).resolves.toEqual({ error: expect.any(String), requestKey });
+      input.set(`q_${id}`, "1");
+      vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+      await expect(transferToPantryAction({ requestKey }, input))
+        .resolves.toEqual({ error: "Łączna ilość produktu jest za duża.", requestKey });
+      expect(await batches(owner.id, name)).toMatchObject([{ quantity: 9_999_999, revision: 0 }]);
+      expect(await listShoppingItems(owner.id, home)).toContainEqual(expect.objectContaining({ id, transferredAt: null }));
+      expect(revalidatePath).not.toHaveBeenCalled();
+
+      input.set(`q_${id}`, "0,5");
+      vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+      await expect(transferToPantryAction({ requestKey }, input)).resolves.toMatchObject({
+        notice: "Przeniesiono 1 pozycję do zapasów.",
+      });
+    });
+
+    it("serialises transfer and clearing the same checked rows without partial stock or a deadlock", async () => {
+      const raceHome = await household(owner);
+      const ids = await Promise.all([
+        shoppingItem(owner.id, raceHome, "Kalafior"), shoppingItem(owner.id, raceHome, "Brokuł"),
+      ]);
+      const [transfer, clear] = await Promise.allSettled([
+        transferShoppingToPantry(owner.id, raceHome, operation(...ids)), clearCheckedItems(owner.id, raceHome),
+      ]);
+
+      expect(clear).toEqual({ status: "fulfilled", value: 2 });
+      expect(await listShoppingItems(owner.id, raceHome)).toEqual([]);
+      const stock = await listPantryItems(owner.id, raceHome);
+      if (transfer.status === "fulfilled") {
+        expect(transfer.value).toEqual({ added: 2, skipped: 0, replayed: false });
+        expect(stock).toMatchObject([{ name: "Brokuł", quantity: 2 }, { name: "Kalafior", quantity: 2 }]);
+      } else {
+        expect(transfer.reason).toBeInstanceOf(PantryAccessError);
+        expect(stock).toEqual([]);
+      }
+    });
   });
 
   async function expectDenied(userId: string) {

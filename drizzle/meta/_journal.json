@@ -120,6 +120,13 @@
       "when": 1796717593977,
       "tag": "0016_pantry_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796719628240,
+      "tag": "0017_shopping_transferred_at",
+      "breakpoints": true
     }
   ]
 }
