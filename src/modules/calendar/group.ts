@@ -39,7 +39,15 @@ function withinRank(left: CalendarItem, right: CalendarItem): number {
 
 /** Sorts one day's items into display order (see `dayRank`); tasks keep their input order within open/done. */
 export function sortDayItems(items: readonly CalendarItem[]): CalendarItem[] {
-  return [...items].sort((left, right) => dayRank(left) - dayRank(right) || withinRank(left, right));
+  return [...items].sort(compareDayItems);
+}
+
+function compareDayItems(left: CalendarItem, right: CalendarItem): number {
+  return dayRank(left) - dayRank(right) || withinRank(left, right);
+}
+
+export function sortCalendarItems<T extends CalendarItem>(items: readonly T[]): T[] {
+  return [...items].sort((left, right) => left.date.localeCompare(right.date) || compareDayItems(left, right));
 }
 
 /**

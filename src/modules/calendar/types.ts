@@ -2,6 +2,7 @@ import type { IngredientUnit } from "../kitchen/vocabulary";
 import type { MealSlot } from "../meal-plan/vocabulary";
 export const calendarKinds = ["event", "task", "meal", "expiry", "expenses"] as const;
 export type CalendarKind = (typeof calendarKinds)[number];
+export const calendarEventVisibilities = ["shared", "private"] as const;
 type Base = { id: string; date: string; time: string | null; title: string; href: string; private: boolean };
 export type CalendarItem =
   | (Base & { kind: "task"; done: boolean; shared: boolean; assigneeName: string | null })
