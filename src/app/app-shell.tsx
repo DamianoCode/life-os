@@ -10,6 +10,7 @@ const modules: { id: ModuleId; label: string; href: (household?: Household) => s
   { id: "zadania", label: "Zadania", href: (household) => household ? `/zadania?dom=${encodeURIComponent(household.id)}` : "/zadania" },
   { id: "budzet", label: "Budżet", href: (household) => household ? `/budzet?dom=${encodeURIComponent(household.id)}` : "/budzet" },
   { id: "przepisy", label: "Przepisy", href: (household) => household ? `/przepisy?dom=${encodeURIComponent(household.id)}` : "/przepisy" },
+  { id: "jadlospis", label: "Jadłospis", href: (household) => household ? `/jadlospis?dom=${encodeURIComponent(household.id)}` : "/jadlospis" },
   { id: "zakupy", label: "Zakupy", href: (household) => household ? `/zakupy?dom=${encodeURIComponent(household.id)}` : "/zakupy" },
   { id: "zapasy", label: "Zapasy", href: (household) => household ? `/zapasy?dom=${encodeURIComponent(household.id)}` : "/zapasy" },
 ];

@@ -1,0 +1,95 @@
+import Link from "next/link";
+import { listRecipes } from "@/modules/kitchen/recipes";
+import { getMealPlanSnapshot } from "@/modules/meal-plan/snapshot";
+import { parseWeekParam, shiftWeek, weekDays, weekOf } from "@/modules/meal-plan/week";
+import { todayInWarsaw } from "@/lib/warsaw-date";
+import { MealPlanBoard } from "../_meal-plan/plan-board";
+import { weekLabel } from "../_meal-plan/plan-text";
+import { recipeSession, type Household } from "../_recipes/recipe-page";
+import { AutoRefresh } from "../_shopping/auto-refresh";
+import { AppShell } from "../app-shell";
+import { ModuleIcon, StrokeIcon } from "../icons";
+
+export const metadata = { title: "Jadłospis" };
+export const viewport = { viewportFit: "cover" };
+
+const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
+const planHref = (household: Household, week?: string) =>
+  `/jadlospis?dom=${encodeURIComponent(household.id)}${week ? `&tydzien=${week}` : ""}`;
+
+function Arrow({ direction }: { direction: "left" | "right" }) {
+  return <StrokeIcon size={20}><path d={direction === "left" ? "m14.5 6-6 6 6 6" : "m9.5 6 6 6-6 6"} /></StrokeIcon>;
+}
+
+export default async function MealPlanPage({ searchParams }: {
+  searchParams: Promise<{ dom?: string | string[]; tydzien?: string | string[] }>;
+}) {
+  const { user, households } = await recipeSession();
+  const query = await searchParams;
+  const dom = first(query.dom);
+  const household = dom ? households.find(({ id }) => id === dom) : households[0];
+  const today = todayInWarsaw();
+  const requested = first(query.tydzien);
+  const week = parseWeekParam(requested, today);
+  const thisWeek = weekOf(today);
+  const [snapshot, recipes] = household ? await Promise.all([
+    getMealPlanSnapshot(user.id, household.id, week),
+    listRecipes(user.id, household.id),
+  ]) : [null, []];
+  const days = snapshot?.days ?? weekDays(week);
+  const label = weekLabel(days);
+
+  const heading = (
+    <>
+      <div className="page-title">
+        <h1>Jadłospis</h1>
+        {household && <p>{household.name}</p>}
+      </div>
+      {household && (
+        <nav className="plan-week-nav" aria-label="Tydzień jadłospisu">
+          <Link className="month-nav-step" href={planHref(household, shiftWeek(week, -1))}
+            aria-label={`Poprzedni tydzień: ${weekLabel(weekDays(shiftWeek(week, -1)))}`}><Arrow direction="left" /></Link>
+          <p className="plan-week-label" aria-live="polite">{label}</p>
+          <Link className="month-nav-step" href={planHref(household, shiftWeek(week, 1))}
+            aria-label={`Następny tydzień: ${weekLabel(weekDays(shiftWeek(week, 1)))}`}><Arrow direction="right" /></Link>
+        </nav>
+      )}
+      {household && (
+        <Link className="secondary plan-this-week" href={planHref(household)} aria-current={week === thisWeek ? "date" : undefined}>
+          Ten tydzień
+        </Link>
+      )}
+      {requested && requested !== week && <p className="form-error plan-header-note">Nieprawidłowy tydzień. Wyświetlam bieżący.</p>}
+      {dom && !household && <p className="form-error plan-header-note">To gospodarstwo jest niedostępne.</p>}
+    </>
+  );
+
+  return (
+    <AppShell module="jadlospis" userName={user.name} households={households} household={household}
+      householdHref={(item) => planHref(item, week === thisWeek ? undefined : week)}>
+      <main className="page plan-page">
+        {!household || !snapshot ? (
+          <>
+            <header className="plan-header">{heading}</header>
+            <div className="panel recipe-empty">
+              <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="jadlospis" size={24} /></span>
+              <h2>Jadłospis jest wspólny dla gospodarstwa</h2>
+              <p>Utwórz gospodarstwo albo dołącz do istniejącego, a domownicy zobaczą ten sam plan posiłków na cały tydzień.</p>
+              <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+            </div>
+          </>
+        ) : (
+          <>
+            <AutoRefresh />
+            <MealPlanBoard key={week} householdId={household.id} days={days} today={today} current={week === thisWeek}
+              recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`} heading={heading}
+              recipes={recipes.map(({ id, title, servings, prepMinutes }) => ({ id, title, servings, prepMinutes }))}
+              entries={snapshot.entries.map(({ id, day, slot, position, recipeId, title, recipeTitle, servings, note, addedToListAt }) => ({
+                id, day, slot, position, recipeId, title, recipeTitle, servings, note, onList: addedToListAt !== null,
+              }))} />
+          </>
+        )}
+      </main>
+    </AppShell>
+  );
+}

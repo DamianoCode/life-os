@@ -44,6 +44,14 @@ Na stronie przepisu licznik porcji przelicza ilości od razu, bez zapisu (np. 20
 
 „Dodaj do listy zakupów” na stronie przepisu otwiera arkusz ze składnikami w ilościach dla wybranych porcji (startuje od porcji ustawionych na stronie). Składniki „zwykle w domu” są odznaczone. Nazwę na liście można zmienić, np. „dyni” na „dynia”. Zmiana zaznacza „zapamiętaj nazwę”, a przy następnym dodaniu przepis od razu podpowie tę nazwę. Nazwa w przepisie się nie zmienia.
 
+## Jadłospis
+
+Jadłospis pod adresem `/jadlospis` to plan posiłków gospodarstwa na tydzień: siedem dni po cztery posiłki (śniadanie, obiad, kolacja, przekąska). Widzi go i zmienia każdy domownik, a przy jednoczesnych zmianach wygrywa ostatni zapis. Bez gospodarstwa ekran zaprasza do jego utworzenia. Strzałki obok zakresu dat („7–13 grudnia 2026”) przechodzą do poprzedniego lub następnego tygodnia (`?tydzien=2026-W50`), a „Ten tydzień” wraca do bieżącego. Dzisiejszy dzień jest wyróżniony, liczony w strefie `Europe/Warsaw`.
+
+Od szerokości około 1024 px tydzień jest siatką, a od około 1190 px obok niej stoi lista przepisów z wyszukiwarką (po nazwie). Przepis przeciąga się myszą na dzień i posiłek; porcje startują od porcji przepisu. Zaplanowane danie można przeciągnąć do innej komórki albo wyżej i niżej w tej samej. Przeciąganie działa też z klawiatury (uchwyt „Przeciągnij: …” pojawia się po fokusie, strzałki przeskakują między komórkami, spacja upuszcza) i przytrzymaniem palca. Na telefonie dni są jeden pod drugim, a ekran otwiera się na dzisiejszym dniu. „Dodaj danie” otwiera arkusz: wybór przepisu albo „Bez przepisu…” z własną nazwą (np. „Pizza na mieście”), potem dzień, posiłek i porcje. Menu dania („⋯”) pozwala je przenieść, przesunąć wyżej lub niżej, zmienić porcje, dopisać notatkę, zmienić nazwę dania bez przepisu, otworzyć przepis i usunąć danie po potwierdzeniu. Zmiany widać od razu; gdy zapis się nie uda, plan wraca do poprzedniego stanu z komunikatem. Otwarty ekran odświeża się jak lista zakupów, ale nie w trakcie przeciągania ani przy otwartym arkuszu. Usunięty przepis zostawia w planie samą nazwę dania.
+
+Lista zakupów z tygodnia i import jadłospisu z pliku przyjdą później. Danie, które już trafiło na listę, ma znacznik „na liście”.
+
 ## Zakupy
 
 Lista zakupów pod adresem `/zakupy` jest jedna na gospodarstwo i wspólna dla wszystkich domowników. Bez gospodarstwa ekran zaprasza do jego utworzenia. Pole na górze przyjmuje wpis jak w sklepie („mleko 2 l”) albo kilka linii naraz. Enter dodaje pozycję i zostawia kursor w polu. Dopisywanie działa także bez JavaScriptu. Ta sama pozycja w tej samej jednostce się sumuje: „dynia 1 kg” dopisana do 1,5 kg dyni z przepisu daje 2,5 kg. Pozycje są w działach w kolejności sklepu: warzywa i owoce, pieczywo, nabiał, mięso i ryby, produkty suche, mrożonki, napoje, chemia i inne. Dział aplikacja zgaduje z nazwy, a w edycji pozycji można go zmienić razem z nazwą, ilością i jednostką.

@@ -1,0 +1,457 @@
+"use client";
+
+import {
+  closestCenter, DndContext, DragOverlay, KeyboardCode, KeyboardSensor, PointerSensor, pointerWithin, TouchSensor,
+  useDraggable, useDroppable, useSensor, useSensors,
+  type Announcements, type CollisionDetection, type DragEndEvent, type DragMoveEvent, type DragStartEvent,
+  type KeyboardCoordinateGetter,
+} from "@dnd-kit/core";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+  addMealPlanEntryAction, deleteMealPlanEntryAction, moveMealPlanEntryAction, updateMealPlanEntryAction,
+  type MealPlanFormState,
+} from "@/modules/meal-plan/actions";
+import { mealSlots, type MealSlot } from "@/modules/meal-plan/vocabulary";
+import { servingsLabel } from "../_recipes/recipe-text";
+import { StrokeIcon } from "../icons";
+import { AddSheet, EntrySheet, filterRecipes, type AddSheetState, type PlanApi } from "./plan-sheet";
+import { applyPlanChange, cellEntries, entryTitle, type PlanChange, type PlanEntry, type PlanRecipe } from "./plan-state";
+import { cellLabel, dayMonthLabel, dayNumber, shortWeekdayLabel, slotLabels, weekdayLabel } from "./plan-text";
+
+/** What is being dragged. */
+type DragItem =
+  | { kind: "recipe"; recipe: PlanRecipe; label: string }
+  | { kind: "free"; label: string }
+  | { kind: "entry"; entry: PlanEntry; label: string };
+
+/** Where a drop lands: an index in the cell without the dragged entry. */
+type DropTarget = { day: string; slot: MealSlot; index: number };
+
+type SheetState = { kind: "add"; add: AddSheetState } | { kind: "entry"; id: string };
+
+const cellId = (day: string, slot: MealSlot) => `cell:${day}:${slot}`;
+
+/** Mouse and pen only: touch goes to the TouchSensor, which waits for a press-and-hold so a swipe still scrolls. */
+class MousePointerSensor extends PointerSensor {
+  static activators = [{
+    eventName: "onPointerDown" as const,
+    handler: ({ nativeEvent: event }: ReactPointerEvent) => event.isPrimary && event.button === 0 && event.pointerType !== "touch" &&
+      !(event.target instanceof Element && event.target.closest("a, input, textarea, select, button:not([data-drag-handle])")),
+  }];
+}
+
+/** Arrow keys jump from cell to cell (not 25px at a time): the nearest cell in that direction. */
+const cellCoordinates: KeyboardCoordinateGetter = (event, { context: { collisionRect, droppableRects, droppableContainers } }) => {
+  const directions: Record<string, [number, number]> = {
+    [KeyboardCode.Right]: [1, 0], [KeyboardCode.Left]: [-1, 0], [KeyboardCode.Down]: [0, 1], [KeyboardCode.Up]: [0, -1],
+  };
+  const direction = directions[event.code];
+  if (!direction || !collisionRect) return undefined;
+  event.preventDefault();
+  const from = { x: collisionRect.left + collisionRect.width / 2, y: collisionRect.top + collisionRect.height / 2 };
+  let best: { x: number; y: number; score: number } | null = null;
+  for (const container of droppableContainers.getEnabled()) {
+    if (!String(container.id).startsWith("cell:")) continue;
+    const rect = droppableRects.get(container.id);
+    if (!rect) continue;
+    const to = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    const along = (to.x - from.x) * direction[0] + (to.y - from.y) * direction[1];
+    if (along <= 4) continue;
+    const across = Math.abs((to.x - from.x) * direction[1]) + Math.abs((to.y - from.y) * direction[0]);
+    const score = along + across * 3;
+    if (!best || score < best.score) best = { x: to.x, y: to.y, score };
+  }
+  if (!best) return undefined;
+  return { x: best.x - collisionRect.width / 2, y: best.y - collisionRect.height / 2 };
+};
+
+/** A pointer drags onto the dish under it (to place before or after it) or the cell; the keyboard onto the cell. */
+const collide: CollisionDetection = (args) => {
+  if (args.pointerCoordinates) {
+    const hits = pointerWithin(args);
+    const entry = hits.find(({ id }) => String(id).startsWith("entry:") && id !== args.active.id);
+    return entry ? [entry] : hits.filter(({ id }) => String(id).startsWith("cell:")).slice(0, 1);
+  }
+  return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(({ id }) => String(id).startsWith("cell:")) });
+};
+
+function pointerOf(event: DragMoveEvent): { x: number; y: number } | null {
+  const start = event.activatorEvent;
+  const point = start instanceof MouseEvent ? start
+    : typeof TouchEvent !== "undefined" && start instanceof TouchEvent ? start.touches[0] ?? start.changedTouches[0] : null;
+  return point ? { x: point.clientX + event.delta.x, y: point.clientY + event.delta.y } : null;
+}
+
+const instructions = "Aby podnieść danie, naciśnij spację lub Enter. Strzałkami wybierz dzień i posiłek, " +
+  "spacją lub Enterem upuść, Escape anuluje. Na telefonie przytrzymaj danie albo użyj przycisku opcji.";
+
+const failure = "Nie udało się zapisać zmiany. Sprawdź połączenie i spróbuj ponownie.";
+
+/**
+ * The week: seven days × four meals. Wide screens see a grid with the recipe panel beside it and drag dishes
+ * around (mouse, touch press-and-hold or keyboard); phones see the days one under another and use the pickers.
+ * Every change shows at once (optimistic) and rolls back with a message when the server says no.
+ */
+export function MealPlanBoard({ householdId, days, today, current, entries, recipes, recipesHref, heading }: {
+  householdId: string;
+  days: string[];
+  today: string;
+  /** This is the week with today in it. */
+  current: boolean;
+  entries: PlanEntry[];
+  recipes: PlanRecipe[];
+  recipesHref: string;
+  /** Title and week navigation, rendered on the server. */
+  heading: ReactNode;
+}) {
+  const [shown, apply] = useOptimistic(entries, applyPlanChange);
+  const [error, setError] = useState("");
+  // Saves in flight: the week says it is busy, so nothing (a reload, a test) mistakes the optimistic view for saved.
+  const [saving, startTransition] = useTransition();
+  const [sheet, setSheet] = useState<SheetState | null>(null);
+  const [active, setActive] = useState<DragItem | null>(null);
+  const [target, setTarget] = useState<DropTarget | null>(null);
+  /** An element to focus once it is rendered (in the given cell, for a dish that moved). */
+  const [focusTarget, setFocusTarget] = useState<{ id: string; day?: string; slot?: MealSlot } | null>(null);
+  const setFocusId = (id: string, place?: { day: string; slot: MealSlot }) => setFocusTarget({ id, ...place });
+  const [search, setSearch] = useState("");
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+
+  // Focus follows a dish that moved (its old element is gone), and a freshly added one once the server named it.
+  useEffect(() => {
+    if (!focusTarget) return;
+    const element = document.getElementById(focusTarget.id);
+    const inPlace = !focusTarget.day || element?.closest(`[data-day="${focusTarget.day}"][data-slot="${focusTarget.slot}"]`);
+    if (element && inPlace && !document.querySelector("dialog[open]")) {
+      element.focus();
+      setFocusTarget(null);
+    }
+  }, [focusTarget, shown, sheet]);
+
+  // Phones: the week starts with today in view. Once per week shown (the board is keyed by week), not on refreshes.
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (scrolled.current) return;
+    scrolled.current = true;
+    if (!current || today === days[0]) return;
+    const board = document.querySelector(".plan-layout");
+    if (!board || board.getBoundingClientRect().width >= 44 * 16) return;
+    document.getElementById(`plan-day-${today}`)?.scrollIntoView({ block: "start" });
+  }, [current, today, days]);
+
+  const run = useCallback((change: PlanChange, action: (state: MealPlanFormState, form: FormData) => Promise<MealPlanFormState>,
+    fields: Record<string, string>, onDone?: (state: MealPlanFormState) => void) => {
+    setError("");
+    startTransition(async () => {
+      apply(change);
+      const form = new FormData();
+      for (const [key, value] of Object.entries(fields)) form.set(key, value);
+      try {
+        const result = await action({}, form);
+        if (result.error) {
+          setError(`${result.error} Zmiana nie została zapisana.`);
+          setFocusTarget(null);
+        } else onDone?.(result);
+      } catch {
+        setError(failure);
+        setFocusTarget(null);
+      }
+    });
+  }, [apply, startTransition]);
+
+  const api: PlanApi = useMemo(() => ({
+    add(dish, day, slot, index) {
+      const size = cellEntries(shownRef.current, day, slot).length;
+      const at = index ?? size;
+      const entry: PlanEntry = {
+        id: `nowe-${crypto.randomUUID()}`, day, slot, position: at, recipeId: dish.recipeId, title: dish.title,
+        recipeTitle: dish.recipeId ? dish.title : null, servings: dish.servings, note: null, onList: false, pending: true,
+      };
+      run({ type: "add", entry, index: at }, addMealPlanEntryAction, {
+        householdId, day, slot, recipeId: dish.recipeId ?? "", title: dish.recipeId ? "" : dish.title,
+        servings: String(dish.servings), position: index === undefined ? "" : String(index),
+      }, (result) => { if (result.entryId) setFocusId(`plan-entry-menu-${result.entryId}`); });
+    },
+    move(entry, day, slot, index, focus = "menu") {
+      if (focus) setFocusId(`plan-entry-${focus}-${entry.id}`, { day, slot });
+      run({ type: "move", id: entry.id, day, slot, index }, moveMealPlanEntryAction,
+        { id: entry.id, day, slot, position: String(index) });
+    },
+    update(entry, change) {
+      const fields: Record<string, string> = { id: entry.id, servings: String(change.servings ?? entry.servings) };
+      if (change.note !== undefined) fields.note = change.note ?? "";
+      if (change.title !== undefined && !entry.recipeId) fields.title = change.title;
+      run({ type: "update", id: entry.id, ...change }, updateMealPlanEntryAction, fields);
+      setFocusId(`plan-entry-menu-${entry.id}`);
+    },
+    remove(entry) {
+      // Focus goes to the next dish in the cell, else the cell's "+".
+      const cell = cellEntries(shownRef.current, entry.day, entry.slot).filter(({ id }) => id !== entry.id);
+      const next = cell[Math.min(entry.position, cell.length - 1)];
+      setFocusId(next ? `plan-entry-menu-${next.id}` : `plan-add-${entry.day}-${entry.slot}`);
+      run({ type: "delete", id: entry.id }, deleteMealPlanEntryAction, { id: entry.id });
+    },
+  }), [householdId, run]);
+
+  const sensors = useSensors(
+    useSensor(MousePointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: cellCoordinates }),
+  );
+
+  function dropTarget(event: DragMoveEvent): DropTarget | null {
+    const { over } = event;
+    if (!over) return null;
+    const data = over.data.current as { day: string; slot: MealSlot; entryId?: string } | undefined;
+    if (!data) return null;
+    const moving = (event.active.data.current as DragItem | undefined)?.kind === "entry" ? String(event.active.id).slice(6) : null;
+    const list = cellEntries(shownRef.current, data.day, data.slot).filter(({ id }) => id !== moving);
+    if (!data.entryId) return { day: data.day, slot: data.slot, index: list.length };
+    const at = list.findIndex(({ id }) => id === data.entryId);
+    const pointer = pointerOf(event);
+    const after = pointer ? pointer.y > over.rect.top + over.rect.height / 2 : true;
+    return { day: data.day, slot: data.slot, index: at < 0 ? list.length : at + (after ? 1 : 0) };
+  }
+
+  function onDragMove(event: DragMoveEvent) {
+    const next = dropTarget(event);
+    setTarget((current) => current?.day === next?.day && current?.slot === next?.slot && current?.index === next?.index ? current : next);
+  }
+
+  function onDragEnd(event: DragEndEvent) {
+    const item = event.active.data.current as DragItem | undefined;
+    const place = dropTarget(event);
+    const keyboard = event.activatorEvent instanceof KeyboardEvent;
+    setActive(null);
+    setTarget(null);
+    // Picked up and put down without moving (Space, Space): nothing changes.
+    if (!item || !place || (event.delta.x === 0 && event.delta.y === 0)) return;
+    if (item.kind === "recipe") {
+      api.add({ recipeId: item.recipe.id, title: item.recipe.title, servings: item.recipe.servings }, place.day, place.slot, place.index);
+    } else if (item.kind === "free") {
+      setSheet({ kind: "add", add: { dish: { kind: "free" }, day: place.day, slot: place.slot, index: place.index } });
+    } else {
+      const { entry } = item;
+      if (entry.day === place.day && entry.slot === place.slot && entry.position === place.index) return;
+      api.move(entry, place.day, place.slot, place.index, keyboard ? "handle" : null);
+    }
+  }
+
+  const announcements: Announcements = {
+    onDragStart: ({ active: start }) => `Podniesiono: ${(start.data.current as DragItem).label}.`,
+    onDragOver: ({ active: moving, over }) => {
+      const label = (moving.data.current as DragItem).label;
+      const data = over?.data.current as { day: string; slot: MealSlot } | undefined;
+      return data ? `${label}: ${cellLabel(data.day, data.slot).toLowerCase()}.` : `${label} jest poza jadłospisem.`;
+    },
+    onDragEnd: ({ active: moving, over }) => {
+      const label = (moving.data.current as DragItem).label;
+      const data = over?.data.current as { day: string; slot: MealSlot } | undefined;
+      return data ? `Upuszczono: ${label}, ${cellLabel(data.day, data.slot).toLowerCase()}.` : `${label}: upuszczono poza jadłospisem, nic się nie zmieniło.`;
+    },
+    onDragCancel: ({ active: moving }) => `Anulowano przenoszenie: ${(moving.data.current as DragItem).label}.`,
+  };
+
+  const sheetEntry = sheet?.kind === "entry" ? shown.find(({ id }) => id === sheet.id) : undefined;
+  const openAdd = (add: Omit<AddSheetState, "day" | "slot"> & Partial<Pick<AddSheetState, "day" | "slot">>) =>
+    setSheet({ kind: "add", add: { day: days.includes(today) ? today : days[0], slot: "obiad", ...add } });
+  const found = filterRecipes(recipes, search);
+
+  return (
+    <div className="plan-layout" data-pause-refresh={active ? "" : undefined} data-dragging={active ? "" : undefined}>
+      <header className="plan-header">
+        {heading}
+        <button type="button" className="primary plan-add-button" aria-haspopup="dialog" onClick={() => openAdd({ dish: null })}>
+          <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>
+          <span>Dodaj danie</span>
+        </button>
+      </header>
+      {error && <p role="alert" className="form-error plan-error">{error}</p>}
+      <DndContext id="meal-plan" sensors={sensors} collisionDetection={collide}
+        accessibility={{ announcements, screenReaderInstructions: { draggable: instructions } }}
+        onDragStart={(event: DragStartEvent) => { setError(""); setActive(event.active.data.current as DragItem); }}
+        onDragMove={onDragMove} onDragOver={onDragMove} onDragEnd={onDragEnd}
+        onDragCancel={() => { setActive(null); setTarget(null); }}>
+        <div className="plan-workspace">
+          <aside className="panel plan-recipes" aria-labelledby="plan-recipes-heading">
+            <div className="plan-recipes-heading">
+              <h2 id="plan-recipes-heading">Przepisy</h2>
+              <Link className="panel-more" href={recipesHref}>Wszystkie ›</Link>
+            </div>
+            <label className="plan-search">
+              <span className="sr-only">Szukaj w przepisach</span>
+              <StrokeIcon size={18}><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></StrokeIcon>
+              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Szukaj" maxLength={120} autoComplete="off" />
+            </label>
+            <p className="plan-recipes-hint">Przeciągnij danie na dzień albo użyj „Dodaj do…”.</p>
+            <ul className="plan-recipe-list" aria-label="Przepisy do zaplanowania">
+              <RecipeSource item={{ kind: "free", label: "Danie bez przepisu" }} onAdd={() => openAdd({ dish: { kind: "free" } })} />
+              {found.map((recipe) => (
+                <RecipeSource key={recipe.id} item={{ kind: "recipe", recipe, label: recipe.title }}
+                  onAdd={() => openAdd({ dish: { kind: "recipe", recipe } })} />
+              ))}
+            </ul>
+            {recipes.length === 0 ? (
+              <p className="plan-recipes-empty">Nie ma jeszcze przepisów. <Link href={recipesHref}>Dodaj przepis</Link></p>
+            ) : found.length === 0 && <p className="plan-recipes-empty">Nic nie pasuje do „{search.trim()}”.</p>}
+          </aside>
+          <div className="plan-week" role="group" aria-label="Tydzień" aria-busy={saving || undefined}>
+            {mealSlots.map((slot, row) => (
+              <span key={slot} className="plan-slot-label" style={{ "--plan-row": row + 2 } as CSSProperties} aria-hidden="true">{slotLabels[slot]}</span>
+            ))}
+            {days.map((day, column) => (
+              <section key={day} id={`plan-day-${day}`} className="plan-day" style={{ "--plan-col": column + 2 } as CSSProperties}
+                data-today={day === today || undefined} aria-labelledby={`plan-day-${day}-heading`}>
+                <h2 id={`plan-day-${day}-heading`} className="plan-day-heading">
+                  <span className="plan-day-long">{weekdayLabel(day)}<span className="plan-day-date">, {dayMonthLabel(day)}</span></span>
+                  <span className="plan-day-short" aria-hidden="true"><small>{shortWeekdayLabel(day)}</small>{dayNumber(day)}</span>
+                  {day === today && <span className="plan-today">dziś</span>}
+                </h2>
+                {mealSlots.map((slot) => (
+                  <PlanCell key={slot} day={day} slot={slot} entries={cellEntries(shown, day, slot)}
+                    active={active} target={target?.day === day && target.slot === slot ? target.index : null}
+                    onAdd={() => openAdd({ dish: null, day, slot, fromCell: true })}
+                    onMenu={(entry) => setSheet({ kind: "entry", id: entry.id })} />
+                ))}
+              </section>
+            ))}
+          </div>
+        </div>
+        <DragOverlay dropAnimation={null}>
+          {active && (
+            <div className="plan-overlay">
+              <strong>{active.label}</strong>
+              {active.kind !== "free" && (
+                <small>{servingsLabel(active.kind === "recipe" ? active.recipe.servings : active.entry.servings)}</small>
+              )}
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+      {sheet?.kind === "add" && (
+        <AddSheet state={sheet.add} recipes={recipes} days={days} today={today} recipesHref={recipesHref} api={api}
+          onClose={() => setSheet(null)} />
+      )}
+      {sheet?.kind === "entry" && sheetEntry && (
+        <EntrySheet key={sheetEntry.id} entry={sheetEntry} entries={shown} days={days} today={today} api={api}
+          onClose={() => setSheet(null)} />
+      )}
+    </div>
+  );
+}
+
+function RecipeSource({ item, onAdd }: { item: Extract<DragItem, { kind: "recipe" | "free" }>; onAdd: () => void }) {
+  const id = item.kind === "recipe" ? `recipe:${item.recipe.id}` : "free";
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
+    id, data: item, attributes: { roleDescription: "przepis do przeciągnięcia" },
+  });
+  return (
+    <li ref={setNodeRef} className="plan-recipe" data-free={item.kind === "free" || undefined} data-dragging={isDragging || undefined} {...listeners}>
+      <button type="button" ref={setActivatorNodeRef} className="plan-grip" data-drag-handle {...attributes}
+        aria-label={item.kind === "recipe" ? `Przeciągnij przepis: ${item.label}` : "Przeciągnij: danie bez przepisu"}>
+        <GripIcon />
+      </button>
+      <span className="plan-recipe-text">
+        <strong>{item.kind === "recipe" ? item.recipe.title : "Bez przepisu…"}</strong>
+        <small>{item.kind === "recipe" ? servingsLabel(item.recipe.servings) : "wpiszesz nazwę"}</small>
+      </span>
+      <button type="button" className="quiet plan-recipe-add" aria-haspopup="dialog" onClick={onAdd}
+        aria-label={item.kind === "recipe" ? `Dodaj do…: ${item.label}` : "Dodaj do…: danie bez przepisu"}>Dodaj do…</button>
+    </li>
+  );
+}
+
+function PlanCell({ day, slot, entries, active, target, onAdd, onMenu }: {
+  day: string;
+  slot: MealSlot;
+  entries: PlanEntry[];
+  active: DragItem | null;
+  /** Where a drop would land in this cell (index without the dragged dish), `null` when not here. */
+  target: number | null;
+  onAdd: () => void;
+  onMenu: (entry: PlanEntry) => void;
+}) {
+  const { setNodeRef } = useDroppable({ id: cellId(day, slot), data: { day, slot } });
+  const label = cellLabel(day, slot);
+  const movingId = active?.kind === "entry" ? active.entry.id : null;
+  let index = 0;
+  const marker = <li className="plan-drop-marker" aria-hidden="true" />;
+  return (
+    <div ref={setNodeRef} className="plan-cell" role="group" aria-label={label} data-slot={slot} data-day={day}
+      data-empty={entries.length === 0 || undefined} data-over={target !== null || undefined}>
+      <span className="plan-cell-label" aria-hidden="true">{slotLabels[slot]}</span>
+      {entries.length > 0 && (
+        <ul className="plan-entries">
+          {entries.map((entry) => {
+            const before = entry.id !== movingId && target === index ? marker : null;
+            if (entry.id !== movingId) index++;
+            return (
+              <EntryCardSlot key={entry.id} before={before} entry={entry} onMenu={onMenu} />
+            );
+          })}
+          {target !== null && target >= index && marker}
+        </ul>
+      )}
+      {entries.length === 0 && target !== null && <ul className="plan-entries">{marker}</ul>}
+      <button type="button" id={`plan-add-${day}-${slot}`} className="plan-cell-add" aria-haspopup="dialog" onClick={onAdd}
+        aria-label={`Dodaj: ${label.toLowerCase()}`}>
+        <StrokeIcon size={16}><path d="M12 5v14M5 12h14" /></StrokeIcon>
+        <span>{entries.length === 0 ? slotLabels[slot] : "Dodaj"}</span>
+      </button>
+    </div>
+  );
+}
+
+function EntryCardSlot({ before, entry, onMenu }: { before: ReactNode; entry: PlanEntry; onMenu: (entry: PlanEntry) => void }) {
+  return (
+    <>
+      {before}
+      <EntryCard entry={entry} onMenu={onMenu} />
+    </>
+  );
+}
+
+function EntryCard({ entry, onMenu }: { entry: PlanEntry; onMenu: (entry: PlanEntry) => void }) {
+  const title = entryTitle(entry);
+  const { attributes, listeners, setNodeRef: setDragRef, setActivatorNodeRef, isDragging } = useDraggable({
+    id: `entry:${entry.id}`, data: { kind: "entry", entry, label: title } satisfies DragItem, disabled: entry.pending,
+    attributes: { roleDescription: "danie do przeciągnięcia" },
+  });
+  const { setNodeRef: setDropRef } = useDroppable({
+    id: `entry:${entry.id}`, data: { day: entry.day, slot: entry.slot, entryId: entry.id }, disabled: isDragging,
+  });
+  const linked = entry.recipeId !== null && entry.recipeTitle !== null;
+  return (
+    <li ref={(node) => { setDragRef(node); setDropRef(node); }} className="plan-entry" data-entry-id={entry.id}
+      data-dragging={isDragging || undefined} data-pending={entry.pending || undefined} {...listeners}>
+      <button type="button" id={`plan-entry-handle-${entry.id}`} ref={setActivatorNodeRef} className="plan-grip" data-drag-handle
+        {...attributes} aria-label={`Przeciągnij: ${title}`}>
+        <GripIcon />
+      </button>
+      <span className="plan-entry-text">
+        {linked ? <Link href={`/przepisy/${entry.recipeId}`} draggable={false} className="plan-entry-title">{title}</Link>
+          : <span className="plan-entry-title">{title}</span>}
+        <span className="plan-entry-meta">
+          <span>{servingsLabel(entry.servings)}</span>
+          {entry.onList && <span className="plan-on-list">na liście</span>}
+        </span>
+        {entry.note && <span className="plan-entry-note">{entry.note}</span>}
+      </span>
+      <button type="button" id={`plan-entry-menu-${entry.id}`} className="plan-entry-menu" aria-haspopup="dialog"
+        aria-label={`Opcje: ${title}`} disabled={entry.pending} onClick={() => onMenu(entry)}>
+        <StrokeIcon size={18}><path d="M6 12h.01M12 12h.01M18 12h.01" /></StrokeIcon>
+      </button>
+    </li>
+  );
+}
+
+function GripIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="currentColor">
+      <circle cx="9" cy="6.5" r="1.4" /><circle cx="15" cy="6.5" r="1.4" /><circle cx="9" cy="12" r="1.4" />
+      <circle cx="15" cy="12" r="1.4" /><circle cx="9" cy="17.5" r="1.4" /><circle cx="15" cy="17.5" r="1.4" />
+    </svg>
+  );
+}
