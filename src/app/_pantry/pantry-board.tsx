@@ -2,13 +2,12 @@
 
 import { startTransition, useMemo, useOptimistic, useState } from "react";
 import { itemKey } from "@/modules/kitchen/merge";
-import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { adjustPantryAction } from "@/modules/pantry/actions";
 import { planConsumption, planIncrease, stepFor } from "@/modules/pantry/consumption";
 import { groupPantry, type PantryProduct } from "@/modules/pantry/group";
 import { pantryLocations } from "@/modules/pantry/vocabulary";
 import { PantryEmptyRow, PantryProductRow, type PantryBatchData } from "./pantry-product";
-import { expiryPhrase, expiryTone, pantryLocationLabels, productCount, productDomId } from "./pantry-text";
+import { expiringAmount, expiringProducts, expiryPhrase, expiryTone, pantryLocationLabels, productCount, productDomId } from "./pantry-text";
 import type { PantryRowData } from "./pantry-row-data";
 
 type Adjustment = { key: string; direction: "up" | "down" };
@@ -42,13 +41,6 @@ function Chevron() {
   );
 }
 
-/** The amount that expires first: every in-stock batch sharing the product's nearest date. */
-function expiringAmount(product: PantryProduct<PantryBatchData>): string {
-  const amount = product.batches.filter((batch) => batch.quantity > 0 && batch.expiresOn === product.nearestExpiry)
-    .reduce((sum, batch) => sum + batch.quantity, 0);
-  return formatQuantity(Math.round(amount * 1000) / 1000, product.unit);
-}
-
 /**
  * The household's pantry: what expires soon on top, then products by place, used-up products folded at the bottom.
  * − and + change the stock at once (optimistic) and take from the batch that expires first.
@@ -68,8 +60,7 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
   const products = groupPantry(shown, today);
   const inStock = products.filter(({ total }) => total > 0);
   const usedUp = products.filter(({ total }) => total <= 0);
-  const expiring = inStock.filter(({ status }) => status === "expired" || status === "soon" || status === "week")
-    .sort((a, b) => (a.nearestExpiry ?? "").localeCompare(b.nearestExpiry ?? "") || a.name.localeCompare(b.name, "pl"));
+  const expiring = expiringProducts(inStock);
   const places = pantryLocations.map((location) => ({ location, products: inStock.filter((product) => product.location === location) }))
     .filter(({ products: here }) => here.length > 0);
 

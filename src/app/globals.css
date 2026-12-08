@@ -846,6 +846,14 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .pulpit-shopping-more { margin-top: .15rem; }
 /* The list's quick add, narrower: the plus alone, like on a phone. */
 .pulpit-shopping .shopping-quick-add { margin-top: .85rem; }
+/* Pulpit "Termin się kończy": the pantry's expiring rows, read-only, the date always under the name (the card is narrow) */
+.pulpit-pantry-list { margin: 0; padding: 0; list-style: none; }
+.pulpit-pantry-item {
+  display: grid; grid-template-columns: .6rem minmax(0, 1fr) auto; grid-template-areas: "mark name amount" ". when when";
+  align-items: center; gap: .05rem .65rem; padding-block: .45rem; border-top: 1px solid var(--line);
+}
+.pulpit-pantry-item:first-child { border-top: 0; }
+.pulpit-pantry-item .pantry-expiring-when { text-align: left; }
 .pulpit-shopping .shopping-quick-add :is(input:not([type="hidden"]), textarea) { min-height: 48px; font-size: 1rem; }
 .pulpit-shopping .shopping-quick-add .primary { width: 48px; min-height: 48px; justify-content: center; padding: 0; }
 .pulpit-shopping .shopping-quick-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1138,7 +1146,17 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .shopping-bought > summary h2 { font-size: 1rem; }
 .shopping-chevron { margin-left: auto; color: var(--muted); transition: transform 160ms ease-out; }
 .shopping-bought[open] > summary .shopping-chevron { transform: rotate(180deg); }
-.shopping-clear { margin-block: .65rem .4rem; }
+/* Under "Kupione": "Przenieś do zapasów" (when something is not in the pantry yet) beside "Wyczyść kupione" */
+.shopping-bought-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; margin-block: .65rem .4rem; }
+.shopping-bought-actions > .shopping-clear[open] { flex-basis: 100%; }
+.shopping-clear { margin: 0; }
+.shopping-row-pantry {
+  justify-self: start; margin-top: .15rem; padding: .05rem .5rem; border-radius: 999px; background: var(--soft); color: var(--accent);
+  font-size: .75rem; font-weight: 700; line-height: 1.5;
+}
+.shopping-transfer-notice { margin: .35rem 0 .25rem; }
+.shopping-transfer-notice:focus { outline: none; }
+.shopping-transfer-notice a { font-weight: 700; }
 .shopping-clear-start { gap: .4rem; }
 .shopping-clear[open] > .shopping-clear-start { display: none; }
 .shopping-clear-confirm { display: grid; gap: .65rem; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); }
@@ -1175,6 +1193,16 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .list-sheet-row[data-skipped] :is(.list-sheet-amount, input:not([type="checkbox"])) { color: var(--muted); }
 .list-sheet-row[data-skipped] .list-sheet-name input { background: var(--canvas); border-color: var(--line); text-decoration: line-through; }
 .list-sheet-notice a { font-weight: 700; }
+
+/* "Przenieś do zapasów": a bought item per row, the four fields two by two under its name */
+.transfer-sheet-intro { margin: 0; color: var(--muted); font-size: .9rem; }
+.transfer-row-name { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .6rem; min-height: 44px; align-content: center; font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
+.transfer-row-listed { color: var(--muted); font-size: .8125rem; font-weight: 500; }
+.transfer-row-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .65rem; padding-bottom: .35rem; }
+.field-stack .transfer-row-fields label { min-width: 0; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.field-stack .transfer-row-fields :is(input, select) { width: 100%; min-width: 0; min-height: 44px; margin-top: .2rem; color: var(--ink); }
+.transfer-row[data-skipped] .transfer-row-name { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.transfer-row[data-skipped] .transfer-row-fields { opacity: .55; }
 
 @media (width < 52rem) {
   .shopping-page { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }

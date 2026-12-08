@@ -7,8 +7,10 @@ import { ExpenseForm } from "@/app/budzet/expense-form";
 import { CategoryChip } from "@/app/icons";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { clearCheckedItemsAction, setShoppingItemCheckedAction, type FormState } from "@/modules/kitchen/shopping-actions";
+import { transferToPantryAction, type PantryTransferState } from "@/modules/pantry/actions";
 import { aisleIds, aisleLabels } from "@/modules/kitchen/vocabulary";
 import { plural } from "../_recipes/recipe-text";
+import { PantryTransferSheet } from "./pantry-transfer-sheet";
 import { ShoppingRow, type ShoppingRowData } from "./shopping-row";
 
 type ExpenseContext = {
@@ -34,11 +36,14 @@ function Chevron() {
  * The household's shopping list: items to buy grouped by aisle in shop order, bought ones folded at the bottom.
  * Ticks show at once (optimistic) and move the item between the two parts. "Wyczyść kupione" removes the
  * bought items and then only suggests an expense; nothing is saved to the budget without the user.
+ * Before that, "Przenieś do zapasów" can move chosen bought items into the pantry; nothing goes there on its own.
  */
-export function ShoppingList({ householdId, items, recipesHref, expense }: {
+export function ShoppingList({ householdId, items, recipesHref, transferKey, expense }: {
   householdId: string;
   items: readonly ShoppingRowData[];
   recipesHref: string;
+  /** Idempotency key for the first pantry transfer of this page; each answer brings the next one. */
+  transferKey: string;
   /** What the expense suggestion needs; `null` hides it (e.g. no access to the budget). */
   expense: ExpenseContext | null;
 }) {
@@ -51,6 +56,27 @@ export function ShoppingList({ householdId, items, recipesHref, expense }: {
   const [clearState, clearAction, clearing] = useActionState(clearCheckedItemsAction, {});
   const [dismissed, setDismissed] = useState<FormState | null>(null);
   const confirmRef = useRef<HTMLDetailsElement>(null);
+  const [transferState, transferAction, transferring] = useActionState(transferToPantryAction, { requestKey: transferKey });
+  const [seenTransfer, setSeenTransfer] = useState<PantryTransferState | null>(null);
+  // The transfer notice stays until the bought items are cleared; then the expense suggestion takes over.
+  const [clearSeen, setClearSeen] = useState(clearState);
+  if (clearSeen !== clearState) {
+    setClearSeen(clearState);
+    if ((clearState.clearedCount ?? 0) > 0) setSeenTransfer(transferState);
+  }
+
+  useEffect(() => {
+    // A transfer done: close the sheet, the notice under the list says what happened. When nothing is left to
+    // offer, the sheet is already gone; focus goes to the notice instead of falling back to the page.
+    if (!transferState.notice) return;
+    const sheet = document.querySelector<HTMLDetailsElement>("details[data-pantry-transfer]");
+    if (sheet?.open) {
+      sheet.open = false;
+      sheet.querySelector("summary")?.focus({ preventScroll: true });
+    } else if (!sheet) {
+      document.getElementById("shopping-transfer-notice")?.focus({ preventScroll: true });
+    }
+  }, [transferState]);
 
   useEffect(() => {
     // "Wyczyść kupione" sits at the bottom of the list; the suggestion appears at the top, so bring it into view.
@@ -71,6 +97,10 @@ export function ShoppingList({ householdId, items, recipesHref, expense }: {
   const bought = shown.filter(({ checked }) => checked).sort((a, b) => (b.checkedAt ?? "").localeCompare(a.checkedAt ?? ""));
   const aisles = aisleIds.map((aisle) => ({ aisle, items: toBuy.filter((item) => item.aisle === aisle) }))
     .filter(({ items: inAisle }) => inAisle.length > 0);
+  const toTransfer = bought.filter(({ transferred }) => !transferred);
+  const transferNotice = transferState.notice && transferState !== seenTransfer ? transferState.notice : null;
+  // Shown on the board too: without JavaScript the page comes back with the sheet closed.
+  const transferError = transferState.error && transferState !== seenTransfer ? transferState.error : null;
   const suggest = expense && (clearState.clearedCount ?? 0) > 0 && clearState !== dismissed;
 
   const row = (item: ShoppingRowData) => (
@@ -126,23 +156,36 @@ export function ShoppingList({ householdId, items, recipesHref, expense }: {
                 <Chevron />
               </summary>
               <ul className="shopping-items">{bought.map(row)}</ul>
-              <details ref={confirmRef} className="shopping-clear">
-                <summary className="secondary shopping-clear-start">Wyczyść kupione</summary>
-                <form action={clearAction} className="shopping-clear-confirm" aria-label="Potwierdź czyszczenie kupionych">
-                  <input type="hidden" name="householdId" value={householdId} />
-                  <p>Usunąć z listy wszystko, co kupione ({itemCount(bought.length)})? Domownicy też przestaną to widzieć.</p>
-                  <div className="shopping-clear-actions">
-                    <button className="danger" disabled={clearing}>{clearing ? "Czyszczenie…" : "Tak, wyczyść"}</button>
-                    <button type="button" className="quiet" onClick={() => {
-                      if (!confirmRef.current) return;
-                      confirmRef.current.open = false;
-                      confirmRef.current.querySelector("summary")?.focus();
-                    }}>Anuluj</button>
-                  </div>
-                </form>
-              </details>
+              <div className="shopping-bought-actions">
+                {toTransfer.length > 0 && (
+                  <PantryTransferSheet householdId={householdId} items={toTransfer} state={transferState} action={transferAction}
+                    pending={transferring} fresh={transferState !== seenTransfer} onOpen={() => setSeenTransfer(transferState)} />
+                )}
+                <details ref={confirmRef} className="shopping-clear">
+                  <summary className="secondary shopping-clear-start">Wyczyść kupione</summary>
+                  <form action={clearAction} className="shopping-clear-confirm" aria-label="Potwierdź czyszczenie kupionych">
+                    <input type="hidden" name="householdId" value={householdId} />
+                    <p>Usunąć z listy wszystko, co kupione ({itemCount(bought.length)})? Domownicy też przestaną to widzieć.</p>
+                    <div className="shopping-clear-actions">
+                      <button className="danger" disabled={clearing}>{clearing ? "Czyszczenie…" : "Tak, wyczyść"}</button>
+                      <button type="button" className="quiet" onClick={() => {
+                        if (!confirmRef.current) return;
+                        confirmRef.current.open = false;
+                        confirmRef.current.querySelector("summary")?.focus();
+                      }}>Anuluj</button>
+                    </div>
+                  </form>
+                </details>
+              </div>
             </details>
           )}
+          {transferNotice && (
+            <p id="shopping-transfer-notice" tabIndex={-1} role="status" className="form-notice shopping-transfer-notice">
+              {transferNotice}{" "}
+              <Link href={`/zapasy?dom=${encodeURIComponent(householdId)}`}>Zobacz zapasy</Link>
+            </p>
+          )}
+          {transferError && <p role="alert" className="form-error shopping-transfer-notice">{transferError}</p>}
           {clearState.error && <FormMessage state={{ error: clearState.error }} />}
         </div>
       )}

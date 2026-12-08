@@ -5,7 +5,11 @@ import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { barShare } from "@/modules/budget/summary";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { getShoppingSnapshot } from "@/modules/kitchen/shopping-snapshot";
-import { aisleIds } from "@/modules/kitchen/vocabulary";
+import { aisleIds, type IngredientUnit } from "@/modules/kitchen/vocabulary";
+import { groupPantry } from "@/modules/pantry/group";
+import { getPantrySnapshot } from "@/modules/pantry/snapshot";
+import type { PantryLocation } from "@/modules/pantry/vocabulary";
+import { expiringAmount, expiringProducts, expiryPhrase, expiryTone } from "../_pantry/pantry-text";
 import { groupTasks } from "@/modules/tasks/grouping";
 import { getTaskSnapshot } from "@/modules/tasks/snapshot";
 import { plural } from "../_recipes/recipe-text";
@@ -207,6 +211,45 @@ export async function ShoppingListWidget({ userId, household }: PulpitWidgetProp
   );
 }
 
+/** How many expiring products the Pulpit lists before pointing to the pantry. */
+const pantryPreview = 5;
+
+/** The pantry's "Termin się kończy": what is past its date or due within a week, nearest first, in the same words and tones. */
+export async function PantryExpiringWidget({ userId, household, today }: PulpitWidgetProps) {
+  if (!household) return <NoHouseholdNote />;
+  const snapshot = await getPantrySnapshot(userId, household.id);
+  if (!snapshot) return <p className="panel side-card pulpit-note">Zapasy tego gospodarstwa są niedostępne.</p>;
+  const rows = snapshot.rows.map(({ id, name, quantity, unit, location, expiresOn, createdAt }) => ({
+    id, name, quantity: Number(quantity), unit: unit as IngredientUnit | null, location: location as PantryLocation, expiresOn, createdAt,
+  }));
+  const expiring = expiringProducts(groupPantry(rows, today));
+  const shown = expiring.slice(0, pantryPreview);
+  const more = expiring.length - shown.length;
+  return (
+    <section className="panel side-card pulpit-pantry" aria-labelledby="pulpit-pantry-heading">
+      <div className="panel-heading">
+        <h2 id="pulpit-pantry-heading">Termin się kończy</h2>
+        <Link className="panel-more" href={`/zapasy?dom=${encodeURIComponent(household.id)}`}>Wszystkie zapasy ›</Link>
+      </div>
+      {expiring.length === 0 ? <p className="expense-hint">Nic nie kończy się w tym tygodniu.</p> : (
+        <>
+          <ul className="pulpit-pantry-list">
+            {shown.map((product) => (
+              <li key={product.key} className="pulpit-pantry-item" data-tone={expiryTone(product.status)}>
+                <span className="pantry-expiring-mark" aria-hidden="true" />
+                <span className="pantry-expiring-name">{product.name}</span>
+                <span className="pantry-expiring-amount">{expiringAmount(product)}</span>
+                <span className="pantry-expiring-when">{expiryPhrase(product.nearestExpiry!, today)}</span>
+              </li>
+            ))}
+          </ul>
+          {more > 0 && <p className="expense-hint pulpit-shopping-more">i jeszcze {more}</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
 const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   month: MonthWidget,
   pool: PoolWidget,
@@ -216,6 +259,7 @@ const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   "plan-balance": PlanBalanceWidget,
   "upcoming-tasks": UpcomingTasks,
   "shopping-list": ShoppingListWidget,
+  "pantry-expiring": PantryExpiringWidget,
 };
 
 /** Every widget the Pulpit can show, in default order, each loading its own data. */

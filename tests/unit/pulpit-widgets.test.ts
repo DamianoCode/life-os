@@ -17,6 +17,15 @@ describe("pulpit widget catalog", () => {
     });
   });
 
+  it("offers the expiring pantry products as an opt-in household widget, after the shopping list", () => {
+    expect(pulpitWidgetCatalog.find(({ id }) => id === "pantry-expiring")).toMatchObject({
+      label: "Zapasy: termin się kończy", requiresHousehold: true, defaultOn: false,
+    });
+    expect([...pulpitWidgetCatalog].sort((a, b) => a.order - b.order).map(({ id }) => id)).toEqual([
+      "month", "pool", "categories-near-limit", "goals", "shopping-list", "pantry-expiring", "upcoming-tasks", "trend", "plan-balance",
+    ]);
+  });
+
   it("only the task widget works without a household", () => {
     expect(pulpitWidgetCatalog.filter(({ requiresHousehold }) => !requiresHousehold).map(({ id }) => id)).toEqual(["upcoming-tasks"]);
   });
