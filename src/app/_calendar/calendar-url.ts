@@ -20,7 +20,12 @@ export type CalendarLocation = {
   kinds: CalendarKind[] | null;
   /** "YYYY-MM-DD": the day whose panel is open. */
   panel?: string;
+  /** Inside the open panel: `"nowe"` (the add form) or an event id (that event's edit form). Ignored without `panel`. */
+  event?: string;
 };
+
+/** `?wydarzenie=` for the add form. */
+export const newEventParam = "nowe";
 
 /** The `rodzaje=` value for every kind, once the filter has been touched (keeps it from being restored over). */
 export const allKindsParam = "wszystkie";
@@ -60,7 +65,10 @@ export function calendarHref(location: CalendarLocation, today: string): string 
     params.set("dzien", location.anchor);
   }
   if (location.kinds) params.set("rodzaje", kindsParam(location.kinds));
-  if (location.panel) params.set("panel", location.panel);
+  if (location.panel) {
+    params.set("panel", location.panel);
+    if (location.event) params.set("wydarzenie", location.event);
+  }
   const search = params.toString();
   return search ? `/kalendarz?${search}` : "/kalendarz";
 }

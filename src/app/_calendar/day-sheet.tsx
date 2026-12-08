@@ -25,6 +25,8 @@ export function DaySheet({ day, title, subtitle, closeHref, children }: {
     if (dialog && !dialog.matches(":modal")) {
       dialog.close();
       dialog.showModal();
+      // showModal() focuses the first control; a form opened with the panel (e.g. a new event) asks for its field.
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     }
     return () => {
       // Back to the day that opened the panel (the visible copy, when the screen renders two layouts).

@@ -72,7 +72,7 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
     await expect(page).toHaveURL("/kalendarz");
     await expect(nav.getByRole("link", { name: "Kalendarz" })).toHaveAttribute("aria-current", "page");
     const note = page.locator(".cal-auto-wide").getByRole("note");
-    await expect(note).toContainText("Bez gospodarstwa kalendarz pokazuje tylko Twoje prywatne zadania.");
+    await expect(note).toContainText("Bez gospodarstwa kalendarz pokazuje tylko Twoje prywatne zadania i wydarzenia.");
     await expect(note.getByRole("link", { name: "Utwórz gospodarstwo" })).toHaveAttribute("href", "/gospodarstwo");
   });
 
