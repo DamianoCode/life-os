@@ -105,7 +105,8 @@ export function BudgetTabs({ header, initialView, navigationKey, expenseCount, p
     const entry = root.current?.querySelector<HTMLDetailsElement>(".month-status .expense-entry");
     if (!entry) return;
     entry.open = true;
-    requestAnimationFrame(() => entry.querySelector<HTMLElement>("input:not([type=hidden]), select")?.focus());
+    // Focus while opening so a later frame cannot steal focus from another field.
+    entry.querySelector<HTMLInputElement>('input[name="amount"]')?.focus({ preventScroll: true });
   }
 
   return (
