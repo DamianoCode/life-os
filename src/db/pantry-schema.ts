@@ -28,3 +28,13 @@ export const pantryItems = pgTable("pantry_items", {
   check("pantry_item_expires_on_range", sql`${table.expiresOn} BETWEEN '2000-01-01' AND '2100-12-31'`),
   check("pantry_item_location", sql`${table.location} IN (${locations})`),
 ]);
+
+export const pantryOperations = pgTable("pantry_operations", {
+  requestKey: uuid("request_key").primaryKey(),
+  householdId: text("household_id").notNull().references(() => organization.id),
+  kind: text("kind", { enum: ["review", "transfer"] }).notNull(),
+  createdByUserId: text("created_by_user_id").notNull().references(() => user.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("pantry_operation_kind", sql`${table.kind} IN ('review', 'transfer')`),
+]);

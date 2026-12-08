@@ -37,6 +37,7 @@ export const updatePantryItemSchema = z.strictObject({
 });
 
 export const savePantryReviewSchema = z.strictObject({
+  requestKey: z.uuid(),
   changes: z.array(z.strictObject({
     id: z.uuid().transform((id) => id.toLowerCase()),
     quantity: pantryQuantitySchema,

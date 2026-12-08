@@ -6,7 +6,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
 import { addShoppingItems, listShoppingItems, setShoppingItemChecked } from "../../src/modules/kitchen/shopping";
-import { addPantryTextAction, addPantryToShoppingAction, updatePantryItemAction } from "../../src/modules/pantry/actions";
+import {
+  addPantryTextAction, addPantryToShoppingAction, savePantryReviewAction, updatePantryItemAction,
+} from "../../src/modules/pantry/actions";
 import {
   addPantryItems, adjustPantryProduct, deletePantryItem, listPantryItems, PantryAccessError, PantryConflictError,
   PantryNotFoundError, savePantryReview, updatePantryItem,
@@ -204,17 +206,147 @@ describe("household pantry access and stock", () => {
       conflict: { id: kasza.id, quantity: 2, location: "szafka", expiresOn: null, revision: 1 },
     });
 
-    const result = await savePantryReview(owner.id, home, {
-      changes: [
-        { id: kasza.id, quantity: 9, expectedRevision: kasza.revision },
-        { id: fasola.id, quantity: 4, expectedRevision: fasola.revision },
-      ],
-      additions: [{ name: "Fasola", quantity: 1, unit: "kg", expiresOn: null }],
+    const requestKey = randomUUID();
+    const input = form({
+      householdId: home, requestKey, additions: "Fasola 1 kg\nKasza 1 kg\nmrożony szpinak 0,5 kg",
+      [`q_${kasza.id}`]: "9", [`orig_${kasza.id}`]: "1", [`rev_${kasza.id}`]: String(kasza.revision),
+      [`q_${fasola.id}`]: "4", [`orig_${fasola.id}`]: "1", [`rev_${fasola.id}`]: String(fasola.revision),
     });
-    expect(result).toMatchObject({ saved: 2, conflicts: [{ id: kasza.id, current: { quantity: 2 } }] });
-    expect(result.conflicts).toHaveLength(1);
-    expect(await batches(owner.id, "Kasza")).toMatchObject([{ quantity: 2 }]);
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    vi.mocked(revalidatePath).mockClear();
+    const result = await savePantryReviewAction({ requestKey }, input);
+    expect(result).toEqual({
+      error: "Część pozycji zmienił ktoś inny. Sprawdź je i zapisz ponownie.",
+      conflicts: [{
+        id: kasza.id, name: "Kasza", unit: "kg", mine: 9,
+        current: { quantity: 3, revision: 2, location: "szafka", expiresOn: null },
+      }],
+      requestKey: expect.any(String),
+    });
+    expect(result.requestKey).not.toBe(requestKey);
+    expect(revalidatePath).toHaveBeenCalledWith("/zapasy");
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(await batches(owner.id, "Kasza")).toMatchObject([{ quantity: 3, revision: 2 }]);
     expect(await batches(owner.id, "Fasola")).toMatchObject([{ quantity: 5 }]);
+    expect(await batches(owner.id, "mrożony szpinak"))
+      .toMatchObject([{ quantity: 0.5, location: "zamrazarka", expiresOn: null }]);
+
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    const replay = await savePantryReviewAction(result, input);
+    expect(replay).toEqual({ notice: "Ten przegląd był już zapisany.", requestKey: expect.any(String) });
+    expect(replay.requestKey).not.toBe(requestKey);
+    expect(await batches(owner.id, "Kasza")).toMatchObject([{ quantity: 3, revision: 2 }]);
+    expect(await batches(owner.id, "Fasola")).toMatchObject([{ quantity: 5 }]);
+  });
+
+  it("ignores untouched quantities even if another member changed them", async () => {
+    await addPantryItems(owner.id, home, [
+      { name: "Płatki", quantity: 1.5, unit: "kg", expiresOn: null },
+      { name: "Bułka", quantity: 1, unit: "szt", expiresOn: "2028-01-03" },
+    ]);
+    const [platki] = await batches(owner.id, "Płatki");
+    const [bulka] = await batches(owner.id, "Bułka");
+    await adjustPantryProduct(member.id, home, { name: "Płatki", unit: "kg", delta: 1 });
+    const requestKey = randomUUID();
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    const result = await savePantryReviewAction({ requestKey }, form({
+      householdId: home, requestKey,
+      [`q_${platki.id}`]: "1,50", [`orig_${platki.id}`]: "1.5", [`rev_${platki.id}`]: String(platki.revision),
+      [`q_${bulka.id}`]: "0", [`orig_${bulka.id}`]: "1", [`rev_${bulka.id}`]: String(bulka.revision),
+    }));
+    expect(result).toEqual({ notice: "Zapisano przegląd: 1 zmianę.", requestKey: expect.any(String) });
+    expect(result.requestKey).not.toBe(requestKey);
+    expect(await batches(owner.id, "Płatki")).toMatchObject([{ quantity: 2.5, revision: 1 }]);
+    expect(await batches(owner.id, "Bułka")).toMatchObject([{ quantity: 0, expiresOn: null, revision: 1 }]);
+  });
+
+  it("saves a concurrent review retry once and keeps one operation across kinds", async () => {
+    const item = { name: "Jabłko", quantity: 3, unit: "szt", expiresOn: null } as const;
+    await addPantryItems(owner.id, home, [item]);
+    const [row] = await batches(owner.id, item.name);
+    const requestKey = randomUUID();
+    const input = {
+      requestKey,
+      changes: [{ id: row.id, quantity: 1, expectedRevision: row.revision }],
+      additions: [item],
+    };
+    const results = await Promise.all([
+      savePantryReview(owner.id, home, input),
+      savePantryReview(member.id, home, input),
+    ]);
+    expect(results).toEqual(expect.arrayContaining([
+      { saved: 2, conflicts: [], replayed: false },
+      { saved: 0, conflicts: [], replayed: true },
+    ]));
+    expect(await batches(owner.id, item.name)).toMatchObject([{ quantity: 4, revision: 2 }]);
+
+    await expect(queryAsUser(owner.id, `
+      insert into pantry_operations (request_key, household_id, kind, created_by_user_id)
+      values ($1, $2, 'transfer', $3) on conflict (request_key) do nothing returning request_key
+    `, [requestKey, home, owner.id])).resolves.toMatchObject({ rowCount: 0 });
+    await expect(queryAsUser(owner.id, "select kind from pantry_operations where request_key = $1", [requestKey]))
+      .resolves.toMatchObject({ rows: [{ kind: "review" }] });
+  });
+
+  it("denies reuse of a key from another household without exposing the operation", async () => {
+    const requestKey = randomUUID();
+    const input = { requestKey, changes: [], additions: [] };
+    await expect(savePantryReview(owner.id, home, input))
+      .resolves.toEqual({ saved: 0, conflicts: [], replayed: false });
+    await expect(queryAsUser(stranger.id, "select kind from pantry_operations where request_key = $1", [requestKey]))
+      .resolves.toMatchObject({ rows: [] });
+    await expect(savePantryReview(stranger.id, otherHome, {
+      ...input, additions: [{ name: "Podwójny wpis", quantity: 1, unit: null, expiresOn: null }],
+    })).rejects.toBeInstanceOf(PantryAccessError);
+    expect(await listPantryItems(stranger.id, otherHome)).toEqual([]);
+  });
+
+  it("only lets the app read or insert operations as a member with their own user ID", async () => {
+    const requestKey = randomUUID();
+    await savePantryReview(owner.id, home, { requestKey, changes: [], additions: [] });
+    await expect(queryAsUser(owner.id, "update pantry_operations set kind = 'transfer' where request_key = $1", [requestKey]))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(queryAsUser(owner.id, "delete from pantry_operations where request_key = $1", [requestKey]))
+      .rejects.toMatchObject({ code: "42501" });
+
+    const insert = `
+      insert into pantry_operations (request_key, household_id, kind, created_by_user_id) values ($1, $2, $3, $4)
+    `;
+    await expect(queryAsUser(owner.id, insert, [randomUUID(), home, "review", member.id]))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(queryAsUser(stranger.id, insert, [randomUUID(), home, "review", stranger.id]))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(queryAsUser(owner.id, insert, [randomUUID(), home, "other", owner.id]))
+      .rejects.toMatchObject({ code: "23514" });
+  });
+
+  it("preserves the form key and rolls back both the edits and the claim on a validation error", async () => {
+    const maxItem = { name: "Pestki", quantity: 9_999_999, unit: "g", expiresOn: null } as const;
+    await addPantryItems(owner.id, home, [maxItem, { name: "Dynia", quantity: 2, unit: "kg", expiresOn: null }]);
+    const [row] = await batches(owner.id, "Dynia");
+    const requestKey = randomUUID();
+    const input = form({
+      householdId: home, requestKey, additions: "Pestki -1 g",
+      [`q_${row.id}`]: "1", [`orig_${row.id}`]: "2", [`rev_${row.id}`]: String(row.revision),
+    });
+
+    vi.mocked(revalidatePath).mockClear();
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    await expect(savePantryReviewAction({ requestKey }, input))
+      .resolves.toEqual({ error: expect.any(String), requestKey });
+    input.set("additions", "Pestki 2 g");
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    await expect(savePantryReviewAction({ requestKey }, input))
+      .resolves.toEqual({ error: "Łączna ilość produktu jest za duża.", requestKey });
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(await batches(owner.id, "Dynia")).toMatchObject([{ quantity: 2, revision: 0 }]);
+    expect(await batches(owner.id, "Pestki")).toMatchObject([{ quantity: maxItem.quantity, revision: 0 }]);
+
+    input.set("additions", "");
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    await expect(savePantryReviewAction({ requestKey }, input))
+      .resolves.toMatchObject({ notice: "Zapisano przegląd: 1 zmianę." });
+    expect(await batches(owner.id, "Dynia")).toMatchObject([{ quantity: 1, revision: 1 }]);
   });
 
   it("reports a review change for a row deleted meanwhile as a conflict without a current row", async () => {
@@ -222,8 +354,8 @@ describe("household pantry access and stock", () => {
     const [row] = await batches(owner.id, "Groszek");
     await deletePantryItem(member.id, row.id);
     await expect(savePantryReview(owner.id, home, {
-      changes: [{ id: row.id, quantity: 3, expectedRevision: row.revision }], additions: [],
-    })).resolves.toEqual({ saved: 0, conflicts: [{ id: row.id, current: null }] });
+      requestKey: randomUUID(), changes: [{ id: row.id, quantity: 3, expectedRevision: row.revision }], additions: [],
+    })).resolves.toEqual({ saved: 0, conflicts: [{ id: row.id, current: null }], replayed: false });
   });
 
   it("refuses a merge that would exceed the maximum quantity and leaves the stock alone", async () => {
@@ -256,7 +388,8 @@ describe("household pantry access and stock", () => {
       .rejects.toBeInstanceOf(PantryAccessError);
     await expect(updatePantryItem(userId, privateItemId, update)).rejects.toBeInstanceOf(PantryAccessError);
     await expect(deletePantryItem(userId, privateItemId)).rejects.toBeInstanceOf(PantryAccessError);
-    await expect(savePantryReview(userId, home, { changes: [], additions: [] })).rejects.toBeInstanceOf(PantryAccessError);
+    await expect(savePantryReview(userId, home, { requestKey: randomUUID(), changes: [], additions: [] }))
+      .rejects.toBeInstanceOf(PantryAccessError);
 
     await expect(queryAsUser(userId, "select id from pantry_items where household_id = $1", [home]))
       .resolves.toMatchObject({ rows: [] });
