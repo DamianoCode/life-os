@@ -1,0 +1,59 @@
+import Link from "next/link";
+import { todayInWarsaw } from "@/lib/warsaw-date";
+import type { IngredientUnit } from "@/modules/kitchen/vocabulary";
+import { getPantrySnapshot } from "@/modules/pantry/snapshot";
+import type { PantryLocation } from "@/modules/pantry/vocabulary";
+import { PantryBoard } from "../_pantry/pantry-board";
+import { PantryQuickAdd } from "../_pantry/pantry-quick-add";
+import { recipeSession, type Household } from "../_recipes/recipe-page";
+import { AutoRefresh } from "../_shopping/auto-refresh";
+import { AppShell } from "../app-shell";
+import { ModuleIcon } from "../icons";
+
+export const metadata = { title: "Zapasy" };
+export const viewport = { viewportFit: "cover" };
+
+const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
+const pantryHref = (household?: Household) => household ? `/zapasy?dom=${encodeURIComponent(household.id)}` : "/zapasy";
+
+export default async function PantryPage({ searchParams }: { searchParams: Promise<{ dom?: string | string[] }> }) {
+  const { user, households } = await recipeSession();
+  const dom = first((await searchParams).dom);
+  const household = dom ? households.find(({ id }) => id === dom) : households[0];
+  const today = todayInWarsaw();
+  const snapshot = household ? await getPantrySnapshot(user.id, household.id) : null;
+
+  return (
+    <AppShell module="zapasy" userName={user.name} households={households} household={household} householdHref={pantryHref}>
+      <main className="page shopping-page pantry-page">
+        <header className="shopping-header">
+          <div className="page-title">
+            <h1>Zapasy</h1>
+            {household && <p>{household.name}</p>}
+          </div>
+          {dom && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
+        </header>
+        {!household ? (
+          <div className="panel recipe-empty">
+            <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="zapasy" size={24} /></span>
+            <h2>Zapasy są wspólne dla gospodarstwa</h2>
+            <p>Utwórz gospodarstwo albo dołącz do istniejącego, a domownicy zobaczą, co jest w lodówce i szafkach.</p>
+            <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+          </div>
+        ) : !snapshot ? (
+          <p className="form-error">Nie udało się wczytać zapasów tego gospodarstwa.</p>
+        ) : (
+          <div className="shopping-layout">
+            <AutoRefresh />
+            <PantryQuickAdd householdId={household.id} />
+            <PantryBoard householdId={household.id} today={today} shoppingHref={`/zakupy?dom=${encodeURIComponent(household.id)}`}
+              rows={snapshot.rows.map(({ id, name, quantity, unit, location, expiresOn, revision, createdAt }) => ({
+                id, name, quantity: Number(quantity), unit: unit as IngredientUnit | null, location: location as PantryLocation,
+                expiresOn, revision, createdAt: createdAt.toISOString(),
+              }))} />
+          </div>
+        )}
+      </main>
+    </AppShell>
+  );
+}

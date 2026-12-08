@@ -323,8 +323,8 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 
 ### Stany
 
-- **Przygaszona czerwień** (`error`): błędy formularzy, kwota „Ponad limit o …” i nadwyżka na pasku kategorii.
-- **Ochra uwagi** (`warn`, `warn-soft`, `warn-line`): kategoria blisko limitu (od 85%), karta „Planowany niedobór”, kropka przy zakładce Plan oraz nagłówek „Zaległe” i daty zaległych zadań.
+- **Przygaszona czerwień** (`error`): błędy formularzy, kwota „Ponad limit o …”, nadwyżka na pasku kategorii i produkt po terminie („po terminie 2 dni”).
+- **Ochra uwagi** (`warn`, `warn-soft`, `warn-line`): kategoria blisko limitu (od 85%), karta „Planowany niedobór”, kropka przy zakładce Plan, nagłówek „Zaległe” i daty zaległych zadań, termin zapasów w ciągu 3 dni („jutro”, „za 2 dni”) oraz ramka konfliktu przy zapisie partii.
 
 ### Named Rules
 
@@ -428,7 +428,7 @@ Pewne, ciężkie w tekście i proste w formie.
 
 ### Navigation
 
-- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Wszystkie moduły (Pulpit, Zadania, Budżet, Przepisy, Zakupy) są linkami i zachowują wybrane gospodarstwo (`?dom=`).
+- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Wszystkie moduły (Pulpit, Zadania, Budżet, Przepisy, Zakupy, Zapasy) są linkami i zachowują wybrane gospodarstwo (`?dom=`).
 - **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
 - **Dolny pasek (telefon):** cztery sekcje z ikoną i podpisem oraz centralny plus. Bieżąca ikona leży w zielonej pastylce, a podpis ma kolor zieleni.
 - **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
@@ -499,6 +499,21 @@ Jedna wspólna lista gospodarstwa, używana w sklepie z telefonem w jednej ręce
 - **Puste stany:** pusta lista to cicha karta „Lista jest pusta” z linkiem „Wybierz przepis”. Gdy wszystko kupione, karta mówi „Wszystko kupione. Nowe pozycje pojawią się tutaj.” nad sekcją „Kupione”. Bez gospodarstwa karta z ikoną koszyka mówi „Lista zakupów jest wspólna dla gospodarstwa” i prowadzi do „Utwórz gospodarstwo”.
 - **Odświeżanie:** otwarta lista co około 15 sekund pobiera stan z serwera (`router.refresh()`), ale tylko gdy karta przeglądarki jest widoczna, żadne pole tekstowe nie ma fokusu, żaden wiersz nie jest w edycji (`data-pause-refresh`) i nie jest otwarty arkusz. Po powrocie do karty odświeża się od razu. Otwarte sekcje, edycja i propozycja wydatku przetrwają odświeżenie. Dzięki temu dwie osoby w jednym sklepie widzą nawzajem swoje odhaczenia.
 - **Na Pulpicie:** opcjonalna karta „Lista zakupów” (opis w sekcji Pulpit) pokazuje skrót listy i ten sam szybki wpis.
+
+### Zapasy
+
+To, co jest w domu, czytane przy otwartej lodówce. Ten sam układ co Zakupy: kolumna do `44rem`, szybki wpis na górze, wiersze `60px` na białej karcie.
+
+- **Szybki wpis:** pole jak w Zakupach (placeholder „np. jajka 10”, plus 52×52 na telefonie), a pod nim dwa pola obok siebie (po pół szerokości, `44px`): „Termin (opcjonalnie)” jako natywna data i „Miejsce” z opcją „dobierz samo”. Po udanym dodaniu termin i miejsce wracają do pustych, żeby data nie przeszła na kolejny produkt. Wklejone linie dzielą jeden termin i miejsce. Bez JavaScriptu to zwykły formularz.
+- **Termin się kończy:** osobna karta nad listą, tylko gdy coś się kończy. Tytuł karty z liczbą („4 produkty”). Wiersz to kropka tonu, nazwa, ilość partii o najbliższym terminie (waga 750) i termin słowem: „po terminie 2 dni” w czerwieni błędu, „dziś”, „jutro”, „za 3 dni” w ochrze (waga 650), „za 5 dni” do tygodnia wyciszone z pustym kółkiem. Na telefonie termin schodzi pod nazwę, od `36rem` stoi w kolumnie po prawej. Dotknięcie wiersza rozwija produkt na liście i przewija do niego.
+- **Miejsca:** jedna biała karta z sekcjami Lodówka, Zamrażarka, Szafka, Inne (nagłówki jak działy w Zakupach, małe wersaliki z liczbą). Puste miejsca znikają. Produkt stoi w miejscu partii o najbliższym terminie.
+- **Wiersz produktu:** nazwa `1.08rem`, pod nią wskazówka terminu (blisko: słowem w tonie, daleko: „do 22 grudnia”, bez terminu nic), po prawej suma wagą 750 i dwa przyciski 48×48 z rogiem `12px` na włosowej linii: minus i plus z rodziny ikon („Zmniejsz: mleko”, „Zwiększ: mleko” dla czytników). Zmiana działa od razu (optymistycznie). Minus przy zerze jest wygaszony. Poniżej `24rem` przyciski mają 44×44.
+- **Partie:** dotknięcie nazwy rozwija pod wierszem „2 partie, najpierw te z najbliższym terminem” i listę na papierze z rogiem `12px`: ilość wagą 750, „do 10 grudnia, za 2 dni · Lodówka” i ołówek 44×44. Edycja to biała ramka w papierze: ilość z jednostką, miejsce, termin („puste = bez terminu”), „Zapisz” i „Anuluj”, a pod nią cichy „Usuń partię” w kolorze błędu z potwierdzeniem w miejscu („Tak, usuń” czerwony, „Anuluj”).
+- **Konflikt:** gdy ktoś zmienił partię w międzyczasie, nad przyciskami pojawia się ochrowa ramka (`warn-soft`, obrys `warn-line`): pogrubione zdanie z serwera, „Teraz zapisane: 1 l · do 10 grudnia · Lodówka” i cichy „Wczytaj zapisane wartości”. Pola zachowują to, co wpisał domownik. Ponowne „Zapisz” nadpisuje nową wersję.
+- **Skończyło się:** zwinięta sekcja „Skończyło się (N)” na dole karty, jak „Kupione”. Nazwa wyciszona, obok drugorzędny „Dodaj do listy zakupów” z ikoną koszyka i cichy „Usuń” w kolorze błędu. Usunięcie otwiera ramkę z pytaniem w miejscu. Po dodaniu do listy pod wierszem: „Dodano „mleko” do listy zakupów. Przejdź do listy”. Na telefonie przyciski schodzą pod nazwę.
+- **Puste stany:** pusta spiżarnia to cicha karta „Zapasy są puste” i zdanie „Dodaj pierwsze produkty, np. „jajka 10”.”. Bez gospodarstwa karta z ikoną słoika mówi „Zapasy są wspólne dla gospodarstwa” i prowadzi do „Utwórz gospodarstwo”.
+- **Odświeżanie:** jak w Zakupach. Otwarta edycja partii i potwierdzenie usunięcia wstrzymują odświeżenie (`data-pause-refresh`), więc wersja partii w formularzu się nie zmienia pod palcami.
+- **Ikona modułu:** słoik z wieczkiem i dwiema opaskami, z tej samej rodziny konturowej.
 
 ### Gospodarstwo
 
