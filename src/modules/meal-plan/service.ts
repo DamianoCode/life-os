@@ -27,7 +27,7 @@ export type WeekEntryIngredients = {
 const slotOrder = sql`array_position(ARRAY[${sql.join(mealSlots.map((slot) => sql`${slot}`), sql`, `)}]::text[], ${entries.slot})`;
 const matchingRecipe = and(eq(recipes.id, entries.recipeId), eq(recipes.householdId, entries.householdId));
 
-function asMealPlanUser<T>(userId: string, operation: (tx: AppTransaction) => Promise<T>): Promise<T> {
+export function asMealPlanUser<T>(userId: string, operation: (tx: AppTransaction) => Promise<T>): Promise<T> {
   return asUser(userId, operation).catch((error: unknown) => {
     const cause = error instanceof DrizzleQueryError ? error.cause : error;
     if (cause instanceof DatabaseError && cause.code === "42501") throw new MealPlanAccessError();
@@ -35,14 +35,14 @@ function asMealPlanUser<T>(userId: string, operation: (tx: AppTransaction) => Pr
   });
 }
 
-async function requireMembership(tx: AppTransaction, householdId: string) {
+export async function requireMealPlanMembership(tx: AppTransaction, householdId: string) {
   const { rows } = await tx.execute<{ allowed: boolean }>(sql`
     select public.is_household_member(${householdId}) as allowed
   `);
   if (!rows[0]?.allowed) throw new MealPlanAccessError();
 }
 
-async function lockHousehold(tx: AppTransaction, householdId: string) {
+export async function lockMealPlan(tx: AppTransaction, householdId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('meal-plan:' || ${householdId}, 0))`);
 }
 
@@ -50,8 +50,8 @@ async function lockEntry(tx: AppTransaction, id: string) {
   // Use the first read only to discover the household. Another writer may move or delete the entry before the lock.
   const [visible] = await tx.select({ householdId: entries.householdId }).from(entries).where(eq(entries.id, id));
   if (!visible) throw new MealPlanAccessError();
-  await lockHousehold(tx, visible.householdId);
-  await requireMembership(tx, visible.householdId);
+  await lockMealPlan(tx, visible.householdId);
+  await requireMealPlanMembership(tx, visible.householdId);
   const [entry] = await tx.select().from(entries).where(eq(entries.id, id)).for("update");
   if (!entry) throw new MealPlanAccessError();
   return entry;
@@ -72,7 +72,7 @@ function inRange(householdId: string, from: string, to: string) {
 
 export function listMealPlan(userId: string, householdId: string, from: string, to: string) {
   return asMealPlanUser(userId, async (tx) => {
-    await requireMembership(tx, householdId);
+    await requireMealPlanMembership(tx, householdId);
     return tx.select({
       id: entries.id,
       day: entries.day,
@@ -93,9 +93,9 @@ export function listMealPlan(userId: string, householdId: string, from: string, 
 
 export function addMealPlanEntry(userId: string, householdId: string, input: AddMealPlanEntryInput): Promise<{ id: string }> {
   return asMealPlanUser(userId, async (tx) => {
-    await requireMembership(tx, householdId);
+    await requireMealPlanMembership(tx, householdId);
     const { day, slot, recipeId, title, servings, note, position } = addMealPlanEntrySchema.parse(input);
-    await lockHousehold(tx, householdId);
+    await lockMealPlan(tx, householdId);
     let recipe: { title: string; servings: number } | undefined;
     if (recipeId) {
       [recipe] = await tx.select({ title: recipes.title, servings: recipes.servings }).from(recipes)
@@ -159,7 +159,7 @@ export function deleteMealPlanEntry(userId: string, entryId: string): Promise<vo
 
 export function listWeekIngredients(userId: string, householdId: string, from: string, to: string): Promise<WeekEntryIngredients[]> {
   return asMealPlanUser(userId, async (tx) => {
-    await requireMembership(tx, householdId);
+    await requireMealPlanMembership(tx, householdId);
     const rows = await tx.select({
       entryId: entries.id,
       servings: entries.servings,
@@ -189,10 +189,10 @@ export function listWeekIngredients(userId: string, householdId: string, from: s
 
 export function markEntriesAddedToList(userId: string, householdId: string, entryIds: string[]): Promise<void> {
   return asMealPlanUser(userId, async (tx) => {
-    await requireMembership(tx, householdId);
+    await requireMealPlanMembership(tx, householdId);
     const ids = mealPlanEntryIdsSchema.parse(entryIds);
     if (ids.length === 0) return;
-    await lockHousehold(tx, householdId);
+    await lockMealPlan(tx, householdId);
     await tx.update(entries).set({ addedToListAt: sql`now()`, updatedAt: sql`now()` })
       .where(and(eq(entries.householdId, householdId), inArray(entries.id, ids)));
   });

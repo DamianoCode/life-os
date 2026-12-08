@@ -8,15 +8,20 @@ import { appPool, asUser } from "../../src/db/database";
 import { recipeIngredients } from "../../src/db/kitchen-schema";
 import { auth, authDb } from "../../src/lib/auth";
 import { createRecipe, deleteRecipe, updateRecipe } from "../../src/modules/kitchen/recipes";
+import { addShoppingItems, listShoppingItems } from "../../src/modules/kitchen/shopping";
 import type { RecipeInput } from "../../src/modules/kitchen/validation";
 import {
-  addMealPlanEntryAction, deleteMealPlanEntryAction, updateMealPlanEntryAction,
+  addMealPlanEntryAction, addWeekToShoppingAction, deleteMealPlanEntryAction, updateMealPlanEntryAction,
 } from "../../src/modules/meal-plan/actions";
 import {
   addMealPlanEntry, deleteMealPlanEntry, listMealPlan, listWeekIngredients,
   markEntriesAddedToList, MealPlanAccessError, moveMealPlanEntry, updateMealPlanEntry,
 } from "../../src/modules/meal-plan/service";
+import { addWeekToShopping } from "../../src/modules/meal-plan/shopping";
+import { getWeekShoppingSource } from "../../src/modules/meal-plan/shopping-source";
 import { getMealPlanSnapshot } from "../../src/modules/meal-plan/snapshot";
+import type { AddWeekToShoppingInput } from "../../src/modules/meal-plan/validation";
+import { addPantryItems } from "../../src/modules/pantry/service";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
@@ -106,6 +111,7 @@ describe("household meal plan", () => {
       .resolves.toEqual({ error: "Ten wpis jest już niedostępny." });
     expect(revalidatePath).not.toHaveBeenCalled();
     await expect(getMealPlanSnapshot(outsider.id, home, "2026-W50")).resolves.toBeNull();
+    await expect(getWeekShoppingSource(outsider.id, home, "2026-W50")).resolves.toBeNull();
   });
 
   it("returns action state and revalidates the week and dashboard after successful mutations", async () => {
@@ -221,6 +227,13 @@ describe("household meal plan", () => {
       { entryId: id, addedToListAt: expect.any(Date) },
       { entryId: empty, addedToListAt: null },
     ]);
+    await addPantryItems(owner.id, home, [{ name: "Pomidory", unit: "kg", quantity: 0.25, expiresOn: null }]);
+    const source = await getWeekShoppingSource(member.id, home, "2026-W50");
+    expect(source).toMatchObject({
+      week: "2026-W50",
+      entries: [{ entryId: id, addedToListAt: expect.any(Date) }, { entryId: empty, ingredients: [] }],
+    });
+    expect(source?.pantry).toEqual([{ name: "Pomidory", unit: "kg", quantity: 0.25 }]);
     expect((await listMealPlan(owner.id, home, day, day)).find((entry) => entry.id === plain)?.addedToListAt).toBeNull();
     await expect(listMealPlan(outsider.id, otherHome, day, day)).resolves.toMatchObject([{ id: foreign, addedToListAt: null }]);
   });
@@ -232,6 +245,106 @@ describe("household meal plan", () => {
       .rejects.toBeInstanceOf(MealPlanAccessError);
     await expect(queryAsUser(owner.id, insertEntry, [home, owner.id, foreignRecipe]))
       .rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("merges shopping items and marks every entry once unless the user opts in to adding again", async () => {
+    const target = await household(owner);
+    const recipeId = await createRecipe(owner.id, target, soup);
+    const first = await addMealPlanEntry(owner.id, target, { ...lunch, recipeId });
+    const second = await addMealPlanEntry(owner.id, target, { ...lunch, day: tuesday, recipeId });
+    await addShoppingItems(owner.id, target, [{ name: "Pomidory", quantity: 0.25, unit: "kg" }]);
+    const input: AddWeekToShoppingInput = {
+      week: "2026-W50", entryIds: [first.id, second.id], includeAlreadyAdded: false,
+      items: [{ name: "pomidory", quantity: 1, unit: "kg" }, { name: "Cebula", quantity: null, unit: null }],
+    };
+    const submit = (includeAlreadyAdded = false) =>
+      addWeekToShopping(owner.id, target, { ...input, includeAlreadyAdded });
+
+    await expect(submit()).resolves.toEqual({ added: 2, alreadyAdded: false });
+    const shopping = await listShoppingItems(owner.id, target);
+    expect(shopping).toHaveLength(2);
+    expect(shopping).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Pomidory", quantity: 1.25 }),
+      expect.objectContaining({ name: "Cebula", quantity: null }),
+    ]));
+    const plan = await listMealPlan(owner.id, target, monday, tuesday);
+    expect(plan).toMatchObject([
+      { id: first.id, addedToListAt: expect.any(Date) }, { id: second.id, addedToListAt: expect.any(Date) },
+    ]);
+
+    await expect(submit()).resolves.toEqual({ added: 0, alreadyAdded: true });
+    await expect(listShoppingItems(owner.id, target)).resolves.toEqual(shopping);
+    await expect(listMealPlan(owner.id, target, monday, tuesday)).resolves.toEqual(plan);
+
+    await expect(submit(true)).resolves.toEqual({ added: 2, alreadyAdded: false });
+    const repeated = await listShoppingItems(owner.id, target);
+    expect(repeated).toHaveLength(2);
+    expect(repeated.find(({ name }) => name === "Pomidory")?.quantity).toBe(2.25);
+  });
+
+  it("rejects a mixed selection containing an entry from another household or week without writing", async () => {
+    const [target, foreignHome] = await Promise.all([household(owner), household(owner)]);
+    const entry = await addMealPlanEntry(owner.id, target, { ...lunch, title: "Obiad" });
+    const foreign = await addMealPlanEntry(owner.id, foreignHome, { ...lunch, title: "Inne gospodarstwo" });
+    const nextWeek = await addMealPlanEntry(owner.id, target, { ...lunch, day: "2026-12-14", title: "Inny tydzień" });
+
+    for (const invalid of [foreign, nextWeek]) {
+      await expect(addWeekToShopping(owner.id, target, {
+        week: "2026-W50", entryIds: [entry.id, invalid.id], includeAlreadyAdded: false,
+        items: [{ name: "Pomidory", quantity: 1, unit: "kg" }],
+      })).rejects.toBeInstanceOf(MealPlanAccessError);
+    }
+
+    await expect(listShoppingItems(owner.id, target)).resolves.toEqual([]);
+    await expect(listMealPlan(owner.id, target, monday, "2026-12-14")).resolves.toMatchObject([
+      { id: entry.id, addedToListAt: null }, { id: nextWeek.id, addedToListAt: null },
+    ]);
+    await expect(listMealPlan(owner.id, foreignHome, monday, monday)).resolves.toMatchObject([
+      { id: foreign.id, addedToListAt: null },
+    ]);
+  });
+
+  it("serializes concurrent submissions of the same entries", async () => {
+    const target = await household(owner);
+    const recipeId = await createRecipe(owner.id, target, soup);
+    const { id } = await addMealPlanEntry(owner.id, target, { ...lunch, recipeId });
+    const submit = () => addWeekToShopping(owner.id, target, {
+      week: "2026-W50", entryIds: [id], includeAlreadyAdded: false,
+      items: [{ name: "Pomidory", quantity: 1, unit: "kg" }],
+    });
+    const results = await Promise.all([submit(), submit()]);
+    expect(results).toHaveLength(2);
+    expect(results).toEqual(expect.arrayContaining([
+      { added: 1, alreadyAdded: false }, { added: 0, alreadyAdded: true },
+    ]));
+    await expect(listShoppingItems(owner.id, target)).resolves.toMatchObject([{ name: "Pomidory", quantity: 1 }]);
+    await expect(listMealPlan(owner.id, target, monday, monday)).resolves.toMatchObject([
+      { id, addedToListAt: expect.any(Date) },
+    ]);
+  });
+
+  it("marks the entry after submitting no selected rows and revalidates all three pages", async () => {
+    const target = await household(owner);
+    const recipeId = await createRecipe(owner.id, target, soup);
+    const { id } = await addMealPlanEntry(owner.id, target, { ...lunch, recipeId });
+    const fields = { householdId: target, week: "2026-W50", entry: id, name_0: "Pomidory", q_0: "1", unit_0: "kg" };
+    vi.mocked(revalidatePath).mockClear();
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    await expect(addWeekToShoppingAction({}, form(fields)))
+      .resolves.toEqual({ added: 0, notice: "Dodano 0 pozycji do listy zakupów." });
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([["/jadlospis"], ["/zakupy"], ["/"]]);
+    await expect(listShoppingItems(owner.id, target)).resolves.toEqual([]);
+    await expect(listMealPlan(owner.id, target, monday, monday)).resolves.toMatchObject([
+      { id, addedToListAt: expect.any(Date) },
+    ]);
+
+    vi.mocked(revalidatePath).mockClear();
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    await expect(addWeekToShoppingAction({}, form({ ...fields, sel_0: "on" }))).resolves.toEqual({
+      error: "Ten tydzień jest już na liście zakupów. Zaznacz „Uwzględnij już dodane”, aby dodać ponownie.",
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
+    await expect(listShoppingItems(owner.id, target)).resolves.toEqual([]);
   });
 
   it("protects the author and immutable columns in direct life_app SQL", async () => {

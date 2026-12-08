@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { recipeServingsSchema } from "../kitchen/validation";
+import { recipeServingsSchema, shoppingItemInputSchema } from "../kitchen/validation";
 import { mealSlots } from "./vocabulary";
+import { weekRange } from "./week";
 
 const millisecondsPerDay = 86_400_000;
 
@@ -25,6 +26,22 @@ export const mealPlanRangeSchema = z.strictObject({
   Date.parse(to) - Date.parse(from) < 42 * millisecondsPerDay, {
   path: ["to"],
   message: "Zakres musi obejmować od 1 do 42 dni.",
+});
+
+const shoppingWeekSchema = z.string().refine((week) => {
+  try {
+    return mealPlanRangeSchema.safeParse(weekRange(week)).success;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+});
+
+export const addWeekToShoppingSchema = z.strictObject({
+  week: shoppingWeekSchema,
+  entryIds: mealPlanEntryIdsSchema.min(1).transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))]),
+  items: z.array(shoppingItemInputSchema.omit({ aisle: true })),
+  includeAlreadyAdded: z.boolean(),
 });
 
 export const addMealPlanEntrySchema = z.strictObject({
@@ -52,3 +69,4 @@ export const updateMealPlanEntrySchema = z.strictObject({
 export type AddMealPlanEntryInput = z.input<typeof addMealPlanEntrySchema>;
 export type MoveMealPlanEntryInput = z.input<typeof moveMealPlanEntrySchema>;
 export type UpdateMealPlanEntryInput = z.input<typeof updateMealPlanEntrySchema>;
+export type AddWeekToShoppingInput = z.input<typeof addWeekToShoppingSchema>;

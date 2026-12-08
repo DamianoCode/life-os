@@ -26,7 +26,8 @@ export function lockShoppingList(tx: AppTransaction, householdId: string) {
   return tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('kitchen-shopping:' || ${householdId}, 0))`);
 }
 
-async function mergeShoppingItems(
+/** The caller must check membership, validate the items and hold the shopping list lock. */
+export async function mergeShoppingItemsInTx(
   tx: AppTransaction, userId: string, householdId: string, incoming: ShoppingItemInput[], recipeId?: string,
 ) {
   // A transferred row represents stock already counted, even if someone unchecks it later.
@@ -71,7 +72,7 @@ export function addShoppingItems(
       if (!recipe) throw new KitchenAccessError();
     }
 
-    await mergeShoppingItems(tx, userId, householdId, incoming, recipeId);
+    await mergeShoppingItemsInTx(tx, userId, householdId, incoming, recipeId);
   });
 }
 
@@ -105,7 +106,7 @@ export function addRecipeToList(
       if (!updated) throw new KitchenAccessError();
     }
 
-    await mergeShoppingItems(tx, userId, householdId, selection.map(({ name, quantity, unit }) => ({
+    await mergeShoppingItemsInTx(tx, userId, householdId, selection.map(({ name, quantity, unit }) => ({
       name, quantity, unit,
     })), recipeId);
     return { recipeTitle: recipe.title, addedCount: selection.length };
