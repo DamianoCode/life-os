@@ -147,6 +147,16 @@ Moduł Zapasy jest kompletny w wersji 1: ekran, przegląd, przenoszenie z listy 
 
 Przy układaniu jadłospisu można uwzględnić aktualne ilości w zapasach i w pierwszej kolejności wykorzystać produkty z bliskim terminem ważności. Lista zakupów z jadłospisu może wtedy obejmować tylko brakujące ilości składników.
 
+### Kalendarz
+
+Kalendarz pokazuje w widoku tygodnia lub miesiąca, co przypada na dany dzień: posiłki z jadłospisu, zadania z zaplanowanym dniem, terminy ważności z zapasów i wydatki. Nie przechowuje własnej kopii danych. Każdy moduł udostępnia funkcję zwracającą wpisy z zakresu dat we wspólnym kształcie (data, rodzaj, tytuł, link), a kalendarz je łączy, podobnie jak Pulpit składa karty z modułów. Jadłospis jest gotowy: wpisy mają datę, a odczyt obejmuje do 42 dni, czyli pełną siatkę miesiąca.
+
+Do ustalenia przed wdrożeniem:
+
+- Wydarzenia z godziną (np. „dentysta 14:30”) wymagają osobnej tabeli wydarzeń, bo żaden moduł nie zapisuje dziś godzin.
+- Kalendarz łączy dane wspólne gospodarstwa z prywatnymi zadaniami. Prywatne wpisy widzi tylko ich właściciel, tak jak na ekranie Zadań.
+- Integracja z Google Calendar: prostszy wariant to subskrybowany kanał ICS tylko do odczytu, pełna synchronizacja jest znacznie bardziej złożona.
+
 ## Weryfikacja
 
 ```powershell
