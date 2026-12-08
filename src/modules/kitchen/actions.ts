@@ -30,6 +30,7 @@ async function requireRecipeHousehold(userId: string, id: string, householdId: s
 function revalidateRecipes(id: string) {
   revalidatePath("/przepisy");
   revalidatePath(`/przepisy/${id}`);
+  revalidatePath("/kalendarz");
   revalidatePath("/");
 }
 

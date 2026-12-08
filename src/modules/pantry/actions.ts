@@ -59,6 +59,7 @@ async function currentUserId() {
 function revalidatePantry() {
   revalidatePath("/zapasy");
   revalidatePath("/zapasy/przeglad");
+  revalidatePath("/kalendarz");
   revalidatePath("/");
 }
 
