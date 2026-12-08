@@ -4,7 +4,7 @@ import {
   closestCenter, DndContext, DragOverlay, KeyboardCode, KeyboardSensor, PointerSensor, pointerWithin, TouchSensor,
   useDraggable, useDroppable, useSensor, useSensors,
   type Announcements, type CollisionDetection, type DragEndEvent, type DragMoveEvent, type DragStartEvent,
-  type KeyboardCoordinateGetter,
+  type KeyboardCoordinateGetter, type KeyboardSensorProps,
 } from "@dnd-kit/core";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -39,6 +39,47 @@ class MousePointerSensor extends PointerSensor {
     handler: ({ nativeEvent: event }: ReactPointerEvent) => event.isPrimary && event.button === 0 && event.pointerType !== "touch" &&
       !(event.target instanceof Element && event.target.closest("a, input, textarea, select, button:not([data-drag-handle])")),
   }];
+}
+
+/** The keys a keyboard drag acts on: pick up / drop, cancel, and the arrows. */
+const dragKeys = new Set<string>([
+  KeyboardCode.Space, KeyboardCode.Enter, KeyboardCode.Tab, KeyboardCode.Esc,
+  KeyboardCode.Left, KeyboardCode.Right, KeyboardCode.Up, KeyboardCode.Down,
+]);
+
+/**
+ * dnd-kit's keyboard sensor starts the drag at once (the dish shows as picked up) but listens for keys only from
+ * the next task (a `setTimeout`, so the Space that picked it up is not taken for a drop). On a busy page that next
+ * task comes 10–30 ms later, and an arrow pressed in between was lost: nothing moved and the page scrolled.
+ * This sensor holds the drag keys pressed in that gap and hands them on, in order, once dnd-kit listens.
+ */
+class PromptKeyboardSensor extends KeyboardSensor {
+  constructor(props: KeyboardSensorProps) {
+    let finished = false;
+    super({
+      ...props,
+      onEnd: () => { finished = true; props.onEnd(); },
+      onCancel: () => { finished = true; props.onCancel(); },
+    });
+    const document = props.event.target instanceof Node ? props.event.target.ownerDocument : null;
+    if (!document) return;
+    const held: KeyboardEvent[] = [];
+    const hold = (event: Event) => {
+      if (event === props.event || !(event instanceof KeyboardEvent) || !dragKeys.has(event.code)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      held.push(event);
+    };
+    document.addEventListener("keydown", hold);
+    // Scheduled after dnd-kit's own timeout (equal delays run in order), so its listener is there by now.
+    setTimeout(() => {
+      document.removeEventListener("keydown", hold);
+      for (const { code, key, shiftKey, altKey, ctrlKey, metaKey } of held) {
+        if (finished) return;
+        document.dispatchEvent(new KeyboardEvent("keydown", { code, key, shiftKey, altKey, ctrlKey, metaKey, bubbles: true, cancelable: true }));
+      }
+    });
+  }
 }
 
 /** Arrow keys jump from cell to cell (not 25px at a time): the nearest cell in that direction. */
@@ -198,7 +239,7 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
   const sensors = useSensors(
     useSensor(MousePointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: cellCoordinates }),
+    useSensor(PromptKeyboardSensor, { coordinateGetter: cellCoordinates }),
   );
 
   function dropTarget(event: DragMoveEvent): DropTarget | null {
