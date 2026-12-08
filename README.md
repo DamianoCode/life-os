@@ -52,7 +52,9 @@ Od szerokości około 1024 px tydzień jest siatką, a od około 1190 px obok ni
 
 „Do listy zakupów” w nagłówku (także na telefonie) otwiera arkusz ze składnikami wszystkich dań z przepisów w pokazanym tygodniu. Ilości są przeliczone na porcje każdego dania i zsumowane po nazwie, pod którą gospodarstwo kupuje produkt („dyni” z przepisu trafia do wiersza „dynia”); różne jednostki zostają osobnymi wierszami. Przy włączonym „Uwzględnij zapasy” (domyślnie) od potrzebnej ilości odejmowane jest to, co jest w zapasach, a wiersz podpowiada „potrzeba 1000 g · w zapasach 500 g”. Składniki „zwykle w domu” i produkty, których w zapasach wystarczy, są odznaczone. Ilość i jednostkę można poprawić przed dodaniem; pod nazwą widać, z których dań pochodzi wiersz. Dodanie scala pozycje z listą zakupów, a dania dostają znacznik „na liście”. Dania już dodane są pomijane; ponowne dodanie tego samego tygodnia (np. z drugiej, nieodświeżonej karty) jest odrzucane, chyba że zaznaczono „Uwzględnij już dodane”. Bez JavaScriptu arkusz dodaje domyślny wybór. Na Pulpicie można włączyć kartę „Dziś w jadłospisie” z dzisiejszymi posiłkami i linkiem do całego tygodnia.
 
-Import jadłospisu z pliku przyjdzie później.
+### Import jadłospisu
+
+„Importuj” w nagłówku jadłospisu (także na telefonie) otwiera `/jadlospis/import`. Domownik wgrywa plik JSON w formacie `life-os/jadlospis` albo wkleja jego treść (wygodne przy kopiowaniu z ChatGPT), sprawdza podgląd i zatwierdza. Podgląd pokazuje dni z posiłkami, porcjami i notatkami; każde danie ma znacznik „nowy przepis”, „z książki przepisów” albo „bez przepisu”. Przepis wskazany w pliku łączy się z przepisem gospodarstwa o tej samej nazwie (bez względu na wielkość liter i polskie znaki), a nowe przepisy z pliku można odznaczyć: ich dania zapiszą się wtedy jako same nazwy. Gdy w importowanych dniach są już dania, domownik wybiera „Dopisz do istniejących dań” albo „Zastąp dania w tych dniach”. Błędy pliku są wypisane po polsku z miejscem w pliku („Dzień 2026-12-15, posiłek 2 (slot): …”). Ponowne wysłanie tego samego zatwierdzenia nie dubluje dań. Import działa bez JavaScriptu. Format, limity i gotowe polecenie dla piątkowego zadania w ChatGPT opisuje [docs/jadlospis-format.md](docs/jadlospis-format.md).
 
 ## Zakupy
 
@@ -139,11 +141,9 @@ Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pi
 
 ## Pomysły do rozważenia
 
-### Import tygodniowego jadłospisu
+### PDF z piątkowego jadłospisu
 
-Piątkowe zadanie w ChatGPT generuje jadłospis w PDF i listę zakupów. W roboczym wariancie zadanie dodaje plik JSON z datami, posiłkami, przepisami, składnikami i liczbą porcji. Domownik wgrywa plik do Life OS, sprawdza podgląd tygodnia i zatwierdza wspólny jadłospis. Z planu można otworzyć przepisy i dodać składniki w odpowiednich ilościach do wspólnej listy zakupów. PDF pozostaje dostępny do pobrania lub wydruku.
-
-Import JSON to propozycja do zweryfikowania na przykładzie z piątkowego zadania. Jeśli uda się potwierdzić prostszą integrację z ChatGPT lub innym narzędziem AI, można zmienić sposób dostarczania jadłospisu do Life OS.
+Import JSON jest gotowy (opis wyżej). Piątkowe zadanie w ChatGPT nadal tworzy też jadłospis w PDF. Do rozważenia zostaje przechowanie tego PDF przy zaimportowanym tygodniu, żeby był dostępny do pobrania lub wydruku z Life OS.
 
 ### Dodawanie wydatku ze zdjęcia lub PDF
 
