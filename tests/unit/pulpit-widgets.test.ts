@@ -22,8 +22,15 @@ describe("pulpit widget catalog", () => {
       label: "Zapasy: termin się kończy", requiresHousehold: true, defaultOn: false,
     });
     expect([...pulpitWidgetCatalog].sort((a, b) => a.order - b.order).map(({ id }) => id)).toEqual([
-      "month", "pool", "categories-near-limit", "goals", "shopping-list", "pantry-expiring", "upcoming-tasks", "trend", "plan-balance",
+      "month", "pool", "categories-near-limit", "goals", "shopping-list", "pantry-expiring", "meal-plan-today", "upcoming-tasks", "trend", "plan-balance",
     ]);
+  });
+
+  it("offers today's meal plan as an opt-in household widget, so saved layouts stay as they were", () => {
+    expect(pulpitWidgetCatalog.find(({ id }) => id === "meal-plan-today")).toMatchObject({
+      label: "Dziś w jadłospisie", requiresHousehold: true, defaultOn: false,
+    });
+    expect(defaultWidgetIds).not.toContain("meal-plan-today");
   });
 
   it("only the task widget works without a household", () => {

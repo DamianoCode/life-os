@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { listRecipes } from "@/modules/kitchen/recipes";
+import { getWeekShoppingSource } from "@/modules/meal-plan/shopping-source";
 import { getMealPlanSnapshot } from "@/modules/meal-plan/snapshot";
 import { parseWeekParam, shiftWeek, weekDays, weekOf } from "@/modules/meal-plan/week";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { MealPlanBoard } from "../_meal-plan/plan-board";
+import { entryTitle } from "../_meal-plan/plan-state";
 import { weekLabel } from "../_meal-plan/plan-text";
+import { WeekShoppingSheet } from "../_meal-plan/week-shopping-sheet";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
 import { AutoRefresh } from "../_shopping/auto-refresh";
 import { AppShell } from "../app-shell";
@@ -32,10 +35,11 @@ export default async function MealPlanPage({ searchParams }: {
   const requested = first(query.tydzien);
   const week = parseWeekParam(requested, today);
   const thisWeek = weekOf(today);
-  const [snapshot, recipes] = household ? await Promise.all([
+  const [snapshot, recipes, shopping] = household ? await Promise.all([
     getMealPlanSnapshot(user.id, household.id, week),
     listRecipes(user.id, household.id),
-  ]) : [null, []];
+    getWeekShoppingSource(user.id, household.id, week),
+  ]) : [null, [], null];
   const days = snapshot?.days ?? weekDays(week);
   const label = weekLabel(days);
 
@@ -58,6 +62,10 @@ export default async function MealPlanPage({ searchParams }: {
         <Link className="secondary plan-this-week" href={planHref(household)} aria-current={week === thisWeek ? "date" : undefined}>
           Ten tydzień
         </Link>
+      )}
+      {household && snapshot && shopping && (
+        <WeekShoppingSheet key={week} householdId={household.id} source={shopping}
+          entryTitles={Object.fromEntries(snapshot.entries.map((entry) => [entry.id, entryTitle(entry)]))} />
       )}
       {requested && requested !== week && <p className="form-error plan-header-note">Nieprawidłowy tydzień. Wyświetlam bieżący.</p>}
       {dom && !household && <p className="form-error plan-header-note">To gospodarstwo jest niedostępne.</p>}

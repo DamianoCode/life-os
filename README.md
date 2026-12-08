@@ -50,7 +50,9 @@ Jadłospis pod adresem `/jadlospis` to plan posiłków gospodarstwa na tydzień:
 
 Od szerokości około 1024 px tydzień jest siatką, a od około 1190 px obok niej stoi lista przepisów z wyszukiwarką (po nazwie). Przepis przeciąga się myszą na dzień i posiłek; porcje startują od porcji przepisu. Zaplanowane danie można przeciągnąć do innej komórki albo wyżej i niżej w tej samej. Przeciąganie działa też z klawiatury (uchwyt „Przeciągnij: …” pojawia się po fokusie, strzałki przeskakują między komórkami, spacja upuszcza) i przytrzymaniem palca. Na telefonie dni są jeden pod drugim, a ekran otwiera się na dzisiejszym dniu. „Dodaj danie” otwiera arkusz: wybór przepisu albo „Bez przepisu…” z własną nazwą (np. „Pizza na mieście”), potem dzień, posiłek i porcje. Menu dania („⋯”) pozwala je przenieść, przesunąć wyżej lub niżej, zmienić porcje, dopisać notatkę, zmienić nazwę dania bez przepisu, otworzyć przepis i usunąć danie po potwierdzeniu. Zmiany widać od razu; gdy zapis się nie uda, plan wraca do poprzedniego stanu z komunikatem. Otwarty ekran odświeża się jak lista zakupów, ale nie w trakcie przeciągania ani przy otwartym arkuszu. Usunięty przepis zostawia w planie samą nazwę dania.
 
-Lista zakupów z tygodnia i import jadłospisu z pliku przyjdą później. Danie, które już trafiło na listę, ma znacznik „na liście”.
+„Do listy zakupów” w nagłówku (także na telefonie) otwiera arkusz ze składnikami wszystkich dań z przepisów w pokazanym tygodniu. Ilości są przeliczone na porcje każdego dania i zsumowane po nazwie, pod którą gospodarstwo kupuje produkt („dyni” z przepisu trafia do wiersza „dynia”); różne jednostki zostają osobnymi wierszami. Przy włączonym „Uwzględnij zapasy” (domyślnie) od potrzebnej ilości odejmowane jest to, co jest w zapasach, a wiersz podpowiada „potrzeba 1000 g · w zapasach 500 g”. Składniki „zwykle w domu” i produkty, których w zapasach wystarczy, są odznaczone. Ilość i jednostkę można poprawić przed dodaniem; pod nazwą widać, z których dań pochodzi wiersz. Dodanie scala pozycje z listą zakupów, a dania dostają znacznik „na liście”. Dania już dodane są pomijane; ponowne dodanie tego samego tygodnia (np. z drugiej, nieodświeżonej karty) jest odrzucane, chyba że zaznaczono „Uwzględnij już dodane”. Bez JavaScriptu arkusz dodaje domyślny wybór. Na Pulpicie można włączyć kartę „Dziś w jadłospisie” z dzisiejszymi posiłkami i linkiem do całego tygodnia.
+
+Import jadłospisu z pliku przyjdzie później.
 
 ## Zakupy
 
@@ -153,7 +155,7 @@ Roboczy zakres to jeden dokument i jeden szkic wydatku. Do porównania na polski
 
 Moduł Zapasy jest kompletny w wersji 1: ekran, przegląd, przenoszenie z listy zakupów i karta na Pulpicie (opis wyżej).
 
-Przy układaniu jadłospisu można uwzględnić aktualne ilości w zapasach i w pierwszej kolejności wykorzystać produkty z bliskim terminem ważności. Lista zakupów z jadłospisu może wtedy obejmować tylko brakujące ilości składników.
+Lista zakupów z jadłospisu odejmuje już ilości z zapasów (opis wyżej). Do rozważenia zostaje układanie jadłospisu tak, żeby w pierwszej kolejności wykorzystać produkty z bliskim terminem ważności.
 
 ### Kalendarz
 

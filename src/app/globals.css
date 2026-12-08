@@ -854,6 +854,15 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 }
 .pulpit-pantry-item:first-child { border-top: 0; }
 .pulpit-pantry-item .pantry-expiring-when { text-align: left; }
+.pulpit-meals-slot + .pulpit-meals-slot { margin-top: .55rem; }
+.pulpit-meals-slot h3 { margin: 0; color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.pulpit-meals-list { margin: 0; padding: 0; list-style: none; }
+.pulpit-meals-list li { display: grid; gap: .1rem; padding-block: .45rem; border-top: 1px solid var(--line); }
+.pulpit-meals-list li:first-child { border-top: 0; }
+.pulpit-meals-title { font-weight: 700; overflow-wrap: anywhere; }
+a.pulpit-meals-title { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
+a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
+.pulpit-meals-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; color: var(--muted); font-size: .8125rem; }
 .pulpit-shopping .shopping-quick-add :is(input:not([type="hidden"]), textarea) { min-height: 48px; font-size: 1rem; }
 .pulpit-shopping .shopping-quick-add .primary { width: 48px; min-height: 48px; justify-content: center; padding: 0; }
 .pulpit-shopping .shopping-quick-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1193,6 +1202,24 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .list-sheet-row[data-skipped] :is(.list-sheet-amount, input:not([type="checkbox"])) { color: var(--muted); }
 .list-sheet-row[data-skipped] .list-sheet-name input { background: var(--canvas); border-color: var(--line); text-decoration: line-through; }
 .list-sheet-notice a { font-weight: 700; }
+
+/* "Do listy zakupów" on the meal plan: the week's merged ingredients, quantity and unit side by side */
+.week-list-toggles { display: grid; gap: .1rem; padding: .35rem .85rem; border-radius: 12px; background: var(--canvas); }
+.field-stack .week-list-toggles label { display: flex; align-items: center; gap: .65rem; min-height: 44px; font-weight: 600; cursor: pointer; }
+.field-stack .week-list-toggles input { width: 1.3rem; height: 1.3rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.week-list-toggle-count { color: var(--muted); font-weight: 500; }
+.week-list-name { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; min-height: 44px; align-content: center; font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
+.week-list-name .recipe-at-home { margin-left: 0; }
+.week-list-amount { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; }
+.field-stack .week-list-amount :is(input, select) { width: 100%; min-width: 0; min-height: 44px; margin-top: 0; }
+.week-list-hint { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.week-list-hint:first-of-type { margin-top: .15rem; }
+.week-list-row[data-skipped] .week-list-name > span:first-child { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.week-list-row[data-skipped] .week-list-amount { opacity: .55; }
+.week-list-summary { margin: 0; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.week-list-outcome { flex-basis: 100%; order: 1; }
+.week-list-outcome > p { margin: 0; }
+.week-list-sheet[open] + .week-list-outcome { display: none; }
 
 /* "Przenieś do zapasów": a bought item per row, the four fields two by two under its name */
 .transfer-sheet-intro { margin: 0; color: var(--muted); font-size: .9rem; }

@@ -6,13 +6,17 @@ import { barShare } from "@/modules/budget/summary";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { getShoppingSnapshot } from "@/modules/kitchen/shopping-snapshot";
 import { aisleIds, type IngredientUnit } from "@/modules/kitchen/vocabulary";
+import { getMealPlanSnapshot } from "@/modules/meal-plan/snapshot";
+import { mealSlots } from "@/modules/meal-plan/vocabulary";
+import { weekOf } from "@/modules/meal-plan/week";
 import { groupPantry } from "@/modules/pantry/group";
 import { getPantrySnapshot } from "@/modules/pantry/snapshot";
 import type { PantryLocation } from "@/modules/pantry/vocabulary";
+import { slotLabels } from "../_meal-plan/plan-text";
 import { expiringAmount, expiringProducts, expiryPhrase, expiryTone } from "../_pantry/pantry-text";
 import { groupTasks } from "@/modules/tasks/grouping";
 import { getTaskSnapshot } from "@/modules/tasks/snapshot";
-import { plural } from "../_recipes/recipe-text";
+import { plural, servingsLabel } from "../_recipes/recipe-text";
 import { QuickAdd } from "../_shopping/quick-add";
 import { taskCount } from "../_tasks/task-dates";
 import { TaskRows } from "../_tasks/task-groups";
@@ -250,6 +254,48 @@ export async function PantryExpiringWidget({ userId, household, today }: PulpitW
   );
 }
 
+/** Today's meals from the week's plan, by meal in the board's order; a recipe dish links to its recipe. */
+export async function MealPlanTodayWidget({ userId, household, today }: PulpitWidgetProps) {
+  if (!household) return <NoHouseholdNote />;
+  const snapshot = await getMealPlanSnapshot(userId, household.id, weekOf(today));
+  if (!snapshot) return <p className="panel side-card pulpit-note">Jadłospis tego gospodarstwa jest niedostępny.</p>;
+  const meals = mealSlots
+    .map((slot) => ({
+      slot,
+      entries: snapshot.entries.filter((entry) => entry.day === today && entry.slot === slot).sort((a, b) => a.position - b.position),
+    }))
+    .filter(({ entries }) => entries.length > 0);
+  return (
+    <section className="panel side-card pulpit-meals" aria-labelledby="pulpit-meals-heading">
+      <div className="panel-heading">
+        <h2 id="pulpit-meals-heading">Dziś w jadłospisie</h2>
+        <Link className="panel-more" href={`/jadlospis?dom=${encodeURIComponent(household.id)}`}>Cały tydzień ›</Link>
+      </div>
+      {meals.length === 0 ? <p className="expense-hint">Na dziś nic nie zaplanowano.</p> : meals.map(({ slot, entries }) => (
+        <div key={slot} className="pulpit-meals-slot">
+          <h3>{slotLabels[slot]}</h3>
+          <ul className="pulpit-meals-list">
+            {entries.map((entry) => {
+              const title = entry.recipeTitle ?? entry.title;
+              return (
+                <li key={entry.id}>
+                  {entry.recipeId && entry.recipeTitle !== null
+                    ? <Link className="pulpit-meals-title" href={`/przepisy/${entry.recipeId}`}>{title}</Link>
+                    : <span className="pulpit-meals-title">{title}</span>}
+                  <span className="pulpit-meals-meta">
+                    <span>{servingsLabel(entry.servings)}</span>
+                    {entry.addedToListAt && <span className="plan-on-list">na liście</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   month: MonthWidget,
   pool: PoolWidget,
@@ -260,6 +306,7 @@ const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   "upcoming-tasks": UpcomingTasks,
   "shopping-list": ShoppingListWidget,
   "pantry-expiring": PantryExpiringWidget,
+  "meal-plan-today": MealPlanTodayWidget,
 };
 
 /** Every widget the Pulpit can show, in default order, each loading its own data. */
