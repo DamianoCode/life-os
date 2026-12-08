@@ -40,7 +40,7 @@ export type ListMerge<T extends IncomingListItem> = {
 };
 
 /** Sums away float noise like 0.1 + 0.2. */
-const tidy = (value: number) => Math.round(value * 1000) / 1000;
+export const tidy = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
  * Sum of two quantities where `null` means "unspecified" ("sól do smaku", "jajka" without a number).
@@ -53,7 +53,8 @@ export function addQuantities(a: number | null, b: number | null): number | null
 }
 
 const unitKey = (unit: IngredientUnit | null) => unit ?? "";
-const mergeKey = (name: string, unit: IngredientUnit | null) => `${itemNameKey(name)}\u0000${unitKey(unit)}`;
+/** Identity of a product for merging: same name (case and diacritics ignored) and same unit. */
+export const itemKey = (name: string, unit: IngredientUnit | null) => `${itemNameKey(name)}\u0000${unitKey(unit)}`;
 
 /**
  * Merges `incoming` into a shopping list.
@@ -67,7 +68,7 @@ export function mergeIntoList<T extends IncomingListItem>(existing: readonly Exi
   const targets = new Map<string, ExistingListItem>();
   for (const item of existing) {
     if (item.checked) continue;
-    const key = mergeKey(item.name, item.unit);
+    const key = itemKey(item.name, item.unit);
     if (!targets.has(key)) targets.set(key, item);
   }
 
@@ -76,7 +77,7 @@ export function mergeIntoList<T extends IncomingListItem>(existing: readonly Exi
   const insertIndex = new Map<string, number>();
 
   for (const item of incoming) {
-    const key = mergeKey(item.name, item.unit);
+    const key = itemKey(item.name, item.unit);
     const target = targets.get(key);
     if (target) {
       const current = updated.has(target.id) ? updated.get(target.id)! : target.quantity;
