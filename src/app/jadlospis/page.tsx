@@ -67,6 +67,13 @@ export default async function MealPlanPage({ searchParams }: {
         <WeekShoppingSheet key={week} householdId={household.id} source={shopping}
           entryTitles={Object.fromEntries(snapshot.entries.map((entry) => [entry.id, entryTitle(entry)]))} />
       )}
+      {household && (
+        <Link className="secondary plan-import-link" href={`/jadlospis/import?dom=${encodeURIComponent(household.id)}`}
+          title="Importuj jadłospis z pliku JSON">
+          <StrokeIcon size={18}><path d="M12 4v10M8 10l4 4 4-4M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" /></StrokeIcon>
+          <span className="plan-import-label">Importuj</span>
+        </Link>
+      )}
       {requested && requested !== week && <p className="form-error plan-header-note">Nieprawidłowy tydzień. Wyświetlam bieżący.</p>}
       {dom && !household && <p className="form-error plan-header-note">To gospodarstwo jest niedostępne.</p>}
     </>

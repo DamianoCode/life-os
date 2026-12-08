@@ -52,14 +52,18 @@ export function getRecipe(userId: string, recipeId: string) {
   });
 }
 
+export async function createRecipeInTx(tx: AppTransaction, userId: string, householdId: string, input: RecipeInput): Promise<string> {
+  const { details, ingredients } = recipeValues(input);
+  const [recipe] = await tx.insert(recipes).values({ ...details, householdId, createdByUserId: userId })
+    .returning({ id: recipes.id });
+  await insertIngredients(tx, recipe.id, ingredients);
+  return recipe.id;
+}
+
 export function createRecipe(userId: string, householdId: string, input: RecipeInput): Promise<string> {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
-    const { details, ingredients } = recipeValues(input);
-    const [recipe] = await tx.insert(recipes).values({ ...details, householdId, createdByUserId: userId })
-      .returning({ id: recipes.id });
-    await insertIngredients(tx, recipe.id, ingredients);
-    return recipe.id;
+    return createRecipeInTx(tx, userId, householdId, input);
   });
 }
 

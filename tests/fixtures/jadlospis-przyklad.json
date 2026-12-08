@@ -1,0 +1,95 @@
+{
+  "format": "life-os/jadlospis",
+  "version": 1,
+  "days": [
+    {
+      "date": "2026-12-14",
+      "meals": [
+        { "slot": "sniadanie", "recipe": "Owsianka z jabłkiem" },
+        { "slot": "obiad", "recipe": "Zupa krem z dyni", "servings": 2 },
+        { "slot": "obiad", "title": "Grzanki z serem", "note": "Upiecz razem z dynią" }
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "meals": [
+        { "slot": "obiad", "recipe": "Pieczony łosoś" },
+        { "slot": "kolacja", "title": "Sałatka z roszponką i kozim serem" }
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "meals": [
+        { "slot": "obiad", "recipe": "Makaron z pieczarkami" },
+        { "slot": "przekaska", "title": "Mandarynki i orzechy" }
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "meals": [
+        { "slot": "obiad", "recipe": "Zupa krem z dyni", "note": "Porcja z poniedziałku" }
+      ]
+    },
+    { "date": "2026-12-18", "meals": [] },
+    {
+      "date": "2026-12-19",
+      "meals": [
+        { "slot": "sniadanie", "recipe": "Owsianka z jabłkiem", "servings": 3 }
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "meals": [
+        { "slot": "kolacja", "title": "Kanapki z hummusem i ogórkiem" }
+      ]
+    }
+  ],
+  "recipes": [
+    {
+      "title": "Zupa krem z dyni",
+      "servings": 4,
+      "prepMinutes": 45,
+      "ingredients": [
+        "1 kg dyni",
+        "1 cebula, posiekana",
+        { "name": "bulion warzywny", "quantity": 0.6, "unit": "l" },
+        { "name": "gałka muszkatołowa", "note": "do smaku" }
+      ],
+      "instructions": "Upiecz dynię i cebulę przez 30 minut w 200°C.\nZblenduj z gorącym bulionem, dopraw gałką."
+    },
+    {
+      "title": "Owsianka z jabłkiem",
+      "servings": 2,
+      "prepMinutes": 15,
+      "ingredients": [
+        { "name": "płatki owsiane", "quantity": 100, "unit": "g" },
+        "300 ml mleka",
+        "1 jabłko, starte",
+        "szczypta cynamonu"
+      ],
+      "instructions": "Ugotuj płatki na mleku. Dodaj jabłko i cynamon pod koniec gotowania."
+    },
+    {
+      "title": "Pieczony łosoś",
+      "servings": 2,
+      "prepMinutes": 25,
+      "ingredients": [
+        "300 g filetu z łososia",
+        { "name": "cytryna", "quantity": 0.5, "unit": "szt" },
+        { "name": "koperek" }
+      ],
+      "instructions": "Skrop łososia sokiem z cytryny. Piecz około 15 minut w 190°C i posyp koperkiem."
+    },
+    {
+      "title": "Makaron z pieczarkami",
+      "servings": 3,
+      "ingredients": [
+        "250 g makaronu",
+        { "name": "pieczarki", "quantity": 400, "unit": "g", "note": "w plasterkach" },
+        "2 łyżki oliwy",
+        { "name": "natka pietruszki" }
+      ],
+      "instructions": "Ugotuj makaron al dente. Podsmaż pieczarki na oliwie, wymieszaj z makaronem i posyp natką."
+    }
+  ]
+}
