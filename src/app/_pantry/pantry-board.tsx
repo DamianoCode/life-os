@@ -1,0 +1,164 @@
+"use client";
+
+import { startTransition, useMemo, useOptimistic, useState } from "react";
+import { itemKey } from "@/modules/kitchen/merge";
+import { formatQuantity } from "@/modules/kitchen/ingredients";
+import { adjustPantryAction } from "@/modules/pantry/actions";
+import { planConsumption, planIncrease, stepFor } from "@/modules/pantry/consumption";
+import { groupPantry, type PantryProduct } from "@/modules/pantry/group";
+import { pantryLocations } from "@/modules/pantry/vocabulary";
+import { PantryEmptyRow, PantryProductRow, type PantryBatchData } from "./pantry-product";
+import { expiryPhrase, expiryTone, pantryLocationLabels, productCount, productDomId } from "./pantry-text";
+import type { PantryRowData } from "./pantry-row-data";
+
+type Adjustment = { key: string; direction: "up" | "down" };
+
+/** What the server will do for one tap of − or +, applied to the rows on screen so the change shows at once. */
+function adjustRows(rows: PantryBatchData[], { key, direction }: Adjustment): PantryBatchData[] {
+  const batches = rows.filter((row) => itemKey(row.name, row.unit) === key);
+  if (batches.length === 0) return rows;
+  const step = stepFor(batches[0].unit);
+  if (direction === "down") {
+    if (batches.every((batch) => batch.quantity <= 0)) return rows;
+    const plan = planConsumption(batches, step);
+    const updates = new Map(plan.updates.map(({ id, quantity }) => [id, quantity]));
+    const deletes = new Set(plan.deletes);
+    return rows.filter((row) => !deletes.has(row.id)).map((row) => {
+      const quantity = updates.get(row.id);
+      if (quantity === undefined) return row;
+      return { ...row, quantity, expiresOn: quantity === 0 ? null : row.expiresOn };
+    });
+  }
+  const target = planIncrease(batches, step);
+  if (!target) return rows;
+  return rows.map((row) => row.id !== target.id ? row
+    : { ...row, quantity: target.quantity, expiresOn: row.quantity === 0 ? null : row.expiresOn });
+}
+
+function Chevron() {
+  return (
+    <svg className="icon shopping-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
+      fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+  );
+}
+
+/** The amount that expires first: every in-stock batch sharing the product's nearest date. */
+function expiringAmount(product: PantryProduct<PantryBatchData>): string {
+  const amount = product.batches.filter((batch) => batch.quantity > 0 && batch.expiresOn === product.nearestExpiry)
+    .reduce((sum, batch) => sum + batch.quantity, 0);
+  return formatQuantity(Math.round(amount * 1000) / 1000, product.unit);
+}
+
+/**
+ * The household's pantry: what expires soon on top, then products by place, used-up products folded at the bottom.
+ * − and + change the stock at once (optimistic) and take from the batch that expires first.
+ */
+export function PantryBoard({ householdId, today, rows, shoppingHref }: {
+  householdId: string;
+  /** Warsaw calendar day of the request. */
+  today: string;
+  rows: readonly PantryRowData[];
+  shoppingHref: string;
+}) {
+  const batches = useMemo(() => rows.map((row) => ({ ...row, createdAt: new Date(row.createdAt) })), [rows]);
+  const [shown, adjustShown] = useOptimistic(batches, adjustRows);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [adjustError, setAdjustError] = useState("");
+
+  const products = groupPantry(shown, today);
+  const inStock = products.filter(({ total }) => total > 0);
+  const usedUp = products.filter(({ total }) => total <= 0);
+  const expiring = inStock.filter(({ status }) => status === "expired" || status === "soon" || status === "week")
+    .sort((a, b) => (a.nearestExpiry ?? "").localeCompare(b.nearestExpiry ?? "") || a.name.localeCompare(b.name, "pl"));
+  const places = pantryLocations.map((location) => ({ location, products: inStock.filter((product) => product.location === location) }))
+    .filter(({ products: here }) => here.length > 0);
+
+  function adjust(product: PantryProduct<PantryBatchData>, direction: "up" | "down") {
+    setAdjustError("");
+    startTransition(async () => {
+      adjustShown({ key: product.key, direction });
+      const form = new FormData();
+      form.set("householdId", householdId);
+      form.set("name", product.name);
+      form.set("unit", product.unit ?? "");
+      form.set("direction", direction);
+      const result = await adjustPantryAction({}, form);
+      if (result.error) setAdjustError(result.error);
+    });
+  }
+
+  function show(key: string) {
+    setOpenKey(key);
+    requestAnimationFrame(() => {
+      const row = document.getElementById(productDomId(key));
+      row?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      row?.querySelector<HTMLButtonElement>(".pantry-product-main")?.focus({ preventScroll: true });
+    });
+  }
+
+  if (products.length === 0) {
+    return (
+      <div className="panel recipe-empty shopping-empty pantry-empty">
+        <h2>Zapasy są puste</h2>
+        <p>Dodaj pierwsze produkty, np. „jajka 10”. Z datą ważności podpowiemy, co zjeść najpierw.</p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {expiring.length > 0 && (
+        <section className="panel pantry-expiring" aria-labelledby="pantry-expiring-heading">
+          <div className="pantry-expiring-heading">
+            <h2 id="pantry-expiring-heading">Termin się kończy</h2>
+            <span>{productCount(expiring.length)}</span>
+          </div>
+          <ul className="pantry-expiring-list">
+            {expiring.map((product) => (
+              <li key={product.key} data-tone={expiryTone(product.status)}>
+                <button type="button" className="pantry-expiring-item" onClick={() => show(product.key)}
+                  aria-label={`${product.name}, ${expiringAmount(product)}, ${expiryPhrase(product.nearestExpiry!, today)}`}>
+                  <span className="pantry-expiring-mark" aria-hidden="true" />
+                  <span className="pantry-expiring-name">{product.name}</span>
+                  <span className="pantry-expiring-amount">{expiringAmount(product)}</span>
+                  <span className="pantry-expiring-when">{expiryPhrase(product.nearestExpiry!, today)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="panel shopping-board pantry-board">
+        {adjustError && <p role="alert" className="form-error shopping-board-error">{adjustError}</p>}
+        {inStock.length === 0 && <p className="shopping-done">Wszystko się skończyło. Dopisz wyżej, co jest w domu.</p>}
+        {places.map(({ location, products: here }) => (
+          <section key={location} className="shopping-aisle" aria-labelledby={`place-${location}`}>
+            <div className="shopping-aisle-heading">
+              <h2 id={`place-${location}`}>{pantryLocationLabels[location]}</h2>
+              <span>{here.length}</span>
+            </div>
+            <ul className="shopping-items">
+              {here.map((product) => (
+                <PantryProductRow key={product.key} product={product} today={today} open={openKey === product.key}
+                  onOpenChange={(open) => setOpenKey(open ? product.key : null)} onAdjust={adjust} />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {usedUp.length > 0 && (
+          <details className="shopping-bought pantry-used-up">
+            <summary>
+              <h2>Skończyło się ({usedUp.length})</h2>
+              <Chevron />
+            </summary>
+            <ul className="shopping-items">
+              {usedUp.map((product) => (
+                <PantryEmptyRow key={product.key} product={product} householdId={householdId} shoppingHref={shoppingHref} />
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+    </>
+  );
+}

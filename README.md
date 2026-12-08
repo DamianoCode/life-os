@@ -50,6 +50,14 @@ Lista zakupów pod adresem `/zakupy` jest jedna na gospodarstwo i wspólna dla w
 
 Dotknięcie wiersza odhacza pozycję od razu i przenosi ją do zwiniętej sekcji „Kupione”. Otwarta lista odświeża się co około 15 sekund, gdy karta jest widoczna i nikt niczego nie edytuje, więc dwie osoby w sklepie widzą swoje odhaczenia. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu. Potem aplikacja tylko proponuje zapisanie wydatku: kategoria Żywność, dzisiejsza data, opis „Zakupy spożywcze” i kwota wpisana z paragonu. Bez „Zapisz wydatek” budżet się nie zmienia. Lista nie zna cen. Skrót listy z szybkim dopisywaniem można też włączyć na Pulpicie („Dostosuj” → „Lista zakupów”).
 
+## Zapasy
+
+Ekran `/zapasy` pokazuje, co gospodarstwo ma w domu: w lodówce, zamrażarce, szafce i w miejscu „Inne”. Zapasy są wspólne dla domowników. Bez gospodarstwa ekran zaprasza do jego utworzenia. Pole na górze przyjmuje wpis jak na liście zakupów („jajka 10”, „mleko 2 l”) albo kilka linii naraz. Pod polem można podać termin ważności i miejsce. Bez wybranego miejsca aplikacja zgaduje je z nazwy: mleko trafia do lodówki, a ryż do szafki. Dodawanie działa także bez JavaScriptu.
+
+Produkt to nazwa z jednostką. Ten sam produkt z różnymi terminami to osobne partie, a wiersz pokazuje ich sumę i najbliższy termin. Przyciski − i + zmieniają stan od razu o krok zależny od jednostki: 100 g lub 100 ml, 0,5 kg lub 0,5 l, w pozostałych jednostkach 1. Minus zabiera najpierw z partii o najbliższym terminie. Dotknięcie wiersza rozwija partie. Każdą można poprawić (ilość, miejsce, termin) albo usunąć po potwierdzeniu. Jeśli w tym czasie inny domownik zmienił tę samą partię, aplikacja pokazuje zapisane wartości i pozwala zapisać jeszcze raz.
+
+Na górze sekcja „Termin się kończy” zbiera produkty po terminie oraz te, którym zostały najwyżej 3 albo 7 dni („po terminie 2 dni”, „dziś”, „jutro”, „za 5 dni”). Produkt zużyty do zera nie znika, tylko trafia do zwiniętej sekcji „Skończyło się”. Stamtąd można go dodać do listy zakupów albo usunąć. Otwarty ekran odświeża się jak lista zakupów. Tryb przeglądu wielu produktów naraz i przenoszenie kupionych pozycji z listy zakupów do zapasów są zaplanowane na później.
+
 ## Zaproszenie do gospodarstwa
 
 1. Jeśli nie masz jeszcze gospodarstwa, wybierz „Utwórz gospodarstwo” i wpisz jego nazwę. Następnie w przełączniku wybierz „Ustawienia gospodarstwa”, aby przejść na stronę `/gospodarstwo`. W sekcji „Zaproś domownika” podaj testowy adres e-mail drugiej osoby.
@@ -123,11 +131,9 @@ Domownik robi zdjęcie paragonu albo wybiera plik PDF z fakturą. Life OS odczyt
 
 Roboczy zakres to jeden dokument i jeden szkic wydatku. Do porównania na polskich paragonach i fakturach są model z obsługą obrazu i PDF (np. OpenAI API) oraz gotowy ekstraktor dokumentów (np. Azure Document Intelligence). Przy wyborze dostawcy warto porównać poprawność odczytu kwoty i daty, trafność kategorii oraz koszt.
 
-### Zapasy domowe
+### Zapasy: przegląd i przenoszenie z listy zakupów
 
-Wspólna lista zapasów pokazuje, jakie produkty są w domu i ile ich zostało. Domownik może szybko dodać produkt z ilością i jednostką oraz zwiększyć lub zmniejszyć stan po zakupach albo zużyciu. Termin ważności jest opcjonalny. Jeśli został podany, widać go przy produkcie, a lista wyróżnia pozycje z najbliższym terminem.
-
-Do rozważenia jest prosty tryb przeglądu zapasów. W jednym widoku można poprawić ilości kilku produktów, wyzerować zużyte pozycje i dopisać brakujące, a potem zapisać zmiany razem. Przy projektowaniu warto sprawdzić, czy potrzebne są osobne ilości dla tego samego produktu z różnymi terminami ważności.
+Ekran Zapasy już istnieje (opis wyżej). Do zrobienia zostaje prosty tryb przeglądu: w jednym widoku można poprawić ilości kilku produktów, wyzerować zużyte pozycje i dopisać brakujące, a potem zapisać zmiany razem.
 
 Po zakupach domownik może przenieść wybrane odhaczone pozycje z listy zakupów do zapasów. Przed zapisem może poprawić faktycznie kupioną ilość i opcjonalnie dodać termin ważności. Ponowienie tej samej operacji nie zwiększa stanu drugi raz.
 

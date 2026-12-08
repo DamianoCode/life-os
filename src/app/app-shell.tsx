@@ -11,6 +11,7 @@ const modules: { id: ModuleId; label: string; href: (household?: Household) => s
   { id: "budzet", label: "Budżet", href: (household) => household ? `/budzet?dom=${encodeURIComponent(household.id)}` : "/budzet" },
   { id: "przepisy", label: "Przepisy", href: (household) => household ? `/przepisy?dom=${encodeURIComponent(household.id)}` : "/przepisy" },
   { id: "zakupy", label: "Zakupy", href: (household) => household ? `/zakupy?dom=${encodeURIComponent(household.id)}` : "/zakupy" },
+  { id: "zapasy", label: "Zapasy", href: (household) => household ? `/zapasy?dom=${encodeURIComponent(household.id)}` : "/zapasy" },
 ];
 
 function Mark() {
