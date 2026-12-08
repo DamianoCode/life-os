@@ -11,6 +11,7 @@ export default defineConfig({
     "./src/db/dashboard-schema.ts",
     "./src/db/kitchen-schema.ts",
     "./src/db/pantry-schema.ts",
+    "./src/db/meal-plan-schema.ts",
   ],
   out: "./drizzle",
   strict: true,

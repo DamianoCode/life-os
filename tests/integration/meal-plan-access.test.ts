@@ -1,0 +1,218 @@
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { appPool, asUser } from "../../src/db/database";
+import { recipeIngredients } from "../../src/db/kitchen-schema";
+import { auth, authDb } from "../../src/lib/auth";
+import { createRecipe, deleteRecipe, updateRecipe } from "../../src/modules/kitchen/recipes";
+import type { RecipeInput } from "../../src/modules/kitchen/validation";
+import {
+  addMealPlanEntry, deleteMealPlanEntry, listMealPlan, listWeekIngredients,
+  markEntriesAddedToList, MealPlanAccessError, moveMealPlanEntry, updateMealPlanEntry,
+} from "../../src/modules/meal-plan/service";
+
+async function account(name: string) {
+  const email = `${randomUUID()}@example.test`;
+  const result = await auth.api.signUpEmail({ body: { name, email, password: randomUUID() }, returnHeaders: true });
+  const cookie = result.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ");
+  return { email, id: result.response.user.id, headers: new Headers({ cookie }) };
+}
+
+async function household(owner: Awaited<ReturnType<typeof account>>) {
+  const result = await auth.api.createOrganization({
+    headers: owner.headers, body: { name: "Jadłospis testowy", slug: randomUUID() },
+  });
+  if (!result) throw new Error("Missing test household");
+  return result.id;
+}
+
+async function queryAsUser(userId: string, query: string, params: unknown[]) {
+  const client = await appPool.connect();
+  try {
+    await client.query("begin");
+    await client.query("select set_config('life_os.user_id', $1, true)", [userId]);
+    return await client.query(query, params);
+  } finally {
+    try {
+      await client.query("rollback");
+    } finally {
+      client.release();
+    }
+  }
+}
+
+const soup: RecipeInput = {
+  title: "Zupa pomidorowa",
+  servings: 4,
+  instructions: "",
+  ingredients: [
+    { name: "pomidorów", quantity: 0.5, unit: "kg" },
+    { name: "sól", quantity: null, unit: null, usuallyAtHome: true },
+  ],
+};
+
+const monday = "2026-12-07";
+const tuesday = "2026-12-08";
+const lunch = { day: monday, slot: "obiad" } as const;
+const insertEntry = `
+  insert into meal_plan_entries (household_id, created_by_user_id, recipe_id, day, slot, position, title, servings)
+  values ($1, $2, $3, '2026-12-07', 'obiad', 0, 'Zupa', 2)
+`;
+
+describe("household meal plan", () => {
+  let owner: Awaited<ReturnType<typeof account>>;
+  let member: Awaited<ReturnType<typeof account>>;
+  let outsider: Awaited<ReturnType<typeof account>>;
+  let home: string;
+  let otherHome: string;
+  let privateEntryId: string;
+
+  beforeAll(async () => {
+    [owner, member, outsider] = await Promise.all([account("Planista"), account("Domownik"), account("Gość")]);
+    [home, otherHome] = await Promise.all([household(owner), household(outsider)]);
+    await auth.api.addMember({ body: { organizationId: home, userId: member.id, role: "member" } });
+    ({ id: privateEntryId } = await addMealPlanEntry(owner.id, home, {
+      day: "2026-11-30", slot: "kolacja", title: "Prywatna kolacja",
+    }));
+  }, 20_000);
+
+  afterAll(async () => {
+    await Promise.all([appPool.end(), authDb.$client.end()]);
+  });
+
+  it("keeps positions contiguous after insertion, moves in both directions, cross-cell moves and deletion", async () => {
+    const add = (title: string, position?: number) => addMealPlanEntry(member.id, home, { ...lunch, title, position });
+    const { id: first } = await add("Pierwsze");
+    const { id: last } = await add("Ostatnie");
+    const { id: middle } = await add("Środkowe", 1);
+    const { id: breakfast } = await addMealPlanEntry(member.id, home, {
+      day: monday, slot: "sniadanie", title: "Omlet",
+    });
+    const { id: dinner } = await addMealPlanEntry(member.id, home, {
+      day: tuesday, slot: "kolacja", title: "Kanapki",
+    });
+    const order = async () => (await listMealPlan(owner.id, home, monday, tuesday)).map(({ id, position }) => [id, position]);
+    expect(await order()).toEqual([[breakfast, 0], [first, 0], [middle, 1], [last, 2], [dinner, 0]]);
+    await moveMealPlanEntry(member.id, { id: first, ...lunch, position: 99 });
+    expect(await order()).toEqual([[breakfast, 0], [middle, 0], [last, 1], [first, 2], [dinner, 0]]);
+    await moveMealPlanEntry(owner.id, { id: first, ...lunch, position: -1 });
+    expect(await order()).toEqual([[breakfast, 0], [first, 0], [middle, 1], [last, 2], [dinner, 0]]);
+    await moveMealPlanEntry(member.id, { id: middle, day: tuesday, slot: "kolacja", position: 0 });
+    expect(await order()).toEqual([[breakfast, 0], [first, 0], [last, 1], [middle, 0], [dinner, 1]]);
+    await updateMealPlanEntry(owner.id, { id: middle, title: "  Resztki  ", servings: 3, note: "Podgrzać" });
+    expect(await listMealPlan(member.id, home, tuesday, tuesday)).toMatchObject([
+      { id: middle, title: "Resztki", servings: 3, note: "Podgrzać", recipeId: null },
+      { id: dinner, servings: 2, note: null },
+    ]);
+    await deleteMealPlanEntry(member.id, middle);
+    expect(await order()).toEqual([[breakfast, 0], [first, 0], [last, 1], [dinner, 0]]);
+  });
+
+  it("uses recipe defaults and retains the copied title when the source recipe is deleted", async () => {
+    const recipeId = await createRecipe(owner.id, home, soup);
+    const day = "2026-12-09";
+    const { id } = await addMealPlanEntry(member.id, home, { ...lunch, day, recipeId, title: "Inna nazwa" });
+    await expect(listMealPlan(owner.id, home, day, day)).resolves.toMatchObject([
+      { id, title: soup.title, recipeId, recipeTitle: soup.title, recipeServings: 4, servings: 4 },
+    ]);
+    await expect(updateMealPlanEntry(member.id, { id, servings: 2, title: "Nowa nazwa" }))
+      .rejects.toMatchObject({ name: "ZodError", issues: [expect.objectContaining({ path: ["title"] })] });
+    await updateMealPlanEntry(member.id, { id, servings: 2, note: null });
+    await updateRecipe(owner.id, recipeId, { ...soup, title: "Zupa po zmianie", servings: 6 });
+    await expect(listMealPlan(member.id, home, day, day)).resolves.toMatchObject([
+      { id, title: soup.title, recipeTitle: "Zupa po zmianie", recipeServings: 6, servings: 2 },
+    ]);
+    await deleteRecipe(member.id, recipeId);
+    await expect(listMealPlan(owner.id, home, day, day)).resolves.toMatchObject([
+      { id, title: soup.title, recipeId: null, recipeTitle: null, recipeServings: null, servings: 2 },
+    ]);
+    await updateMealPlanEntry(owner.id, { id, title: "Ostatnia porcja zupy", servings: 1 });
+  });
+
+  it("serializes concurrent additions to the same cell", async () => {
+    const day = "2026-12-10";
+    const added = await Promise.all(Array.from({ length: 10 }, (_, index) =>
+      addMealPlanEntry(index % 2 ? owner.id : member.id, home, { ...lunch, day, title: `Danie ${index}` }),
+    ));
+    const rows = await listMealPlan(member.id, home, day, day);
+    expect(rows.map(({ position }) => position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(new Set(rows.map(({ id }) => id))).toEqual(new Set(added.map(({ id }) => id)));
+  });
+
+  it("returns ingredient aliases and pantry flags and marks only the requested household's entries", async () => {
+    const recipeId = await createRecipe(owner.id, home, soup);
+    await asUser(owner.id, async (tx) => {
+      await tx.update(recipeIngredients).set({ shoppingName: "Pomidory" })
+        .where(and(eq(recipeIngredients.recipeId, recipeId), eq(recipeIngredients.position, 0)));
+    });
+    const day = "2026-12-11";
+    const { id } = await addMealPlanEntry(owner.id, home, { ...lunch, day, recipeId, servings: 6 });
+    const { id: plain } = await addMealPlanEntry(owner.id, home, { ...lunch, day, title: "Resztki" });
+    const emptyRecipe = await createRecipe(owner.id, home, { ...soup, ingredients: [] });
+    const { id: empty } = await addMealPlanEntry(owner.id, home, { ...lunch, day, recipeId: emptyRecipe });
+    const { id: foreign } = await addMealPlanEntry(outsider.id, otherHome, { ...lunch, day, title: "Inny dom" });
+    await expect(listWeekIngredients(member.id, home, day, day)).resolves.toEqual([
+      {
+        entryId: id, servings: 6, recipeServings: 4, addedToListAt: null, ingredients: [
+          { name: "pomidorów", shoppingName: "Pomidory", quantity: 0.5, unit: "kg", usuallyAtHome: false },
+          { name: "sól", shoppingName: null, quantity: null, unit: null, usuallyAtHome: true },
+        ],
+      },
+      { entryId: empty, servings: 4, recipeServings: 4, addedToListAt: null, ingredients: [] },
+    ]);
+    await markEntriesAddedToList(member.id, home, [id, foreign]);
+    await expect(listWeekIngredients(owner.id, home, day, day)).resolves.toMatchObject([
+      { entryId: id, addedToListAt: expect.any(Date) },
+      { entryId: empty, addedToListAt: null },
+    ]);
+    expect((await listMealPlan(owner.id, home, day, day)).find((entry) => entry.id === plain)?.addedToListAt).toBeNull();
+    await expect(listMealPlan(outsider.id, otherHome, day, day)).resolves.toMatchObject([{ id: foreign, addedToListAt: null }]);
+  });
+
+  it("rejects foreign recipe references even if the caller belongs to both households", async () => {
+    await auth.api.addMember({ body: { organizationId: otherHome, userId: owner.id, role: "member" } });
+    const foreignRecipe = await createRecipe(outsider.id, otherHome, soup);
+    await expect(addMealPlanEntry(owner.id, home, { ...lunch, recipeId: foreignRecipe }))
+      .rejects.toBeInstanceOf(MealPlanAccessError);
+    await expect(queryAsUser(owner.id, insertEntry, [home, owner.id, foreignRecipe]))
+      .rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("protects the author and immutable columns in direct life_app SQL", async () => {
+    await expect(queryAsUser(member.id, insertEntry, [home, owner.id, null]))
+      .rejects.toMatchObject({ code: "42501" });
+    await expect(queryAsUser(member.id, "update meal_plan_entries set recipe_id = null where id = $1", [privateEntryId]))
+      .rejects.toMatchObject({ code: "42501" });
+  });
+
+  async function expectDenied(userId: string) {
+    await expect(listMealPlan(userId, home, monday, tuesday)).rejects.toBeInstanceOf(MealPlanAccessError);
+    await expect(listWeekIngredients(userId, home, monday, tuesday)).rejects.toBeInstanceOf(MealPlanAccessError);
+    await expect(addMealPlanEntry(userId, home, { ...lunch, title: "Zupa" })).rejects.toBeInstanceOf(MealPlanAccessError);
+    await expect(moveMealPlanEntry(userId, { ...lunch, id: privateEntryId, position: 0 })).rejects.toBeInstanceOf(MealPlanAccessError);
+    await expect(updateMealPlanEntry(userId, { id: privateEntryId, servings: 1 })).rejects.toBeInstanceOf(MealPlanAccessError);
+    await expect(deleteMealPlanEntry(userId, privateEntryId)).rejects.toBeInstanceOf(MealPlanAccessError);
+    await expect(markEntriesAddedToList(userId, home, [privateEntryId])).rejects.toBeInstanceOf(MealPlanAccessError);
+
+    await expect(queryAsUser(userId, "select id from meal_plan_entries where household_id = $1", [home]))
+      .resolves.toMatchObject({ rows: [] });
+    await expect(queryAsUser(userId, insertEntry, [home, userId, null])).rejects.toMatchObject({ code: "42501" });
+    await expect(queryAsUser(userId, "update meal_plan_entries set servings = 1 where id = $1", [privateEntryId]))
+      .resolves.toMatchObject({ rowCount: 0 });
+    await expect(queryAsUser(userId, "delete from meal_plan_entries where id = $1", [privateEntryId]))
+      .resolves.toMatchObject({ rowCount: 0 });
+  }
+
+  it("denies an outsider who knows the identifiers", async () => {
+    await expectDenied(outsider.id);
+  });
+
+  it("denies a former member while their session is still valid", async () => {
+    await auth.api.removeMember({
+      headers: owner.headers, body: { organizationId: home, memberIdOrEmail: member.email },
+    });
+    await expect(auth.api.getSession({ headers: member.headers })).resolves.toMatchObject({ user: { id: member.id } });
+    await expectDenied(member.id);
+  });
+});
