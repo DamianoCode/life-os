@@ -1,0 +1,11 @@
+import type { IngredientUnit } from "../kitchen/vocabulary";
+import type { MealSlot } from "../meal-plan/vocabulary";
+export const calendarKinds = ["event", "task", "meal", "expiry", "expenses"] as const;
+export type CalendarKind = (typeof calendarKinds)[number];
+type Base = { id: string; date: string; time: string | null; title: string; href: string; private: boolean };
+export type CalendarItem =
+  | (Base & { kind: "task"; done: boolean; shared: boolean; assigneeName: string | null })
+  | (Base & { kind: "meal"; slot: MealSlot; recipeId: string | null; servings: number })
+  | (Base & { kind: "expiry"; quantity: number; unit: IngredientUnit | null })
+  | (Base & { kind: "expenses"; totalMinor: string; count: number })
+  | (Base & { kind: "event"; endTime: string | null; location: string | null });

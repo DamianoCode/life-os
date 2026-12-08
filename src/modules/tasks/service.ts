@@ -1,4 +1,4 @@
-import { and, asc, desc, DrizzleQueryError, eq, exists, or, sql } from "drizzle-orm";
+import { and, asc, between, desc, DrizzleQueryError, eq, exists, or, sql } from "drizzle-orm";
 import { DatabaseError } from "pg";
 import { asUser } from "../../db/database";
 import { taskLists, tasks } from "../../db/task-schema";
@@ -31,7 +31,7 @@ export async function listHouseholdPeople(userId: string, householdId: string): 
   });
 }
 
-export async function listTasks(userId: string, householdId?: string) {
+export async function listTasks(userId: string, householdId?: string, range?: { from: string; to: string }) {
   return asUser(userId, (tx) => {
     const personal = eq(taskLists.ownerUserId, userId);
     const shared = householdId && and(eq(taskLists.householdId, householdId), memberOf(taskLists.householdId));
@@ -48,7 +48,10 @@ export async function listTasks(userId: string, householdId?: string) {
       .from(tasks)
       .innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
       .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`)
-      .where(shared ? or(personal, shared) : personal)
+      .where(and(
+        shared ? or(personal, shared) : personal,
+        range && between(tasks.plannedFor, range.from, range.to),
+      ))
       .orderBy(sql`(${tasks.status} = 'DONE')`, asc(tasks.plannedFor), desc(tasks.createdAt), asc(tasks.id));
   });
 }
