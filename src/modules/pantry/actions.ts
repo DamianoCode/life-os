@@ -1,17 +1,20 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import { auth } from "../../lib/auth";
 import { addShoppingItems, KitchenAccessError } from "../kitchen/shopping";
+import type { IngredientUnit } from "../kitchen/vocabulary";
 import {
-  parsePantryAdjustForm, parsePantryItemId, parsePantryTextForm, parsePantryToShoppingForm, parsePantryUpdateForm,
+  parsePantryAdjustForm, parsePantryItemId, parsePantryReviewForm, parsePantryTextForm, parsePantryToShoppingForm,
+  parsePantryUpdateForm,
 } from "./pantry-form";
 import {
   addPantryItems, adjustPantryProduct, deletePantryItem,
-  PantryAccessError, PantryConflictError, PantryNotFoundError, updatePantryItem,
+  PantryAccessError, PantryConflictError, PantryNotFoundError, savePantryReview, updatePantryItem,
 } from "./service";
 import type { PantryLocation } from "./vocabulary";
 
@@ -21,14 +24,34 @@ export type PantryFormState = {
   conflict?: { id: string; quantity: number; location: PantryLocation; expiresOn: string | null; revision: number };
 };
 
+export type PantryReviewState = {
+  error?: string;
+  notice?: string;
+  conflicts?: {
+    id: string;
+    name: string;
+    unit: IngredientUnit | null;
+    mine: number;
+    current: { quantity: number; location: PantryLocation; expiresOn: string | null; revision: number } | null;
+  }[];
+  requestKey: string;
+};
+
 const householdUnavailable = "Utracono dostęp do tego gospodarstwa.";
 const itemUnavailable = "Ta pozycja jest już niedostępna.";
 const invalidAdd = "Wpisz produkt i ilość, np. „jajka 10”.";
+const reviewPlural = new Intl.PluralRules("pl");
 
 async function currentUserId() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/logowanie");
   return session.user.id;
+}
+
+function revalidatePantry() {
+  revalidatePath("/zapasy");
+  revalidatePath("/zapasy/przeglad");
+  revalidatePath("/");
 }
 
 async function applyPantryChange(
@@ -37,8 +60,7 @@ async function applyPantryChange(
 ): Promise<PantryFormState> {
   try {
     const state = await operation();
-    revalidatePath("/zapasy");
-    revalidatePath("/");
+    revalidatePantry();
     return state;
   } catch (error) {
     if (error instanceof PantryAccessError || error instanceof KitchenAccessError) return { error: accessError };
@@ -51,6 +73,54 @@ async function applyPantryChange(
       };
     }
     if (error instanceof ZodError) return { error: "Łączna ilość produktu jest za duża." };
+    throw error;
+  }
+}
+
+export async function savePantryReviewAction(prev: PantryReviewState, form: FormData): Promise<PantryReviewState> {
+  const userId = await currentUserId();
+  const input = parsePantryReviewForm(form);
+  if (!input.success) {
+    const requestKey = form.get("requestKey");
+    return {
+      error: "Sprawdź ilości i produkty do dodania albo otwórz przegląd ponownie.",
+      requestKey: typeof requestKey === "string" ? requestKey : prev.requestKey,
+    };
+  }
+
+  const { householdId, ...review } = input.data;
+  try {
+    const { saved, conflicts, replayed } = await savePantryReview(userId, householdId, review);
+    revalidatePantry();
+    const requestKey = randomUUID();
+    if (replayed) return { notice: "Ten przegląd był już zapisany.", requestKey };
+    if (conflicts.length > 0) {
+      const byId = new Map(conflicts.map((conflict) => [conflict.id, conflict]));
+      return {
+        error: "Część pozycji zmienił ktoś inny. Sprawdź je i zapisz ponownie.",
+        conflicts: review.changes.flatMap(({ id, quantity: mine }) => {
+          const conflict = byId.get(id);
+          if (!conflict) return [];
+          const { current } = conflict;
+          return [{
+            id, mine,
+            name: current?.name ?? "Usunięta partia",
+            unit: current?.unit ?? null,
+            current: current && {
+              quantity: current.quantity, location: current.location, expiresOn: current.expiresOn, revision: current.revision,
+            },
+          }];
+        }),
+        requestKey,
+      };
+    }
+
+    const plural = reviewPlural.select(saved);
+    const changes = plural === "one" ? "zmianę" : plural === "few" ? "zmiany" : "zmian";
+    return { notice: `Zapisano przegląd: ${saved} ${changes}.`, requestKey };
+  } catch (error) {
+    if (error instanceof PantryAccessError) return { error: householdUnavailable, requestKey: review.requestKey };
+    if (error instanceof ZodError) return { error: "Łączna ilość produktu jest za duża.", requestKey: review.requestKey };
     throw error;
   }
 }

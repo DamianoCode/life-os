@@ -56,7 +56,11 @@ Ekran `/zapasy` pokazuje, co gospodarstwo ma w domu: w lodówce, zamrażarce, sz
 
 Produkt to nazwa z jednostką. Ten sam produkt z różnymi terminami to osobne partie, a wiersz pokazuje ich sumę i najbliższy termin. Przyciski − i + zmieniają stan od razu o krok zależny od jednostki: 100 g lub 100 ml, 0,5 kg lub 0,5 l, w pozostałych jednostkach 1. Minus zabiera najpierw z partii o najbliższym terminie. Dotknięcie wiersza rozwija partie. Każdą można poprawić (ilość, miejsce, termin) albo usunąć po potwierdzeniu. Jeśli w tym czasie inny domownik zmienił tę samą partię, aplikacja pokazuje zapisane wartości i pozwala zapisać jeszcze raz.
 
-Na górze sekcja „Termin się kończy” zbiera produkty po terminie oraz te, którym zostały najwyżej 3 albo 7 dni („po terminie 2 dni”, „dziś”, „jutro”, „za 5 dni”). Produkt zużyty do zera nie znika, tylko trafia do zwiniętej sekcji „Skończyło się”. Stamtąd można go dodać do listy zakupów albo usunąć. Otwarty ekran odświeża się jak lista zakupów. Tryb przeglądu wielu produktów naraz i przenoszenie kupionych pozycji z listy zakupów do zapasów są zaplanowane na później.
+Na górze sekcja „Termin się kończy” zbiera produkty po terminie oraz te, którym zostały najwyżej 3 albo 7 dni („po terminie 2 dni”, „dziś”, „jutro”, „za 5 dni”). Produkt zużyty do zera nie znika, tylko trafia do zwiniętej sekcji „Skończyło się”. Stamtąd można go dodać do listy zakupów albo usunąć. Otwarty ekran odświeża się jak lista zakupów. Przenoszenie kupionych pozycji z listy zakupów do zapasów jest zaplanowane na później.
+
+### Przegląd zapasów
+
+Przycisk „Przegląd zapasów” w nagłówku ekranu Zapasy otwiera `/zapasy/przeglad`: cotygodniowe sprawdzenie przy lodówce. Każda partia ma tu pole z ilością, pogrupowane według miejsc jak na ekranie Zapasy. W jednym widoku można poprawić ilości kilku produktów, wyzerować zużyte („Wyzeruj”) i dopisać brakujące w polu „Dopisz brakujące” (jedna linia to jeden produkt, np. „chleb 1”). Przycisk „Zapisz przegląd” zapisuje wszystko razem, a licznik „Zmienione: N” pokazuje, ile pozycji się zmieni. Zapisuje się tylko wiersz, w którym ilość różni się od tej z chwili otwarcia. Jeśli inny domownik zmienił w międzyczasie tę samą partię, aplikacja jej nie nadpisuje: reszta zmian się zapisuje, a przy tej partii widać „Ktoś zmienił w międzyczasie: teraz X, Ty chciałeś Y” z wyborem „Zostaw ich wartość” albo „Zapisz moją”. Partia usunięta w międzyczasie znika z przeglądu z informacją. Każdy zapis ma klucz jednorazowy, więc powtórzone wysłanie tego samego formularza niczego nie dopisuje drugi raz. Wyjście z niezapisanymi zmianami wymaga potwierdzenia przeglądarki. Zapis działa także bez JavaScriptu (wtedy bez „Wyzeruj” i licznika).
 
 ## Zaproszenie do gospodarstwa
 
@@ -133,7 +137,7 @@ Roboczy zakres to jeden dokument i jeden szkic wydatku. Do porównania na polski
 
 ### Zapasy: przegląd i przenoszenie z listy zakupów
 
-Ekran Zapasy już istnieje (opis wyżej). Do zrobienia zostaje prosty tryb przeglądu: w jednym widoku można poprawić ilości kilku produktów, wyzerować zużyte pozycje i dopisać brakujące, a potem zapisać zmiany razem.
+Ekran Zapasy i tryb przeglądu już istnieją (opis wyżej).
 
 Po zakupach domownik może przenieść wybrane odhaczone pozycje z listy zakupów do zapasów. Przed zapisem może poprawić faktycznie kupioną ilość i opcjonalnie dodać termin ważności. Ponowienie tej samej operacji nie zwiększa stanu drugi raz.
 

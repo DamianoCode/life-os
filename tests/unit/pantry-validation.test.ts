@@ -56,7 +56,8 @@ describe("pantry validation", () => {
 
   it("rejects duplicate change ids in a review", () => {
     const change = { id, quantity: 1, expectedRevision: 0 };
-    expect(savePantryReviewSchema.safeParse({ changes: [change], additions: [] }).success).toBe(true);
-    expect(savePantryReviewSchema.safeParse({ changes: [change, change], additions: [] }).success).toBe(false);
+    const requestKey = "f7cc7655-2817-41e6-baf3-e7c41ac9f42a";
+    expect(savePantryReviewSchema.safeParse({ requestKey, changes: [change], additions: [] }).success).toBe(true);
+    expect(savePantryReviewSchema.safeParse({ requestKey, changes: [change, change], additions: [] }).success).toBe(false);
   });
 });

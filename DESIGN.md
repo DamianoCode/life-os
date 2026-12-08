@@ -514,6 +514,20 @@ To, co jest w domu, czytane przy otwartej lodówce. Ten sam układ co Zakupy: ko
 - **Puste stany:** pusta spiżarnia to cicha karta „Zapasy są puste” i zdanie „Dodaj pierwsze produkty, np. „jajka 10”.”. Bez gospodarstwa karta z ikoną słoika mówi „Zapasy są wspólne dla gospodarstwa” i prowadzi do „Utwórz gospodarstwo”.
 - **Odświeżanie:** jak w Zakupach. Otwarta edycja partii i potwierdzenie usunięcia wstrzymują odświeżenie (`data-pause-refresh`), więc wersja partii w formularzu się nie zmienia pod palcami.
 - **Ikona modułu:** słoik z wieczkiem i dwiema opaskami, z tej samej rodziny konturowej.
+- **Wejście do przeglądu:** drugorzędny przycisk „Przegląd zapasów” z ikoną podkładki z ptaszkiem po prawej stronie nagłówka (na telefonie obok tytułu, gdy się mieści).
+
+#### Przegląd zapasów
+
+Cotygodniowe sprawdzenie przy lodówce (`/zapasy/przeglad`). Jeden formularz, jeden zapis. Ta sama kolumna `44rem` co Zapasy, bez automatycznego odświeżania, żeby wersje partii nie zmieniały się pod palcami.
+
+- **Nagłówek:** „Przegląd zapasów”, nazwa gospodarstwa i cichy „Wróć do zapasów” ze strzałką. Pod nim wyciszone zdanie, co tu się robi.
+- **Wiersz partii:** jedna partia na wiersz `60px` w białej karcie, sekcje miejsc jak w Zapasach, a na końcu „Skończyło się” (produkty z zerem, żeby dało się je uzupełnić). Po lewej nazwa `1.08rem` i wskazówka terminu w tonie; produkt z kilkoma partiami ma przy każdej „bez terminu” albo termin, a miejsce tylko wtedy, gdy różni się od miejsca produktu. Po prawej pole ilości `6.5rem` × `44px` (wyrównanie do prawej, cyfry tabelaryczne, waga 650, `inputmode=decimal`) z jednostką wyciszoną w środku pola i cichy „Wyzeruj”, wygaszony przy zerze. Czytniki słyszą „Ilość: mleko” i „Wyzeruj: mleko”, a przy kilku partiach także termin.
+- **Zmienione:** pole zmienionej partii dostaje obrys i tło `accent` / `soft`, a pod nazwą pojawia się pastylka „zmienione” (`soft`, zieleń, `.75rem`, waga 700). Pastylka stoi w kolumnie nazwy, więc nie poszerza wiersza.
+- **Dopisz brakujące:** osobna biała karta z etykietą, polem wielowierszowym (placeholder „np. jajka 10 / chleb 1”) i podpowiedzią „Każda linia to osobny produkt”.
+- **Pasek zapisu:** na desktopie przyklejona do dołu biała karta z cieniem (`sticky`, `1rem` od dołu): po lewej „Zmienione: 2, do dopisania: 1” (liczby wagą 750, przy zmianach w zieleni) i komunikat serwera, po prawej „Zapisz przegląd” `48px`. Poniżej `52rem` to pasek przybity do dołu ekranu na całą szerokość z włosową linią u góry i `safe-area-inset-bottom`; strona ma od dołu zapas, żeby pole dopisywania nie chowało się pod paskiem.
+- **Konflikt:** pod wierszem ochrowa ramka (`warn-soft`, obrys `warn-line`), pole ilości dostaje obrys w ochrze: „Ktoś zmienił w międzyczasie: teraz 2, Ty chciałeś 3.” i dwa przyciski: drugorzędny „Zostaw ich wartość” (pole wraca do zapisanej wartości) i cichy „Zapisz moją” (wartość zostaje i zapisze się przy następnym „Zapisz przegląd”). Pierwszy konflikt przewija się do środka ekranu. Gdy ktoś wpisał w międzyczasie dokładnie tę samą ilość, nie ma czego rozstrzygać: wiersz po cichu przyjmuje zapisaną wersję. Partia usunięta w międzyczasie znika z listy, a nad kartą stoi ochrowa ramka „Ta partia została usunięta: mleko.” (bez JavaScriptu: „Jedna z partii została w międzyczasie usunięta.”).
+- **Bez JavaScriptu:** zwykłe pola i zapis działają. „Wyzeruj” jest wygaszony, licznika nie ma, a przy konflikcie zamiast przycisków jest zdanie „W polu jest teraz zapisana wartość. Wpisz swoją i zapisz ponownie.”
+- **Wyjście:** z niezapisanymi zmianami (zmienione pola albo tekst do dopisania) przeglądarka pyta przed opuszczeniem strony (`beforeunload`).
 
 ### Gospodarstwo
 

@@ -31,6 +31,15 @@ export default async function PantryPage({ searchParams }: { searchParams: Promi
             <h1>Zapasy</h1>
             {household && <p>{household.name}</p>}
           </div>
+          {household && snapshot && (
+            <Link className="secondary pantry-review-link" href={`/zapasy/przeglad?dom=${encodeURIComponent(household.id)}`}>
+              <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none"
+                stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 5h-2.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H15M9 3.5h6V6.5H9zM8.5 12l2 2 4-4M8.5 17.5h7" />
+              </svg>
+              Przegląd zapasów
+            </Link>
+          )}
           {dom && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
         </header>
         {!household ? (

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  parsePantryAdjustForm, parsePantryItemId, parsePantryTextForm, parsePantryToShoppingForm, parsePantryUpdateForm,
+  parsePantryAdjustForm, parsePantryItemId, parsePantryReviewForm, parsePantryTextForm, parsePantryToShoppingForm,
+  parsePantryUpdateForm,
 } from "../../src/modules/pantry/pantry-form";
 
 const householdId = "dom-1";
@@ -87,5 +88,57 @@ describe("pantry form parsing", () => {
     expect(parsePantryToShoppingForm(form({ householdId, name: " Jajka ", unit: "" })).data)
       .toEqual({ householdId, name: "Jajka", unit: null });
     expect(parsePantryToShoppingForm(form({ householdId, name: "", unit: "" })).success).toBe(false);
+  });
+});
+
+describe("pantry review form parsing", () => {
+  const requestKey = "f7cc7655-2817-41e6-baf3-e7c41ac9f42a";
+  const fields = { householdId, requestKey };
+
+  it("keeps only changed quantities and supports decimal commas and zero", () => {
+    const zeroedId = "dc073d69-81d9-4cfd-a267-3f84518f095a";
+    const unchangedId = "e194d093-e8e9-4e84-ac55-f63786f148ad";
+    const blankId = "0dfa30d0-5fa8-4bc3-afe8-ad1d9a14af16";
+    expect(parsePantryReviewForm(form({
+      ...fields,
+      [`q_${id}`]: "1,25", [`orig_${id}`]: "1", [`rev_${id}`]: " 9 ",
+      [`q_${zeroedId}`]: "0", [`orig_${zeroedId}`]: "1", [`rev_${zeroedId}`]: "1",
+      [`q_${unchangedId}`]: "2,50", [`orig_${unchangedId}`]: "2.5", [`rev_${unchangedId}`]: "1",
+      [`q_${blankId}`]: " ", [`orig_${blankId}`]: "12", [`rev_${blankId}`]: "1",
+    })).data).toEqual({
+      ...fields,
+      changes: [
+        { id, quantity: 1.25, expectedRevision: 9 },
+        { id: zeroedId, quantity: 0, expectedRevision: 1 },
+      ],
+      additions: [],
+    });
+  });
+
+  it.each(["", "-1", "1.5", "1e2", "9007199254740992"])("rejects a bad revision (%j)", (revision) => {
+    expect(parsePantryReviewForm(form({
+      ...fields, [`q_${id}`]: "1", [`orig_${id}`]: "2", [`rev_${id}`]: revision,
+    })).success).toBe(false);
+  });
+
+  it("requires a UUID request key and a valid original quantity", () => {
+    expect(parsePantryReviewForm(form({ ...fields, requestKey: "bad" })).success).toBe(false);
+    expect(parsePantryReviewForm(form({
+      ...fields, [`q_${id}`]: "1", [`orig_${id}`]: "", [`rev_${id}`]: "1",
+    })).success).toBe(false);
+  });
+
+  it("parses additions by line, with no expiry and the usual location defaults", () => {
+    expect(parsePantryReviewForm(form({ ...fields, additions: "jajka 10\r\n\r\nmleko 0,5 l\nSól" })).data)
+      .toEqual({ ...fields, changes: [], additions: [
+        { name: "jajka", quantity: 10, unit: null, expiresOn: null },
+        { name: "mleko", quantity: 0.5, unit: "l", expiresOn: null },
+        { name: "Sól", quantity: 1, unit: null, expiresOn: null },
+      ] });
+    expect(parsePantryReviewForm(form({ ...fields, additions: " \n " })).data?.additions).toEqual([]);
+  });
+
+  it.each(["jajka 10\nmleko 0 l", "-2 jajka", "-", "200 g"])("rejects invalid additions (%j)", (additions) => {
+    expect(parsePantryReviewForm(form({ ...fields, additions })).success).toBe(false);
   });
 });
