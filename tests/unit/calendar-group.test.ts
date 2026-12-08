@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  filterKinds, formatExpenseTotal, groupByDay, parseKindsParam, sortDayItems, visibleForCell,
+  filterKinds, formatExpenseTotal, groupByDay, parseKindsParam, previewByDay, sortDayItems, visibleForCell,
 } from "../../src/modules/calendar/group";
 import { calendarKinds, type CalendarItem } from "../../src/modules/calendar/types";
 
@@ -133,6 +133,41 @@ describe("visibleForCell", () => {
 
   it("rejects a non-positive limit", () => {
     expect(() => visibleForCell(items(2), 0)).toThrow(RangeError);
+  });
+});
+
+describe("previewByDay", () => {
+  const later = "2026-12-10";
+  const tomorrow = "2026-12-09";
+
+  it("groups items by day in date and display order, skipping empty days", () => {
+    const items = [task("late", false, later), task("done", true), event("e", "09:00"), event("x", null, { date: later }), task("t")];
+    const { days, more } = previewByDay(items, 8);
+    expect(days.map(({ date, items: dayItems }) => [date, ids(dayItems)])).toEqual([
+      [day, ["e", "t", "done"]],
+      [later, ["x", "late"]],
+    ]);
+    expect(more).toBe(0);
+  });
+
+  it("caps the total and counts the rest, never leaving a day without rows", () => {
+    const items = [
+      ...Array.from({ length: 5 }, (_, index) => task(`a${index}`)),
+      ...Array.from({ length: 5 }, (_, index) => task(`b${index}`, false, tomorrow)),
+      task("c", false, later),
+    ];
+    const { days, more } = previewByDay(items, 8);
+    expect(days.map(({ date, items: dayItems }) => [date, dayItems.length])).toEqual([[day, 5], [tomorrow, 3]]);
+    expect(more).toBe(3);
+  });
+
+  it("keeps the input order of tasks within a day and returns nothing for no items", () => {
+    expect(ids(previewByDay([task("c"), task("a"), task("b")], 2).days[0].items)).toEqual(["c", "a"]);
+    expect(previewByDay([], 8)).toEqual({ days: [], more: 0 });
+  });
+
+  it.each([0, -1, 1.5])("rejects limit %s", (limit) => {
+    expect(() => previewByDay([], limit)).toThrow(RangeError);
   });
 });
 

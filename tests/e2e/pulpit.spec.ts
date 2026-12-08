@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { nearDayLabel } from "../../src/app/_calendar/calendar-text";
+import { addDays } from "../../src/lib/iso-day";
 import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { mailLink } from "./mailpit";
@@ -109,7 +111,7 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
   await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
   // Saved order stays in the editor: enabled first, hidden after them.
-  await expect(editor.getByRole("checkbox")).toHaveCount(10);
+  await expect(editor.getByRole("checkbox")).toHaveCount(11);
   await expect(editor.getByRole("checkbox", { name: "Wspólna pula" })).not.toBeChecked();
   await editor.getByRole("button", { name: "Zamknij" }).click();
 
@@ -228,4 +230,99 @@ test("lista zakupów na pulpicie: włączenie, szybkie dopisanie i pozycje drugi
   await page.goto(`/?dom=${householdId}`);
   await expect(widget.locator(".pulpit-shopping-name")).toHaveText(["jabłka", "chleb", "mleko"]);
   await expect(widget.getByText("3 pozycje do kupienia")).toBeVisible();
+});
+
+test("najbliższe 7 dni na pulpicie: prywatne bez gospodarstwa, potem wydarzenia, zadania i terminy domu", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page);
+  const today = todayInWarsaw();
+  const tomorrow = addDays(today, 1);
+  const main = page.getByRole("main");
+  const dialog = page.getByRole("dialog");
+
+  async function addEvent(query: string, title: string, times: [string, string], visibility?: "Prywatne") {
+    await page.goto(`/kalendarz?${query}panel=${today}&wydarzenie=nowe`);
+    const form = dialog.getByRole("form", { name: "Nowe wydarzenie" });
+    await form.getByLabel("Tytuł").fill(title);
+    await form.getByLabel("Od", { exact: true }).fill(times[0]);
+    await form.getByLabel("Do (opcjonalnie)").fill(times[1]);
+    if (visibility) await form.getByRole("radio", { name: visibility }).check();
+    await form.getByRole("button", { name: "Dodaj wydarzenie" }).click();
+    await expect(page).toHaveURL(`/kalendarz?${query}panel=${today}`);
+  }
+  async function addTask(query: string, title: string, day: string) {
+    await page.goto(`/kalendarz?${query}panel=${day}`);
+    const quick = dialog.getByRole("form", { name: "Dodaj zadanie na ten dzień" });
+    await quick.getByLabel("Nazwa zadania").fill(title);
+    await quick.getByRole("button", { name: "Dodaj" }).click();
+    await expect(quick.getByRole("status")).toHaveText("Dodano zadanie.");
+  }
+
+  await test.step("Bez gospodarstwa: włączenie karty i prywatne wpisy", async () => {
+    await addEvent("", "Przegląd auta", ["09:00", "10:00"]);
+    await addTask("", "Odebrać paczkę", tomorrow);
+    await addTask("", "Daleki termin", addDays(today, 7));
+    await page.goto("/");
+    await main.getByText("Dostosuj", { exact: true }).click();
+    const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
+    const row = editor.locator("li").filter({ has: page.getByRole("checkbox", { name: "Najbliższe 7 dni" }) });
+    await expect(row).toContainText("Wydarzenia, zadania i terminy z kalendarza");
+    await expect(row).not.toContainText("Pokaże się, gdy będziesz mieć gospodarstwo.");
+    await editor.getByRole("checkbox", { name: "Najbliższe 7 dni" }).check();
+    await editor.getByRole("button", { name: "Zapisz układ" }).click();
+    await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
+    await editor.getByRole("button", { name: "Zamknij" }).click();
+
+    const widget = page.getByRole("region", { name: "Najbliższe 7 dni" });
+    await expect(widget.locator("h3")).toHaveText(["Dziś", "Jutro"]);
+    await expect(widget.locator(".cal-entry-title")).toHaveText(["Przegląd auta", "Odebrać paczkę"]);
+    await expect(widget.getByRole("link", { name: /Przegląd auta\s*09:00–10:00 · Prywatne/ })).toBeVisible();
+    await expect(widget.locator(".cal-private")).toHaveCount(1);
+    await expect(widget.getByText("Daleki termin")).toHaveCount(0);
+    await expect(widget.getByRole("link", { name: /Cały kalendarz/ })).toHaveAttribute("href", "/kalendarz?widok=agenda");
+  });
+
+  await page.goto("/gospodarstwo");
+  await page.getByLabel("Nazwa gospodarstwa").fill("Dom tygodnia");
+  await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
+  await expect(page).toHaveURL(/\/\?dom=/);
+  const householdId = new URL(page.url()).searchParams.get("dom") ?? "";
+  const dom = `dom=${householdId}&`;
+  const inThree = addDays(today, 3);
+
+  await test.step("Z gospodarstwem: wspólne wydarzenie, zadanie na jutro i termin za trzy dni", async () => {
+    await addEvent(dom, "Dentysta", ["14:30", "15:15"]);
+    await addEvent(dom, "Urodziny Oli", ["18:00", "20:00"], "Prywatne");
+    await addTask(dom, "Wynieść śmieci", tomorrow);
+    await page.goto(`/zapasy?dom=${householdId}`);
+    const form = page.getByRole("form", { name: "Szybkie dodawanie do zapasów" });
+    await form.getByLabel("Termin").fill(inThree);
+    await form.getByLabel("Dodaj do zapasów", { exact: true }).fill("mleko 2 l");
+    await form.getByLabel("Dodaj do zapasów", { exact: true }).press("Enter");
+    await expect(form.getByRole("status")).toHaveText("Dodano do zapasów.");
+
+    await page.goto(`/?dom=${householdId}`);
+    await expect.poll(() => widgetOrder(page)).toContain("calendar-week");
+    const widget = page.getByRole("region", { name: "Najbliższe 7 dni" });
+    await expect(widget.locator("h3")).toHaveText(["Dziś", "Jutro", nearDayLabel(inThree, today)]);
+    const day = (date: string) => widget.locator(`.pulpit-calendar-day[data-date="${date}"] .cal-entry-title`);
+    await expect(day(today)).toHaveText(["Przegląd auta", "Dentysta", "Urodziny Oli"]);
+    // Same-day tasks follow created_at, which a drifting test database clock can flip: any order.
+    await expect(day(tomorrow)).toHaveCount(2);
+    expect((await day(tomorrow).allTextContents()).sort()).toEqual(["Odebrać paczkę", "Wynieść śmieci"]);
+    await expect(day(inThree)).toHaveText(["mleko"]);
+    await expect(widget.locator(`.pulpit-calendar-day[data-date="${inThree}"] .cal-entry`)).toHaveAttribute("data-tone", "warn");
+    await expect(widget.locator(".cal-private")).toHaveCount(2);
+    await expect(widget.getByRole("link", { name: /Dentysta\s*14:30–15:15$/ })).toBeVisible();
+    await expect(widget.getByText("Daleki termin")).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await widget.getByRole("link", { name: /Cały kalendarz/ }).click();
+    await expect(page).toHaveURL(`/kalendarz?dom=${householdId}&widok=agenda`);
+    await expect(page.locator(`.cal-agenda-day[data-date="${today}"]`).getByText("Dentysta")).toBeVisible();
+  });
 });

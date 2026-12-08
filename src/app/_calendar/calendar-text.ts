@@ -1,3 +1,4 @@
+import { addDays } from "../../lib/iso-day";
 import type { CalendarItem, CalendarKind } from "../../modules/calendar/types";
 import { formatExpenseTotal } from "../../modules/calendar/group";
 import { dayMonthLabel, dayNumber, weekdayLabel, weekLabel } from "../_meal-plan/plan-text";
@@ -29,6 +30,13 @@ export const rangeLabel = (days: readonly string[]) => weekLabel(days);
 
 /** "Wtorek, 8 grudnia" */
 export const dayLabel = (day: string) => `${weekdayLabel(day)}, ${dayMonthLabel(day)}`;
+
+/** A day near today: "Dziś", "Jutro", otherwise "Czwartek, 10 grudnia". */
+export function nearDayLabel(day: string, today: string): string {
+  if (day === today) return "Dziś";
+  if (day === addDays(today, 1)) return "Jutro";
+  return dayLabel(day);
+}
 
 /** "1 wpis", "3 wpisy", "5 wpisów" */
 export const entriesLabel = (count: number) => `${count} ${plural(count, "wpis", "wpisy", "wpisów")}`;

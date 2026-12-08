@@ -50,7 +50,10 @@ async function fillEvent(form: Locator, { title, times, location }: {
   if (location !== undefined) await form.getByLabel("Miejsce (opcjonalnie)").fill(location);
 }
 
-/** Events in this exact order first, then the tasks in any order (two open tasks keep the Tasks module's order). */
+/**
+ * Events in this exact order first, then the tasks in any order. Same-day tasks follow created_at (newest first),
+ * which can flip when the test database's clock steps backwards (Docker/WSL2 drift), so the test does not pin it.
+ */
 async function expectTitles(titles: Locator, events: string[], tasks: string[]) {
   await expect(titles).toHaveCount(events.length + tasks.length);
   for (const [index, title] of events.entries()) await expect(titles.nth(index)).toHaveText(title);

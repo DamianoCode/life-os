@@ -5,7 +5,7 @@
 
 export const pulpitWidgetIds = [
   "month", "pool", "goals", "categories-near-limit", "trend", "plan-balance", "upcoming-tasks", "shopping-list",
-  "pantry-expiring", "meal-plan-today",
+  "pantry-expiring", "meal-plan-today", "calendar-week",
 ] as const;
 export type PulpitWidgetId = (typeof pulpitWidgetIds)[number];
 
@@ -13,7 +13,7 @@ export type PulpitWidgetInfo = {
   id: PulpitWidgetId;
   label: string;
   description: string;
-  /** Budget, shopping, pantry and meal-plan widgets need a household; without one the Pulpit shows a single "Utwórz gospodarstwo" note instead. */
+  /** Budget, shopping, pantry and meal-plan widgets need a household (tasks and the calendar also show private items); without one the Pulpit shows a single "Utwórz gospodarstwo" note instead. */
   requiresHousehold: boolean;
   defaultOn: boolean;
   /** Default position; a saved list keeps its own order. */
@@ -28,6 +28,7 @@ export const pulpitWidgetCatalog: readonly PulpitWidgetInfo[] = [
   { id: "shopping-list", label: "Lista zakupów", description: "Co zostało do kupienia, w kolejności działów, i szybkie dopisanie pozycji.", requiresHousehold: true, defaultOn: false, order: 45 },
   { id: "pantry-expiring", label: "Zapasy: termin się kończy", description: "Produkty w domu po terminie albo z terminem w ciągu tygodnia, najbliższe pierwsze.", requiresHousehold: true, defaultOn: false, order: 47 },
   { id: "meal-plan-today", label: "Dziś w jadłospisie", description: "Dzisiejsze posiłki z planu tygodnia, z linkami do przepisów.", requiresHousehold: true, defaultOn: false, order: 48 },
+  { id: "calendar-week", label: "Najbliższe 7 dni", description: "Wydarzenia, zadania i terminy z kalendarza na dziś i sześć kolejnych dni.", requiresHousehold: false, defaultOn: false, order: 49 },
   { id: "upcoming-tasks", label: "Najbliższe zadania", description: "Zadania na jutro i na resztę tygodnia.", requiresHousehold: false, defaultOn: false, order: 50 },
   { id: "trend", label: "Trend wydatków", description: "Wydatki netto z ostatnich sześciu miesięcy.", requiresHousehold: true, defaultOn: false, order: 60 },
   { id: "plan-balance", label: "Saldo planu", description: "Czy wpłaty pokrywają limity i cele miesiąca.", requiresHousehold: true, defaultOn: false, order: 70 },

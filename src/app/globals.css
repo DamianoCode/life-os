@@ -837,6 +837,9 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .pulpit-category-list .category-row { grid-template-columns: 1.75rem minmax(0, 1fr); column-gap: .65rem; }
 .pulpit-upcoming-group h3 { margin: .65rem 0 .1rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
 .pulpit-upcoming .task-list > .task-row:first-child { border-top: 0; }
+/* Pulpit "Najbliższe 7 dni": the calendar agenda's entries under muted day labels. */
+.pulpit-calendar-day h3 { margin: .65rem 0 .15rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
+.pulpit-calendar .cal-entries { margin-inline: -.45rem; }
 .pulpit-shopping-count { margin: 0 0 .2rem; color: var(--muted); font-size: .875rem; }
 .pulpit-shopping-list { margin: 0; padding: 0; list-style: none; }
 .pulpit-shopping-list li { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding-block: .45rem; border-top: 1px solid var(--line); }

@@ -31,6 +31,12 @@ export async function listHouseholdPeople(userId: string, householdId: string): 
   });
 }
 
+/**
+ * Tasks in display order: open before done, then by planned day (undated last), newest first within a day,
+ * and by id when two tasks share a creation time, so the order is total. The calendar and the Pulpit keep it.
+ * Order among same-day tasks follows created_at (the database's now()), so it can flip only if the database
+ * clock steps backwards between two inserts (seen with a drifting Docker/WSL2 test container).
+ */
 export async function listTasks(userId: string, householdId?: string, range?: { from: string; to: string }) {
   return asUser(userId, (tx) => {
     const personal = eq(taskLists.ownerUserId, userId);
