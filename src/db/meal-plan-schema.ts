@@ -6,6 +6,13 @@ import { recipes } from "./kitchen-schema";
 
 const slots = sql.raw(mealSlots.map((slot) => `'${slot}'`).join(", "));
 
+export const mealPlanImports = pgTable("meal_plan_imports", {
+  requestKey: uuid("request_key").primaryKey(),
+  householdId: text("household_id").notNull().references(() => organization.id),
+  createdByUserId: text("created_by_user_id").notNull().references(() => user.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const mealPlanEntries = pgTable("meal_plan_entries", {
   id: uuid("id").defaultRandom().primaryKey(),
   householdId: text("household_id").notNull().references(() => organization.id),
