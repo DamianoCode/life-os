@@ -13,6 +13,11 @@ export type ParsedIngredient = {
   note: string | null;
 };
 
+type IngredientParseOptions = {
+  /** Keep an invalid amount or empty name for the caller's validation. */
+  preserveInvalidValues?: boolean;
+};
+
 /** Unit words in the forms recipes use, compared without diacritics and a trailing dot. `factor` converts dag to g. */
 const unitWords: readonly [IngredientUnit, number, readonly string[]][] = [
   ["szt", 1, ["szt", "sztuka", "sztuki", "sztuk", "sztukę"]],
@@ -42,15 +47,26 @@ const fractionChars = Object.keys(fractions).join("");
 
 /**
  * One amount: "1 1/2", "1½", "½", "1/2", "0,5", "0.5", "2", or a range "2-3" (the upper end, so the list buys enough).
- * Anchored at the start; group 1 is the whole amount.
+ * The calling patterns capture the whole amount.
  */
-const amount = String.raw`(\d+\s+\d+\s*/\s*\d+|\d+\s*[${fractionChars}]|[${fractionChars}]|\d+\s*/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)`;
-const leadingAmount = new RegExp(String.raw`^${amount}(?![\d/])\s*`);
+const amount = String.raw`(?:\d+\s+\d+\s*/\s*\d+|\d+\s*[${fractionChars}]|[${fractionChars}]|\d+\s*/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)`;
+const leadingAmount = (sign: string) => new RegExp(String.raw`^(${sign}${amount})(?![\d/])\s*`);
 /** "mleko 2 l", "jajka 10", "jajka x10": amount and an optional unit at the very end. */
-const trailingAmount = new RegExp(String.raw`\s+(?:x\s*)?${amount}\s*(\p{L}+\.?)?$`, "u");
+const trailingAmount = (sign: string) => new RegExp(String.raw`\s+(?:x\s*)?(${sign}${amount})\s*(\p{L}+\.?)?$`, "u");
+const lenientPatterns = {
+  bullet: /^(?:[-–—•*·▪◦]|\d+[.)](?=\s))\s*/,
+  leading: leadingAmount(""),
+  trailing: trailingAmount(""),
+};
+const strictPatterns = {
+  bullet: new RegExp(String.raw`^(?:-(?![\d${fractionChars}])|[–—•*·▪◦]|\d+[.)](?=\s))\s*`),
+  leading: leadingAmount("[-−]?"),
+  trailing: trailingAmount("[-−]?"),
+};
 
-function amountValue(text: string): number | null {
+function amountValue(text: string): number {
   const value = text.replace(/\s+/g, " ").trim();
+  if (value.startsWith("-") || value.startsWith("−")) return -amountValue(value.slice(1));
   const range = value.match(/^(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)$/);
   if (range) return Math.max(decimal(range[1]), decimal(range[2]));
   const mixed = value.match(/^(\d+) (\d+) ?\/ ?(\d+)$/);
@@ -86,9 +102,10 @@ function firstNoteComma(text: string): number {
  * and from the text after the first comma ("cebula, posiekana"). A unit word without an amount means one of it
  * ("szczypta pieprzu" → 1 szczypta). A word that is not a unit stays in the name ("2 ząbki czosnku").
  */
-export function parseIngredientLine(line: string): ParsedIngredient | null {
+export function parseIngredientLine(line: string, options?: IngredientParseOptions): ParsedIngredient | null {
+  const patterns = options?.preserveInvalidValues ? strictPatterns : lenientPatterns;
   let text = line.normalize("NFC").replace(/\s+/g, " ").trim()
-    .replace(/^(?:[-–—•*·▪◦]|\d+[.)](?=\s))\s*/, "")
+    .replace(patterns.bullet, "")
     .trim();
   if (!text) return null;
 
@@ -113,7 +130,7 @@ export function parseIngredientLine(line: string): ParsedIngredient | null {
   let unit: IngredientUnit | null = null;
   let name = text;
 
-  const leading = text.match(leadingAmount);
+  const leading = text.match(patterns.leading);
   if (leading) {
     quantity = amountValue(leading[1]);
     name = text.slice(leading[0].length);
@@ -128,7 +145,7 @@ export function parseIngredientLine(line: string): ParsedIngredient | null {
   } else {
     const word = text.match(/^(\p{L}+\.?)\s+/u);
     const found = word && unitOf(word[1]);
-    const trailing = text.match(trailingAmount);
+    const trailing = text.match(patterns.trailing);
     if (word && found) {
       // "szczypta pieprzu", "łyżka masła"
       unit = found.unit;
@@ -148,16 +165,18 @@ export function parseIngredientLine(line: string): ParsedIngredient | null {
     }
   }
 
-  if (quantity !== null && !(Number.isFinite(quantity) && quantity > 0)) quantity = null;
+  if (!options?.preserveInvalidValues && quantity !== null && !(Number.isFinite(quantity) && quantity > 0)) quantity = null;
   if (quantity !== null) quantity = Math.round(quantity * 1000) / 1000;
   name = name.trim();
-  if (!name) return { quantity: null, unit: null, name: text, note: notes.join(", ") || null };
+  if (!name && !options?.preserveInvalidValues) {
+    return { quantity: null, unit: null, name: text, note: notes.join(", ") || null };
+  }
   return { quantity, unit, name, note: notes.join(", ") || null };
 }
 
 /** Every non-blank line of a pasted ingredient list. */
-export function parseIngredientList(text: string): ParsedIngredient[] {
-  return text.split(/\r?\n/).map(parseIngredientLine).filter((item) => item !== null);
+export function parseIngredientList(text: string, options?: IngredientParseOptions): ParsedIngredient[] {
+  return text.split(/\r?\n/).map((line) => parseIngredientLine(line, options)).filter((item) => item !== null);
 }
 
 /** Units weighed or measured finely enough that a fraction of one is noise. */

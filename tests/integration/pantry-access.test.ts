@@ -1,12 +1,25 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
+import { addShoppingItems, listShoppingItems, setShoppingItemChecked } from "../../src/modules/kitchen/shopping";
+import { addPantryTextAction, addPantryToShoppingAction, updatePantryItemAction } from "../../src/modules/pantry/actions";
 import {
   addPantryItems, adjustPantryProduct, deletePantryItem, listPantryItems, PantryAccessError, PantryConflictError,
   PantryNotFoundError, savePantryReview, updatePantryItem,
 } from "../../src/modules/pantry/service";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: vi.fn() }));
+
+function form(fields: Record<string, string>) {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+}
 
 async function account(name: string) {
   const email = `${randomUUID()}@example.test`;
@@ -77,6 +90,48 @@ describe("household pantry access and stock", () => {
     ]);
   });
 
+  it("adds parsed text to household stock with one expiry and guessed locations", async () => {
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    vi.mocked(revalidatePath).mockClear();
+    const expiresOn = "2028-01-15";
+    await expect(addPantryTextAction({}, form({
+      householdId: home, text: "mrożony groszek 0,5 kg\nSól himalajska", expiresOn, location: "",
+    }))).resolves.toEqual({ notice: "Dodano do zapasów." });
+    expect(await batches(owner.id, "mrożony groszek"))
+      .toMatchObject([{ quantity: 0.5, unit: "kg", location: "zamrazarka", expiresOn }]);
+    expect(await batches(owner.id, "Sól himalajska"))
+      .toMatchObject([{ quantity: 1, unit: null, location: "szafka", expiresOn }]);
+    expect(revalidatePath).toHaveBeenCalledWith("/zapasy");
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+  });
+
+  it("merges a pantry shopping action into the unchecked item and keeps its known quantity", async () => {
+    const item = { name: "Mąka orkiszowa", quantity: 2, unit: "kg" } as const;
+    await addShoppingItems(owner.id, home, [item]);
+    const [checked] = await listShoppingItems(owner.id, home);
+    await setShoppingItemChecked(owner.id, checked.id, true);
+    await addShoppingItems(owner.id, home, [{ ...item, quantity: 3 }]);
+    const [unchecked] = await listShoppingItems(owner.id, home);
+
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    vi.mocked(revalidatePath).mockClear();
+    const input = form({ householdId: home, name: "maka orkiszowa", unit: "kg" });
+    await expect(addPantryToShoppingAction({}, input))
+      .resolves.toEqual({ notice: "Dodano „maka orkiszowa” do listy zakupów." });
+    expect(await listShoppingItems(owner.id, home)).toMatchObject([
+      { id: unchecked.id, name: item.name, quantity: 3, checked: false },
+      { id: checked.id, name: item.name, quantity: 2, checked: true },
+    ]);
+    expect(revalidatePath).toHaveBeenCalledWith("/zakupy");
+    expect(revalidatePath).toHaveBeenCalledWith("/zapasy");
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+
+    vi.mocked(headers).mockResolvedValueOnce(stranger.headers);
+    vi.mocked(revalidatePath).mockClear();
+    await expect(addPantryToShoppingAction({}, input)).resolves.toEqual({ error: "Utracono dostęp do tego gospodarstwa." });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
   it("adjusts stock first-expiring first and keeps one zero placeholder without a date", async () => {
     await addPantryItems(owner.id, home, [
       { name: "Jogurt", quantity: 2, unit: "szt", expiresOn: "2027-03-01" },
@@ -140,6 +195,14 @@ describe("household pantry access and stock", () => {
     const error = await updatePantryItem(owner.id, kasza.id, update).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PantryConflictError);
     expect((error as PantryConflictError).current).toMatchObject({ id: kasza.id, quantity: 2, revision: 1 });
+
+    vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+    await expect(updatePantryItemAction({}, form({
+      id: kasza.id, quantity: "7", location: "szafka", expiresOn: "", expectedRevision: String(kasza.revision),
+    }))).resolves.toEqual({
+      error: "Ktoś zmienił tę partię w międzyczasie. Sprawdź nowe wartości i zapisz ponownie.",
+      conflict: { id: kasza.id, quantity: 2, location: "szafka", expiresOn: null, revision: 1 },
+    });
 
     const result = await savePantryReview(owner.id, home, {
       changes: [
