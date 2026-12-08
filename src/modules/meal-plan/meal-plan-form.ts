@@ -1,9 +1,11 @@
-import { householdIdSchema } from "../kitchen/validation";
+import { householdIdSchema, normalizeQuantityInput } from "../kitchen/validation";
 import {
-  addMealPlanEntrySchema, mealPlanEntryIdSchema, moveMealPlanEntrySchema, updateMealPlanEntrySchema,
+  addMealPlanEntrySchema, addWeekToShoppingSchema, mealPlanEntryIdSchema, moveMealPlanEntrySchema,
+  updateMealPlanEntrySchema,
 } from "./validation";
 
 const addFormSchema = addMealPlanEntrySchema.safeExtend({ householdId: householdIdSchema });
+const weekShoppingFormSchema = addWeekToShoppingSchema.extend({ householdId: householdIdSchema });
 
 function blankToNull(value: FormDataEntryValue | null) {
   return typeof value === "string" && value.trim() === "" ? null : value;
@@ -45,4 +47,26 @@ export function parseUpdateMealPlanEntryForm(form: FormData) {
 
 export function parseMealPlanEntryId(form: FormData) {
   return mealPlanEntryIdSchema.safeParse(form.get("id"));
+}
+
+export function parseAddWeekToShoppingForm(form: FormData) {
+  const items = [];
+  for (const key of new Set(form.keys())) {
+    const row = /^sel_(\d+)$/.exec(key);
+    if (!row || form.get(key) !== "on") continue;
+    const index = row[1];
+    items.push({
+      name: form.get(`name_${index}`),
+      quantity: normalizeQuantityInput(form.get(`q_${index}`)),
+      unit: blankToNull(form.get(`unit_${index}`)),
+    });
+  }
+
+  return weekShoppingFormSchema.safeParse({
+    householdId: form.get("householdId"),
+    week: form.get("week"),
+    entryIds: form.getAll("entry"),
+    includeAlreadyAdded: form.get("includeAlreadyAdded") === "on",
+    items,
+  });
 }

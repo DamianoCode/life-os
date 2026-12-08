@@ -6,16 +6,20 @@ import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import { auth } from "../../lib/auth";
 import {
-  parseAddMealPlanEntryForm, parseMealPlanEntryId, parseMoveMealPlanEntryForm, parseUpdateMealPlanEntryForm,
+  parseAddMealPlanEntryForm, parseAddWeekToShoppingForm, parseMealPlanEntryId, parseMoveMealPlanEntryForm,
+  parseUpdateMealPlanEntryForm,
 } from "./meal-plan-form";
 import {
   addMealPlanEntry, deleteMealPlanEntry, MealPlanAccessError, moveMealPlanEntry, updateMealPlanEntry,
 } from "./service";
+import { addWeekToShopping } from "./shopping";
 
 export type MealPlanFormState = { error?: string; notice?: string; entryId?: string };
+export type MealPlanShoppingState = { error?: string; notice?: string; added?: number };
 
 const householdUnavailable = "Utracono dostęp do tego gospodarstwa.";
 const entryUnavailable = "Ten wpis jest już niedostępny.";
+const plurals = new Intl.PluralRules("pl");
 
 async function currentUserId() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -85,4 +89,29 @@ export async function deleteMealPlanEntryAction(_: MealPlanFormState, form: Form
     await deleteMealPlanEntry(userId, input.data);
     return { notice: "Usunięto z jadłospisu." };
   }, entryUnavailable);
+}
+
+export async function addWeekToShoppingAction(_: MealPlanShoppingState, form: FormData): Promise<MealPlanShoppingState> {
+  const userId = await currentUserId();
+  const input = parseAddWeekToShoppingForm(form);
+  if (!input.success) return { error: "Sprawdź tydzień, wpisy i wybrane pozycje." };
+
+  const { householdId, ...week } = input.data;
+  try {
+    const { added, alreadyAdded } = await addWeekToShopping(userId, householdId, week);
+    if (alreadyAdded) {
+      return { error: "Ten tydzień jest już na liście zakupów. Zaznacz „Uwzględnij już dodane”, aby dodać ponownie." };
+    }
+
+    revalidatePath("/jadlospis");
+    revalidatePath("/zakupy");
+    revalidatePath("/");
+    const plural = plurals.select(added);
+    const label = plural === "one" ? "pozycję" : plural === "few" ? "pozycje" : "pozycji";
+    return { added, notice: `Dodano ${added} ${label} do listy zakupów.` };
+  } catch (error) {
+    if (error instanceof MealPlanAccessError) return { error: "Wybrane wpisy są już niedostępne." };
+    if (error instanceof ZodError) return { error: "Sprawdź ilości. Łączna ilość pozycji może być zbyt duża." };
+    throw error;
+  }
 }

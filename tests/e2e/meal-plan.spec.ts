@@ -143,8 +143,8 @@ test("jadłospis: dodawanie z arkusza i przeciąganiem, przenoszenie, kolejnoś�
     await page.keyboard.press("Space");
     await expect(titles(page, "Wtorek, obiad")).toHaveText(["Zupa pomidorowa"]);
     await expect(handle).toBeFocused();
+    // Quick keys: an arrow right after the pick-up still counts (dnd-kit itself only listens from the next task).
     await page.keyboard.press("Space");
-    await expect(handle).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("ArrowLeft");
     await expect(cell(page, "Poniedziałek, obiad")).toHaveAttribute("data-over", "true");
     await page.keyboard.press("Space");
