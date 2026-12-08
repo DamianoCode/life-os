@@ -1,5 +1,7 @@
 import { parseIsoDay } from "@/lib/iso-day";
+import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { daysUntil, type ExpiryStatus } from "@/modules/pantry/expiry";
+import type { PantryBatch, PantryProduct } from "@/modules/pantry/group";
 import type { PantryLocation } from "@/modules/pantry/vocabulary";
 import { plural } from "../_recipes/recipe-text";
 
@@ -43,6 +45,19 @@ export function expiryTone(status: ExpiryStatus): "danger" | "warn" | "calm" | u
   if (status === "soon") return "warn";
   if (status === "week") return "calm";
   return undefined;
+}
+
+/** Products in stock that are past their date or due within a week, nearest date first ("Termin się kończy"). */
+export function expiringProducts<T extends PantryBatch>(products: readonly PantryProduct<T>[]): PantryProduct<T>[] {
+  return products.filter(({ total, status }) => total > 0 && (status === "expired" || status === "soon" || status === "week"))
+    .sort((a, b) => (a.nearestExpiry ?? "").localeCompare(b.nearestExpiry ?? "") || a.name.localeCompare(b.name, "pl"));
+}
+
+/** The amount that expires first: every in-stock batch sharing the product's nearest date. */
+export function expiringAmount(product: PantryProduct): string {
+  const amount = product.batches.filter((batch) => batch.quantity > 0 && batch.expiresOn === product.nearestExpiry)
+    .reduce((sum, batch) => sum + batch.quantity, 0);
+  return formatQuantity(Math.round(amount * 1000) / 1000, product.unit);
 }
 
 export const productCount = (count: number) => `${count} ${plural(count, "produkt", "produkty", "produktów")}`;

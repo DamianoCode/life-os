@@ -1,15 +1,16 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
-import { pantryItems, pantryOperations } from "../../db/pantry-schema";
+import { pantryItems } from "../../db/pantry-schema";
 import { itemKey, tidy } from "../kitchen/merge";
 import { asPantryUser, PantryAccessError, requirePantryMembership } from "./access";
-import { planPantryAdd, type PantryAddPlan } from "./add";
+import { planPantryAdd } from "./add";
 import { planConsumption, planIncrease } from "./consumption";
 import {
   adjustPantryProductSchema, pantryAddItemsSchema, pantryQuantitySchema, savePantryReviewSchema,
   updatePantryItemSchema,
   type AdjustPantryProductInput, type PantryAddInput, type SavePantryReviewInput, type UpdatePantryItemInput,
 } from "./validation";
+import { applyAdd, claimPantryOperation, lockPantry, lockPantryRows, touched } from "./write";
 
 export { PantryAccessError } from "./access";
 
@@ -38,14 +39,9 @@ export type PantryReviewConflict = {
   current: PantryItemRow | null;
 };
 
-/** Every write bumps the revision that optimistic concurrency compares. */
-const touched = () => ({ revision: sql`${pantryItems.revision} + 1`, updatedAt: sql`now()` });
-
-/** Serialises writers per household, also when the household has no rows yet to lock. */
 async function lockHouseholdRows(tx: AppTransaction, householdId: string): Promise<PantryItemRow[]> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('pantry:' || ${householdId}::text, 0))`);
-  return tx.select().from(pantryItems).where(eq(pantryItems.householdId, householdId))
-    .orderBy(asc(pantryItems.createdAt), asc(pantryItems.id)).for("update");
+  await lockPantry(tx, householdId);
+  return lockPantryRows(tx, householdId);
 }
 
 /** Locks the household of a row the caller can see; invisible rows are indistinguishable from missing ones. */
@@ -55,26 +51,6 @@ async function lockHouseholdOfItem(tx: AppTransaction, itemId: string): Promise<
   if (!visible) throw new PantryAccessError();
   const rows = await lockHouseholdRows(tx, visible.householdId);
   return rows.find((row) => row.id === itemId);
-}
-
-async function applyAdd(tx: AppTransaction, userId: string, householdId: string, plan: PantryAddPlan) {
-  const updatedRows: PantryItemRow[] = [];
-  for (const { id, quantity, expiresOn, location } of plan.updates) {
-    const [updated] = await tx.update(pantryItems).set({
-      quantity: pantryQuantitySchema.parse(quantity),
-      ...(expiresOn !== undefined ? { expiresOn } : {}),
-      ...(location ? { location } : {}),
-      ...touched(),
-    }).where(eq(pantryItems.id, id)).returning();
-    if (!updated) throw new PantryAccessError();
-    updatedRows.push(updated);
-  }
-  if (plan.inserts.length > 0) {
-    await tx.insert(pantryItems).values(plan.inserts.map((item) => ({
-      ...item, quantity: pantryQuantitySchema.parse(item.quantity), householdId, addedByUserId: userId,
-    })));
-  }
-  return updatedRows;
 }
 
 export function addPantryItems(userId: string, householdId: string, items: PantryAddInput[]): Promise<void> {
@@ -157,14 +133,7 @@ export function savePantryReview(
     await requirePantryMembership(tx, householdId);
     const { requestKey, changes, additions } = savePantryReviewSchema.parse(input);
     const rows = await lockHouseholdRows(tx, householdId);
-    const [claimed] = await tx.insert(pantryOperations)
-      .values({ requestKey, householdId, kind: "review", createdByUserId: userId })
-      .onConflictDoNothing({ target: pantryOperations.requestKey })
-      .returning({ requestKey: pantryOperations.requestKey });
-    if (!claimed) {
-      const [existing] = await tx.select({ requestKey: pantryOperations.requestKey }).from(pantryOperations)
-        .where(and(eq(pantryOperations.requestKey, requestKey), eq(pantryOperations.householdId, householdId)));
-      if (!existing) throw new PantryAccessError();
+    if (!(await claimPantryOperation(tx, userId, householdId, requestKey, "review"))) {
       return { saved: 0, conflicts: [], replayed: true };
     }
 

@@ -5,6 +5,7 @@ import { FormMessage } from "@/app/forms";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { deleteShoppingItemAction, updateShoppingItemAction } from "@/modules/kitchen/shopping-actions";
 import { aisleIds, aisleLabels, ingredientUnits, unitLabels, type AisleId, type IngredientUnit } from "@/modules/kitchen/vocabulary";
+import type { PantryLocation } from "@/modules/pantry/vocabulary";
 
 export type ShoppingRowData = {
   id: string;
@@ -16,6 +17,10 @@ export type ShoppingRowData = {
   /** ISO timestamp; orders the bought items, latest first. */
   checkedAt: string | null;
   recipeTitle: string | null;
+  /** Already moved into the pantry ("w zapasach"); not offered for a transfer again. */
+  transferred: boolean;
+  /** Where the item would go in the pantry, guessed from its name. */
+  pantryLocation: PantryLocation;
 };
 
 function CheckIcon() {
@@ -39,16 +44,18 @@ export function ShoppingRow({ item, open, onOpenChange, onToggle }: {
 }) {
   const amount = formatQuantity(item.quantity, item.unit);
   const panelId = `shopping-item-${item.id}`;
+  const inPantry = item.checked && item.transferred;
 
   return (
     <li className="shopping-row" data-checked={item.checked || undefined} data-open={open || undefined}>
       <form action={() => onToggle(item)} className="shopping-row-toggle-form">
         <button className="shopping-row-toggle" aria-pressed={item.checked}
-          aria-label={`${item.name}${amount ? `, ${amount}` : ""}`}
+          aria-label={`${item.name}${amount ? `, ${amount}` : ""}${inPantry ? ", w zapasach" : ""}`}
           aria-describedby={item.recipeTitle ? `${panelId}-recipe` : undefined}>
           <span className="shopping-check" aria-hidden="true"><CheckIcon /></span>
           <span className="shopping-row-text">
             <span className="shopping-row-name">{item.name}</span>
+            {inPantry && <span className="shopping-row-pantry">w zapasach</span>}
             {item.recipeTitle && <span id={`${panelId}-recipe`} className="shopping-row-recipe">z przepisu: {item.recipeTitle}</span>}
           </span>
           {amount && <span className="shopping-row-amount">{amount}</span>}

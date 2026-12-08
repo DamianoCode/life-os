@@ -3,6 +3,7 @@ import Link from "next/link";
 import { householdDay } from "@/modules/budget/plan";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { listShoppingItems } from "@/modules/kitchen/shopping";
+import { guessLocation } from "@/modules/pantry/locations";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
 import { AutoRefresh } from "../_shopping/auto-refresh";
 import { QuickAdd } from "../_shopping/quick-add";
@@ -49,8 +50,10 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
             <AutoRefresh />
             <QuickAdd householdId={household.id} />
             <ShoppingList householdId={household.id} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
-              items={items.map(({ id, name, quantity, unit, aisle, checked, checkedAt, recipeTitle }) => ({
+              transferKey={randomUUID()}
+              items={items.map(({ id, name, quantity, unit, aisle, checked, checkedAt, recipeTitle, transferredAt }) => ({
                 id, name, quantity, unit, aisle, checked, checkedAt: checkedAt?.toISOString() ?? null, recipeTitle,
+                transferred: transferredAt !== null, pantryLocation: guessLocation(name),
               }))}
               expense={budget && {
                 householdId: household.id, month, today, requestKey: randomUUID(), currentUserId: user.id,

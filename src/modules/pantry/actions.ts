@@ -10,12 +10,14 @@ import { addShoppingItems, KitchenAccessError } from "../kitchen/shopping";
 import type { IngredientUnit } from "../kitchen/vocabulary";
 import {
   parsePantryAdjustForm, parsePantryItemId, parsePantryReviewForm, parsePantryTextForm, parsePantryToShoppingForm,
-  parsePantryUpdateForm,
+  parsePantryTransferForm, parsePantryUpdateForm,
 } from "./pantry-form";
 import {
   addPantryItems, adjustPantryProduct, deletePantryItem,
   PantryAccessError, PantryConflictError, PantryNotFoundError, savePantryReview, updatePantryItem,
 } from "./service";
+import { transferShoppingToPantry } from "./transfer";
+import { transferShoppingToPantrySchema } from "./validation";
 import type { PantryLocation } from "./vocabulary";
 
 export type PantryFormState = {
@@ -37,10 +39,16 @@ export type PantryReviewState = {
   requestKey: string;
 };
 
+export type PantryTransferState = {
+  error?: string;
+  notice?: string;
+  requestKey: string;
+};
+
 const householdUnavailable = "Utracono dostęp do tego gospodarstwa.";
 const itemUnavailable = "Ta pozycja jest już niedostępna.";
 const invalidAdd = "Wpisz produkt i ilość, np. „jajka 10”.";
-const reviewPlural = new Intl.PluralRules("pl");
+const plurals = new Intl.PluralRules("pl");
 
 async function currentUserId() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -115,12 +123,43 @@ export async function savePantryReviewAction(prev: PantryReviewState, form: Form
       };
     }
 
-    const plural = reviewPlural.select(saved);
+    const plural = plurals.select(saved);
     const changes = plural === "one" ? "zmianę" : plural === "few" ? "zmiany" : "zmian";
     return { notice: `Zapisano przegląd: ${saved} ${changes}.`, requestKey };
   } catch (error) {
     if (error instanceof PantryAccessError) return { error: householdUnavailable, requestKey: review.requestKey };
     if (error instanceof ZodError) return { error: "Łączna ilość produktu jest za duża.", requestKey: review.requestKey };
+    throw error;
+  }
+}
+
+export async function transferToPantryAction(prev: PantryTransferState, form: FormData): Promise<PantryTransferState> {
+  const userId = await currentUserId();
+  const input = parsePantryTransferForm(form);
+  if (!input.success) {
+    const key = transferShoppingToPantrySchema.shape.requestKey.safeParse(form.get("requestKey"));
+    return {
+      error: "Wybierz kupione pozycje i sprawdź ich ilości, jednostki, daty ważności i miejsca.",
+      requestKey: key.data ?? prev.requestKey,
+    };
+  }
+
+  const { householdId, ...transfer } = input.data;
+  try {
+    const { added, replayed } = await transferShoppingToPantry(userId, householdId, transfer);
+    revalidatePath("/zakupy");
+    revalidatePantry();
+    const requestKey = randomUUID();
+    if (replayed) return { notice: "To przeniesienie było już zapisane.", requestKey };
+
+    const plural = plurals.select(added);
+    const label = plural === "one" ? "pozycję" : plural === "few" ? "pozycje" : "pozycji";
+    return { notice: `Przeniesiono ${added} ${label} do zapasów.`, requestKey };
+  } catch (error) {
+    if (error instanceof PantryAccessError) {
+      return { error: "Wybrane pozycje są już niedostępne. Odśwież listę zakupów.", requestKey: transfer.requestKey };
+    }
+    if (error instanceof ZodError) return { error: "Łączna ilość produktu jest za duża.", requestKey: transfer.requestKey };
     throw error;
   }
 }

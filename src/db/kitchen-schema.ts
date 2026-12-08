@@ -56,6 +56,7 @@ export const shoppingListItems = pgTable("shopping_list_items", {
   aisle: text("aisle", { enum: aisleIds }).default("inne").notNull(),
   checked: boolean("checked").default(false).notNull(),
   checkedAt: timestamp("checked_at", { withTimezone: true }),
+  transferredAt: timestamp("transferred_at", { withTimezone: true }),
   addedByUserId: text("added_by_user_id").notNull().references(() => user.id),
   recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

@@ -109,7 +109,7 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
   await expect.poll(() => widgetOrder(page)).toEqual(["goals", "month", "categories-near-limit"]);
   // Saved order stays in the editor: enabled first, hidden after them.
-  await expect(editor.getByRole("checkbox")).toHaveCount(8);
+  await expect(editor.getByRole("checkbox")).toHaveCount(9);
   await expect(editor.getByRole("checkbox", { name: "Wspólna pula" })).not.toBeChecked();
   await editor.getByRole("button", { name: "Zamknij" }).click();
 

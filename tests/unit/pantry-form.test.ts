@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   parsePantryAdjustForm, parsePantryItemId, parsePantryReviewForm, parsePantryTextForm, parsePantryToShoppingForm,
-  parsePantryUpdateForm,
+  parsePantryTransferForm, parsePantryUpdateForm,
 } from "../../src/modules/pantry/pantry-form";
 
 const householdId = "dom-1";
@@ -88,6 +88,50 @@ describe("pantry form parsing", () => {
     expect(parsePantryToShoppingForm(form({ householdId, name: " Jajka ", unit: "" })).data)
       .toEqual({ householdId, name: "Jajka", unit: null });
     expect(parsePantryToShoppingForm(form({ householdId, name: "", unit: "" })).success).toBe(false);
+  });
+});
+
+describe("shopping transfer form parsing", () => {
+  const requestKey = "f7cc7655-2817-41e6-baf3-e7c41ac9f42a";
+  const otherId = "dc073d69-81d9-4cfd-a267-3f84518f095a";
+  const fields = { householdId, requestKey, [`sel_${id}`]: "on", [`q_${id}`]: "1,25" };
+
+  it("reads only selected items and accepts blank optional fields", () => {
+    expect(parsePantryTransferForm(form({
+      ...fields, [`unit_${id}`]: "", [`exp_${id}`]: "", [`loc_${id}`]: "",
+      [`sel_${otherId}`]: "off", [`q_${otherId}`]: "invalid", [`exp_${otherId}`]: "invalid",
+    })).data).toEqual({ householdId, requestKey, items: [
+      { shoppingItemId: id, quantity: 1.25, unit: null, expiresOn: null, location: undefined },
+    ] });
+  });
+
+  it("normalizes the item ID and accepts an explicit unit, date and location", () => {
+    const upperId = id.toUpperCase();
+    expect(parsePantryTransferForm(form({
+      householdId, requestKey, [`sel_${upperId}`]: "on", [`q_${upperId}`]: "1",
+      [`unit_${upperId}`]: "kg", [`exp_${upperId}`]: "2100-12-31", [`loc_${upperId}`]: "szafka",
+    })).data?.items).toEqual([
+      { shoppingItemId: id, quantity: 1, unit: "kg", expiresOn: "2100-12-31", location: "szafka" },
+    ]);
+  });
+
+  it.each([
+    [`sel_${id}`, ""], [`q_${id}`, ""], [`q_${id}`, "-1"], [`q_${id}`, "0"], [`q_${id}`, "0,0001"],
+    [`q_${id}`, "10000000"], [`unit_${id}`, "litr"], [`loc_${id}`, "garaż"], [`exp_${id}`, "1999-12-31"],
+    [`exp_${id}`, "2101-01-01"], [`exp_${id}`, "2027-02-29"], ["requestKey", "bad"], ["householdId", ""],
+  ])("rejects an invalid %s value (%j)", (key, value) => {
+    expect(parsePantryTransferForm(form({ ...fields, [key]: value })).success).toBe(false);
+  });
+
+  it("rejects selected malformed or duplicate IDs", () => {
+    expect(parsePantryTransferForm(form({ ...fields, sel_invalid: "on", q_invalid: "1" })).success).toBe(false);
+    const duplicate = form(fields);
+    duplicate.append(`sel_${id}`, "on");
+    expect(parsePantryTransferForm(duplicate).success).toBe(false);
+    const upperId = id.toUpperCase();
+    expect(parsePantryTransferForm(form({
+      ...fields, [`sel_${upperId}`]: "on", [`q_${upperId}`]: "1",
+    })).success).toBe(false);
   });
 });
 
