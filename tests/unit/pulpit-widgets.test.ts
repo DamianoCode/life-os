@@ -22,7 +22,7 @@ describe("pulpit widget catalog", () => {
       label: "Zapasy: termin się kończy", requiresHousehold: true, defaultOn: false,
     });
     expect([...pulpitWidgetCatalog].sort((a, b) => a.order - b.order).map(({ id }) => id)).toEqual([
-      "month", "pool", "categories-near-limit", "goals", "shopping-list", "pantry-expiring", "meal-plan-today", "upcoming-tasks", "trend", "plan-balance",
+      "month", "pool", "categories-near-limit", "goals", "shopping-list", "pantry-expiring", "meal-plan-today", "calendar-week", "upcoming-tasks", "trend", "plan-balance",
     ]);
   });
 
@@ -33,8 +33,16 @@ describe("pulpit widget catalog", () => {
     expect(defaultWidgetIds).not.toContain("meal-plan-today");
   });
 
-  it("only the task widget works without a household", () => {
-    expect(pulpitWidgetCatalog.filter(({ requiresHousehold }) => !requiresHousehold).map(({ id }) => id)).toEqual(["upcoming-tasks"]);
+  it("offers the next seven days of the calendar as an opt-in widget that works without a household", () => {
+    expect(pulpitWidgetCatalog.find(({ id }) => id === "calendar-week")).toMatchObject({
+      label: "Najbliższe 7 dni", requiresHousehold: false, defaultOn: false,
+    });
+    expect(defaultWidgetIds).not.toContain("calendar-week");
+  });
+
+  it("only the task and calendar widgets work without a household", () => {
+    expect(pulpitWidgetCatalog.filter(({ requiresHousehold }) => !requiresHousehold).map(({ id }) => id))
+      .toEqual(["calendar-week", "upcoming-tasks"]);
   });
 });
 

@@ -3,6 +3,10 @@ import type { ReactNode } from "react";
 import { categoryLabels, formatAmount } from "@/modules/budget/plan";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { barShare } from "@/modules/budget/summary";
+import { addDays } from "@/lib/iso-day";
+import { previewByDay } from "@/modules/calendar/group";
+import { getCalendarSnapshot } from "@/modules/calendar/snapshot";
+import type { CalendarKind } from "@/modules/calendar/types";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { getShoppingSnapshot } from "@/modules/kitchen/shopping-snapshot";
 import { aisleIds, type IngredientUnit } from "@/modules/kitchen/vocabulary";
@@ -12,6 +16,9 @@ import { weekOf } from "@/modules/meal-plan/week";
 import { groupPantry } from "@/modules/pantry/group";
 import { getPantrySnapshot } from "@/modules/pantry/snapshot";
 import type { PantryLocation } from "@/modules/pantry/vocabulary";
+import { nearDayLabel } from "../_calendar/calendar-text";
+import { calendarHref } from "../_calendar/calendar-url";
+import { Entries } from "../_calendar/calendar-views";
 import { slotLabels } from "../_meal-plan/plan-text";
 import { expiringAmount, expiringProducts, expiryPhrase, expiryTone } from "../_pantry/pantry-text";
 import { groupTasks } from "@/modules/tasks/grouping";
@@ -296,6 +303,40 @@ export async function MealPlanTodayWidget({ userId, household, today }: PulpitWi
   );
 }
 
+/** The kinds that matter for the week ahead; meals and expenses stay in the calendar itself. */
+const weekKinds: CalendarKind[] = ["event", "task", "expiry"];
+/** How many entries the Pulpit lists before pointing to the calendar. */
+const calendarPreview = 8;
+
+/**
+ * Today and the next six days from the calendar: events, tasks and pantry dates, grouped by day in the agenda's rows.
+ * Works without a household too, with the private events and tasks only.
+ */
+export async function CalendarWeekWidget({ userId, household, today }: PulpitWidgetProps) {
+  const { items } = await getCalendarSnapshot(userId, household?.id, today, addDays(today, 6), weekKinds);
+  const { days, more } = previewByDay(items, calendarPreview);
+  const href = calendarHref({ householdId: household?.id, view: "agenda", month: today.slice(0, 7), anchor: today, kinds: null }, today);
+  return (
+    <section className="panel side-card pulpit-calendar" aria-labelledby="pulpit-calendar-heading">
+      <div className="panel-heading">
+        <h2 id="pulpit-calendar-heading">Najbliższe 7 dni</h2>
+        <Link className="panel-more" href={href}>Cały kalendarz ›</Link>
+      </div>
+      {days.length === 0 ? <p className="expense-hint">Najbliższy tydzień jest wolny.</p> : (
+        <>
+          {days.map((day) => (
+            <div key={day.date} className="pulpit-calendar-day" data-date={day.date}>
+              <h3>{nearDayLabel(day.date, today)}</h3>
+              <Entries items={day.items} today={today} />
+            </div>
+          ))}
+          {more > 0 && <p className="expense-hint pulpit-shopping-more">i jeszcze {more}</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
 const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   month: MonthWidget,
   pool: PoolWidget,
@@ -307,6 +348,7 @@ const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   "shopping-list": ShoppingListWidget,
   "pantry-expiring": PantryExpiringWidget,
   "meal-plan-today": MealPlanTodayWidget,
+  "calendar-week": CalendarWeekWidget,
 };
 
 /** Every widget the Pulpit can show, in default order, each loading its own data. */

@@ -72,6 +72,26 @@ export function visibleForCell(items: readonly CalendarItem[], limit = 3): { sho
   return { shown: items.slice(0, limit - 1), more: items.length - (limit - 1) };
 }
 
+/**
+ * A short preview of a stretch of days: the first `limit` items in display order, grouped by day
+ * (only days with items, in date order), and how many items did not fit. A day is never left without rows,
+ * because the cap is taken over items in day order.
+ */
+export function previewByDay(items: readonly CalendarItem[], limit: number): {
+  days: { date: string; items: CalendarItem[] }[];
+  more: number;
+} {
+  if (!Number.isInteger(limit) || limit < 1) throw new RangeError(`Expected a positive whole limit, got ${limit}`);
+  const sorted = sortCalendarItems(items);
+  const days: { date: string; items: CalendarItem[] }[] = [];
+  for (const item of sorted.slice(0, limit)) {
+    const last = days[days.length - 1];
+    if (last?.date === item.date) last.items.push(item);
+    else days.push({ date: item.date, items: [item] });
+  }
+  return { days, more: Math.max(0, sorted.length - limit) };
+}
+
 /** Items whose kind is in `kinds`, in input order. */
 export function filterKinds(items: readonly CalendarItem[], kinds: ReadonlySet<CalendarKind>): CalendarItem[] {
   return items.filter((item) => kinds.has(item.kind));
