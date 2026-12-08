@@ -1,16 +1,31 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appPool, asUser } from "../../src/db/database";
 import { recipeIngredients } from "../../src/db/kitchen-schema";
 import { auth, authDb } from "../../src/lib/auth";
 import { createRecipe, deleteRecipe, updateRecipe } from "../../src/modules/kitchen/recipes";
 import type { RecipeInput } from "../../src/modules/kitchen/validation";
 import {
+  addMealPlanEntryAction, deleteMealPlanEntryAction, updateMealPlanEntryAction,
+} from "../../src/modules/meal-plan/actions";
+import {
   addMealPlanEntry, deleteMealPlanEntry, listMealPlan, listWeekIngredients,
   markEntriesAddedToList, MealPlanAccessError, moveMealPlanEntry, updateMealPlanEntry,
 } from "../../src/modules/meal-plan/service";
+import { getMealPlanSnapshot } from "../../src/modules/meal-plan/snapshot";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: vi.fn() }));
+
+function form(fields: Record<string, string>) {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+}
 
 async function account(name: string) {
   const email = `${randomUUID()}@example.test`;
@@ -79,6 +94,46 @@ describe("household meal plan", () => {
 
   afterAll(async () => {
     await Promise.all([appPool.end(), authDb.$client.end()]);
+  });
+
+  it("returns access errors for actions targeting a foreign household or entry", async () => {
+    vi.mocked(revalidatePath).mockClear();
+    vi.mocked(headers).mockResolvedValueOnce(outsider.headers);
+    await expect(addMealPlanEntryAction({}, form({ householdId: home, ...lunch, title: "Obca zupa" })))
+      .resolves.toEqual({ error: "Utracono dostęp do tego gospodarstwa." });
+    vi.mocked(headers).mockResolvedValueOnce(outsider.headers);
+    await expect(deleteMealPlanEntryAction({}, form({ id: privateEntryId })))
+      .resolves.toEqual({ error: "Ten wpis jest już niedostępny." });
+    expect(revalidatePath).not.toHaveBeenCalled();
+    await expect(getMealPlanSnapshot(outsider.id, home, "2026-W50")).resolves.toBeNull();
+  });
+
+  it("returns action state and revalidates the week and dashboard after successful mutations", async () => {
+    const week = "2026-W51";
+    const day = "2026-12-14";
+    vi.mocked(revalidatePath).mockClear();
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    const result = await addMealPlanEntryAction({}, form({ householdId: home, day, slot: "obiad", title: "Krem" }));
+    expect(result).toEqual({ entryId: expect.any(String) });
+    const { entryId } = result;
+    if (!entryId) throw new Error("Missing meal plan entry ID");
+    const id = entryId;
+
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    await expect(updateMealPlanEntryAction({}, form({ id, servings: "3", note: "Bez grzanek" })))
+      .resolves.toEqual({ notice: "Zapisano zmiany." });
+    await expect(getMealPlanSnapshot(owner.id, home, week)).resolves.toMatchObject({
+      week,
+      days: [day, "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"],
+      entries: [{ id, title: "Krem", servings: 3, note: "Bez grzanek" }],
+    });
+
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    await expect(deleteMealPlanEntryAction({}, form({ id }))).resolves.toEqual({ notice: "Usunięto z jadłospisu." });
+    await expect(listMealPlan(owner.id, home, day, day)).resolves.toEqual([]);
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([
+      ["/jadlospis"], ["/"], ["/jadlospis"], ["/"], ["/jadlospis"], ["/"],
+    ]);
   });
 
   it("keeps positions contiguous after insertion, moves in both directions, cross-cell moves and deletion", async () => {
