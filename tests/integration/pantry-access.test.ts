@@ -1,0 +1,230 @@
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { appPool } from "../../src/db/database";
+import { auth, authDb } from "../../src/lib/auth";
+import {
+  addPantryItems, adjustPantryProduct, deletePantryItem, listPantryItems, PantryAccessError, PantryConflictError,
+  PantryNotFoundError, savePantryReview, updatePantryItem,
+} from "../../src/modules/pantry/service";
+
+async function account(name: string) {
+  const email = `${randomUUID()}@example.test`;
+  const result = await auth.api.signUpEmail({ body: { name, email, password: randomUUID() }, returnHeaders: true });
+  const cookie = result.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ");
+  return { email, id: result.response.user.id, headers: new Headers({ cookie }) };
+}
+
+async function household(owner: Awaited<ReturnType<typeof account>>) {
+  const result = await auth.api.createOrganization({
+    headers: owner.headers, body: { name: "Spiżarnia testowa", slug: randomUUID() },
+  });
+  if (!result) throw new Error("Missing test household");
+  return result.id;
+}
+
+async function queryAsUser(userId: string, query: string, params: unknown[]) {
+  const client = await appPool.connect();
+  try {
+    await client.query("begin");
+    await client.query("select set_config('life_os.user_id', $1, true)", [userId]);
+    return await client.query(query, params);
+  } finally {
+    try {
+      await client.query("rollback");
+    } finally {
+      client.release();
+    }
+  }
+}
+
+describe("household pantry access and stock", () => {
+  let owner: Awaited<ReturnType<typeof account>>;
+  let member: Awaited<ReturnType<typeof account>>;
+  let stranger: Awaited<ReturnType<typeof account>>;
+  let home: string;
+  let otherHome: string;
+  let privateItemId: string;
+  let privateRevision: number;
+
+  const batches = async (userId: string, name: string) =>
+    (await listPantryItems(userId, home)).filter((row) => row.name === name);
+
+  beforeAll(async () => {
+    [owner, member, stranger] = await Promise.all([account("Iga testowa"), account("Olek testowy"), account("Gość testowy")]);
+    [home, otherHome] = await Promise.all([household(owner), household(stranger)]);
+    await auth.api.addMember({ body: { organizationId: home, userId: member.id, role: "member" } });
+    await addPantryItems(owner.id, home, [{ name: "Sekretny ryż", quantity: 2, unit: "kg", expiresOn: null }]);
+    const [row] = await listPantryItems(owner.id, home);
+    privateItemId = row.id;
+    privateRevision = row.revision;
+  }, 20_000);
+
+  afterAll(async () => {
+    await Promise.all([appPool.end(), authDb.$client.end()]);
+  });
+
+  it("adds, lists, merges equal batches and keeps different expiries apart", async () => {
+    await addPantryItems(member.id, home, [{ name: "Mleko", quantity: 1, unit: "l", expiresOn: "2027-01-10" }]);
+    await addPantryItems(owner.id, home, [
+      { name: "  mleko ", quantity: 0.5, unit: "l", expiresOn: "2027-01-10" },
+      { name: "Mleko", quantity: 2, unit: "l", expiresOn: "2027-02-01" },
+    ]);
+    const rows = await batches(member.id, "Mleko");
+    expect(rows).toMatchObject([
+      { quantity: 1.5, unit: "l", location: "lodowka", expiresOn: "2027-01-10", addedByUserId: member.id },
+      { quantity: 2, expiresOn: "2027-02-01" },
+    ]);
+  });
+
+  it("adjusts stock first-expiring first and keeps one zero placeholder without a date", async () => {
+    await addPantryItems(owner.id, home, [
+      { name: "Jogurt", quantity: 2, unit: "szt", expiresOn: "2027-03-01" },
+      { name: "Jogurt", quantity: 3, unit: "szt", expiresOn: "2027-04-01" },
+    ]);
+    await expect(adjustPantryProduct(member.id, home, { name: "jogurt", unit: "szt", delta: -3 }))
+      .resolves.toEqual({ total: 2, shortfall: 0 });
+    expect(await batches(owner.id, "Jogurt")).toMatchObject([{ quantity: 2, expiresOn: "2027-04-01" }]);
+
+    await expect(adjustPantryProduct(member.id, home, { name: "Jogurt", unit: "szt", delta: -5 }))
+      .resolves.toEqual({ total: 0, shortfall: 3 });
+    expect(await batches(owner.id, "Jogurt")).toMatchObject([{ quantity: 0, expiresOn: null }]);
+
+    await expect(adjustPantryProduct(owner.id, home, { name: "Jogurt", unit: "szt", delta: 1.5 }))
+      .resolves.toEqual({ total: 1.5, shortfall: 0 });
+    expect(await batches(owner.id, "Jogurt")).toMatchObject([{ quantity: 1.5 }]);
+  });
+
+  it("deletes extra emptied batches and refuses to adjust an unknown product", async () => {
+    await addPantryItems(owner.id, home, [
+      { name: "Masło", quantity: 1, unit: "szt", expiresOn: "2027-05-01" },
+      { name: "Masło", quantity: 1, unit: "szt", expiresOn: "2027-06-01" },
+    ]);
+    await adjustPantryProduct(owner.id, home, { name: "Masło", unit: "szt", delta: -2 });
+    expect(await batches(owner.id, "Masło")).toMatchObject([{ quantity: 0, expiresOn: null }]);
+
+    await expect(adjustPantryProduct(owner.id, home, { name: "Mrożona pizza", unit: "szt", delta: -1 }))
+      .rejects.toBeInstanceOf(PantryNotFoundError);
+    await expect(adjustPantryProduct(owner.id, home, { name: "Mrożona pizza", unit: "szt", delta: 2 }))
+      .rejects.toBeInstanceOf(PantryNotFoundError);
+    expect(await batches(owner.id, "Mrożona pizza")).toEqual([]);
+  });
+
+  it("updates and deletes a row, bumping its revision", async () => {
+    await addPantryItems(owner.id, home, [{ name: "Herbata", quantity: 20, unit: "szt", expiresOn: null }]);
+    const [row] = await batches(owner.id, "Herbata");
+    expect(row.revision).toBe(0);
+    await expect(updatePantryItem(member.id, row.id, {
+      quantity: 10, location: "inne", expiresOn: "2028-01-01", expectedRevision: row.revision,
+    })).resolves.toEqual({ revision: 1 });
+    expect(await batches(owner.id, "Herbata")).toMatchObject([
+      { id: row.id, quantity: 10, unit: "szt", location: "inne", expiresOn: "2028-01-01", revision: 1 },
+    ]);
+    await updatePantryItem(member.id, row.id, { quantity: 0, location: "inne", expiresOn: "2028-01-01", expectedRevision: 1 });
+    expect(await batches(owner.id, "Herbata")).toMatchObject([{ quantity: 0, expiresOn: null, revision: 2 }]);
+    await deletePantryItem(member.id, row.id);
+    expect(await batches(owner.id, "Herbata")).toEqual([]);
+    await expect(deletePantryItem(member.id, row.id)).rejects.toBeInstanceOf(PantryAccessError);
+  });
+
+  it("rejects a stale update with the current row and a stale review row while saving the rest", async () => {
+    await addPantryItems(owner.id, home, [
+      { name: "Kasza", quantity: 1, unit: "kg", expiresOn: null },
+      { name: "Fasola", quantity: 1, unit: "kg", expiresOn: null },
+    ]);
+    const [kasza] = await batches(owner.id, "Kasza");
+    const [fasola] = await batches(owner.id, "Fasola");
+    await adjustPantryProduct(member.id, home, { name: "Kasza", unit: "kg", delta: 1 });
+
+    const update = { quantity: 7, location: "szafka", expiresOn: null, expectedRevision: kasza.revision } as const;
+    const error = await updatePantryItem(owner.id, kasza.id, update).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PantryConflictError);
+    expect((error as PantryConflictError).current).toMatchObject({ id: kasza.id, quantity: 2, revision: 1 });
+
+    const result = await savePantryReview(owner.id, home, {
+      changes: [
+        { id: kasza.id, quantity: 9, expectedRevision: kasza.revision },
+        { id: fasola.id, quantity: 4, expectedRevision: fasola.revision },
+      ],
+      additions: [{ name: "Fasola", quantity: 1, unit: "kg", expiresOn: null }],
+    });
+    expect(result).toMatchObject({ saved: 2, conflicts: [{ id: kasza.id, current: { quantity: 2 } }] });
+    expect(result.conflicts).toHaveLength(1);
+    expect(await batches(owner.id, "Kasza")).toMatchObject([{ quantity: 2 }]);
+    expect(await batches(owner.id, "Fasola")).toMatchObject([{ quantity: 5 }]);
+  });
+
+  it("reports a review change for a row deleted meanwhile as a conflict without a current row", async () => {
+    await addPantryItems(owner.id, home, [{ name: "Groszek", quantity: 1, unit: "opak", expiresOn: null }]);
+    const [row] = await batches(owner.id, "Groszek");
+    await deletePantryItem(member.id, row.id);
+    await expect(savePantryReview(owner.id, home, {
+      changes: [{ id: row.id, quantity: 3, expectedRevision: row.revision }], additions: [],
+    })).resolves.toEqual({ saved: 0, conflicts: [{ id: row.id, current: null }] });
+  });
+
+  it("refuses a merge that would exceed the maximum quantity and leaves the stock alone", async () => {
+    const item = { name: "Sól morska", quantity: 9_999_999, unit: "g", expiresOn: null } as const;
+    await addPantryItems(owner.id, home, [item]);
+    await expect(addPantryItems(owner.id, home, [{ ...item, quantity: 1.001 }])).rejects.toMatchObject({ name: "ZodError" });
+    expect(await batches(owner.id, "Sól morska")).toMatchObject([{ quantity: 9_999_999 }]);
+  });
+
+  it("serialises concurrent additions and concurrent consumption", async () => {
+    const add = { name: "Cukier", quantity: 1, unit: "kg", expiresOn: "2029-01-01" } as const;
+    await Promise.all([addPantryItems(owner.id, home, [add]), addPantryItems(member.id, home, [add])]);
+    expect(await batches(owner.id, "Cukier")).toMatchObject([{ quantity: 2 }]);
+
+    await addPantryItems(owner.id, home, [{ name: "Awokado", quantity: 1, unit: "szt", expiresOn: null }]);
+    const results = await Promise.all([
+      adjustPantryProduct(owner.id, home, { name: "Awokado", unit: "szt", delta: -1 }),
+      adjustPantryProduct(member.id, home, { name: "Awokado", unit: "szt", delta: -1 }),
+    ]);
+    expect(results.map(({ shortfall }) => shortfall).sort()).toEqual([0, 1]);
+    expect(await batches(owner.id, "Awokado")).toMatchObject([{ quantity: 0 }]);
+  });
+
+  async function expectDenied(userId: string) {
+    const entry = { name: "Sól", quantity: 1, unit: null, expiresOn: null };
+    const update = { quantity: 1, location: "szafka", expiresOn: null, expectedRevision: privateRevision } as const;
+    await expect(listPantryItems(userId, home)).rejects.toBeInstanceOf(PantryAccessError);
+    await expect(addPantryItems(userId, home, [entry])).rejects.toBeInstanceOf(PantryAccessError);
+    await expect(adjustPantryProduct(userId, home, { name: "Sekretny ryż", unit: "kg", delta: -1 }))
+      .rejects.toBeInstanceOf(PantryAccessError);
+    await expect(updatePantryItem(userId, privateItemId, update)).rejects.toBeInstanceOf(PantryAccessError);
+    await expect(deletePantryItem(userId, privateItemId)).rejects.toBeInstanceOf(PantryAccessError);
+    await expect(savePantryReview(userId, home, { changes: [], additions: [] })).rejects.toBeInstanceOf(PantryAccessError);
+
+    await expect(queryAsUser(userId, "select id from pantry_items where household_id = $1", [home]))
+      .resolves.toMatchObject({ rows: [] });
+    await expect(queryAsUser(userId, "delete from pantry_items where id = $1", [privateItemId]))
+      .resolves.toMatchObject({ rowCount: 0 });
+    await expect(queryAsUser(userId, "update pantry_items set quantity = 99 where id = $1", [privateItemId]))
+      .resolves.toMatchObject({ rowCount: 0 });
+    await expect(queryAsUser(userId, `
+      insert into pantry_items (household_id, name, quantity, added_by_user_id) values ($1, 'Sól', 1, $2)
+    `, [home, userId])).rejects.toMatchObject({ code: "42501" });
+  }
+
+  it("denies a stranger even with the exact identifiers", async () => {
+    await expectDenied(stranger.id);
+  });
+
+  it("stops the application role from rewriting ownership columns or forging the author", async () => {
+    for (const assignment of ["household_id = $2", "added_by_user_id = $2", "created_at = now() - interval '1 day'"]) {
+      const params = assignment.includes("$2") ? [privateItemId, assignment.startsWith("household") ? otherHome : stranger.id] : [privateItemId];
+      await expect(queryAsUser(owner.id, `update pantry_items set ${assignment} where id = $1`, params))
+        .rejects.toMatchObject({ code: "42501" });
+    }
+    await expect(queryAsUser(owner.id, `
+      insert into pantry_items (household_id, name, quantity, added_by_user_id) values ($1, 'Podróbka', 1, $2)
+    `, [home, stranger.id])).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("denies a former member on the next request while their session is still valid", async () => {
+    await auth.api.removeMember({ headers: owner.headers, body: { organizationId: home, memberIdOrEmail: member.email } });
+    await expect(auth.api.getSession({ headers: member.headers })).resolves.toMatchObject({ user: { id: member.id } });
+    await expectDenied(member.id);
+    await expect(listPantryItems(owner.id, home)).resolves.not.toHaveLength(0);
+  });
+});
