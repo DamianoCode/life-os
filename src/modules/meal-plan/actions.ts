@@ -48,6 +48,7 @@ async function applyMealPlanChange(
   try {
     const state = await operation();
     revalidatePath("/jadlospis");
+    revalidatePath("/kalendarz");
     revalidatePath("/");
     return state;
   } catch (error) {
@@ -182,6 +183,7 @@ export async function commitMealPlanImportAction(
   try {
     const { replayed, entries, weeks } = await commitMealPlanImport(userId, household.data, { requestKey, raw, mode, createRecipes });
     revalidatePath("/jadlospis");
+    revalidatePath("/kalendarz");
     revalidatePath("/przepisy");
     revalidatePath("/");
     if (replayed) return { notice: "Ten import był już zapisany." };

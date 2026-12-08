@@ -222,7 +222,7 @@ describe("household meal-plan import", () => {
     await expect(commitMealPlanImportAction({}, data)).resolves.toEqual({
       notice: "Zaimportowano 10 dań z tygodnia 14–20 grudnia 2026.", weeks: ["2026-W51"],
     });
-    expect(vi.mocked(revalidatePath).mock.calls).toEqual([["/jadlospis"], ["/przepisy"], ["/"]]);
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([["/jadlospis"], ["/kalendarz"], ["/przepisy"], ["/"]]);
     const titles = (await listRecipes(owner.id, home)).map(({ title }) => title);
     expect(titles).toEqual(expect.arrayContaining(["Pieczony łosoś", "Makaron z pieczarkami"]));
     vi.mocked(headers).mockResolvedValueOnce(owner.headers);

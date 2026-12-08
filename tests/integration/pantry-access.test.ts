@@ -408,7 +408,7 @@ describe("household pantry access and stock", () => {
       const result = await transferToPantryAction({ requestKey }, input);
       expect(result).toEqual({ notice: "Przeniesiono 1 pozycję do zapasów.", requestKey: expect.any(String) });
       expect(result.requestKey).not.toBe(requestKey);
-      expect(vi.mocked(revalidatePath).mock.calls.flat()).toEqual(["/zakupy", "/zapasy", "/zapasy/przeglad", "/"]);
+      expect(vi.mocked(revalidatePath).mock.calls.flat()).toEqual(["/zakupy", "/zapasy", "/zapasy/przeglad", "/kalendarz", "/"]);
       expect(await batches(owner.id, name)).toMatchObject([
         { quantity: 0.75, unit: "l", expiresOn: "2028-02-29", location: "lodowka", addedByUserId: member.id },
       ]);

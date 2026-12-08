@@ -26,6 +26,14 @@ Obok stoją karty budżetu bieżącego miesiąca: ile zostało do wydania i ile 
 
 Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Zadań.
 
+## Kalendarz
+
+Kalendarz pod adresem `/kalendarz` (w menu zaraz po Pulpicie) zbiera w jednym miejscu to, co przypada na dany dzień: zadania z zaplanowanym dniem, dania z jadłospisu, terminy ważności z zapasów i dzienne sumy wydatków. Nie przechowuje własnej kopii danych, tylko czyta je z modułów, więc każda zmiana w Zadaniach, Jadłospisie, Zapasach, Przepisach czy Budżecie od razu jest w kalendarzu. Prywatne zadania widzi tylko ich właściciel. Bez gospodarstwa kalendarz pokazuje same prywatne zadania i notkę z odnośnikiem do `/gospodarstwo`.
+
+Widoki to Miesiąc (siatka sześciu tygodni od poniedziałku), Tydzień (siedem kolumn, na węższym ekranie dni jeden pod drugim) i Agenda (najbliższe 14 dni, kolejne puste dni zwinięte w jedną linię „Brak wpisów”). Bez wybranego widoku szeroki ekran pokazuje miesiąc, a telefon agendę; na telefonie miesiąc to siatka numerów dni z kropkami w barwach rodzajów. Strzałki przechodzą o miesiąc, tydzień albo 14 dni, „Dziś” wraca do bieżącego okresu. Pastylki Wydarzenia, Zadania, Jadłospis, Terminy i Wydatki włączają i wyłączają rodzaje wpisów. Wybrany filtr jest w adresie i przeglądarka go zapamiętuje.
+
+Kliknięcie dnia otwiera panel dnia: wszystkie wpisy pogrupowane według rodzaju, każdy z odnośnikiem do miejsca, z którego pochodzi (Zadania, przepis albo tydzień jadłospisu, Zapasy, wydatki miesiąca w Budżecie), oraz formularz „Dodaj zadanie na ten dzień” z wpisaną datą (w gospodarstwie domyślnie jako wspólne). Cały stan ekranu jest w adresie: `?widok=miesiac|tydzien|agenda`, `?miesiac=2026-12`, `?dzien=2026-12-08` (tydzień i początek agendy), `?rodzaje=task,meal` i `?panel=2026-12-08` (otwarty dzień), więc odnośniki, odświeżenie i przycisk „Wstecz” wracają do tego samego widoku. Wszystko działa też bez JavaScriptu.
+
 ## Zadania
 
 Zadania są pogrupowane w sekcje „Zaległe”, „Dziś”, „Jutro”, „Ten tydzień”, „Później”, „Bez terminu” i „Ukończone”. Aplikacja wyznacza dzisiejszy dzień w strefie `Europe/Warsaw`. Filtry „Wszystkie”, „Prywatne” i „Wspólne” pozwalają zawęzić widok.
@@ -159,13 +167,10 @@ Lista zakupów z jadłospisu odejmuje już ilości z zapasów (opis wyżej). Do 
 
 ### Kalendarz
 
-Kalendarz pokazuje w widoku tygodnia lub miesiąca, co przypada na dany dzień: posiłki z jadłospisu, zadania z zaplanowanym dniem, terminy ważności z zapasów i wydatki. Nie przechowuje własnej kopii danych. Każdy moduł udostępnia funkcję zwracającą wpisy z zakresu dat we wspólnym kształcie (data, rodzaj, tytuł, link), a kalendarz je łączy, podobnie jak Pulpit składa karty z modułów. Jadłospis jest gotowy: wpisy mają datę, a odczyt obejmuje do 42 dni, czyli pełną siatkę miesiąca.
+Kalendarz z zadaniami, jadłospisem, terminami i wydatkami jest gotowy (opis wyżej). Zostaje:
 
-Do ustalenia przed wdrożeniem:
-
-- Wydarzenia z godziną (np. „dentysta 14:30”) wymagają osobnej tabeli wydarzeń, bo żaden moduł nie zapisuje dziś godzin.
-- Kalendarz łączy dane wspólne gospodarstwa z prywatnymi zadaniami. Prywatne wpisy widzi tylko ich właściciel, tak jak na ekranie Zadań.
-- Integracja z Google Calendar: prostszy wariant to subskrybowany kanał ICS tylko do odczytu, pełna synchronizacja jest znacznie bardziej złożona.
+- Wydarzenia z godziną (np. „dentysta 14:30”) we własnej tabeli, z dodawaniem z panelu dnia. Pastylka „Wydarzenia” już jest w filtrze. To następny krok (PR 3).
+- Integracja z Google Calendar, później: prostszy wariant to subskrybowany kanał ICS tylko do odczytu, pełna synchronizacja jest znacznie bardziej złożona.
 
 ## Weryfikacja
 

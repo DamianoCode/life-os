@@ -7,6 +7,7 @@ type Household = { id: string; name: string };
 
 const modules: { id: ModuleId; label: string; href: (household?: Household) => string }[] = [
   { id: "pulpit", label: "Pulpit", href: (household) => household ? `/?dom=${encodeURIComponent(household.id)}` : "/" },
+  { id: "kalendarz", label: "Kalendarz", href: (household) => household ? `/kalendarz?dom=${encodeURIComponent(household.id)}` : "/kalendarz" },
   { id: "zadania", label: "Zadania", href: (household) => household ? `/zadania?dom=${encodeURIComponent(household.id)}` : "/zadania" },
   { id: "budzet", label: "Budżet", href: (household) => household ? `/budzet?dom=${encodeURIComponent(household.id)}` : "/budzet" },
   { id: "przepisy", label: "Przepisy", href: (household) => household ? `/przepisy?dom=${encodeURIComponent(household.id)}` : "/przepisy" },

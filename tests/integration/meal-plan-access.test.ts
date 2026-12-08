@@ -138,7 +138,7 @@ describe("household meal plan", () => {
     await expect(deleteMealPlanEntryAction({}, form({ id }))).resolves.toEqual({ notice: "Usunięto z jadłospisu." });
     await expect(listMealPlan(owner.id, home, day, day)).resolves.toEqual([]);
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
-      ["/jadlospis"], ["/"], ["/jadlospis"], ["/"], ["/jadlospis"], ["/"],
+      ["/jadlospis"], ["/kalendarz"], ["/"], ["/jadlospis"], ["/kalendarz"], ["/"], ["/jadlospis"], ["/kalendarz"], ["/"],
     ]);
   });
 
