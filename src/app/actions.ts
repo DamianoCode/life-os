@@ -17,6 +17,7 @@ const assigneeUnavailable = "Tę osobę można przypisać tylko, gdy jest domown
 function revalidateTasks() {
   revalidatePath("/");
   revalidatePath("/zadania");
+  revalidatePath("/kalendarz");
 }
 
 async function authenticatedRequest() {

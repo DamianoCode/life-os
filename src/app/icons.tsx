@@ -11,10 +11,11 @@ export function StrokeIcon({ children, size = 20, className = "icon" }: { childr
   );
 }
 
-export type ModuleId = "pulpit" | "zadania" | "budzet" | "przepisy" | "jadlospis" | "zakupy" | "zapasy";
+export type ModuleId = "pulpit" | "kalendarz" | "zadania" | "budzet" | "przepisy" | "jadlospis" | "zakupy" | "zapasy";
 
 const modulePaths: Record<ModuleId, ReactNode> = {
   pulpit: <path d="M4 4.5h7v7H4zM13 4.5h7v4h-7zM13 10.5h7v9h-7zM4 13.5h7v6H4z" />,
+  kalendarz: <path d="M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4.5v4M15.5 4.5v4M8 14.5h1.5M11.25 14.5h1.5M14.5 14.5H16" />,
   zadania: <path d="M4.5 6.5 6 8l2.5-3M4.5 13.5 6 15l2.5-3M11.5 7h8M11.5 14h8M11.5 19h5" />,
   budzet: <path d="M3.5 8.5h17v11h-17zM3.5 8.5l2.5-4h12l2.5 4M15 14h2.5" />,
   przepisy: <path d="M5 20.5h14M6.5 20.5c-1.5-2.5-2-5-2-8h15c0 3-.5 5.5-2 8M9 9c0-2 1.5-2 1.5-4M13.5 9c0-2 1.5-2 1.5-4" />,

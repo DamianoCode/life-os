@@ -1,0 +1,224 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { formatQuantity } from "@/modules/kitchen/ingredients";
+import { expiryStatus } from "@/modules/pantry/expiry";
+import { formatExpenseTotal, visibleForCell } from "@/modules/calendar/group";
+import { calendarKinds, type CalendarItem, type CalendarKind } from "@/modules/calendar/types";
+import { slotLabels, dayNumber, shortWeekdayLabel } from "../_meal-plan/plan-text";
+import { expiryPhrase, expiryTone } from "../_pantry/pantry-text";
+import { servingsLabel } from "../_recipes/recipe-text";
+import { StrokeIcon } from "../icons";
+import { chipText, dayLabel, dayName, emptyRunLabel, expenseCountLabel } from "./calendar-text";
+
+const kindPaths: Record<CalendarKind, ReactNode> = {
+  event: <path d="M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4.5v4M15.5 4.5v4M10.5 15h3" />,
+  task: <path d="M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM8.5 12.2l2.4 2.4 4.6-4.8" />,
+  meal: <path d="M5 20.5h14M6.5 20.5c-1.5-2.5-2-5-2-8h15c0 3-.5 5.5-2 8M9 9c0-2 1.5-2 1.5-4M13.5 9c0-2 1.5-2 1.5-4" />,
+  expiry: <path d="M7 3.5h10M7 20.5h10M8 3.5c0 4 4 5.5 4 8.5s-4 4.5-4 8.5M16 3.5c0 4-4 5.5-4 8.5s4 4.5 4 8.5" />,
+  expenses: <path d="M3.5 8.5h17v11h-17zM3.5 8.5l2.5-4h12l2.5 4M15 14h2.5" />,
+};
+
+/** The glyph of a kind; its hue comes from `[data-kind]`. */
+export function KindIcon({ kind, size = 16 }: { kind: CalendarKind; size?: number }) {
+  return <StrokeIcon size={size}>{kindPaths[kind]}</StrokeIcon>;
+}
+
+/** Expiry items take the /zapasy tone of their date: past, within three days, within a week. */
+const toneOf = (item: CalendarItem, today: string) => item.kind === "expiry" ? expiryTone(expiryStatus(item.date, today)) : undefined;
+
+/** One compact line in a month cell: kind dot and text; done tasks are struck through. */
+function Chip({ item, today }: { item: CalendarItem; today: string }) {
+  return (
+    <span className="cal-chip" data-kind={item.kind} data-done={(item.kind === "task" && item.done) || undefined}
+      data-tone={toneOf(item, today)}>
+      <span className="cal-dot" aria-hidden="true" />
+      <span className="cal-chip-text">{chipText(item)}</span>
+      {item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}
+    </span>
+  );
+}
+
+/** The second line of an entry: who, which meal, how much, how soon. */
+export function entryMeta(item: CalendarItem, today: string): string | null {
+  switch (item.kind) {
+    case "task": {
+      const who = item.shared ? (item.assigneeName ?? "Wspólne") : "Prywatne";
+      return item.done ? `Zrobione · ${who}` : who;
+    }
+    case "meal": return `${slotLabels[item.slot]} · ${servingsLabel(item.servings)}`;
+    case "expiry": {
+      const amount = formatQuantity(item.quantity, item.unit);
+      const when = expiryPhrase(item.date, today);
+      return amount ? `${amount} · termin ${when}` : `termin ${when}`;
+    }
+    case "expenses": return expenseCountLabel(item.count);
+    case "event": return [item.time && (item.endTime ? `${item.time}–${item.endTime}` : item.time), item.location].filter(Boolean).join(" · ") || null;
+  }
+}
+
+/** One entry as a link to where it lives (the task list, the recipe or week, the pantry, the month's expenses). */
+export function EntryLink({ item, today }: { item: CalendarItem; today: string }) {
+  const meta = entryMeta(item, today);
+  const title = item.kind === "expenses" ? `Wydatki ${formatExpenseTotal(item.totalMinor)}` : item.title;
+  return (
+    <Link className="cal-entry" href={item.href} data-kind={item.kind}
+      data-done={(item.kind === "task" && item.done) || undefined} data-tone={toneOf(item, today)}>
+      <span className="cal-entry-icon" aria-hidden="true"><KindIcon kind={item.kind} /></span>
+      <span className="cal-entry-text">
+        <span className="cal-entry-title">{title}{item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}</span>
+        {meta && <span className="cal-entry-meta">{meta}</span>}
+      </span>
+    </Link>
+  );
+}
+
+function Entries({ items, today }: { items: readonly CalendarItem[]; today: string }) {
+  return (
+    <ul className="cal-entries">
+      {items.map((item) => <li key={`${item.kind}:${item.id}`}><EntryLink item={item} today={today} /></li>)}
+    </ul>
+  );
+}
+
+const weekdayHeads = ["Pon", "Wt", "Śr", "Czw", "Pt", "Sob", "Nd"];
+
+/**
+ * Six weeks from Monday as a list of day cells. The day number is a link that opens the day panel and,
+ * stretched over the cell, makes the whole cell clickable; the chips are plain text inside the cell.
+ * On phones the chips fold into one dot per kind.
+ */
+export function MonthGrid({ label, days, byDay, today, dayHref }: {
+  label: string;
+  days: readonly { date: string; inMonth: boolean }[];
+  byDay: ReadonlyMap<string, CalendarItem[]>;
+  today: string;
+  dayHref: (day: string) => string;
+}) {
+  return (
+    <section className="cal-month panel" aria-label={`Miesiąc: ${label}`}>
+      <div className="cal-weekdays" aria-hidden="true">{weekdayHeads.map((day) => <span key={day}>{day}</span>)}</div>
+      <ol className="cal-month-grid">
+        {days.map(({ date, inMonth }) => {
+          const items = byDay.get(date) ?? [];
+          const { shown, more } = visibleForCell(items, 3);
+          const kinds = calendarKinds.filter((kind) => items.some((item) => item.kind === kind));
+          return (
+            <li key={date} className="cal-cell" data-date={date} data-out={!inMonth || undefined}
+              data-today={date === today || undefined} data-empty={items.length === 0 || undefined}>
+              <h3 className="cal-cell-heading">
+                <Link className="cal-cell-link" href={dayHref(date)} scroll={false} data-day-link={date}
+                  aria-label={dayName(date, items.length)} aria-current={date === today ? "date" : undefined}>
+                  {dayNumber(date)}
+                </Link>
+              </h3>
+              {items.length > 0 && (
+                <>
+                  <ul className="cal-chips" aria-hidden="true">
+                    {shown.map((item) => <li key={`${item.kind}:${item.id}`}><Chip item={item} today={today} /></li>)}
+                    {more > 0 && <li className="cal-more">+{more} więcej</li>}
+                  </ul>
+                  <span className="cal-dots" aria-hidden="true">
+                    {kinds.map((kind) => <span key={kind} className="cal-dot" data-kind={kind} />)}
+                  </span>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** Seven days side by side (stacked on narrow screens), every entry listed. */
+export function WeekColumns({ days, byDay, today, dayHref }: {
+  days: readonly string[];
+  byDay: ReadonlyMap<string, CalendarItem[]>;
+  today: string;
+  dayHref: (day: string) => string;
+}) {
+  return (
+    <ol className="cal-week">
+      {days.map((date) => {
+        const items = byDay.get(date) ?? [];
+        return (
+          <li key={date} className="cal-week-day panel" data-date={date} data-today={date === today || undefined}>
+            <h3 className="cal-week-heading">
+              <Link href={dayHref(date)} scroll={false} data-day-link={date} aria-label={dayName(date, items.length)}
+                aria-current={date === today ? "date" : undefined}>
+                <small>{shortWeekdayLabel(date)}</small><span>{dayNumber(date)}</span>
+              </Link>
+            </h3>
+            {items.length > 0 ? <Entries items={items} today={today} /> : <p className="cal-empty">Brak wpisów</p>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Days with entries as headed groups; each run of empty days folds into one muted line. */
+export function AgendaList({ days, byDay, today, dayHref }: {
+  days: readonly string[];
+  byDay: ReadonlyMap<string, CalendarItem[]>;
+  today: string;
+  dayHref: (day: string) => string;
+}) {
+  const rows: ({ kind: "day"; date: string; items: CalendarItem[] } | { kind: "empty"; days: string[] })[] = [];
+  for (const date of days) {
+    const items = byDay.get(date) ?? [];
+    const last = rows[rows.length - 1];
+    if (items.length > 0) rows.push({ kind: "day", date, items });
+    else if (last?.kind === "empty") last.days.push(date);
+    else rows.push({ kind: "empty", days: [date] });
+  }
+  return (
+    <ol className="cal-agenda panel">
+      {rows.map((row) => row.kind === "day" ? (
+        <li key={row.date} className="cal-agenda-day" data-date={row.date} data-today={row.date === today || undefined}>
+          <h3 className="cal-agenda-heading">
+            <Link href={dayHref(row.date)} scroll={false} data-day-link={row.date} aria-label={dayName(row.date, row.items.length)}
+              aria-current={row.date === today ? "date" : undefined}>
+              {dayLabel(row.date)}{row.date === today && <span className="cal-today-badge">dziś</span>}
+            </Link>
+          </h3>
+          <Entries items={row.items} today={today} />
+        </li>
+      ) : (
+        <li key={row.days[0]} className="cal-agenda-empty" data-date={row.days[0]}>
+          {emptyRunLabel(row.days)} · Brak wpisów
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The kind filter: one chip per kind; a chip link switches its kind on or off in `?rodzaje=`. */
+export function KindChips({ chips }: {
+  chips: readonly { kind: CalendarKind; label: string; active: boolean; href: string | null }[];
+}) {
+  return (
+    <nav className="cal-kinds" aria-label="Rodzaje wpisów">
+      <ul>
+        {chips.map(({ kind, label, active, href }) => (
+          <li key={kind}>
+            {href ? (
+              <Link className="cal-kind" href={href} scroll={false} data-kind={kind} data-active={active || undefined}
+                aria-label={`${active ? "Ukryj" : "Pokaż"}: ${label}`}>
+                <KindIcon kind={kind} /><span aria-hidden="true">{label}</span>
+              </Link>
+            ) : (
+              <span className="cal-kind" data-kind={kind} data-active title="Co najmniej jeden rodzaj zostaje widoczny">
+                <KindIcon kind={kind} /><span>{label}</span><span className="sr-only"> (jedyny widoczny rodzaj)</span>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+export function Arrow({ direction }: { direction: "left" | "right" }) {
+  return <StrokeIcon size={20}><path d={direction === "left" ? "m14.5 6-6 6 6 6" : "m9.5 6 6 6-6 6"} /></StrokeIcon>;
+}
