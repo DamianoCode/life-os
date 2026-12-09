@@ -146,11 +146,11 @@ export function normalizeReceipt(raw: unknown, now = new Date()): ReceiptDraft {
   const amountText = field(input, "totalAmount");
   let amountMinor = amountText ? parseReceiptAmount(amountText) : null;
   if (amountMinor === 0n) amountMinor = null;
-  if (amountMinor === null) {
-    warnings.push("Nie odczytano kwoty do zapłaty. Wpisz ją ręcznie.");
-  } else if (currency !== null && currency !== "PLN") {
+  if (currency !== null && currency !== "PLN") {
     amountMinor = null;
     warnings.push(`Paragon w walucie ${currency} — wpisz kwotę w PLN.`);
+  } else if (amountMinor === null) {
+    warnings.push("Nie odczytano kwoty do zapłaty. Wpisz ją ręcznie.");
   } else if (currency === null) {
     warnings.push("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.");
   }

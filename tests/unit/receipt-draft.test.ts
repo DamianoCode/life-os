@@ -44,6 +44,9 @@ describe("receipt draft normalization", () => {
     expect(draft.amountMinor).toBeNull();
     expect(draft.currency).toBe("EUR");
     expect(draft.warnings).toContain("Paragon w walucie EUR — wpisz kwotę w PLN.");
+    const unreadable = normalize({ currency: "EUR", totalAmount: "19,99 €" });
+    expect(unreadable.warnings).toContain("Paragon w walucie EUR — wpisz kwotę w PLN.");
+    expect(unreadable.warnings).not.toContain("Nie odczytano kwoty do zapłaty. Wpisz ją ręcznie.");
   });
 
   it("treats zł as PLN and keeps the amount when the currency is unknown, with a warning", () => {
