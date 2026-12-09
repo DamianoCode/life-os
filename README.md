@@ -194,11 +194,17 @@ Test integracyjny weryfikuje prywatność zadań, dostęp współdomownika i izo
 
 ### CI na GitHubie
 
-Workflow `CI` (`.github/workflows/ci.yml`) uruchamia się przy każdym pull requeście i każdym wypchnięciu na `main`. Można go też włączyć ręcznie w zakładce Actions. Jeden job „Migracje, typy, build i testy” na czystym `ubuntu-latest` wykonuje te same kroki co sekcja wyżej: `docker compose up -d --wait db mailpit`, migracje, sprawdzenie typów, testy jednostkowe i integracyjne, build oraz Playwright w Chromium. Przebieg trwa około 4 minut.
+Workflow `CI` (`.github/workflows/ci.yml`) uruchamia się przy każdym pull requeście i każdym wypchnięciu na `main`. Można go też włączyć ręcznie w zakładce Actions. Na czystych runnerach `ubuntu-latest` wykonuje te same kroki co sekcja wyżej, rozłożone na równoległe joby, każdy z własną bazą i Mailpit z `docker compose up -d --wait db mailpit`:
 
-Pull request, który zmienia wyłącznie pliki `.md` (README, `docs/`, notatki projektowe), pomija ten job: wcześniejszy job „Zakres zmian” sprawdza listę plików i oznacza weryfikację jako pominiętą, co GitHub liczy jako zaliczony check. Wystarczy jeden plik spoza `.md`, a CI rusza w całości. Wypchnięcie na `main` i ręczne uruchomienie zawsze wykonują pełną weryfikację.
+- „Migracje, typy i testy”: migracje, sprawdzenie typów, testy jednostkowe i integracyjne.
+- „Build i Playwright 1/2” i „2/2”: migracje, build i połowa testów Playwright w Chromium (`--shard`). Testy są dzielone pojedynczo (`--fully-parallel`), bo każdy zakłada własne konta i nie zależy od innych.
+- „Migracje, typy, build i testy”: zbiera wyniki powyższych. To on jest wymaganym checkiem na `main`.
 
-CI używa tylko fikcyjnych danych. `pnpm run setup:env` tworzy `.env` z `.env.example` z losowym `BETTER_AUTH_SECRET` na jeden przebieg. Workflow nie korzysta z sekretów repozytorium i ma tylko prawo odczytu, więc działa także dla pull requestów z forków. Przy błędzie log przebiegu zawiera logi PostgreSQL i Mailpit, a artefakt `playwright-test-results` zawiera trace nieudanych testów (przez 7 dni). Trace otworzysz poleceniem `pnpm exec playwright show-trace <plik>.zip`.
+Przebieg trwa około 2,5 minuty. Więcej workerów na jednym runnerze nie przyspiesza testów, bo serwer, Chromium i PostgreSQL dzielą te same 4 rdzenie. Nowy test Playwright musi zakładać własne dane, ponieważ może trafić do dowolnego shardu i działać równolegle z innymi.
+
+Pull request, który zmienia wyłącznie pliki `.md` (README, `docs/`, notatki projektowe), pomija weryfikację: job „Zakres zmian” sprawdza listę plików, joby z testami są pomijane, a zbiorczy check przechodzi. Wystarczy jeden plik spoza `.md`, a CI rusza w całości. Wypchnięcie na `main` i ręczne uruchomienie zawsze wykonują pełną weryfikację.
+
+CI używa tylko fikcyjnych danych. `pnpm run setup:env` tworzy `.env` z `.env.example` z losowym `BETTER_AUTH_SECRET` na jeden przebieg. Workflow nie korzysta z sekretów repozytorium i ma tylko prawo odczytu, więc działa także dla pull requestów z forków. Przy błędzie log przebiegu zawiera logi PostgreSQL i Mailpit, a artefakty `playwright-test-results-1` i `-2` zawierają trace nieudanych testów (przez 7 dni). Trace otworzysz poleceniem `pnpm exec playwright show-trace <plik>.zip`.
 
 Gałąź `main` jest chroniona: pull request można scalić dopiero po zaliczeniu tego checka. Zasada obowiązuje także administratorów, więc zmiany trafiają na `main` przez pull request. Repozytorium jest publiczne, więc standardowe runnery GitHub Actions są bezpłatne i bez limitu minut.
 
