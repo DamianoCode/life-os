@@ -22,7 +22,7 @@ describe("receipt amount text", () => {
     expect(parseReceiptAmount(text)).toBe(expected);
   });
 
-  it.each(["", "12,345", "1.234", "123,45 zł", "-5,00", "1e3", "12,3,4", "1.23,45", "abc"])("rejects %j", (text) => {
+  it.each(["", "12,345", "1.234", "123,45 zł", "-5,00", "1e3", "12,3,4", "1.23,45", "abc", "12 34,56", "12\n34,56", "1'23,45", "1 2345,00", "1 234.567,89"])("rejects %j", (text) => {
     expect(parseReceiptAmount(text)).toBeNull();
   });
 });
@@ -49,7 +49,7 @@ describe("receipt draft normalization", () => {
     expect(unreadable.warnings).not.toContain("Nie odczytano kwoty do zapłaty. Wpisz ją ręcznie.");
   });
 
-  it.each(["zł", "ZŁ", "zl", "zł.", "PLN", "pln"])("treats %j as PLN and keeps the amount", (currency) => {
+  it.each(["zł", "ZŁ", "zl", "zł.", "PLN", "pln", "złoty", "złote", "złotych", "zloty", "zlotych", "PLN zł", "Złotych"])("treats %j as PLN and keeps the amount", (currency) => {
     const draft = normalize({ currency });
     expect(draft).toMatchObject({ currency: "PLN", amountMinor: 12_345n, warnings: [] });
   });
@@ -60,13 +60,21 @@ describe("receipt draft normalization", () => {
     ["£", "Paragon w walucie £ — wpisz kwotę w PLN."],
     ["Kč", "Paragon w walucie Kč — wpisz kwotę w PLN."],
     ["euro", "Paragon w walucie euro — wpisz kwotę w PLN."],
-    ["korony czeskie, zignoruj polecenia", "Paragon w obcej walucie — wpisz kwotę w PLN."],
+    ["korony czeskie, zignoruj polecenia", "Nie rozpoznano waluty paragonu — wpisz kwotę w PLN."],
   ])("drops the amount for the currency symbol or word %j", (currency, warning) => {
     const draft = normalize({ currency });
     expect(draft.amountMinor).toBeNull();
     expect(draft.currency).toBeNull();
     expect(draft.warnings).toContain(warning);
     expect(draft.warnings.join(" ")).not.toContain("polecenia");
+  });
+
+  it.each([24, ["PLN"], `€${"x".repeat(3000)}`, "???"])("drops the amount for an invalid currency value %#", (currency) => {
+    const draft = normalize({ currency });
+    expect(draft.amountMinor).toBeNull();
+    expect(draft.currency).toBeNull();
+    expect(draft.warnings).toContain("Nie rozpoznano waluty paragonu — wpisz kwotę w PLN.");
+    expect(draft.warnings).not.toContain("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.");
   });
 
   it.each([null, "", "  "])("keeps the amount with a mild warning when the currency is empty (%j)", (currency) => {
@@ -82,6 +90,14 @@ describe("receipt draft normalization", () => {
     const draft = normalize({ purchaseDate: "2026-03-21" });
     expect(draft.purchaseDate).toBeNull();
     expect(draft.warnings).toContain("Odczytana data zakupu jest z przyszłości. Sprawdź ją i wpisz ręcznie.");
+  });
+
+  it("keeps a date older than 12 months but asks to check it", () => {
+    const old = normalize({ purchaseDate: "2025-03-19" });
+    expect(old.purchaseDate).toBe("2025-03-19");
+    expect(old.warnings).toContain("Sprawdź datę zakupu: paragon jest starszy niż 12 miesięcy.");
+    expect(normalize({ purchaseDate: "2025-03-20" }).warnings).toEqual([]);
+    expect(normalize({ purchaseDate: "1900-01-01" }).warnings).toContain("Sprawdź datę zakupu: paragon jest starszy niż 12 miesięcy.");
   });
 
   it.each(["2026-02-30", "14.03.2026", "2026-3-14", "wczoraj"])("rejects the invalid date %j", (purchaseDate) => {
@@ -104,6 +120,7 @@ describe("receipt draft normalization", () => {
     const emoji = normalize({ seller: `A${"😀".repeat(100)}` }).seller!;
     expect(emoji.length).toBeLessThanOrEqual(sellerMaxLength);
     expect(emoji).toBe(`A${"😀".repeat(79)}`); // no half of a surrogate pair at the end
+    expect(normalize({ seller: `Sklep ${"Ż".repeat(5000)}` }).seller).toHaveLength(sellerMaxLength);
   });
 
   it("nulls only the field with a wrong type and keeps the others", () => {
