@@ -1,5 +1,7 @@
 # Format importu jadłospisu (`life-os/jadlospis`, wersja 1)
 
+[← Przepisy i Jadłospis](kuchnia.md#import-z-pliku)
+
 Life OS przyjmuje tydzień posiłków (albo dwa) jako plik JSON. Domownik otwiera **Jadłospis → Importuj** (`/jadlospis/import`), wgrywa plik albo wkleja jego treść, sprawdza podgląd i zatwierdza. Nic nie zapisuje się przed zatwierdzeniem.
 
 Ten dokument opisuje format i podaje gotowe polecenie dla piątkowego zadania w ChatGPT.

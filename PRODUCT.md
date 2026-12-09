@@ -46,14 +46,14 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 - Kategorie budżetu są predefiniowane. Wpis wydatku zawiera opis, kwotę, kategorię, datę zakupu i źródło płatności. Domownicy mogą rejestrować zakupy także w miesiącu, dla którego jeszcze nie zapisano planu. Kwoty są przechowywane w groszach.
 - Każde gospodarstwo ma jedną wspólną pulę. Rzeczywiste wpłaty zwiększają jej saldo, a zakupy z puli je zmniejszają. Bieżące saldo obejmuje wszystkie miesiące, niezależnie od wyświetlanego planu.
 - Aktywni domownicy mogą zapisać zwrot od sprzedawcy do pierwotnego źródła płatności. Zwrot obniża wydatki w miesiącu otrzymania. Anulowanie omyłkowego zakupu bez zwrotów odwraca koszt w miesiącu zakupu i zachowuje powód w historii. Obie operacje dopisują zdarzenia do księgi.
-- Trend wydatków netto obejmuje sześć miesięcy i można go filtrować według kategorii. Domownicy mogą planować odkładanie na wspólne cele i rezerwować na nie środki ze wspólnej puli. Plan tygodnia pozostaje w prototypie.
+- Trend wydatków netto obejmuje sześć miesięcy i można go filtrować według kategorii. Domownicy mogą planować odkładanie na wspólne cele i rezerwować na nie środki ze wspólnej puli.
 - Dostęp do konta można odzyskać jednorazowym linkiem przesłanym na adres konta. Ustawienie nowego hasła kończy dotychczasowe sesje.
 - Pilotaż z danymi osobistymi wymaga weryfikacji konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Evidence on Hand
 
-- [README i scenariusze lokalne](README.md) opisują uruchomienie, zaproszenia, plan budżetu i wydatki. [Testy przeglądarkowe](tests/e2e/) obejmują wszystkie moduły: zadania, gospodarstwo i zaproszenia, odzyskiwanie konta, budżet, Pulpit, przepisy, zakupy, zapasy, jadłospis z importem i kalendarz. [Testy integracyjne](tests/integration/) sprawdzają zakresy dostępu w bazie dla zadań, budżetu, Pulpitu, kuchni, zapasów, jadłospisu i kalendarza.
-- [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) zawiera zatwierdzone decyzje o platformie, tożsamości i zakresach dostępu. [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) opisuje proponowany model finansów. Zakres działającej wersji wynika z kodu i README.
+- [README](README.md) opisuje uruchomienie i moduły, a [docs/](docs/) szczegóły każdego modułu i [proces rozwoju](docs/rozwoj.md). [Testy przeglądarkowe](tests/e2e/) obejmują wszystkie moduły: zadania, gospodarstwo i zaproszenia, odzyskiwanie konta, budżet, Pulpit, przepisy, zakupy, zapasy, jadłospis z importem i kalendarz. [Testy integracyjne](tests/integration/) sprawdzają zakresy dostępu w bazie dla zadań, budżetu, Pulpitu, kuchni, zapasów, jadłospisu i kalendarza.
+- [Technical Foundation v1.0](https://docs.google.com/document/d/14OiAR1G6j43y2NEpuTSEJg9v-VGCwgcxsY8jlg06eK4/edit) (dokument prywatny) zawiera zatwierdzone decyzje o platformie, tożsamości i zakresach dostępu. [Database Design v1.2](https://docs.google.com/document/d/1-HoP4QaanKI9KvacDNmVJ73Kn5ycl2y_aAhqIlmGOpo/edit) (dokument prywatny) opisuje proponowany model finansów. Zakres działającej wersji wynika z kodu i README.
 
 ## Product Principles
 
