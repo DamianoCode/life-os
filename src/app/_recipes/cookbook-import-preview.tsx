@@ -35,7 +35,8 @@ export function CookbookPreview({
   /** Not every fragment is read yet (stopped at the limit, or paused). */
   partial: boolean;
   onBack: (() => void) | null;
-  onSaved: (saved: CookbookSaved) => void;
+  /** `keys`: the rows saved, so a partial import can drop them and keep the rest for later. */
+  onSaved: (saved: CookbookSaved, keys: ReadonlySet<string>) => void;
 }) {
   const rows = useMemo(() => cookbookPreviewRows(recipes), [recipes]);
   const [selected, setSelected] = useState(() => defaultCookbookSelection(rows));
@@ -102,7 +103,7 @@ export function CookbookPreview({
       const response = await fetch("/przepisy/import/zapis", { method: "POST", headers: { "Content-Type": "application/json" }, body });
       const answer = await response.json().catch(() => null) as CookbookSaveResponse | null;
       if (answer?.ok) {
-        onSaved({ created: answer.created, book: answer.book, replayed: answer.replayed });
+        onSaved({ created: answer.created, book: answer.book, replayed: answer.replayed }, new Set(rows.filter(({ key }) => selected.has(key)).map(({ key }) => key)));
         return;
       }
       setError(answer ? { message: answer.error, list: answer.errors } : { message: "Nie udało się zapisać przepisów. Spróbuj ponownie." });

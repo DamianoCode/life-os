@@ -93,12 +93,20 @@ export function useCookbookQueue({ householdId, source, persist }: Options) {
     pump();
   }, [commit, pump]);
 
-  /** Stops sending; fragments being read are aborted and stay to read. */
-  const cancel = useCallback(() => {
+  /**
+   * Stops sending new fragments. Fragments already sent finish and their recipes are kept (they are
+   * paid and counted against the limit already), unless `abort`: then they stay to read.
+   */
+  const cancel = useCallback(({ abort = false } = {}) => {
     if (!current.current) return;
     commit(cancelCookbookQueue(current.current));
-    abortAll();
+    if (abort) abortAll();
   }, [abortAll, commit]);
+
+  /** Changes the queue outside of a read, e.g. drops the recipes just saved. */
+  const update = useCallback((change: (queue: CookbookQueue) => CookbookQueue) => {
+    if (current.current) commit(change(current.current));
+  }, [commit]);
 
   const clear = useCallback(() => {
     abortAll();
@@ -122,7 +130,7 @@ export function useCookbookQueue({ householdId, source, persist }: Options) {
     abortAll();
   }, [abortAll]);
 
-  return { queue, start, resume, cancel, clear };
+  return { queue, start, resume, cancel, clear, update };
 }
 
 /** Seconds left until `until`, ticking once a second (for the countdown after a busy 429). */

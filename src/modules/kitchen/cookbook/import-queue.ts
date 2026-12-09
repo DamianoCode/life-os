@@ -86,9 +86,12 @@ export function cookbookChunkFingerprint(chunk: CookbookChunk): string {
   return `${chunk.pages.map(({ page }) => page).join("-")}:${text.length}:${cyrb53(text)}`;
 }
 
-/** "s. 12–18", "s. 7" (pages of the file): which pages a fragment covers, without its overlap page. */
+/**
+ * "s. 12–18 pliku", "s. 7 pliku": the pages of the file a fragment covers, its overlap page included
+ * (a fragment does not know whether its first page is the end of the page before or a whole page).
+ */
 export function chunkPagesLabel(chunk: CookbookChunk): string {
-  const pages = chunk.pages.length > 1 ? chunk.pages.slice(1) : chunk.pages;
+  const { pages } = chunk;
   const first = pages[0]?.page;
   const last = pages[pages.length - 1]?.page;
   if (first === undefined) return "";
@@ -188,8 +191,10 @@ export function resumeCookbookQueue(queue: CookbookQueue, { retryFailed = false 
   };
 }
 
-/** Stops sending new fragments; the ones already sent finish (their answers are kept). */
+/** Stops sending new fragments; an answer for a fragment already sent is still applied (an aborted one stays to read). */
 export function cancelCookbookQueue(queue: CookbookQueue): CookbookQueue {
+  // Already stopped (the daily limit, a lost session): that reason stays on screen.
+  if (queue.pause && queue.pause.kind !== "wait") return queue;
   return { ...queue, pause: { kind: "cancelled" } };
 }
 
@@ -263,6 +268,12 @@ export function cookbookFragmentOutcome(
   if ("code" in answer && (answer.code === "input_too_long" || answer.code === "output_too_long")) return { kind: "split" };
   if (status === 401 || status === 403 || status === 404) return { kind: "stop", error };
   return { kind: "failed", error };
+}
+
+/** The recipes without the given preview rows (`cookbookRecipeKeys`), e.g. after saving them from an unfinished import. */
+export function withoutCookbookRecipes(recipes: readonly CookbookImportedRecipe[], keys: ReadonlySet<string>): CookbookImportedRecipe[] {
+  const rowKeys = cookbookRecipeKeys(recipes);
+  return recipes.filter((_, index) => !keys.has(rowKeys[index]));
 }
 
 /** Distinct keys for the preview rows: the page and title, numbered when the same pair comes twice. */

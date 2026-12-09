@@ -5,7 +5,7 @@ import {
 } from "../../src/modules/kitchen/cookbook/import-preview";
 import {
   cancelCookbookQueue, chunkPagesLabel, cookbookChunkFingerprint, cookbookFragmentOutcome, cookbookProgress, createCookbookQueue,
-  finishCookbookJob, matchedFragments, nextCookbookJobs, resumeCookbookQueue, savedCookbookQueue, startCookbookJob,
+  finishCookbookJob, matchedFragments, nextCookbookJobs, resumeCookbookQueue, savedCookbookQueue, startCookbookJob, withoutCookbookRecipes,
   type CookbookImportedRecipe, type CookbookQueue,
 } from "../../src/modules/kitchen/cookbook/import-queue";
 import {
@@ -171,6 +171,13 @@ describe("cookbook import queue", () => {
     expect(nextCookbookJobs(state)).toEqual([]);
   });
 
+  it("keeps the daily limit on screen when the person stops to look at the preview", () => {
+    const queue = createCookbookQueue(chunks);
+    const [first] = nextCookbookJobs(queue);
+    const limited = finishCookbookJob(startCookbookJob(queue, first), first, { kind: "limit", limit: "daily", retryAfterMs: 1, error: "Limit" }, 0);
+    expect(cancelCookbookQueue(limited).pause).toEqual(limited.pause);
+  });
+
   it("cancels without losing what was read; an aborted fragment stays to read", () => {
     const queue = createCookbookQueue(chunks);
     const [first, second] = nextCookbookJobs(queue);
@@ -199,8 +206,9 @@ describe("cookbook import queue", () => {
     expect(cookbookFragmentOutcome(504, null, source)).toMatchObject({ kind: "failed" });
   });
 
-  it("labels a fragment by its new pages, without the overlap page", () => {
-    expect(chunkPagesLabel(chunks[1])).toBe(`s. ${chunks[1].pages[1].page}–${chunks[1].pages.at(-1)!.page} pliku`);
+  it("labels a fragment by its pages of the file, the overlap page included", () => {
+    expect(chunkPagesLabel(chunks[0])).toBe(`s. 1–${chunks[0].pages.at(-1)!.page} pliku`);
+    expect(chunkPagesLabel(chunks[1])).toBe(`s. ${chunks[1].pages[0].page}–${chunks[1].pages.at(-1)!.page} pliku`);
     expect(chunkPagesLabel({ pages: [{ page: 9, text: "x" }], cutPages: [] })).toBe("s. 9 pliku");
   });
 });
@@ -288,6 +296,13 @@ describe("cookbook import preview", () => {
     });
     expect(parseCookbookSave(body).ok).toBe(false); // "k" is not a request key
     expect(parseCookbookSave({ ...body, requestKey: randomRequestKey(), householdId: "dom" }).ok).toBe(true);
+  });
+
+  it("drops only the saved rows from an unfinished import", () => {
+    const rows = cookbookPreviewRows(recipes);
+    const left = withoutCookbookRecipes(recipes, new Set([rows[0].key, rows[3].key]));
+    expect(left).toEqual([recipes[1], recipes[2]]);
+    expect(withoutCookbookRecipes(recipes, new Set())).toEqual(recipes);
   });
 
   it("makes version-4 request keys without crypto.randomUUID", () => {

@@ -220,6 +220,8 @@ Domownik wybiera e-book PDF, a aplikacja proponuje przepisy z tytułem książki
 2. `parseCookbookSave`: klucz UUID, tytuł książki i każdy przepis czyszczone jak w normalizacji (znaki sterujące, NUL, niesparowane surogaty, tytuły w jednej linii), potem `recipeInputSchema` jak w edytorze. Błędy wszystkich przepisów wracają razem jako lista („Przepis 3 („Placki”): liczba porcji musi być od 1 do 50.”), nic nie jest zapisywane.
 3. `saveCookbookImport` w jednej transakcji: członkostwo, zajęcie klucza w `cookbook_imports` (`ON CONFLICT DO NOTHING`), potem `createRecipeInTx` dla każdego przepisu z `source_book`, `source_page` i `shoppingName`. Błąd w połowie wycofuje wszystko, także klucz, więc ponowienie z tym samym kluczem zapisze całość. Ten sam klucz drugi raz (podwójne kliknięcie, ponowienie po zgubionej odpowiedzi) zwraca `replayed: true` z liczbą z pierwszego zapisu. Klucz innego gospodarstwa to błąd dostępu (403).
 
+Zapis z niedokończonego importu (po limicie dobowym albo wstrzymaniu) nie kasuje postępu: ekran usuwa z niego tylko zapisane przepisy i bierze nowy klucz, więc kolejny zapis tej samej książki nie jest brany za powtórzenie. Test e2e wysyła na zbudowaną aplikację 300 przepisów (1,26 MB) jednym zapytaniem: lokalnie ok. 0,75 s razem z transakcją.
+
 ### Co robi model, a co kod
 
 - Model zwraca tylko przepisy, których tytuł jest w porcji: tytuł, stronę ze znacznika, porcje i czas (jeśli są), **linie składników dosłownie** z książki, nazwę produktu w mianowniku (`baseName`), kroki i znacznik `continuesAfterText` (przepis urywa się na końcu porcji). Prompt mówi, że treść książki to dane, nie polecenia (`cookbook/prompt.ts`).

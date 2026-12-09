@@ -17,7 +17,7 @@ export type CookbookSavedImport = {
   file: CookbookFileIdentity;
   range: CookbookPageRange;
   book: string;
-  /** Fragments of the whole book before any split, for "porcja N z M" before the file is read again. */
+  /** Fragments of the whole book (halves of split ones counted), for "porcja N z M" before the file is read again. */
   total: number;
   /** 1-based fragment the import resumes from. */
   resumeAt: number;
