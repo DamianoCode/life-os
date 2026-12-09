@@ -73,3 +73,15 @@ export const cookbookConcurrentInstance = 6;
 
 /** Fragments per 24 hours for the whole instance, all people together; `COOKBOOK_DAILY_LIMIT` overrides it. */
 export const cookbookInstanceDailyLimit = 400;
+
+/**
+ * Saving the chosen recipes (`POST /przepisy/import/zapis`), all in one request and one transaction.
+ * A typical recipe of the preview is ~3 KB of JSON (10 ingredients, ~1500 characters of steps), so a
+ * 300-recipe book is ~1 MB: already the default 1 MB limit of a Server Action, hence a Route Handler
+ * with its own limit. 16 MiB holds ~5000 typical recipes, or ~160 that use every limit of
+ * `normalizeCookbookFragment` (60 ingredients and 20 000 characters of steps, ~100 KB each); the
+ * import screen checks the size before sending and asks to save fewer at once.
+ */
+export const cookbookSaveMaxBytes = 16 * 1024 * 1024;
+/** Recipes in one save: far above a book (~200 chunks a day, rarely more than a few recipes each). */
+export const cookbookSaveMaxRecipes = 1_000;

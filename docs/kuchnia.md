@@ -25,11 +25,28 @@ Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Edyt
 
 ### Lista i strona przepisu
 
-- Lista przepisów pokazuje porcje, czas i liczbę składników.
+- Lista przepisów pokazuje porcje, czas, liczbę składników i książkę ze stroną („Kuchnia domowa, s. 42”), jeśli jest.
 - Składniki oznaczone „zwykle w domu” są wyciszone.
 - Link do źródła otwiera się w nowej karcie.
 - Przepis z książki pokazuje „Tytuł książki, s. N”. Książkę i stronę można poprawić w „Edytuj” (tytuł do 200 znaków, strona 1–10 000).
-- Import przepisów z e-booków PDF jest w przygotowaniu: serwer już odczytuje przepisy z tekstu książki, ekran importu dojdzie w kolejnej wersji (opis techniczny w [rozwoj.md](rozwoj.md#import-książek-kucharskich)).
+- `?ksiazka=Tytuł` pokazuje tylko przepisy z tej książki (link „Pokaż przepisy z tej książki” po imporcie).
+
+### Import z książki kucharskiej
+
+Adres: `/przepisy/import` (przycisk „Importuj z książki” na liście przepisów). Działa, gdy właściciel aplikacji skonfigurował dostawcę AI, i tylko z JavaScriptem: bez niego strona mówi, że import go wymaga.
+
+1. Wskaż e-book w PDF. Dla dużej książki możesz podać zakres stron pliku („od–do”). Plik do 200 MB.
+2. Przeglądarka czyta tekst stron na tym urządzeniu i pokazuje postęp („Strona 37 z 300”). Skan bez warstwy tekstu jest odrzucany od razu, nic nie idzie na serwer.
+3. Sprawdź tytuł książki (z metadanych PDF albo z nazwy pliku, do 200 znaków) i liczbę porcji do odczytu. Każda porcja to kilka stron i jedno zapytanie do dostawcy AI.
+4. „Odczytaj przepisy” wysyła porcje po kolei, najwyżej dwie naraz („Porcja 7 z 42 · znaleziono 18 przepisów”). „Wstrzymaj” zatrzymuje odczyt, a „Przejdź do podglądu” pozwala zapisać to, co już jest.
+5. Podgląd: tytuł przepisu (można go poprawić), strona, porcje, czas, liczba składników, a po rozwinięciu składniki i kroki. „Nowy” jest zaznaczony, „już w książce przepisów” (ten sam tytuł) odznaczony. Filtr po tytule, „Zaznacz wszystkie” / „Odznacz wszystkie”.
+6. „Dodaj N przepisów” zapisuje zaznaczone naraz: wszystkie albo żaden. Ponowne wysłanie tego samego zatwierdzenia niczego nie dubluje. Po zapisie link prowadzi do listy przepisów z tej książki.
+
+**Strona.** Gdy PDF ma numery stron z książki, przepis dostaje „s. 45”. Bez nich podgląd mówi „s. 12 pliku” (numer strony w pliku, może się różnić od drukowanego o okładkę i wstęp), a przy przepisie zapisuje się ten numer.
+
+**Limity i wznawianie.** Każdy domownik może odczytać 200 porcji na dobę (typowa książka na 300 stron to 50–100 porcji), a cała aplikacja `COOKBOOK_DAILY_LIMIT`. Gdy trwa inny odczyt tej osoby (np. w drugiej karcie), import czeka kilka sekund z odliczaniem i rusza sam. Po wyczerpaniu limitu na dziś ekran mówi „Limit na dziś wykorzystany — wróć jutro, import wznowi się od porcji N”. Postęp zostaje w tej karcie przeglądarki, także po odświeżeniu strony: wystarczy wybrać ten sam plik, a odczytane porcje nie pójdą drugi raz do dostawcy. Zamknięcie karty kończy przerwany import (znalezione przepisy można wcześniej zapisać). Porcja, której nie udało się odczytać, nie zatrzymuje reszty; na końcu „Ponów nieodczytane”. Porcję za dużą dla modelu ekran sam dzieli na mniejsze. Gdy i to nie pomoże, podaje strony do przepisania ręcznie.
+
+**Prywatność.** Plik PDF nie opuszcza urządzenia i nie jest nigdzie zapisywany. Do serwera i dalej do dostawcy AI idzie tylko tekst stron, porcjami; serwer go nie przechowuje. W karcie przeglądarki (`sessionStorage`) zostają tylko tytuł książki, odciski odczytanych porcji i znalezione przepisy, a po zapisie znikają. W bazie zostają tylko zapisane przepisy. Opis techniczny: [rozwoj.md](rozwoj.md#import-książek-kucharskich).
 
 ### Składniki na listę zakupów
 

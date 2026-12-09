@@ -180,7 +180,7 @@ describe("POST /przepisy/import/fragment", () => {
     const busy = await handleCookbookFragmentPost(post(body()), deps);
     expect(busy.status).toBe(429);
     expect(busy.headers.get("retry-after")).toBe("5");
-    expect(await busy.json()).toEqual({ ok: false, error: "Trwa już odczyt innych fragmentów. Spróbuję za chwilę.", retryAfterMs: 5000 });
+    expect(await busy.json()).toEqual({ ok: false, error: "Trwa już odczyt innych fragmentów. Spróbuję za chwilę.", retryAfterMs: 5000, limit: "busy" });
     expect(take).toHaveBeenCalledTimes(2);
     // Someone else is not held up by Ala's reads.
     expect(deps.inFlight.acquire("olek")).toMatchObject({ allowed: true });
@@ -228,7 +228,7 @@ describe("POST /przepisy/import/fragment", () => {
     expect(response.status).toBe(429);
     // The import screen can wait on its own and go on with the next fragment.
     expect(response.headers.get("retry-after")).toBe("600");
-    expect(await response.json()).toEqual({ ok: false, error: "Wykorzystano limit odczytu książek. Spróbuj ponownie za 10 min.", retryAfterMs: 600_000 });
+    expect(await response.json()).toEqual({ ok: false, error: "Wykorzystano limit odczytu książek. Spróbuj ponownie za 10 min.", retryAfterMs: 600_000, limit: "daily" });
     expect(extractor.fragments).toHaveLength(2);
   });
 

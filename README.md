@@ -36,7 +36,7 @@ Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.en
 
 | Moduł | Adres | W skrócie | Opis |
 | --- | --- | --- | --- |
-| Przepisy | `/przepisy` | Wspólna książka kucharska z przeliczaniem porcji | [docs/kuchnia.md](docs/kuchnia.md#przepisy) |
+| Przepisy | `/przepisy` | Wspólna książka kucharska z przeliczaniem porcji i importem przepisów z e-booków PDF | [docs/kuchnia.md](docs/kuchnia.md#przepisy) |
 | Jadłospis | `/jadlospis` | Plan posiłków na tydzień, import z pliku JSON | [docs/kuchnia.md](docs/kuchnia.md#jadłospis) |
 | Zakupy | `/zakupy` | Jedna wspólna lista w kolejności działów sklepu | [docs/zakupy-i-zapasy.md](docs/zakupy-i-zapasy.md#zakupy) |
 | Zapasy | `/zapasy` | Co jest w domu i czemu kończy się termin | [docs/zakupy-i-zapasy.md](docs/zakupy-i-zapasy.md#zapasy) |

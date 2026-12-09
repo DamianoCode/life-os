@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
-// Cookbook import, server side (the import screen comes in PR D): the recipe's "Książka, s. N" and the
+// Cookbook import, server side (the screen: cookbook-import.spec.ts): the recipe's "Książka, s. N" and the
 // fragment Route Handler against the fake provider (tests/e2e/receipt-provider.mjs). Text is made up.
 
 async function signUpWithHousehold(page: Page) {

@@ -22,8 +22,11 @@ async function insertIngredients(tx: AppTransaction, recipeId: string, ingredien
   await tx.insert(recipeIngredients).values(ingredients.map((ingredient, position) => ({ ...ingredient, recipeId, position })));
 }
 
-/** Search without case or Polish diacritics, treating SQL wildcard characters as literal input. */
-export function listRecipes(userId: string, householdId: string, search?: string) {
+/**
+ * Search without case or Polish diacritics, treating SQL wildcard characters as literal input.
+ * `book` keeps only the recipes of that cookbook (`source_book`, exact title).
+ */
+export function listRecipes(userId: string, householdId: string, search?: string, book?: string) {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
     const term = search?.trim();
@@ -39,6 +42,7 @@ export function listRecipes(userId: string, householdId: string, search?: string
       ingredientCount: tx.$count(recipeIngredients, eq(recipeIngredients.recipeId, recipes.id)).as("ingredientCount"),
     }).from(recipes).where(and(
       eq(recipes.householdId, householdId),
+      book ? eq(recipes.sourceBook, book) : undefined,
       term ? or(sql`${fold(recipes.title)} LIKE ${fold(pattern)}`, exists(ingredientMatch)) : undefined,
     )).orderBy(asc(recipes.title), asc(recipes.id));
   });

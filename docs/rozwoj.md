@@ -56,6 +56,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0012_dashboard_layouts`: układ Pulpitu konta. Można odczytać i zmienić tylko własny.
 - `0013`–`0020`: przepisy, lista zakupów, zapasy z historią operacji, jadłospis z importami i wydarzenia kalendarza. Każda nowa tabela ma włączone i wymuszone RLS. Dane gospodarstwa widzą jego aktywni członkowie, a prywatne wydarzenia tylko autor.
 - `0021_recipe_source_book`: źródło przepisu z książki (`recipes.source_book`, `recipes.source_page`). Te same wiersze, więc te same polityki RLS. Nowe jest tylko uprawnienie `UPDATE` do dwóch kolumn dla roli aplikacji (bez niego edycja przepisu kończy się błędem uprawnień).
+- `0022_cookbook_imports`: klucze idempotencji zapisu importu książki (`cookbook_imports`: klucz, gospodarstwo, autor, tytuł książki, liczba przepisów), jak `meal_plan_imports`. RLS: członkowie gospodarstwa widzą jego wiersze, wstawić może tylko autor (polityka restrykcyjna), bez `UPDATE` i `DELETE` dla roli aplikacji.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -167,7 +168,7 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 `playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Oba procesy dostają też puste stare `RECEIPT_PROVIDER/MODEL/API_KEY/BASE_URL`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
 
-- Porcje książek (schemat `cookbook_recipes`, sam tekst) dostają po jednym przepisie na każdą linię `PRZEPIS: <tytuł>`, ze stroną znacznika `[[strona N]]` nad nią. Tytuł `BŁĄD` daje błąd dostawcy (`tests/e2e/cookbook.spec.ts`).
+- Porcje książek (schemat `cookbook_recipes`, sam tekst) dostają po jednym przepisie na każdą linię `PRZEPIS: <tytuł>`, ze stroną znacznika `[[strona N]]` nad nią. Pod tytułem linie zaczynające się cyfrą to składniki (`10 dag masła = masło` daje nazwę bazową po ` = `), `PORCJE: N` to porcje, a `KROK: …` krok. Tytuł `BŁĄD` daje błąd dostawcy (`tests/e2e/cookbook.spec.ts`, `tests/e2e/cookbook-import.spec.ts`). Odpowiedzi 429 ekran importu dostaje w teście z `page.route`, bo limiter jest w pamięci procesu i wspólny dla wszystkich plików testów.
 - Atrapa wybiera odpowiedź po wymiarach zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o dłuższym boku 2000 px, więc test sprawdza też zmniejszanie i orientację EXIF.
 - Daty odpowiedzi liczą się od `RECEIPT_MOCK_DAY`, ustalanego raz na cały przebieg, a testy otwierają ten miesiąc jawnie w adresie. Przejście przez północ nie zmienia wyników. Obrazki są syntetyczne (`tests/e2e/synthetic-image.ts`), w repozytorium nie ma prawdziwych paragonów. W `src/` nie ma kodu testowego.
 
@@ -185,7 +186,7 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 ## Import książek kucharskich
 
-Domownik wybiera e-book PDF, a aplikacja proponuje przepisy z tytułem książki i numerem strony. Ten etap (PR C) to cała strona serwera i wybór biblioteki PDF. Ekran importu (wybór pliku, postęp, podgląd, zapis wybranych przepisów) dojdzie w kolejnym PR. Kod jest w `src/modules/kitchen/cookbook/`.
+Domownik wybiera e-book PDF, a aplikacja proponuje przepisy z tytułem książki i numerem strony. Kod jest w `src/modules/kitchen/cookbook/`, ekran w `src/app/_recipes/cookbook-import*.tsx` i `use-cookbook-queue.ts`, strona `/przepisy/import`. Opis dla domownika: [kuchnia.md](kuchnia.md#import-z-książki-kucharskiej).
 
 ### Przepływ
 
@@ -194,15 +195,30 @@ Domownik wybiera e-book PDF, a aplikacja proponuje przepisy z tytułem książki
 3. `chunkCookbookPages` dzieli strony z tekstem na porcje: do 12 000 znaków nowych stron i najwyżej 6 nowych stron. Każda porcja po pierwszej zaczyna się od końca poprzedniej strony (zakładka: do 1500 znaków, od początku linii). Strona dłuższa niż porcja jest przycinana.
 4. Przeglądarka wysyła porcje do `POST /przepisy/import/fragment` jako JSON `{ householdId, pages: [{ page, text }] }`. Serwer sam dopisuje znaczniki `[[strona N]]` przed tekstem stron (linie książki, które wyglądają jak taki znacznik, usuwa) i wysyła porcję do dostawcy AI.
 5. Odpowiedź zawiera przepisy porcji do podglądu i ostrzeżenia. Nic nie jest zapisywane.
-6. Przeglądarka łączy porcje (`mergeCookbookRecipes`), domownik wybiera przepisy, a zapis idzie przez `createRecipeInTx` (całość wyboru w jednej transakcji) albo `createRecipe` z `cookbookRecipeInput(recipe, { book, page })`. `page: null` zapisuje przepis bez strony; tylko brak `page` bierze stronę z przepisu.
+6. Przeglądarka łączy porcje (`mergeCookbookRecipes`), domownik wybiera przepisy, a zapis idzie przez `POST /przepisy/import/zapis` (niżej, „Zapis”).
 
-### Kontrakt dla ekranu importu (PR D)
+### Kontrakt ekranu importu
 
-- **Kolejność i ponowienia.** Porcje można wysyłać po kolei albo po dwie naraz (serwer przyjmuje najwyżej 2 odczyty jednej osoby w toku i 6 w całym procesie, kolejne dostają 429 z `Retry-After: 5`). Wynik `mergeCookbookRecipes` nie zależy od kolejności, w jakiej porcje wrócą.
-- **429.** Treść ma `retryAfterMs`, a nagłówek `Retry-After` (w sekundach). Ekran czeka i wznawia od pierwszej niezakończonej porcji. Postęp (zakończone porcje i ich przepisy) trzyma w przeglądarce, żeby po limicie dobowym dokończyć import następnego dnia.
+- **Kolejność i ponowienia.** Porcje można wysyłać po kolei albo po dwie naraz (serwer przyjmuje najwyżej 2 odczyty jednej osoby w toku i 6 w całym procesie, kolejne dostają 429 z `Retry-After: 5`). Wynik `mergeCookbookRecipes` nie zależy od kolejności, w jakiej porcje wrócą. Ekran wysyła najwyżej dwie naraz.
+- **429.** Treść ma `retryAfterMs`, `limit` i nagłówek `Retry-After` (w sekundach). `limit: "busy"` to odczyty w toku (druga karta): ekran odlicza `retryAfterMs` i rusza sam. `limit: "daily"` to limit dobowy osoby albo instancji: okno jest przesuwne, więc `retryAfterMs` bywa sekundami albo godzinami i nie odróżnia jednego od drugiego, stąd osobne pole. Ekran zatrzymuje się z „Limit na dziś wykorzystany — wróć jutro, import wznowi się od porcji N” i trzyma postęp. 429 bez treści (np. z proxy) ekran traktuje jak `daily`. 429 nigdy nie jest błędem porcji.
 - **`input_too_long`, `output_too_long`.** Ekran dzieli porcję `splitCookbookChunk` (strony na pół, a pojedynczą stronę przy końcu linii w połowie) i wysyła obie części. Gdy porcji nie da się podzielić (`null`), pomija ją i mówi, które strony przepisać ręcznie. Domownik nie wybiera stron.
 - **Numer strony.** `page` w przepisie to numer strony pliku. Gdy PDF ma etykiety stron z numerami z książki (`printedPageNumbers: true`), `sourcePageInfo` daje numer z książki (`printed: true`). W przeciwnym razie numer pliku (`printed: false`), a ekran pokazuje go jako „s. N pliku”, bo może się różnić od numeru wydrukowanego o okładkę i wstęp.
-- **Dowód działania w przeglądarce.** Ten PR sprawdził PDF.js w buildzie produkcyjnym tymczasową stroną (opis w PR #47). Ekran importu doda test e2e, który na buildzie produkcyjnym wczytuje `tests/fixtures/cookbook-sample.pdf` (worker, tekst, `textless: false`).
+- **401, 403, 404** zatrzymują cały import (postęp zostaje), każdy inny błąd porcji (502, przekroczony czas, brak sieci) oznacza tylko tę porcję do ponowienia, a reszta idzie dalej.
+
+### Ekran importu
+
+- **Kolejka** (`import-queue.ts`, czysta, testowana jednostkowo): porcje mają odcisk (`cookbookChunkFingerprint`: numery stron i skrót cyrb53 tekstu, bez `crypto.subtle`, którego nie ma pod zwykłym `http://` w sieci domowej). Porcja podzielona po `input_too_long`/`output_too_long` jest zastępowana połówkami, a jej odcisk trafia do `splits`, więc wznowiony import dzieli ją tak samo (`splitCookbookChunk` jest deterministyczne). Hook `use-cookbook-queue.ts` robi tylko zapytania i liczniki czasu.
+- **Postęp w karcie** (`import-session.ts`): `sessionStorage` pod kluczem osoby i gospodarstwa, bez tekstu książki: plik (nazwa, rozmiar), zakres stron, tytuł, odciski odczytanych i pominiętych porcji, podziały, znalezione przepisy (z numerem strony do zapisu) i klucz idempotencji zapisu. Po odświeżeniu domownik wybiera ten sam plik, przeglądarka czyta tekst jeszcze raz, a porcje o znanych odciskach nie idą do dostawcy. Pełny tekst jest tylko w pamięci karty. Zamknięcie karty kończy import, co jest świadomym wyborem: dzięki temu w przeglądarce nie zostaje trwały ślad treści książki, a przepisy da się zapisać przed zamknięciem. Pełna pamięć (`QuotaExceededError`) nie przerywa importu, tylko wyłącza zapamiętywanie z komunikatem.
+- **PDF.js** ładuje się dopiero po wybraniu pliku (`import()` modułu `pdf-browser.ts`, a ten dopiero importuje bibliotekę). `releasePdfWorker` kończy worker po każdym odczycie i po wyjściu ze strony (PDF.js zostawia przy życiu worker podany jako `workerPort`); kolejny plik czeka, aż poprzedni odczyt się zakończy. Plik większy niż 200 MB jest odrzucany przed wczytaniem do pamięci (PDF.js trzyma kopię, więc szczytowo zajmuje około dwóch rozmiarów pliku).
+- **Dowód w przeglądarce.** `tests/e2e/cookbook-import.spec.ts` na buildzie produkcyjnym: PDF wydrukowany w teście przez Chromium (`page.pdf()`), worker z `/_next/static/` (`page.on("worker")`) i brak workerów po odczycie.
+
+### Zapis
+
+`POST /przepisy/import/zapis` (`src/app/przepisy/import/zapis/route.ts`, logika w `cookbook/save-http.ts`, `save-input.ts`, `save.ts`). Route Handler, a nie akcja serwerowa: typowy przepis z podglądu to ok. 3 KB JSON, więc książka na 300 przepisów to ok. 1 MB, czyli domyślny limit akcji serwerowej. Limit handlera to 16 MiB (`cookbookSaveMaxBytes`: ok. 5000 typowych przepisów albo ok. 160 z maksymalną liczbą składników i krokami po 20 000 znaków) i 1000 przepisów. Ekran sprawdza rozmiar przed wysłaniem. Jeden zapis, a nie partie, bo „wszystko albo nic” w partiach wymagałoby stanu pośredniego w bazie.
+
+1. Ta sama strona (403), sesja (401), `Content-Length` do 16 MiB (413), JSON (400).
+2. `parseCookbookSave`: klucz UUID, tytuł książki i każdy przepis czyszczone jak w normalizacji (znaki sterujące, NUL, niesparowane surogaty, tytuły w jednej linii), potem `recipeInputSchema` jak w edytorze. Błędy wszystkich przepisów wracają razem jako lista („Przepis 3 („Placki”): liczba porcji musi być od 1 do 50.”), nic nie jest zapisywane.
+3. `saveCookbookImport` w jednej transakcji: członkostwo, zajęcie klucza w `cookbook_imports` (`ON CONFLICT DO NOTHING`), potem `createRecipeInTx` dla każdego przepisu z `source_book`, `source_page` i `shoppingName`. Błąd w połowie wycofuje wszystko, także klucz, więc ponowienie z tym samym kluczem zapisze całość. Ten sam klucz drugi raz (podwójne kliknięcie, ponowienie po zgubionej odpowiedzi) zwraca `replayed: true` z liczbą z pierwszego zapisu. Klucz innego gospodarstwa to błąd dostępu (403).
 
 ### Co robi model, a co kod
 

@@ -31,6 +31,22 @@ export const recipes = pgTable("recipes", {
   check("recipe_source_page_range", sql`${table.sourcePage} BETWEEN 1 AND 10000`),
 ]);
 
+/**
+ * One saved cookbook import (`POST /przepisy/import/zapis`): the idempotency key of the save, so a repeated
+ * request does not add the recipes twice, and what it saved, so the repeat can say so.
+ */
+export const cookbookImports = pgTable("cookbook_imports", {
+  requestKey: uuid("request_key").primaryKey(),
+  householdId: text("household_id").notNull().references(() => organization.id),
+  createdByUserId: text("created_by_user_id").notNull().references(() => user.id),
+  sourceBook: text("source_book").notNull(),
+  recipeCount: integer("recipe_count").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("cookbook_import_source_book", sql`${table.sourceBook} = btrim(${table.sourceBook}) AND char_length(${table.sourceBook}) BETWEEN 1 AND 200`),
+  check("cookbook_import_recipe_count", sql`${table.recipeCount} >= 1`),
+]);
+
 export const recipeIngredients = pgTable("recipe_ingredients", {
   id: uuid("id").defaultRandom().primaryKey(),
   recipeId: uuid("recipe_id").notNull().references(() => recipes.id, { onDelete: "cascade" }),

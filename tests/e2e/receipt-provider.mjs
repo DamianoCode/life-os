@@ -4,7 +4,9 @@
 // shrinks every photo to 2000 px on the longer side, and the other side says what to answer.
 // Anything else (no JPEG, not shrunk) gets HTTP 400, so the shrinking is checked too.
 // Cookbook fragments (schema `cookbook_recipes`, text only) get one recipe per "PRZEPIS: <title>" line,
-// on the page of the "[[strona N]]" marker above it; a title "BŁĄD" makes the provider fail.
+// on the page of the "[[strona N]]" marker above it; a title "BŁĄD" makes the provider fail. Below the
+// title, lines starting with a digit are ingredients ("10 dag masła = masło" gives the base name after
+// " = "), "PORCJE: N" the servings and "KROK: …" a step.
 // Dates come from RECEIPT_MOCK_DAY (set once by playwright.config.ts), not from the clock, so a
 // test running over midnight gets the same answers. Requests must carry the synthetic test key.
 import { createServer } from "node:http";
@@ -64,8 +66,14 @@ function cookbookAnswer(body) {
     const marker = /^\[\[strona (\d+)\]\]$/.exec(line);
     if (marker) page = Number(marker[1]);
     const title = /^PRZEPIS: (.+)$/.exec(line);
+    const last = recipes.at(-1);
     if (title) recipes.push({ title: title[1], page, servings: null, prepMinutes: null, ingredients: [], steps: [], continuesAfterText: false });
-    else if (recipes.length > 0 && /^\d/.test(line)) recipes.at(-1).ingredients.push({ line, baseName: null });
+    else if (last && /^PORCJE: \d+$/.test(line)) last.servings = Number(line.slice(8));
+    else if (last && line.startsWith("KROK: ")) last.steps.push(line.slice(6));
+    else if (last && /^\d/.test(line)) {
+      const [text, baseName = null] = line.split(" = ");
+      last.ingredients.push({ line: text, baseName });
+    }
   }
   return recipes.some(({ title }) => title === "BŁĄD") ? null : { recipes };
 }
