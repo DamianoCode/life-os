@@ -170,18 +170,39 @@ test("import z książki: PDF czytany w przeglądarce, podgląd, wybór, zapis i
     await noHorizontalScroll(page);
   });
 
-  await test.step("Zapis wybranych i lista przepisów tej książki", async () => {
+  await test.step("Zapis bez odpowiedzi: ponowienie wysyła to samo i nic nie dubluje", async () => {
+    // The save reaches the server, but the answer is lost (a dropped connection on a phone).
+    await page.route("**/przepisy/import/zapis", async (route) => {
+      await route.fetch();
+      await route.abort("connectionreset");
+    }, { times: 1 });
     await page.getByRole("button", { name: "Dodaj 2 przepisy" }).click();
-    await expect(page.getByRole("heading", { name: "Import zakończony" })).toBeFocused();
-    await expect(page.getByText(`Dodano 2 przepisy z książki „${bookTitle}”.`)).toBeVisible();
+    await expect(page.getByText("Nie wiadomo, czy zapis doszedł", { exact: false })).toBeVisible();
+    // Frozen: the choice cannot change until the outcome is known, also after a reload.
+    await expect(page.getByRole("checkbox", { name: "Dodaj: Kompot testowy" })).toBeDisabled();
+    await page.reload();
+    await page.getByRole("button", { name: "Pokaż znalezione przepisy" }).click();
+    await expect(page.getByRole("button", { name: "Ponów zapis" })).toBeVisible();
+    await expect(page.getByLabel("Tytuł przepisu").nth(3)).toHaveValue("Sos kontrolny domowy");
+    await page.getByRole("button", { name: "Ponów zapis" }).click();
+    await expect(page.getByRole("heading", { name: "Zapisano przepisy" })).toBeFocused();
+    await expect(page.getByText(`Ten zapis już doszedł wcześniej: dodano 2 przepisy z książki „${bookTitle}”.`)).toBeVisible();
+    // Two recipes stay unsaved (the one the household has, and the one left out): the import stays open until ended.
+    await expect(page.getByText("2 przepisy nie zapisano", { exact: false })).toBeVisible();
     await shot(page, "4-po-zapisie");
+    await page.getByRole("button", { name: "Zakończ import" }).click();
+    await expect(page.getByRole("heading", { name: "Import zakończony" })).toBeVisible();
+  });
+
+  await test.step("Lista przepisów tej książki", async () => {
     await page.getByRole("link", { name: "Pokaż przepisy z tej książki" }).click();
     await expect(page).toHaveURL(/ksiazka=/);
     await expect(page.getByText(`Przepisy z książki „${bookTitle}”: 2`)).toBeVisible();
     const list = page.getByRole("list", { name: "Przepisy" });
     await expect(list.getByRole("link")).toHaveCount(2);
-    await expect(list.getByRole("link", { name: /Sos kontrolny domowy/ })).toContainText(`${bookTitle}, s. 7`);
-    await expect(list.getByRole("link", { name: /Zupa z rzepy próbnej/ })).toContainText(`${bookTitle}, s. 2`);
+    // The PDF has no page labels: the page of the file, said so on the saved recipe too.
+    await expect(list.getByRole("link", { name: /Sos kontrolny domowy/ })).toContainText(`${bookTitle}, s. 7 pliku`);
+    await expect(list.getByRole("link", { name: /Zupa z rzepy próbnej/ })).toContainText(`${bookTitle}, s. 2 pliku`);
     await expect(list.getByRole("link", { name: /Kompot/ })).toHaveCount(0);
     await shot(page, "5-lista-ksiazki");
     await noHorizontalScroll(page);
@@ -189,7 +210,7 @@ test("import z książki: PDF czytany w przeglądarce, podgląd, wybór, zapis i
 
   await test.step("Przepis z książki: porcje, lista zakupów (nazwa w mianowniku), „Z tego, co mam”, jadłospis", async () => {
     await page.getByRole("list", { name: "Przepisy" }).getByRole("link", { name: /Zupa z rzepy próbnej/ }).click();
-    await expect(page.getByRole("list", { name: "O przepisie" })).toContainText(`${bookTitle}, s. 2`);
+    await expect(page.getByRole("list", { name: "O przepisie" })).toContainText(`${bookTitle}, s. 2 pliku`);
     await page.getByRole("button", { name: "Więcej porcji" }).click();
     await page.getByRole("button", { name: "Więcej porcji" }).click();
     await page.getByRole("button", { name: "Więcej porcji" }).click();
@@ -259,7 +280,8 @@ test("import z książki: oczekiwanie po 429, limit dobowy i wznowienie po odśw
   await page.getByRole("button", { name: "Odczytaj przepisy" }).click();
 
   await expect(page.getByText(/Trwa już odczyt innych fragmentów\. Spróbuję za chwilę\. Ponawiam za \d s\./)).toBeVisible();
-  await expect(page.getByText("Limit na dziś wykorzystany — wróć jutro, import wznowi się od porcji 2.")).toBeVisible({ timeout: 15_000 });
+  // The sliding daily window frees a fragment in an hour: the screen says so instead of "tomorrow".
+  await expect(page.getByText("Limit na dziś wykorzystany — wróć za 1 godz., import wznowi się od porcji 2.")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Porcja 2 z 2 · znaleziono 3 przepisy")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Porcja 2 z 2. Znaleziono 3 przepisy." })).toBeAttached();
   expect(firstCalls).toBe(2);
@@ -268,13 +290,13 @@ test("import z książki: oczekiwanie po 429, limit dobowy i wznowienie po odśw
 
   await test.step("Zapis tego, co już jest, nie kasuje postępu", async () => {
     await page.getByRole("button", { name: "Przejdź do podglądu" }).click();
-    await expect(page.getByText("Nie wszystkie porcje są odczytane.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Nie wszystkie porcje są odczytane", { exact: false })).toBeVisible();
     await page.getByRole("button", { name: "Dodaj 3 przepisy" }).click();
     await expect(page.getByRole("heading", { name: "Zapisano przepisy" })).toBeFocused();
     await expect(page.getByText("Dodano 3 przepisy z książki „Kuchnia próbna wznawiana”.")).toBeVisible();
-    await expect(page.getByText("Import tej książki nie jest skończony: wznowi się od porcji 2.", { exact: false })).toBeVisible();
-    await page.getByRole("button", { name: "Wróć do importu" }).click();
-    await expect(page.getByText("Limit na dziś wykorzystany — wróć jutro, import wznowi się od porcji 2.")).toBeVisible();
+    await expect(page.getByText("Import tej książki nie jest skończony: 1 porcja do odczytu (wznowi się od porcji 2)", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Wróć do odczytu" }).click();
+    await expect(page.getByText("Limit na dziś wykorzystany — wróć za 1 godz., import wznowi się od porcji 2.")).toBeVisible();
   });
 
   await test.step("Po odświeżeniu: ten sam plik, tylko brakująca porcja idzie do dostawcy", async () => {
@@ -282,11 +304,14 @@ test("import z książki: oczekiwanie po 429, limit dobowy i wznowienie po odśw
     const sent = countFragments(page);
     await page.reload();
     await expect(page.getByRole("heading", { name: "Dokończ import" })).toBeVisible();
-    await expect(page.getByText(/Przerwany import „Kuchnia próbna wznawiana”: 0 przepisów, wznowi się od porcji 2 z 2\./)).toBeVisible();
+    await expect(page.getByText(/Przerwany import „Kuchnia próbna wznawiana”: 0 przepisów do zapisania, 1 porcja do odczytu, wznowi się od porcji 2 z 2\./)).toBeVisible();
 
-    await fileInput(page).setInputFiles(pdfFile(Buffer.from("%PDF-1.4 inny"), "inny.pdf"));
+    // Another edition under the same file name: recognised by its text, never mixed in.
+    const otherEdition = await makePdf(browser, bookHtml.replace("Koniec książki próbnej.", "Koniec drugiego wydania."));
+    await fileInput(page).setInputFiles(pdfFile(otherEdition));
     await page.getByRole("button", { name: "Wczytaj plik i wznów" }).click();
-    await expect(page.getByText(/To inny plik niż w przerwanym imporcie/)).toBeVisible();
+    await expect(page.getByText("Ten plik albo zakres stron różni się od przerwanego importu („kuchnia-probna.pdf”).", { exact: false })).toBeVisible();
+    expect(sent).toEqual([]);
 
     await fileInput(page).setInputFiles(pdfFile(pdf));
     await page.getByRole("button", { name: "Wczytaj plik i wznów" }).click();
@@ -294,8 +319,8 @@ test("import z książki: oczekiwanie po 429, limit dobowy i wznowienie po odśw
     await expect(page.getByText("2 porcje do odczytu przez AI, już odczytane: 1")).toBeVisible();
     await page.getByRole("button", { name: "Wznów od porcji 2" }).click();
     await expect(page.getByRole("heading", { name: "Podgląd" })).toBeVisible();
-    // "Kompot testowy" comes back from the overlap: saved already, so it starts unchosen.
-    await expect(page.getByText("2 przepisy · 1 już w książce przepisów · zaznaczone: 1")).toBeVisible();
+    // "Kompot testowy" comes back from the overlap: saved already, so it is not offered again.
+    await expect(page.getByText("1 przepis · zaznaczone: 1")).toBeVisible();
     expect(sent).toEqual([{ firstPage: 6 }]);
 
     await page.getByRole("button", { name: "Dodaj 1 przepis" }).click();
@@ -347,25 +372,25 @@ test("import z książki: porcja z błędem dostawcy nie zatrzymuje importu i mo
   await page.getByRole("button", { name: "Wczytaj plik" }).click();
   await page.getByRole("button", { name: "Odczytaj przepisy" }).click();
   await expect(page.getByRole("heading", { name: "Odczyt zakończony" })).toBeVisible();
-  await expect(page.getByText("Odczytano 1 z 1 porcji · znaleziono 0 przepisów")).toBeVisible();
+  await expect(page.getByText("Odczytano 0 z 1 porcji · znaleziono 0 przepisów")).toBeVisible();
   const failure = page.locator(".import-errors");
   await expect(failure).toContainText("Nie odczytano 1 porcji:");
   await expect(failure).toContainText("s. 1–2 pliku: Nie udało się odczytać przepisów z tego fragmentu. Spróbuj ponownie później.");
-  await page.getByRole("button", { name: "Ponów nieodczytane" }).click();
+  await page.getByRole("button", { name: "Ponów 1 porcję" }).click();
   await expect.poll(() => sent.length).toBe(2);
   await expect(failure).toContainText("Nie odczytano 1 porcji:");
 });
 
-test("zapis importu ponad 1 MB idzie jednym zapytaniem i jedną transakcją", async ({ page, baseURL }) => {
+test("zapis importu ponad 1 MB idzie jednym zapytaniem, jedną transakcją i kilkoma zapytaniami wielowierszowymi", async ({ page, baseURL }) => {
   const householdId = await signUpWithHousehold(page);
   const book = "Duża książka próbna";
   // 300 made-up recipes with long steps: well over the 1 MB limit of a Server Action.
   const recipes = Array.from({ length: 300 }, (_, index) => ({
-    title: `Przepis próbny ${index + 1}`, servings: 4, prepMinutes: 30, sourcePage: index + 1,
+    title: `Przepis próbny ${index + 1}`, servings: 4, prepMinutes: 30, sourcePage: index + 1, sourcePageInFile: false,
     instructions: Array.from({ length: 20 }, (__, step) => `Krok ${step + 1}: wymieszaj składniki w misce i odstaw na chwilę.`).join("\n").repeat(3),
     ingredients: Array.from({ length: 8 }, (__, item) => ({ name: `składnik próbny ${item + 1}`, quantity: 100, unit: "g", note: null, shoppingName: null })),
   }));
-  const body = JSON.stringify({ householdId, requestKey: randomUUID(), book, recipes });
+  const body = JSON.stringify({ householdId, requestKey: randomUUID(), book, recipes, allowDuplicates: [] });
   const bytes = Buffer.byteLength(body);
   expect(bytes).toBeGreaterThan(1024 * 1024);
   const started = Date.now();
@@ -376,4 +401,63 @@ test("zapis importu ponad 1 MB idzie jednym zapytaniem i jedną transakcją", as
   console.log(`[zapis importu] ${recipes.length} przepisów, ${(bytes / 1024 / 1024).toFixed(2)} MB, ${took} ms`);
   await page.goto(`/przepisy?dom=${encodeURIComponent(householdId)}&ksiazka=${encodeURIComponent(book)}`);
   await expect(page.getByText(`Przepisy z książki „${book}”: 300`)).toBeVisible();
+});
+
+test("import z książki: zapis części po błędzie porcji zostawia porcję do ponowienia, także po odświeżeniu", async ({ page, browser }) => {
+  // Eight pages: the first fragment reads a recipe, the second (pages 6–8) makes the fake provider fail.
+  const html = bookHtml.replace("PRZEPIS: Sos kontrolny", "PRZEPIS: BŁĄD");
+  const pdf = await makePdf(browser, html);
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(`/przepisy/import?dom=${encodeURIComponent(householdId)}`);
+  await fileInput(page).setInputFiles(pdfFile(pdf, "z-bledem.pdf"));
+  await page.getByRole("button", { name: "Wczytaj plik" }).click();
+  await page.getByRole("button", { name: "Odczytaj przepisy" }).click();
+  await expect(page.getByText("Nie odczytano 1 porcji:")).toBeVisible();
+  await page.getByRole("button", { name: "Przejdź do podglądu" }).click();
+  await expect(page.getByText("1 porcja czeka na odczyt albo ponowienie", { exact: false })).toBeVisible();
+
+  // A corrected title survives a reload.
+  await page.getByLabel("Tytuł przepisu").first().fill("Zupa z rzepy, poprawiona");
+  await page.reload();
+  await expect(page.getByText(/1 porcja do odczytu/)).toBeVisible();
+  await page.getByRole("button", { name: "Pokaż znalezione przepisy" }).click();
+  await expect(page.getByLabel("Tytuł przepisu").first()).toHaveValue("Zupa z rzepy, poprawiona");
+
+  await page.getByRole("button", { name: "Dodaj 3 przepisy" }).click();
+  await expect(page.getByText("Import tej książki nie jest skończony: 1 porcja do odczytu", { exact: false })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Dokończ import" })).toBeVisible();
+  await expect(page.getByText(/0 przepisów do zapisania, 1 porcja do odczytu, wznowi się od porcji 2 z 2/)).toBeVisible();
+  const sent = countFragments(page);
+  await fileInput(page).setInputFiles(pdfFile(pdf, "z-bledem.pdf"));
+  await page.getByRole("button", { name: "Wczytaj plik i wznów" }).click();
+  await page.getByRole("button", { name: "Wznów od porcji 2" }).click();
+  await expect(page.getByRole("button", { name: "Ponów 1 porcję" })).toBeVisible();
+  expect(sent).toEqual([{ firstPage: 6 }]);
+});
+
+test("import z książki: „Przejdź do podglądu” czeka na porcje w toku zamiast je przerywać", async ({ page, browser }) => {
+  const pdf = await makePdf(browser, bookHtml);
+  const householdId = await signUpWithHousehold(page);
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  const sent = countFragments(page);
+  await page.route(`**${fragmentPath}`, async (route) => {
+    const firstPage = (route.request().postDataJSON() as { pages: { page: number }[] }).pages[0].page;
+    if (firstPage !== 1) await released;
+    await route.fulfill({ response: await route.fetch() });
+  });
+  await page.goto(`/przepisy/import?dom=${encodeURIComponent(householdId)}`);
+  await fileInput(page).setInputFiles(pdfFile(pdf));
+  await page.getByRole("button", { name: "Wczytaj plik" }).click();
+  await page.getByRole("button", { name: "Odczytaj przepisy" }).click();
+  await expect(page.getByText("Porcja 2 z 2 · znaleziono 3 przepisy")).toBeVisible();
+  await page.getByRole("button", { name: "Wstrzymaj" }).click();
+  await page.getByRole("button", { name: "Przejdź do podglądu" }).click();
+  await expect(page.getByText("Kończę 1 trwającą porcję, potem otworzę podgląd…")).toBeVisible();
+  release();
+  await expect(page.getByRole("heading", { name: "Podgląd" })).toBeVisible();
+  // The fragment already sent was finished, not aborted and sent again.
+  await expect(page.getByText("4 przepisy · zaznaczone: 4")).toBeVisible();
+  expect(sent.map(({ firstPage }) => firstPage).sort((a, b) => a - b)).toEqual([1, 6]);
 });

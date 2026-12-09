@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { formatRetryAfter } from "@/modules/ai/rate-limit";
 import { chunkCookbookPages, sourcePageInfo, type CookbookChunk } from "@/modules/kitchen/cookbook/chunks";
 import {
-  chunkPagesLabel, cookbookProgress, createCookbookQueue, matchedFragments, savedCookbookQueue, withoutCookbookRecipes, type CookbookQueue,
+  chunkPagesLabel, cookbookBookId, cookbookProgress, cookbookQueueRecipes, createCookbookQueue, markCookbookRecipesSaved,
+  matchedFragments, savedCookbookQueue, type CookbookImportedRecipe, type CookbookQueue,
 } from "@/modules/kitchen/cookbook/import-queue";
 import {
-  clearCookbookImport, cookbookImportStorageKey, loadCookbookImport, sameCookbookFile, storeCookbookImport,
-  type CookbookFileIdentity, type CookbookPageRange, type CookbookSavedImport,
+  clearCookbookImport, cookbookImportStorageKey, emptyCookbookEdits, loadCookbookEdits, loadCookbookImport, storeCookbookEdits,
+  storeCookbookImport, type CookbookImportEdits, type CookbookPageRange, type CookbookSavedImport,
 } from "@/modules/kitchen/cookbook/import-session";
 import { randomRequestKey } from "@/modules/kitchen/cookbook/import-preview";
 import { cookbookMaxPage, cookbookRateLimits } from "@/modules/kitchen/cookbook/limits";
@@ -18,7 +20,10 @@ import { CookbookPreview, type CookbookSaved } from "./cookbook-import-preview";
 import { plural } from "./recipe-text";
 import { useCookbookQueue, useSecondsLeft } from "./use-cookbook-queue";
 
-/** The file is read whole into the tab's memory (twice, briefly: PDF.js takes a copy). */
+/**
+ * The file is read whole into the tab's memory once (PDF.js then takes those bytes to its worker, without a
+ * copy). 200 MB is far above a text e-book (usually 2–50 MB); a richly illustrated one may come near it.
+ */
 export const cookbookFileMaxBytes = 200 * 1024 * 1024;
 const dailyFragments = cookbookRateLimits[0].max;
 
@@ -28,10 +33,16 @@ const useHydrated = () => useSyncExternalStore(subscribeNothing, () => true, () 
 const fragmentsLabel = (count: number) => `${count} ${plural(count, "porcja", "porcje", "porcji")}`;
 const recipesFoundLabel = (count: number) => `${count} ${plural(count, "przepis", "przepisy", "przepisów")}`;
 const pagesLabel = (count: number) => `${count} ${plural(count, "strona", "strony", "stron")}`;
+const runningLabel = (count: number) => `${count} ${plural(count, "trwającą porcję", "trwające porcje", "trwających porcji")}`;
+
+/** "wróć jutro" when the sliding daily window frees a fragment only in many hours, otherwise "wróć za 2 godz.". */
+const comeBack = (retryAfterMs: number) => (retryAfterMs > 6 * 60 * 60 * 1000 ? "wróć jutro" : `wróć ${formatRetryAfter(retryAfterMs)}`);
 
 /** The book's text, only in this tab's memory: never stored, sent to the server only fragment by fragment. */
 type Book = {
-  file: CookbookFileIdentity;
+  /** `cookbookBookId`: the same book and range after a reload. */
+  id: string;
+  fileName: string;
   range: CookbookPageRange;
   pages: PdfPageText[];
   chunks: CookbookChunk[];
@@ -41,14 +52,17 @@ type Book = {
   resumed: number;
 };
 
+/** What a save leaves to do: fragments to read (or retry) and recipes not saved yet. */
+type Left = { fragments: number; resumeAt: number; recipes: number };
+
 type Stage =
   | { name: "pick"; error?: string }
   | { name: "extracting"; done: number; total: number; fileName: string }
   | { name: "ready" }
   | { name: "reading" }
   | { name: "preview" }
-  /** `partial`: saved from an unfinished import, which goes on (`resumeAt`). */
-  | { name: "done"; saved: CookbookSaved; partial: { resumeAt: number } | null };
+  /** `left`: the import goes on (fragments to read, recipes not saved); `null` when it is over. */
+  | { name: "done"; saved: CookbookSaved; left: Left | null };
 
 function sessionStore(): Storage | null {
   try {
@@ -107,13 +121,18 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
   const storageKey = cookbookImportStorageKey(userId, householdId);
   const [stage, setStage] = useState<Stage>({ name: "pick" });
   const [saved, setSaved] = useState<CookbookSavedImport | null>(() => loadCookbookImport(sessionStore(), storageKey));
+  const [edits, setEdits] = useState<CookbookImportEdits>(() => (saved ? loadCookbookEdits(sessionStore(), storageKey) : emptyCookbookEdits));
   const [book, setBook] = useState<Book | null>(null);
-  const [title, setTitle] = useState(saved?.book ?? "");
+  const [title, setTitle] = useState(edits.book ?? saved?.book ?? "");
   const [requestKey, setRequestKey] = useState(() => saved?.requestKey ?? randomRequestKey());
   const [storageFull, setStorageFull] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  /** "Przejdź do podglądu" while fragments are still being read: the preview opens once they are in. */
+  const [previewWhenIdle, setPreviewWhenIdle] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const extraction = useRef<{ controller: AbortController; done: Promise<unknown> } | null>(null);
+  /** Bumped by every file read, so only the last one picked goes on after waiting for the one before. */
+  const readTurn = useRef(0);
 
   // Read by the queue's callbacks, which outlive a render.
   const meta = useRef({ book, title, requestKey });
@@ -121,21 +140,36 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
     meta.current = { book, title, requestKey };
   });
   const source = useCallback((page: number) => sourcePageInfo(page, meta.current.book?.pages ?? []), []);
+
+  const keep = useCallback((value: CookbookSavedImport) => {
+    setStorageFull(!storeCookbookImport(sessionStore(), storageKey, value));
+    setSaved(value);
+  }, [storageKey]);
+
   const persist = useCallback((queue: CookbookQueue) => {
     const current = meta.current.book;
     if (!current) return;
-    const value: CookbookSavedImport = {
-      version: 1,
-      file: current.file,
+    const progress = cookbookProgress(queue);
+    keep({
+      version: 2,
+      bookId: current.id,
+      fileName: current.fileName,
       range: current.range,
       book: meta.current.title,
       total: queue.jobs.length,
-      resumeAt: cookbookProgress(queue).current,
+      resumeAt: progress.current,
+      remaining: progress.remaining,
       requestKey: meta.current.requestKey,
       queue: savedCookbookQueue(queue),
-    };
-    setStorageFull(!storeCookbookImport(sessionStore(), storageKey, value));
-    setSaved(value);
+    });
+  }, [keep]);
+
+  const changeEdits = useCallback((change: (current: CookbookImportEdits) => CookbookImportEdits) => {
+    setEdits((current) => {
+      const next = change(current);
+      storeCookbookEdits(sessionStore(), storageKey, next);
+      return next;
+    });
   }, [storageKey]);
 
   const { queue, start, resume, cancel, clear, update } = useCookbookQueue({ householdId, source, persist });
@@ -149,28 +183,40 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
   // Leaving the page ends the extraction; its own cleanup ends the PDF.js worker.
   useEffect(() => () => extraction.current?.controller.abort(), []);
 
-  // The whole book read (or every fragment tried): on to the preview, unless some failed and may be retried.
+  // The whole book read: on to the preview, unless some fragment failed and may be retried.
   const finishedClean = stage.name === "reading" && progress?.complete && progress.failed.length === 0 && !queue?.pause;
+  // Or the person asked for the preview and the fragments already sent are in.
+  const idleForPreview = stage.name === "reading" && previewWhenIdle && progress?.running === 0;
   useEffect(() => {
-    if (finishedClean) setStage({ name: "preview" });
-  }, [finishedClean]);
+    if (!finishedClean && !idleForPreview) return;
+    setPreviewWhenIdle(false);
+    setStage({ name: "preview" });
+  }, [finishedClean, idleForPreview]);
 
-  // One announcement per fragment, not per page or per second.
+  // One announcement per fragment and per pause, not per page or per second.
   const finished = progress?.finished ?? 0;
+  const pauseKind = queue?.pause?.kind ?? null;
   useEffect(() => {
-    if (stage.name !== "reading" || !progress) return;
-    setAnnouncement(`Porcja ${Math.min(progress.current, progress.total)} z ${progress.total}. Znaleziono ${recipesFoundLabel(progress.recipes)}.`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- announce when a fragment finishes
-  }, [finished, stage.name]);
+    if (stage.name !== "reading" || !progress || !queue) return;
+    const at = Math.min(progress.current, progress.total);
+    const { pause } = queue;
+    const reason = pause?.kind === "daily" ? ` Limit na dziś wykorzystany, import wznowi się od porcji ${at}.`
+      : pause?.kind === "wait" ? ` ${pause.error}`
+      : pause?.kind === "stopped" ? ` ${pause.error}` : "";
+    setAnnouncement(`Porcja ${at} z ${progress.total}. Znaleziono ${recipesFoundLabel(progress.recipes)}.${reason}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- announce when a fragment finishes or the pause changes
+  }, [finished, pauseKind, stage.name]);
 
   function startOver() {
     extraction.current?.controller.abort();
     clear();
     clearCookbookImport(sessionStore(), storageKey);
     setSaved(null);
+    setEdits(emptyCookbookEdits);
     setBook(null);
     setTitle("");
     setRequestKey(randomRequestKey());
+    setPreviewWhenIdle(false);
     setStage({ name: "pick" });
   }
 
@@ -179,15 +225,12 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
       setStage({ name: "pick", error: `Plik ma ${megabytes(file.size)}. Import czyta pliki do ${megabytes(cookbookFileMaxBytes)}: wybierz zakres stron w mniejszym pliku albo podziel go.` });
       return;
     }
-    const identity = { name: file.name, size: file.size };
-    if (saved && !sameCookbookFile(saved.file, identity)) {
-      setStage({ name: "pick", error: `To inny plik niż w przerwanym imporcie („${saved.file.name}”). Wybierz ten sam plik albo zacznij od nowa.` });
-      return;
-    }
+    const turn = (readTurn.current += 1);
     // One extraction at a time: the previous one must finish its cleanup before PDF.js opens another file.
     const previous = extraction.current;
     previous?.controller.abort();
     await previous?.done.catch(() => {});
+    if (turn !== readTurn.current) return; // Another file was picked meanwhile.
 
     const controller = new AbortController();
     setStage({ name: "extracting", done: 0, total: 0, fileName: file.name });
@@ -196,12 +239,15 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
     const done = (async () => {
       const pdf = await import("@/modules/kitchen/cookbook/pdf-browser");
       try {
+        // Handed over: PDF.js moves these bytes to its worker without a copy.
         const bytes = new Uint8Array(await file.arrayBuffer());
         return await pdf.extractPdfText(bytes, {
           from: range.from ?? undefined,
           to: range.to ?? undefined,
           signal: controller.signal,
+          transfer: true,
           onPage: (pageDone, total) => {
+            if (controller.signal.aborted) return;
             setStage({ name: "extracting", done: pageDone, total, fileName: file.name });
             if (pageDone === total || pageDone - lastAnnounced >= Math.max(10, Math.ceil(total / 10))) {
               lastAnnounced = pageDone;
@@ -225,6 +271,8 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
     } finally {
       if (extraction.current?.done === done) extraction.current = null;
     }
+    // Cancelled while PDF.js was cleaning up after the last page: the person asked for no result.
+    if (controller.signal.aborted) return;
     if (text.textless) {
       // A scan: nothing goes to the server.
       setStage({ name: "pick", error: pdfTextlessMessage });
@@ -235,9 +283,17 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
       setStage({ name: "pick", error: "W wybranych stronach nie ma tekstu. Zmień zakres stron." });
       return;
     }
-    const resumedQueue = saved ? createCookbookQueue(chunks, saved.queue) : null;
-    const resumed = resumedQueue ? matchedFragments(resumedQueue) : 0;
-    setBook({ file: identity, range, pages: text.pages, chunks, pagesWithoutText: text.pagesWithoutText, printedPageNumbers: text.printedPageNumbers, resumed });
+    const id = cookbookBookId(text.pages, range);
+    if (saved && saved.bookId !== id) {
+      // Another book, another edition or another range: never mixed with the interrupted import, which stays.
+      setStage({
+        name: "pick",
+        error: `Ten plik albo zakres stron różni się od przerwanego importu („${saved.fileName}”). Wybierz ten sam plik albo zacznij od nowa.`,
+      });
+      return;
+    }
+    const resumed = saved ? matchedFragments(createCookbookQueue(chunks, saved.queue)) : 0;
+    setBook({ id, fileName: file.name, range, pages: text.pages, chunks, pagesWithoutText: text.pagesWithoutText, printedPageNumbers: text.printedPageNumbers, resumed });
     if (!saved) setTitle(text.title ?? titleFromFileName(file.name));
     setStage({ name: "ready" });
   }
@@ -248,73 +304,107 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
     setStage({ name: "reading" });
   }
 
+  /** Stops sending new fragments; those already sent are paid for, so the preview waits for them. */
   function showPreview() {
-    // The preview shows what is read now: reads still running are stopped and stay to read.
-    if (queue) cancel({ abort: true });
-    setStage({ name: "preview" });
-  }
-
-  /**
-   * After a save. A finished import is over: its progress is dropped. An unfinished one (stopped at the
-   * daily limit, paused) keeps its progress without the recipes just saved, and gets a new request
-   * key, so the next save of the same import is not taken for a repeat of this one.
-   */
-  function afterSave(result: CookbookSaved, keys: ReadonlySet<string>, partial: boolean) {
-    if (!partial) {
-      clear();
-      clearCookbookImport(sessionStore(), storageKey);
-      setSaved(null);
-      setStage({ name: "done", saved: result, partial: null });
+    if (!queue) {
+      setStage({ name: "preview" });
       return;
     }
+    cancel();
+    setPreviewWhenIdle(true);
+  }
+
+  const recipes = useMemo(
+    () => (queue ? cookbookQueueRecipes(queue) : saved ? cookbookQueueRecipes(saved.queue) : []),
+    [queue, saved],
+  );
+  const warnings = queue?.warnings ?? saved?.queue.warnings ?? [];
+  // Fragments not read yet (failed ones included): in this tab's queue, or (before the file is picked again) in the kept progress.
+  const left: Left = queue && progress
+    ? { fragments: progress.remaining, resumeAt: progress.current, recipes: recipes.length }
+    : { fragments: saved?.remaining ?? 0, resumeAt: saved?.resumeAt ?? 1, recipes: recipes.length };
+
+  /**
+   * After a save. The saved recipes leave the progress (also their copies that later fragments bring
+   * back), the request key changes. The import is over only when nothing is left: no fragment to read
+   * or retry, no recipe not saved. Otherwise it waits for the person: go on, or end it.
+   */
+  function afterSave(result: CookbookSaved, savedRecipes: readonly CookbookImportedRecipe[]) {
     const nextKey = randomRequestKey();
     setRequestKey(nextKey);
     meta.current = { ...meta.current, requestKey: nextKey };
-    let resumeAt = saved?.resumeAt ?? 1;
+    changeEdits((current) => ({ ...current, pending: null }));
+    let after: { fragments: number; resumeAt: number; recipes: number };
     if (queue) {
-      update((current) => ({ ...current, recipes: withoutCookbookRecipes(current.recipes, keys) }));
-      resumeAt = cookbookProgress(queue).current;
+      const next = markCookbookRecipesSaved(queue, savedRecipes);
+      update((current) => markCookbookRecipesSaved(current, savedRecipes));
+      const nextProgress = cookbookProgress(next);
+      after = { fragments: nextProgress.remaining, resumeAt: nextProgress.current, recipes: cookbookQueueRecipes(next).length };
     } else if (saved) {
-      const value = { ...saved, book: title, requestKey: nextKey, queue: { ...saved.queue, recipes: withoutCookbookRecipes(saved.queue.recipes, keys) } };
-      setStorageFull(!storeCookbookImport(sessionStore(), storageKey, value));
-      setSaved(value);
-    }
-    setStage({ name: "done", saved: result, partial: { resumeAt } });
-  }
-
-  function backToImport() {
-    if (queue) {
-      // Back to the pause it was saved from ("Spróbuj teraz", "Wznów"), not straight into another paid read.
-      setStage({ name: "reading" });
+      const nextQueue = { ...saved.queue, saved: markCookbookRecipesSaved({ ...createCookbookQueue([], saved.queue) }, savedRecipes).saved };
+      keep({ ...saved, book: title, requestKey: nextKey, queue: nextQueue });
+      after = { fragments: saved.remaining, resumeAt: saved.resumeAt, recipes: cookbookQueueRecipes(nextQueue).length };
     } else {
-      setStage({ name: "pick" });
+      after = { fragments: 0, resumeAt: 1, recipes: 0 };
     }
+    if (after.fragments === 0 && after.recipes === 0) {
+      finish();
+      setStage({ name: "done", saved: result, left: null });
+      return;
+    }
+    setStage({ name: "done", saved: result, left: after });
   }
 
-  const recipes = queue?.recipes ?? saved?.queue.recipes ?? [];
-  const warnings = queue?.warnings ?? saved?.queue.warnings ?? [];
-  const skipped = useMemo(() => (queue ? cookbookProgress(queue).skipped.map(({ error }) => error ?? "") : saved?.queue.skipped.map(({ error }) => error) ?? []), [queue, saved]);
+  /** Ends the import: nothing is kept in the tab. */
+  function finish() {
+    clear();
+    clearCookbookImport(sessionStore(), storageKey);
+    setSaved(null);
+    setEdits(emptyCookbookEdits);
+  }
 
-  // Fragments are left to read: in this tab's queue, or (before the file is picked again) in the kept progress.
-  const unfinished = queue ? !cookbookProgress(queue).complete : saved !== null && saved.resumeAt <= saved.total;
+  function backToReading() {
+    // Back to the pause ("Wznów", "Spróbuj teraz", "Ponów N porcji"): never straight into another paid read.
+    setStage(queue ? { name: "reading" } : { name: "pick" });
+  }
 
   let content: ReactNode;
   if (stage.name === "done") {
     content = (
-      <ImportDone saved={stage.saved} partial={stage.partial} headingRef={headingRef} importHref={importHref} recipesHref={recipesHref}
-        onBack={backToImport} />
+      <ImportDone saved={stage.saved} left={stage.left} headingRef={headingRef} importHref={importHref} recipesHref={recipesHref}
+        onReading={backToReading} onPreview={() => setStage({ name: "preview" })}
+        onFinish={() => {
+          finish();
+          setStage({ name: "done", saved: stage.saved, left: null });
+        }} />
     );
   } else if (stage.name === "preview") {
     content = (
-      <CookbookPreview householdId={householdId} recipes={recipes} warnings={warnings} skipped={skipped}
-        title={title} onTitle={setTitle} requestKey={requestKey} headingRef={headingRef}
-        partial={unfinished}
-        onBack={queue && !cookbookProgress(queue).complete ? () => { resume(); setStage({ name: "reading" }); } : null}
-        onSaved={(result, keys) => afterSave(result, keys, unfinished)} />
+      <CookbookPreview householdId={householdId} recipes={recipes} warnings={warnings}
+        title={title} onTitle={(value) => {
+          setTitle(value);
+          changeEdits((current) => ({ ...current, book: value }));
+        }}
+        titles={edits.titles} onTitleChange={(key, value) => changeEdits((current) => ({ ...current, titles: { ...current.titles, [key]: value } }))}
+        pending={edits.pending} onPending={(pending) => changeEdits((current) => ({ ...current, pending }))}
+        requestKey={requestKey} onKeyReused={() => {
+          const nextKey = randomRequestKey();
+          setRequestKey(nextKey);
+          meta.current = { ...meta.current, requestKey: nextKey };
+          if (saved) keep({ ...saved, requestKey: nextKey });
+        }}
+        headingRef={headingRef}
+        left={left.fragments}
+        onBack={left.fragments > 0 ? backToReading : null}
+        onSaved={afterSave} />
     );
   } else if (stage.name === "reading" && queue && progress && book) {
     content = (
-      <ReadingProgress queue={queue} headingRef={headingRef} onCancel={() => cancel()} onResume={resume} onPreview={showPreview} />
+      <ReadingProgress queue={queue} headingRef={headingRef} waitingForPreview={previewWhenIdle}
+        onCancel={() => cancel()} onResume={(retryFailed) => {
+          setPreviewWhenIdle(false);
+          resume(retryFailed);
+        }} onPreview={showPreview} />
     );
   } else if (stage.name === "ready" && book) {
     content = (
@@ -332,6 +422,7 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
         </p>
         <div className="import-actions">
           <button type="button" className="secondary" onClick={() => {
+            readTurn.current += 1;
             extraction.current?.controller.abort();
             setStage({ name: "pick" });
           }}>Anuluj</button>
@@ -340,7 +431,7 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
     );
   } else {
     content = (
-      <PickFile error={stage.name === "pick" ? stage.error : undefined} saved={saved} headingRef={headingRef}
+      <PickFile error={stage.name === "pick" ? stage.error : undefined} saved={saved} recipes={recipes.length} headingRef={headingRef}
         onFile={readFile} onStartOver={startOver} onPreview={() => setStage({ name: "preview" })} />
     );
   }
@@ -350,7 +441,8 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       {storageFull && stage.name !== "done" && (
         <p className="cookbook-note" role="note">
-          Ta karta nie może zapamiętać postępu (brak miejsca w przeglądarce). Import działa, ale po odświeżeniu strony zacznie się od początku.
+          Ta karta nie może zapamiętać ostatniego postępu (brak miejsca w przeglądarce). Import działa, ale po odświeżeniu strony wróci do
+          ostatniego zapamiętanego stanu.
         </p>
       )}
       {content}
@@ -367,9 +459,10 @@ function ProgressBar({ value, max, label }: { value: number; max: number; label:
   );
 }
 
-function PickFile({ error, saved, headingRef, onFile, onStartOver, onPreview }: {
+function PickFile({ error, saved, recipes, headingRef, onFile, onStartOver, onPreview }: {
   error?: string;
   saved: CookbookSavedImport | null;
+  recipes: number;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   onFile: (file: File, range: CookbookPageRange) => void;
   onStartOver: () => void;
@@ -403,15 +496,17 @@ function PickFile({ error, saved, headingRef, onFile, onStartOver, onPreview }: 
       {saved ? (
         <div className="cookbook-resume">
           <p>
-            Przerwany import „<strong>{saved.book || saved.file.name}</strong>”: {recipesFoundLabel(saved.queue.recipes.length)}
-            {saved.resumeAt <= saved.total ? <>, wznowi się od porcji {resumeAt} z {saved.total}</> : <>, wszystkie porcje odczytane</>}.
+            Przerwany import „<strong>{saved.book || saved.fileName}</strong>”: {recipesFoundLabel(recipes)} do zapisania
+            {saved.remaining > 0
+              ? <>, {fragmentsLabel(saved.remaining)} do odczytu, wznowi się od porcji {resumeAt} z {saved.total}</>
+              : <>, wszystkie porcje odczytane</>}.
           </p>
           <p className="cookbook-lead">
-            Wybierz ten sam plik („{saved.file.name}”). Tekst książki nie jest zapamiętywany, więc przeglądarka przeczyta go jeszcze raz,
-            a odczytane porcje nie pójdą drugi raz do dostawcy AI.
+            Wybierz ten sam plik („{saved.fileName}”){saved.range.from || saved.range.to ? " — z tym samym zakresem stron" : ""}. Tekst książki
+            nie jest zapamiętywany, więc przeglądarka przeczyta go jeszcze raz, a odczytane porcje nie pójdą drugi raz do dostawcy AI.
           </p>
           <div className="import-actions">
-            {saved.queue.recipes.length > 0 && <button type="button" className="secondary" onClick={onPreview}>Pokaż znalezione przepisy</button>}
+            {recipes > 0 && <button type="button" className="secondary" onClick={onPreview}>Pokaż znalezione przepisy</button>}
             <button type="button" className="quiet" onClick={onStartOver}>Zacznij od nowa</button>
           </div>
         </div>
@@ -457,11 +552,9 @@ function ReadyToRead({ book, title, onTitle, headingRef, saved, onStart, onOther
   onOther: () => void;
 }) {
   const [titleError, setTitleError] = useState(false);
-  const total = book.chunks.length;
+  const queue = useMemo(() => createCookbookQueue(book.chunks, saved?.queue), [book.chunks, saved]);
+  const progress = cookbookProgress(queue);
   const pagesWithText = book.pages.length - book.pagesWithoutText;
-  const toRead = total - book.resumed;
-  const queue = useMemo(() => (saved ? createCookbookQueue(book.chunks, saved.queue) : null), [book.chunks, saved]);
-  const resumeAt = queue ? cookbookProgress(queue).current : 1;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -489,13 +582,10 @@ function ReadyToRead({ book, title, onTitle, headingRef, saved, onStart, onOther
         : <p id="cookbook-title-hint" className="cookbook-hint">Przy przepisach będzie „{title.trim() || "Tytuł"}, s. 12”.</p>}
       <ul className="cookbook-facts">
         <li><strong>{pagesLabel(book.pages.length)}</strong> w pliku{book.range.from || book.range.to ? " (wybrany zakres)" : ""}, {pagesWithText} z tekstem</li>
-        <li><strong>{fragmentsLabel(total)}</strong> do odczytu przez AI{book.resumed > 0 && <>, już odczytane: {book.resumed}</>}</li>
+        <li><strong>{fragmentsLabel(progress.total)}</strong> do odczytu przez AI{book.resumed > 0 && <>, już odczytane: {book.resumed}</>}</li>
         {!book.printedPageNumbers && <li>Plik nie ma numerów stron z książki: przepisy dostaną numer strony pliku („s. 12 pliku”).</li>}
       </ul>
-      {saved && book.resumed === 0 && saved.queue.done.length > 0 && (
-        <p className="cookbook-note" role="note">Żadna porcja nie pasuje do przerwanego importu: to inny plik albo inny zakres stron. Import zacznie się od początku.</p>
-      )}
-      {toRead > dailyFragments && (
+      {progress.remaining > dailyFragments && (
         <p className="cookbook-note" role="note">
           Dziennie można odczytać {dailyFragments} porcji. Ta książka ma ich więcej: import zatrzyma się po limicie, a następnego dnia
           wznowisz go w tej karcie od miejsca, w którym skończył.
@@ -503,16 +593,17 @@ function ReadyToRead({ book, title, onTitle, headingRef, saved, onStart, onOther
       )}
       <p className="cookbook-hint">Każda porcja to jedno zapytanie do dostawcy AI. Odczyt typowej porcji trwa do minuty.</p>
       <div className="import-actions">
-        <button className="primary">{book.resumed > 0 ? `Wznów od porcji ${resumeAt}` : "Odczytaj przepisy"}</button>
+        <button className="primary">{book.resumed > 0 ? `Wznów od porcji ${progress.current}` : "Odczytaj przepisy"}</button>
         <button type="button" className="secondary" onClick={onOther}>Wybierz inny plik</button>
       </div>
     </form>
   );
 }
 
-function ReadingProgress({ queue, headingRef, onCancel, onResume, onPreview }: {
+function ReadingProgress({ queue, headingRef, waitingForPreview, onCancel, onResume, onPreview }: {
   queue: CookbookQueue;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
+  waitingForPreview: boolean;
   onCancel: () => void;
   onResume: (retryFailed?: boolean) => void;
   onPreview: () => void;
@@ -528,21 +619,24 @@ function ReadingProgress({ queue, headingRef, onCancel, onResume, onPreview }: {
       <h2 id="cookbook-reading-heading" ref={headingRef} tabIndex={-1}>{ended ? "Odczyt zakończony" : "Odczytuję przepisy"}</h2>
       <ProgressBar value={progress.finished} max={progress.total} label="Postęp odczytu przepisów" />
       <p className="cookbook-progress-text">
-        {ended ? <>Odczytano {progress.finished} z {progress.total} porcji</> : <>Porcja {at} z {progress.total}</>}
+        {ended ? <>Odczytano {progress.total - progress.remaining} z {progress.total} porcji</> : <>Porcja {at} z {progress.total}</>}
         {" · "}znaleziono {recipesFoundLabel(progress.recipes)}
       </p>
 
+      {waitingForPreview && progress.running > 0 && (
+        <p className="cookbook-note" role="status">Kończę {runningLabel(progress.running)}, potem otworzę podgląd…</p>
+      )}
       {pause?.kind === "wait" && (
         <p className="cookbook-note" role="note">{pause.error} Ponawiam za {secondsLeft} s.</p>
       )}
       {pause?.kind === "daily" && (
         <div className="cookbook-note" role="note">
-          <p><strong>Limit na dziś wykorzystany — wróć jutro, import wznowi się od porcji {at}.</strong></p>
-          <p>{pause.error} Postęp zostaje w tej karcie, także po odświeżeniu strony. Znalezione przepisy możesz już zapisać.</p>
+          <p><strong>Limit na dziś wykorzystany — {comeBack(pause.retryAfterMs)}, import wznowi się od porcji {at}.</strong></p>
+          <p>Postęp zostaje w tej karcie, także po odświeżeniu strony. Znalezione przepisy możesz już zapisać.</p>
         </div>
       )}
       {pause?.kind === "stopped" && <div role="alert" className="import-errors"><p>{pause.error}</p></div>}
-      {pause?.kind === "cancelled" && !ended && <p className="cookbook-note" role="note">Wstrzymano odczyt. Import wznowi się od porcji {at}.</p>}
+      {pause?.kind === "cancelled" && !ended && !waitingForPreview && <p className="cookbook-note" role="note">Wstrzymano odczyt. Import wznowi się od porcji {at}.</p>}
 
       {progress.failed.length > 0 && (
         <div className="import-errors" role={ended ? "alert" : undefined}>
@@ -550,19 +644,20 @@ function ReadingProgress({ queue, headingRef, onCancel, onResume, onPreview }: {
           <ul>{progress.failed.map((job) => <li key={job.id}>{chunkPagesLabel(job.chunk)}: {job.error}</li>)}</ul>
         </div>
       )}
-      {progress.skipped.length > 0 && (
-        <ul className="cookbook-skipped">{progress.skipped.map((job) => <li key={job.id}>{job.error}</li>)}</ul>
-      )}
 
       <div className="import-actions">
         {!ended && !pause && <button type="button" className="secondary" onClick={onCancel}>Wstrzymaj</button>}
-        {!ended && pause && pause.kind !== "wait" && (
+        {!ended && pause && pause.kind !== "wait" && !waitingForPreview && (
           <button type="button" className={pause.kind === "daily" ? "secondary" : "primary"} onClick={() => onResume()}>
             {pause.kind === "daily" ? "Spróbuj teraz" : "Wznów"}
           </button>
         )}
-        {ended && progress.failed.length > 0 && <button type="button" className="primary" onClick={() => onResume(true)}>Ponów nieodczytane</button>}
-        {progress.recipes > 0 && (pause || ended) && (
+        {ended && progress.failed.length > 0 && (
+          <button type="button" className="primary" onClick={() => onResume(true)}>
+            Ponów {progress.failed.length} {plural(progress.failed.length, "porcję", "porcje", "porcji")}
+          </button>
+        )}
+        {progress.recipes > 0 && (pause || ended) && !waitingForPreview && (
           <button type="button" className={ended ? "secondary" : "quiet"} onClick={onPreview}>Przejdź do podglądu</button>
         )}
       </div>
@@ -570,32 +665,39 @@ function ReadingProgress({ queue, headingRef, onCancel, onResume, onPreview }: {
   );
 }
 
-function ImportDone({ saved, partial, headingRef, importHref, recipesHref, onBack }: {
+function ImportDone({ saved, left, headingRef, importHref, recipesHref, onReading, onPreview, onFinish }: {
   saved: CookbookSaved;
-  partial: { resumeAt: number } | null;
+  left: Left | null;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   importHref: string;
   recipesHref: string;
-  onBack: () => void;
+  onReading: () => void;
+  onPreview: () => void;
+  onFinish: () => void;
 }) {
   const bookHref = `${recipesHref}${recipesHref.includes("?") ? "&" : "?"}ksiazka=${encodeURIComponent(saved.book)}`;
   const added = `${saved.created} ${plural(saved.created, "przepis", "przepisy", "przepisów")}`;
   return (
     <section className="form-panel import-done cookbook-done" aria-labelledby="cookbook-done-heading">
       <span className="recipe-empty-icon" aria-hidden="true"><StrokeIcon size={24}><path d="m5 12.5 4.5 4.5L19 7.5" /></StrokeIcon></span>
-      <h2 id="cookbook-done-heading" ref={headingRef} tabIndex={-1}>{partial ? "Zapisano przepisy" : "Import zakończony"}</h2>
+      <h2 id="cookbook-done-heading" ref={headingRef} tabIndex={-1}>{left ? "Zapisano przepisy" : "Import zakończony"}</h2>
       <p role="status" className="form-notice">
-        {saved.replayed ? `Ten import był już zapisany: dodano ${added} z książki „${saved.book}”.` : `Dodano ${added} z książki „${saved.book}”.`}
+        {saved.replayed ? `Ten zapis już doszedł wcześniej: dodano ${added} z książki „${saved.book}”.` : `Dodano ${added} z książki „${saved.book}”.`}
       </p>
-      {partial && (
+      {left && (
         <p className="cookbook-hint">
-          Import tej książki nie jest skończony: wznowi się od porcji {partial.resumeAt}. Zapisanych przepisów nie będzie już w podglądzie.
+          Import tej książki nie jest skończony:
+          {left.fragments > 0 && <> {fragmentsLabel(left.fragments)} do odczytu (wznowi się od porcji {left.resumeAt})</>}
+          {left.fragments > 0 && left.recipes > 0 && ","}
+          {left.recipes > 0 && <> {recipesFoundLabel(left.recipes)} nie zapisano</>}. Zapisanych przepisów nie będzie już w podglądzie.
         </p>
       )}
       <div className="import-actions">
         <a className="primary" href={bookHref}>Pokaż przepisy z tej książki</a>
-        {partial
-          ? <button type="button" className="secondary" onClick={onBack}>Wróć do importu</button>
+        {left && left.fragments > 0 && <button type="button" className="secondary" onClick={onReading}>Wróć do odczytu</button>}
+        {left && left.recipes > 0 && <button type="button" className="secondary" onClick={onPreview}>Wróć do podglądu</button>}
+        {left
+          ? <button type="button" className="quiet" onClick={onFinish}>Zakończ import</button>
           : <a className="secondary" href={importHref}>Importuj kolejną książkę</a>}
       </div>
     </section>
