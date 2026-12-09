@@ -1,4 +1,4 @@
-import type { ReceiptExtractor } from "./extractor";
+import type { ReceiptExtractor } from "../../src/modules/budget/receipt/extractor";
 
 /** Tests only: returns the given provider answer without any network call. Not selectable from env. */
 export function createFakeExtractor(raw: unknown): ReceiptExtractor & { calls: number } {

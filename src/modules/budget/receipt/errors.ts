@@ -1,5 +1,4 @@
 export type ReceiptErrorCode =
-  | "disabled"
   | "empty_file"
   | "too_large"
   | "unsupported_type"
@@ -24,4 +23,8 @@ export class ReceiptError extends Error {
     super(message);
     this.name = "ReceiptError";
   }
+}
+
+export function receiptTimeoutError() {
+  return new ReceiptError("timeout", "Odczyt paragonu trwał za długo. Wpisz dane ręcznie.", "request timed out");
 }

@@ -1,5 +1,6 @@
+import { z } from "zod";
 import { parseProviderJson, receiptOutputSchema } from "./draft";
-import { ReceiptError } from "./errors";
+import { ReceiptError, receiptTimeoutError } from "./errors";
 import { dataUrl, type ExtractionResult, type ReceiptExtractor } from "./extractor";
 import { receiptRequestTimeoutMs, type CheckedReceiptFile } from "./limits";
 import { receiptSystemPrompt, receiptUserPrompt } from "./prompt";
@@ -16,10 +17,15 @@ type Options = {
   fetch?: typeof fetch;
 };
 
-type ChatCompletion = {
-  choices?: { finish_reason?: string | null; message?: { content?: string | null; refusal?: string | null } }[];
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
-};
+const chatCompletionSchema = z.object({
+  choices: z.array(z.object({
+    finish_reason: z.string().nullish(),
+    message: z.object({ content: z.string().nullish(), refusal: z.string().nullish() }).nullish(),
+  })).min(1),
+  usage: z.object({ prompt_tokens: z.number().optional(), completion_tokens: z.number().optional() }).nullish(),
+});
+
+export const receiptMaxOutputTokens = 2048;
 
 function filePart(file: CheckedReceiptFile, openRouter: boolean) {
   if (file.mediaType !== "application/pdf") {
@@ -39,6 +45,7 @@ export function createOpenAiCompatibleExtractor(options: Options): ReceiptExtrac
   const openRouter = options.openRouter ?? false;
   const doFetch = options.fetch ?? fetch;
   const endpoint = `${options.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  const timeoutMs = options.timeoutMs ?? receiptRequestTimeoutMs;
 
   return {
     provider: openRouter ? "openrouter" : "openai-compatible",
@@ -46,6 +53,9 @@ export function createOpenAiCompatibleExtractor(options: Options): ReceiptExtrac
     async extract(file): Promise<ExtractionResult> {
       const body: Record<string, unknown> = {
         model: options.model,
+        // The draft is a few dozen tokens; the margin covers models that count reasoning in this limit.
+        // `max_tokens` is accepted by OpenRouter and Ollama (`max_completion_tokens` only by OpenRouter).
+        max_tokens: receiptMaxOutputTokens,
         messages: [
           { role: "system", content: receiptSystemPrompt },
           { role: "user", content: [{ type: "text", text: receiptUserPrompt }, filePart(file, openRouter)] },
@@ -64,37 +74,34 @@ export function createOpenAiCompatibleExtractor(options: Options): ReceiptExtrac
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (options.apiKey) headers.Authorization = `Bearer ${options.apiKey}`;
 
-      let response: Response;
+      // One deadline for the request and for reading the body.
+      const deadline = AbortSignal.timeout(timeoutMs);
+      let payload: unknown;
       try {
-        response = await doFetch(endpoint, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(options.timeoutMs ?? receiptRequestTimeoutMs),
-        });
+        const response = await doFetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: deadline });
+        if (!response.ok) throw new ReceiptError("provider", undefined, `HTTP ${response.status}`);
+        payload = await response.json();
       } catch (error) {
-        const name = error instanceof Error ? error.name : "unknown";
-        if (name === "TimeoutError" || name === "AbortError") {
-          throw new ReceiptError("timeout", "Odczyt paragonu trwał za długo. Wpisz dane ręcznie.", "request timed out");
-        }
-        throw new ReceiptError("provider", undefined, `network error (${name})`);
+        if (deadline.aborted) throw receiptTimeoutError();
+        if (error instanceof ReceiptError) throw error;
+        if (error instanceof SyntaxError) throw new ReceiptError("invalid_response", undefined, "response body is not JSON");
+        throw new ReceiptError("provider", undefined, `network error (${error instanceof Error ? error.name : "unknown"})`);
       }
-      if (!response.ok) throw new ReceiptError("provider", undefined, `HTTP ${response.status}`);
 
-      let completion: ChatCompletion;
-      try {
-        completion = (await response.json()) as ChatCompletion;
-      } catch {
-        throw new ReceiptError("invalid_response", undefined, "response body is not JSON");
+      const completion = chatCompletionSchema.safeParse(payload);
+      if (!completion.success) throw new ReceiptError("invalid_response", undefined, "unexpected response shape");
+      const [choice] = completion.data.choices;
+      // https://openrouter.ai/docs/api_reference/overview#finish-reason
+      if (choice.message?.refusal || choice.finish_reason === "content_filter") {
+        throw new ReceiptError("refused", undefined, "model refused");
       }
-      const choice = completion.choices?.[0];
-      if (choice?.message?.refusal) throw new ReceiptError("refused", undefined, "model refused");
-      if (choice?.finish_reason === "length") throw new ReceiptError("invalid_response", undefined, "output truncated");
-      const content = choice?.message?.content;
+      if (choice.finish_reason === "error") throw new ReceiptError("provider", undefined, "finish_reason error");
+      if (choice.finish_reason === "length") throw new ReceiptError("invalid_response", undefined, "output truncated");
+      const content = choice.message?.content;
       if (typeof content !== "string") throw new ReceiptError("invalid_response", undefined, "no message content");
 
-      const usage = completion.usage
-        ? { inputTokens: completion.usage.prompt_tokens ?? null, outputTokens: completion.usage.completion_tokens ?? null }
+      const usage = completion.data.usage
+        ? { inputTokens: completion.data.usage.prompt_tokens ?? null, outputTokens: completion.data.usage.completion_tokens ?? null }
         : null;
       return { raw: parseProviderJson(content), usage };
     },

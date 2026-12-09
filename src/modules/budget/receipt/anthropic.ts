@@ -1,18 +1,20 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { parseProviderJson, receiptOutputSchema } from "./draft";
-import { ReceiptError } from "./errors";
+import { ReceiptError, receiptTimeoutError } from "./errors";
 import { base64, type ExtractionResult, type ReceiptExtractor } from "./extractor";
 import { receiptRequestTimeoutMs, type CheckedReceiptFile } from "./limits";
 import { receiptSystemPrompt, receiptUserPrompt } from "./prompt";
 
-export const defaultAnthropicModel = "claude-opus-5-5";
+/** Owner's choice: the cheapest current model; `RECEIPT_MODEL` can pick claude-sonnet-5-5 or claude-opus-5-5. */
+export const defaultAnthropicModel = "claude-haiku-5-5";
+/** Documents go straight to Anthropic, never to a gateway inherited from ANTHROPIC_BASE_URL. */
+const anthropicBaseUrl = "https://api.anthropic.com";
 
 type Options = {
   apiKey: string;
   model?: string;
   timeoutMs?: number;
-  /** Tests only: SDK retries (default here 0: every retry re-sends and re-bills the whole document). */
-  maxRetries?: number;
+  /** Tests only: a stubbed transport. */
   fetch?: typeof fetch;
 };
 
@@ -26,12 +28,7 @@ function fileBlock(file: CheckedReceiptFile): Anthropic.ContentBlockParam {
 
 function mapSdkError(error: unknown): ReceiptError {
   if (error instanceof ReceiptError) return error;
-  // Our own deadline (AbortSignal.timeout) surfaces as a user abort before the headers, or as the
-  // signal's TimeoutError while the body is read; the SDK's header timeout as a timeout error.
-  const aborted = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-  if (error instanceof Anthropic.APIConnectionTimeoutError || error instanceof Anthropic.APIUserAbortError || aborted) {
-    return new ReceiptError("timeout", "Odczyt paragonu trwał za długo. Wpisz dane ręcznie.", "request timed out");
-  }
+  if (error instanceof Anthropic.APIConnectionTimeoutError) return receiptTimeoutError();
   if (error instanceof Anthropic.AuthenticationError) return new ReceiptError("provider", undefined, "HTTP 401 (authentication)");
   if (error instanceof Anthropic.RateLimitError) return new ReceiptError("provider", undefined, "HTTP 429 (rate limit)");
   if (error instanceof Anthropic.BadRequestError) return new ReceiptError("provider", undefined, "HTTP 400 (bad request)");
@@ -41,7 +38,7 @@ function mapSdkError(error: unknown): ReceiptError {
 }
 
 /**
- * Anthropic Messages API via the official SDK. Thinking is always on for Claude Opus 5.5, so the
+ * Anthropic Messages API via the official SDK. Thinking is adaptive and on by default, so the
  * request only lowers `effort`; the answer is constrained with structured outputs (`output_config.format`).
  */
 export function createAnthropicExtractor(options: Options): ReceiptExtractor {
@@ -49,8 +46,12 @@ export function createAnthropicExtractor(options: Options): ReceiptExtractor {
   const timeoutMs = options.timeoutMs ?? receiptRequestTimeoutMs;
   const client = new Anthropic({
     apiKey: options.apiKey,
+    baseURL: anthropicBaseUrl,
     timeout: timeoutMs,
-    maxRetries: options.maxRetries ?? 0,
+    // Every retry re-sends and re-bills the whole document.
+    maxRetries: 0,
+    // ANTHROPIC_LOG=debug would print the base64 file and the raw response.
+    logLevel: "off",
     fetch: options.fetch,
   });
 
@@ -58,6 +59,8 @@ export function createAnthropicExtractor(options: Options): ReceiptExtractor {
     provider: "anthropic",
     model,
     async extract(file): Promise<ExtractionResult> {
+      // The SDK timeout stops at the response headers; this deadline also covers reading the body.
+      const deadline = AbortSignal.timeout(timeoutMs);
       let message: Anthropic.Message;
       try {
         message = await client.messages.create({
@@ -66,12 +69,9 @@ export function createAnthropicExtractor(options: Options): ReceiptExtractor {
           system: receiptSystemPrompt,
           output_config: { effort: "low", format: { type: "json_schema", schema: receiptOutputSchema } },
           messages: [{ role: "user", content: [fileBlock(file), { type: "text", text: receiptUserPrompt }] }],
-        }, {
-          // The SDK timeout stops at the response headers; this deadline also covers reading the body.
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+        }, { signal: deadline });
       } catch (error) {
-        throw mapSdkError(error);
+        throw deadline.aborted ? receiptTimeoutError() : mapSdkError(error);
       }
       if (message.stop_reason === "refusal") throw new ReceiptError("refused", undefined, "stop_reason refusal");
       if (message.stop_reason === "max_tokens") throw new ReceiptError("invalid_response", undefined, "stop_reason max_tokens");

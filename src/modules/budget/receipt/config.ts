@@ -9,14 +9,23 @@ type Env = Record<string, string | undefined>;
 
 export type ReceiptConfig =
   | { enabled: false; reason: string | null }
-  | { enabled: true; provider: ReceiptProvider; model: string; apiKey: string | undefined; baseUrl: string | undefined };
+  | { enabled: true; provider: "anthropic"; model: string; apiKey: string }
+  | { enabled: true; provider: "openrouter"; model: string; apiKey: string; baseUrl: string }
+  | { enabled: true; provider: "openai-compatible"; model: string; apiKey: string | undefined; baseUrl: string };
 
 const value = (env: Env, name: string) => env[name]?.trim() || undefined;
+
+/** Only a plain http(s) address: no query, fragment or credentials (those would end up in every request URL). */
+function validBaseUrl(raw: string | undefined): raw is string {
+  if (!raw || !URL.canParse(raw) || /[?#]/.test(raw)) return false;
+  const url = new URL(raw);
+  return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password;
+}
 
 /**
  * Reads the optional `RECEIPT_*` variables. Nothing here is required: an empty
  * `RECEIPT_PROVIDER` turns the feature off, and an incomplete setup turns it off with a reason.
- * The reason never contains the API key.
+ * The reason never contains the API key or the base URL.
  */
 export function readReceiptConfig(env: Env = process.env): ReceiptConfig {
   const provider = value(env, "RECEIPT_PROVIDER");
@@ -30,7 +39,7 @@ export function readReceiptConfig(env: Env = process.env): ReceiptConfig {
   switch (provider as ReceiptProvider) {
     case "anthropic":
       if (!apiKey) return { enabled: false, reason: "RECEIPT_PROVIDER=anthropic wymaga RECEIPT_API_KEY." };
-      return { enabled: true, provider: "anthropic", model: model ?? defaultAnthropicModel, apiKey, baseUrl: undefined };
+      return { enabled: true, provider: "anthropic", model: model ?? defaultAnthropicModel, apiKey };
     case "openrouter":
       if (!model) return { enabled: false, reason: "RECEIPT_PROVIDER=openrouter wymaga RECEIPT_MODEL." };
       if (!apiKey) return { enabled: false, reason: "RECEIPT_PROVIDER=openrouter wymaga RECEIPT_API_KEY." };
@@ -38,8 +47,11 @@ export function readReceiptConfig(env: Env = process.env): ReceiptConfig {
     case "openai-compatible": {
       if (!model) return { enabled: false, reason: "RECEIPT_PROVIDER=openai-compatible wymaga RECEIPT_MODEL." };
       const baseUrl = value(env, "RECEIPT_BASE_URL");
-      if (!baseUrl || !URL.canParse(baseUrl) || !/^https?:$/.test(new URL(baseUrl).protocol)) {
-        return { enabled: false, reason: "RECEIPT_PROVIDER=openai-compatible wymaga RECEIPT_BASE_URL (adres http lub https)." };
+      if (!validBaseUrl(baseUrl)) {
+        return {
+          enabled: false,
+          reason: "RECEIPT_PROVIDER=openai-compatible wymaga RECEIPT_BASE_URL: adres http lub https bez parametrów, fragmentu i danych logowania.",
+        };
       }
       return { enabled: true, provider: "openai-compatible", model, apiKey, baseUrl };
     }
@@ -66,9 +78,9 @@ export function createReceiptExtractor(env: Env = process.env): ReceiptExtractor
   const config = readReceiptConfig(env);
   reportDisabled(config);
   if (!config.enabled) return null;
-  if (config.provider === "anthropic") return createAnthropicExtractor({ apiKey: config.apiKey!, model: config.model });
+  if (config.provider === "anthropic") return createAnthropicExtractor({ apiKey: config.apiKey, model: config.model });
   return createOpenAiCompatibleExtractor({
-    baseUrl: config.baseUrl!,
+    baseUrl: config.baseUrl,
     model: config.model,
     apiKey: config.apiKey,
     openRouter: config.provider === "openrouter",

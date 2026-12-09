@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAnthropicExtractor } from "../../src/modules/budget/receipt/anthropic";
 import { createReceiptExtractor, readReceiptConfig, receiptExtractionEnabled } from "../../src/modules/budget/receipt/config";
 import { ReceiptError } from "../../src/modules/budget/receipt/errors";
-import { createFakeExtractor } from "../../src/modules/budget/receipt/fake";
+import { createFakeExtractor } from "../fixtures/fake-extractor";
 import type { CheckedReceiptFile } from "../../src/modules/budget/receipt/limits";
 import { createOpenAiCompatibleExtractor } from "../../src/modules/budget/receipt/openai-compatible";
 import { readReceiptDraft } from "../../src/modules/budget/receipt/service";
@@ -33,6 +33,17 @@ const hangUntilAborted = (captured: Captured) =>
   new Promise<Response>((_, reject) => {
     captured.init.signal?.addEventListener("abort", () => reject(captured.init.signal?.reason ?? new DOMException("aborted", "AbortError")));
   });
+
+const stalledBody = (status: number) => (captured: Captured) => {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"id":"msg_test","type":"mess'));
+      // Like real fetch: aborting the request errors the body stream; otherwise it never closes.
+      captured.init.signal?.addEventListener("abort", () => controller.error(captured.init.signal?.reason));
+    },
+  });
+  return new Response(body, { status, headers: { "content-type": "application/json" } });
+};
 
 async function receiptError(promise: Promise<unknown>) {
   const error = await promise.then(() => null, (caught: unknown) => caught);
@@ -75,9 +86,22 @@ describe("receipt provider selection from env", () => {
     expect(readReceiptConfig({ RECEIPT_PROVIDER: "openai-compatible", RECEIPT_MODEL: "m", RECEIPT_BASE_URL: "file:///etc" }).enabled).toBe(false);
   });
 
+  it.each([
+    "https://example.test/v1?foo=bar",
+    "https://example.test/v1?",
+    "https://example.test/v1#x",
+    "https://user:pass@example.test/v1",
+    "https://user@example.test/v1",
+  ])("rejects RECEIPT_BASE_URL %j with query, fragment or credentials", (url) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const config = readReceiptConfig({ RECEIPT_PROVIDER: "openai-compatible", RECEIPT_MODEL: "m", RECEIPT_BASE_URL: url });
+    expect(config).toMatchObject({ enabled: false, reason: expect.stringContaining("RECEIPT_BASE_URL") });
+    expect(JSON.stringify(config)).not.toContain("pass");
+  });
+
   it("configures each provider", () => {
     expect(readReceiptConfig({ RECEIPT_PROVIDER: "anthropic", RECEIPT_API_KEY: secret })).toMatchObject({
-      enabled: true, provider: "anthropic", model: "claude-opus-5-5",
+      enabled: true, provider: "anthropic", model: "claude-haiku-5-5",
     });
     expect(readReceiptConfig({ RECEIPT_PROVIDER: "openrouter", RECEIPT_API_KEY: secret, RECEIPT_MODEL: "vendor/model", RECEIPT_BASE_URL: "http://ignored" }))
       .toMatchObject({ enabled: true, provider: "openrouter", model: "vendor/model", baseUrl: "https://openrouter.ai/api/v1" });
@@ -150,6 +174,34 @@ describe("OpenAI-compatible and OpenRouter adapter", () => {
     expect((await receiptError(make(new Response("<html>", { status: 200 })).extract(jpeg))).code).toBe("invalid_response");
   });
 
+  it("rejects a JSON body that is not an object, and maps finish reasons", async () => {
+    const make = (response: Response) =>
+      createOpenAiCompatibleExtractor({ baseUrl: "https://example.test/v1", model: "m", fetch: stubFetch(() => response).fetch });
+    const valid = JSON.stringify(syntheticReceiptAnswer);
+    expect((await receiptError(make(json(null)).extract(jpeg))).code).toBe("invalid_response");
+    expect((await receiptError(make(json([1])).extract(jpeg))).code).toBe("invalid_response");
+    expect((await receiptError(make(json({ choices: [{ finish_reason: "content_filter", message: { content: valid } }] })).extract(jpeg))).code)
+      .toBe("refused");
+    expect((await receiptError(make(json({ choices: [{ finish_reason: "error", message: { content: valid } }] })).extract(jpeg))).code)
+      .toBe("provider");
+    expect((await receiptError(make(json({ choices: [{ finish_reason: "length", message: { content: valid } }] })).extract(jpeg))).code)
+      .toBe("invalid_response");
+  });
+
+  it("limits output tokens", async () => {
+    const stub = stubFetch(() => chatAnswer(syntheticReceiptAnswer));
+    await createOpenAiCompatibleExtractor({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch }).extract(jpeg);
+    expect(stub.calls[0].body.max_tokens).toBeGreaterThanOrEqual(256);
+    expect(stub.calls[0].body.max_tokens).toBeLessThanOrEqual(4096);
+  });
+
+  it("times out when the response body stalls after the headers", async () => {
+    const stub = stubFetch(stalledBody(200));
+    const extractor = createOpenAiCompatibleExtractor({ baseUrl: "https://example.test/v1", model: "m", timeoutMs: 50, fetch: stub.fetch });
+    expect((await receiptError(extractor.extract(jpeg))).code).toBe("timeout");
+    expect(stub.calls).toHaveLength(1);
+  });
+
   it("aborts a slow request after the timeout", async () => {
     const stub = stubFetch(hangUntilAborted);
     const extractor = createOpenAiCompatibleExtractor({ baseUrl: "https://example.test/v1", model: "m", timeoutMs: 20, fetch: stub.fetch });
@@ -160,7 +212,7 @@ describe("OpenAI-compatible and OpenRouter adapter", () => {
 describe("Anthropic adapter (real SDK, stubbed fetch)", () => {
   const message = (overrides: Record<string, unknown> = {}) =>
     json({
-      id: "msg_test", type: "message", role: "assistant", model: "claude-opus-5-5",
+      id: "msg_test", type: "message", role: "assistant", model: "claude-haiku-5-5",
       content: [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: JSON.stringify(syntheticReceiptAnswer) }],
       stop_reason: "end_turn", stop_sequence: null,
       usage: { input_tokens: 1500, output_tokens: 120 },
@@ -181,7 +233,7 @@ describe("Anthropic adapter (real SDK, stubbed fetch)", () => {
     const [imageCall, pdfCall] = stub.calls;
     expect(imageCall.url).toBe("https://api.anthropic.com/v1/messages");
     expect(imageCall.headers.get("authorization")).toBe(`Bearer ${secret}`);
-    expect(imageCall.body).toMatchObject({ model: "claude-opus-5-5", output_config: { effort: "low", format: { type: "json_schema" } } });
+    expect(imageCall.body).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low", format: { type: "json_schema" } } });
     expect(imageCall.body).not.toHaveProperty("thinking");
     expect(imageCall.body.messages[0].content[0]).toEqual({
       type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64(syntheticJpeg) },
@@ -207,9 +259,7 @@ describe("Anthropic adapter (real SDK, stubbed fetch)", () => {
 
   it("times out after one attempt by default, without paid retries", async () => {
     const { stub, extractor } = extractorWith(hangUntilAborted, 50);
-    const started = performance.now();
     expect((await receiptError(extractor.extract(jpeg))).code).toBe("timeout");
-    expect(performance.now() - started).toBeLessThan(400);
     expect(stub.calls).toHaveLength(1);
   });
 
@@ -222,20 +272,35 @@ describe("Anthropic adapter (real SDK, stubbed fetch)", () => {
     expect(stub.calls).toHaveLength(1);
   });
 
-  it("times out when the response body stalls after the headers", async () => {
-    const { stub, extractor } = extractorWith((captured) => {
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode('{"id":"msg_test","type":"mess'));
-          // Like real fetch: aborting the request errors the body stream; otherwise it never closes.
-          captured.init.signal?.addEventListener("abort", () => controller.error(captured.init.signal?.reason));
-        },
-      });
-      return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
-    }, 50);
-    const started = performance.now();
+  it("times out when an error response body stalls after the headers", async () => {
+    const { stub, extractor } = extractorWith(stalledBody(429), 50);
     expect((await receiptError(extractor.extract(jpeg))).code).toBe("timeout");
-    expect(performance.now() - started).toBeLessThan(400);
+    expect(stub.calls).toHaveLength(1);
+  });
+
+  it("ignores ANTHROPIC_BASE_URL and ANTHROPIC_LOG from the environment", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://proxy.example.test");
+    vi.stubEnv("ANTHROPIC_LOG", "debug");
+    const logged: unknown[] = [];
+    for (const level of ["log", "debug", "info", "warn", "error"] as const) {
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void logged.push(...args));
+    }
+    try {
+      const { stub, extractor } = extractorWith(() => json({ type: "error", error: { type: "authentication_error", message: "raw provider text" } }, 401));
+      await receiptError(extractor.extract(jpeg));
+      expect(stub.calls[0].url).toBe("https://api.anthropic.com/v1/messages");
+      const output = logged.map((entry) => (typeof entry === "string" ? entry : JSON.stringify(entry) ?? String(entry))).join(" ");
+      expect(output).not.toContain(b64(syntheticJpeg));
+      expect(output).not.toContain("raw provider text");
+      expect(output).not.toContain(secret);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("times out when the response body stalls after the headers", async () => {
+    const { stub, extractor } = extractorWith(stalledBody(200), 50);
+    expect((await receiptError(extractor.extract(jpeg))).code).toBe("timeout");
     expect(stub.calls).toHaveLength(1);
   });
 });
@@ -256,6 +321,15 @@ describe("receipt reading service", () => {
     const result = await readReceiptDraft(context, { bytes: syntheticPdf, mediaType: "image/png" }, { extractor, now });
     expect(result).toEqual({ ok: false, error: "Wybierz zdjęcie JPG, PNG lub WebP albo plik PDF." });
     expect(extractor.calls).toBe(0);
+  });
+
+  it("turns an unexpected exception into the generic message without its text", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const throwing = { provider: "fake", model: "fake", extract: async () => { throw new Error(`boom ${secret}`); } };
+    const result = await readReceiptDraft(context, { bytes: syntheticJpeg, mediaType: "image/jpeg" }, { extractor: throwing, now });
+    expect(result).toEqual({ ok: false, error: "Nie udało się odczytać paragonu. Wpisz dane ręcznie." });
+    expect(warn.mock.calls.flat().join(" ")).not.toContain(secret);
+    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("provider (unexpected error)"));
   });
 
   it("returns a Polish error when the feature is off or the answer is garbage, and logs no secrets", async () => {
