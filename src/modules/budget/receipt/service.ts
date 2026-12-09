@@ -5,7 +5,7 @@ import type { ReceiptExtractor, ReceiptUsage } from "./extractor";
 import { checkReceiptFile, type ReceiptFile } from "./limits";
 
 /**
- * Who asks. The caller has already checked it: `readReceiptAction` (via `request.ts`) verifies the session
+ * Who asks. The caller has already checked it: `POST /budzet/paragon` (`http.ts`, `request.ts`) verifies the session
  * (`auth.api.getSession`) and active membership in `householdId` before calling this service.
  * This module does not touch the database.
  */

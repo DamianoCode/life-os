@@ -234,6 +234,14 @@ test("propozycja wydatku w Zakupach nie wczytuje paragonu z Budżetu", async ({ 
   await expect(expense.getByRole("button", { name: "Ze zdjęcia" })).toHaveCount(0);
 });
 
+test("wygasła sesja podczas odczytu prowadzi do logowania", async ({ page, context }) => {
+  const householdId = await signUpWithHousehold(page);
+  await openBudgetExpenseForm(page, householdId);
+  await context.clearCookies();
+  await chooseReceipt(page, todayReceipt);
+  await expect(page).toHaveURL(/\/logowanie/);
+});
+
 test("odczyt przez HTTP wymaga tej samej strony i sesji", async ({ request, baseURL }) => {
   const multipart = { householdId: "dom", file: { name: "paragon.png", mimeType: "image/png", buffer: todayReceipt } };
   const foreign = await request.post("/budzet/paragon", { multipart, headers: { origin: "https://zly.example" } });

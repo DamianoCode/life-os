@@ -40,6 +40,8 @@ export default defineConfig({
         RECEIPT_BASE_URL: `http://127.0.0.1:${receiptPort}/v1`,
         RECEIPT_MODEL: "test",
         RECEIPT_API_KEY: receiptTestKey,
+        // Not from a developer's .env: the default instance limit, far above what the suite reads.
+        RECEIPT_DAILY_LIMIT: "200",
       },
       // Check the socket so a foreign listener is detected regardless of its HTTP response.
       port,
