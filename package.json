@@ -18,7 +18,8 @@
     "test:e2e": "playwright test",
     "test:integration": "vitest run tests/integration",
     "setup:env": "node scripts/setup-env.mjs",
-    "receipt:try": "node --import tsx scripts/receipt-try.ts"
+    "receipt:try": "node --import tsx scripts/receipt-try.ts",
+    "cookbook:try": "node --import tsx scripts/cookbook-try.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",
@@ -28,6 +29,7 @@
     "drizzle-orm": "0.45.4",
     "next": "16.4.6",
     "nodemailer": "10.6.2",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

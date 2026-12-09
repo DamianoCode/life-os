@@ -14,6 +14,9 @@ export const recipes = pgTable("recipes", {
   prepMinutes: integer("prep_minutes"),
   instructions: text("instructions").notNull(),
   sourceUrl: text("source_url"),
+  /** Cookbook the recipe comes from, e.g. read from a PDF ("Książka, s. N"). */
+  sourceBook: text("source_book"),
+  sourcePage: integer("source_page"),
   createdByUserId: text("created_by_user_id").notNull().references(() => user.id),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -24,6 +27,8 @@ export const recipes = pgTable("recipes", {
   check("recipe_prep_minutes_range", sql`${table.prepMinutes} BETWEEN 1 AND 1440`),
   check("recipe_instructions_length", sql`char_length(${table.instructions}) <= 20000`),
   check("recipe_source_url", sql`char_length(${table.sourceUrl}) <= 2000 AND ${table.sourceUrl} ~* '^https?://[^[:space:]]+$'`),
+  check("recipe_source_book", sql`${table.sourceBook} = btrim(${table.sourceBook}) AND char_length(${table.sourceBook}) BETWEEN 1 AND 200`),
+  check("recipe_source_page_range", sql`${table.sourcePage} BETWEEN 1 AND 10000`),
 ]);
 
 export const recipeIngredients = pgTable("recipe_ingredients", {

@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { receiptInstanceDailyLimit, receiptRateLimits } from "../../src/modules/budget/receipt/limits";
-import {
-  createRateLimiter, createReceiptLimits, formatRetryAfter, rateLimitMessage, readInstanceDailyLimit,
-} from "../../src/modules/budget/receipt/rate-limit";
+import { createRateLimiter, formatRetryAfter } from "../../src/modules/ai/rate-limit";
+import { createReceiptLimits, rateLimitMessage, readInstanceDailyLimit } from "../../src/modules/budget/receipt/rate-limit";
 
 const minute = 60_000;
 
@@ -98,6 +97,7 @@ describe("receipt limits per person and per instance", () => {
     // The instance is full now; Ewa's own count stays untouched, so she reads first when a slot frees up.
     expect(limits.take("ewa")).toEqual({
       allowed: false, error: "Wykorzystano dzienny limit odczytów paragonów w tej aplikacji. Spróbuj ponownie za 24 godz. albo wpisz dane ręcznie.",
+      retryAfterMs: 24 * 60 * minute,
     });
     time.advance(24 * 60 * minute);
     expect(limits.take("ewa")).toEqual({ allowed: true });

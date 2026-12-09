@@ -1,10 +1,9 @@
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { AppTransaction } from "../../db/database";
-import { recipes } from "../../db/kitchen-schema";
 import { mealPlanEntries, mealPlanImports } from "../../db/meal-plan-schema";
 import { itemNameKey } from "../kitchen/merge";
-import { createRecipeInTx } from "../kitchen/recipes";
+import { createRecipeInTx, findRecipesByTitleKey } from "../kitchen/recipes";
 import { parseMealPlanImport, type MealPlanImport } from "./import-format";
 import { asMealPlanUser, lockMealPlan, MealPlanAccessError, requireMealPlanMembership } from "./service";
 import { addMealPlanEntrySchema, mealPlanTitleSchema } from "./validation";
@@ -50,17 +49,8 @@ function importedWeeks(plan: MealPlanImport): string[] {
 async function resolveImport(tx: AppTransaction, householdId: string, plan: MealPlanImport, lockRecipes: boolean) {
   const fileRecipes = new Map(plan.recipes.map((recipe) => [itemNameKey(recipe.title), recipe]));
   const keys = new Set([...fileRecipes.keys(), ...plan.unresolved.map(({ key }) => key)]);
-  const existing = new Map<string, ExistingMatch & { servings: number }>();
-  if (keys.size > 0) {
-    const query = tx.select({ recipeId: recipes.id, title: recipes.title, servings: recipes.servings })
-      .from(recipes).where(eq(recipes.householdId, householdId)).orderBy(asc(recipes.createdAt), asc(recipes.id));
-    // Keep references valid through the bulk insert even if a recipe deletion starts concurrently.
-    const rows = await (lockRecipes ? query.for("key share") : query);
-    for (const recipe of rows) {
-      const key = itemNameKey(recipe.title);
-      if (keys.has(key) && !existing.has(key)) existing.set(key, recipe);
-    }
-  }
+  // Keep references valid through the bulk insert even if a recipe deletion starts concurrently.
+  const existing = await findRecipesByTitleKey(tx, householdId, keys, { lock: lockRecipes });
 
   const errors = plan.unresolved.filter(({ key }) => !existing.has(key)).map(({ date, meal, title }) =>
     `Dzień ${date}, posiłek ${meal}: brak przepisu „${title}” w pliku i w książce przepisów.`);

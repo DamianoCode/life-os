@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { handleReceiptPost, sameOrigin, type ReceiptHttpDependencies } from "../../src/modules/budget/receipt/http";
+import { sameOrigin } from "../../src/lib/same-origin";
+import { handleReceiptPost, type ReceiptHttpDependencies } from "../../src/modules/budget/receipt/http";
 import { receiptMaxBytes, receiptMaxRequestBytes } from "../../src/modules/budget/receipt/limits";
 import { createReceiptLimits } from "../../src/modules/budget/receipt/rate-limit";
 import { readReceiptForForm, type ReceiptRequestDependencies } from "../../src/modules/budget/receipt/request";

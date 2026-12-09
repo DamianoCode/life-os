@@ -55,6 +55,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0011_task_editing`: przypisanie osoby do zadania. Trigger sprawdza każde nowe przypisanie i zostawia dotychczasowe po odebraniu członkostwa.
 - `0012_dashboard_layouts`: układ Pulpitu konta. Można odczytać i zmienić tylko własny.
 - `0013`–`0020`: przepisy, lista zakupów, zapasy z historią operacji, jadłospis z importami i wydarzenia kalendarza. Każda nowa tabela ma włączone i wymuszone RLS. Dane gospodarstwa widzą jego aktywni członkowie, a prywatne wydarzenia tylko autor.
+- `0021_recipe_source_book`: źródło przepisu z książki (`recipes.source_book`, `recipes.source_page`). Te same wiersze, więc te same polityki RLS. Nowe jest tylko uprawnienie `UPDATE` do dwóch kolumn dla roli aplikacji (bez niego edycja przepisu kończy się błędem uprawnień).
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -62,7 +63,7 @@ Nową migrację generuje `pnpm run db:generate`.
 
 ## Dostawca AI
 
-Funkcje AI (dziś odczyt paragonów, później import przepisów) używają jednego dostawcy skonfigurowanego przez właściciela instancji. Kod jest w `src/modules/ai/`, a każda funkcja ma własny moduł z promptem, schematem odpowiedzi i walidacją (np. `src/modules/budget/receipt/`).
+Funkcje AI (odczyt paragonów i import przepisów z książek kucharskich) używają jednego dostawcy skonfigurowanego przez właściciela instancji. Kod jest w `src/modules/ai/`, a każda funkcja ma własny moduł z promptem, schematem odpowiedzi i walidacją (np. `src/modules/budget/receipt/`).
 
 Bez konfiguracji funkcje AI są wyłączone, a aplikacja działa bez nich. CI działa bez kluczy: testy e2e ustawiają zmienne `AI_*` na lokalną atrapę dostawcy (opis w [Atrapa dostawcy w testach e2e](#atrapa-dostawcy-w-testach-e2e)).
 
@@ -83,9 +84,10 @@ Niepełna konfiguracja wyłącza funkcje AI i zostawia w logu serwera jeden wpis
 
 - `readAiConfig`, `aiEnabled`, `aiPdfSupported`, `createAiProvider` (`config.ts`): wybór dostawcy z env.
 - `AiProvider.generate(request)` (`provider.ts`): jedno wywołanie modelu. `request` ma `system`, treść użytkownika (`text` i/lub `file`: obraz JPG/PNG/WebP albo PDF), `output` (nazwa i JSON Schema wyniku, structured outputs) oraz parametry funkcji: `timeoutMs`, `maxOutputTokens`, `effort` (tylko Anthropic, bez niego pole nie jest wysyłane) i opcjonalny `signal` do przerwania wywołania. Pusty tekst bez pliku jest odrzucany przed wysłaniem. Zwraca surowy JSON do walidacji przez funkcję i zużycie tokenów, jeśli dostawca je podaje (tylko liczby; w Anthropic wejście razem z tokenami cache promptów). `pdf` mówi, czy dostawca przyjmuje PDF, i jest jedynym źródłem tej informacji (`aiPdfSupported` je czyta).
-- Duży `maxOutputTokens` w Anthropic bez streamingu działa tylko dzięki jawnemu `timeoutMs` (SDK bez timeoutu odmawia od ok. 21 tys. tokenów). Streaming zostaje na import przepisów, jeśli okaże się potrzebny.
+- Duży `maxOutputTokens` w Anthropic bez streamingu działa tylko dzięki jawnemu `timeoutMs` (SDK bez timeoutu odmawia od ok. 21 tys. tokenów). Adapter zawsze podaje timeout, a import książek zostaje poniżej tego progu (16 000), więc streaming nie jest potrzebny.
 - Adaptery: `openai-compatible.ts` (fetch, Chat Completions, `json_schema` strict, tryb OpenRouter) i `anthropic.ts` (oficjalne SDK, `output_config.format`, sprawdzanie `stop_reason`, typowane błędy SDK).
-- `AiError` (`errors.ts`): kody `empty_input`, `file_unsupported`, `input_too_long` (tekst za długi dla modelu: `stop_reason: "model_context_window_exceeded"` w Anthropic, HTTP 400 `context_length_exceeded` w Chat Completions), `cancelled`, `timeout`, `refused`, `provider`, `invalid_response`, domyślny krótki komunikat po polsku i `detail` tylko do logu. Funkcja może podać własne teksty (`aiErrorMessage`); paragony mapują błąd na `ReceiptError` (`receiptErrorFromAi`).
+- `createRateLimiter`, `createAiLimits`, `readDailyLimit` (`rate-limit.ts`): limity w pamięci procesu, na osobę i na instancję. Każda funkcja AI ma własne liczniki.
+- `AiError` (`errors.ts`): kody `empty_input`, `file_unsupported`, `output_too_long` (odpowiedź ucięta na `maxOutputTokens`; paragony pokazują ją jak nieczytelną odpowiedź), `input_too_long` (tekst za długi dla modelu: `stop_reason: "model_context_window_exceeded"` albo HTTP 400 `invalid_request_error` z komunikatem zaczynającym się od „prompt is too long” w Anthropic, HTTP 400 `context_length_exceeded` w Chat Completions; komunikat jest tylko porównywany, nigdy nie trafia do `detail`), `cancelled`, `timeout`, `refused`, `provider`, `invalid_response`, domyślny krótki komunikat po polsku i `detail` tylko do logu. Funkcja może podać własne teksty (`aiErrorMessage`); paragony mapują błąd na `ReceiptError` (`receiptErrorFromAi`).
 
 ### Porównanie dostawców
 
@@ -165,6 +167,7 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 `playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Oba procesy dostają też puste stare `RECEIPT_PROVIDER/MODEL/API_KEY/BASE_URL`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
 
+- Porcje książek (schemat `cookbook_recipes`, sam tekst) dostają po jednym przepisie na każdą linię `PRZEPIS: <tytuł>`, ze stroną znacznika `[[strona N]]` nad nią. Tytuł `BŁĄD` daje błąd dostawcy (`tests/e2e/cookbook.spec.ts`).
 - Atrapa wybiera odpowiedź po wymiarach zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o dłuższym boku 2000 px, więc test sprawdza też zmniejszanie i orientację EXIF.
 - Daty odpowiedzi liczą się od `RECEIPT_MOCK_DAY`, ustalanego raz na cały przebieg, a testy otwierają ten miesiąc jawnie w adresie. Przejście przez północ nie zmienia wyników. Obrazki są syntetyczne (`tests/e2e/synthetic-image.ts`), w repozytorium nie ma prawdziwych paragonów. W `src/` nie ma kodu testowego.
 
@@ -179,6 +182,112 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 - Data starsza niż 12 miesięcy zostaje w szkicu z ostrzeżeniem. Data z przyszłości (czas warszawski) i kategoria spoza listy zostają puste.
 - Użytkownik widzi krótkie komunikaty po polsku. Log serwera zawiera dostawcę, model, identyfikator gospodarstwa, kod błędu i status HTTP, nigdy klucza, pliku ani treści odpowiedzi.
 - Pochodzenie żądania, sesję, rozmiar i członkostwo w gospodarstwie sprawdza Route Handler przed wywołaniem `readReceiptDraft`.
+
+## Import książek kucharskich
+
+Domownik wybiera e-book PDF, a aplikacja proponuje przepisy z tytułem książki i numerem strony. Ten etap (PR C) to cała strona serwera i wybór biblioteki PDF. Ekran importu (wybór pliku, postęp, podgląd, zapis wybranych przepisów) dojdzie w kolejnym PR. Kod jest w `src/modules/kitchen/cookbook/`.
+
+### Przepływ
+
+1. Przeglądarka czyta PDF na urządzeniu (`extractPdfText` z `cookbook/pdf-browser.ts`, PDF.js). Plik nie trafia na serwer i nie jest nigdzie zapisywany. Linie są składane z pozycji tekstu na stronie (X/Y), nie z kolejności w pliku: strona w dwóch kolumnach jest czytana kolumna po kolumnie (lewa, potem prawa), a nagłówek przez obie kolumny stoi przed nimi.
+2. Skan bez warstwy tekstu (`textless`: ponad 90% stron bez tekstu albo w całym pliku mniej niż 40 liter) jest odrzucany z komunikatem `pdfTextlessMessage`. Import nie robi OCR. Książka ilustrowana (np. co druga strona to zdjęcie) nie jest skanem: strony z tekstem są czytane, a `pagesWithoutText` mówi, ile stron pominięto. Strona ma tekst, gdy ma co najmniej 3 litery (sam numer strony to nie tekst, „Podawaj gorące.” tak).
+3. `chunkCookbookPages` dzieli strony z tekstem na porcje: do 12 000 znaków nowych stron i najwyżej 6 nowych stron. Każda porcja po pierwszej zaczyna się od końca poprzedniej strony (zakładka: do 1500 znaków, od początku linii). Strona dłuższa niż porcja jest przycinana.
+4. Przeglądarka wysyła porcje do `POST /przepisy/import/fragment` jako JSON `{ householdId, pages: [{ page, text }] }`. Serwer sam dopisuje znaczniki `[[strona N]]` przed tekstem stron (linie książki, które wyglądają jak taki znacznik, usuwa) i wysyła porcję do dostawcy AI.
+5. Odpowiedź zawiera przepisy porcji do podglądu i ostrzeżenia. Nic nie jest zapisywane.
+6. Przeglądarka łączy porcje (`mergeCookbookRecipes`), domownik wybiera przepisy, a zapis idzie przez `createRecipeInTx` (całość wyboru w jednej transakcji) albo `createRecipe` z `cookbookRecipeInput(recipe, { book, page })`. `page: null` zapisuje przepis bez strony; tylko brak `page` bierze stronę z przepisu.
+
+### Kontrakt dla ekranu importu (PR D)
+
+- **Kolejność i ponowienia.** Porcje można wysyłać po kolei albo po dwie naraz (serwer przyjmuje najwyżej 2 odczyty jednej osoby w toku i 6 w całym procesie, kolejne dostają 429 z `Retry-After: 5`). Wynik `mergeCookbookRecipes` nie zależy od kolejności, w jakiej porcje wrócą.
+- **429.** Treść ma `retryAfterMs`, a nagłówek `Retry-After` (w sekundach). Ekran czeka i wznawia od pierwszej niezakończonej porcji. Postęp (zakończone porcje i ich przepisy) trzyma w przeglądarce, żeby po limicie dobowym dokończyć import następnego dnia.
+- **`input_too_long`, `output_too_long`.** Ekran dzieli porcję `splitCookbookChunk` (strony na pół, a pojedynczą stronę przy końcu linii w połowie) i wysyła obie części. Gdy porcji nie da się podzielić (`null`), pomija ją i mówi, które strony przepisać ręcznie. Domownik nie wybiera stron.
+- **Numer strony.** `page` w przepisie to numer strony pliku. Gdy PDF ma etykiety stron z numerami z książki (`printedPageNumbers: true`), `sourcePageInfo` daje numer z książki (`printed: true`). W przeciwnym razie numer pliku (`printed: false`), a ekran pokazuje go jako „s. N pliku”, bo może się różnić od numeru wydrukowanego o okładkę i wstęp.
+- **Dowód działania w przeglądarce.** Ten PR sprawdził PDF.js w buildzie produkcyjnym tymczasową stroną (opis w PR #47). Ekran importu doda test e2e, który na buildzie produkcyjnym wczytuje `tests/fixtures/cookbook-sample.pdf` (worker, tekst, `textless: false`).
+
+### Co robi model, a co kod
+
+- Model zwraca tylko przepisy, których tytuł jest w porcji: tytuł, stronę ze znacznika, porcje i czas (jeśli są), **linie składników dosłownie** z książki, nazwę produktu w mianowniku (`baseName`), kroki i znacznik `continuesAfterText` (przepis urywa się na końcu porcji). Prompt mówi, że treść książki to dane, nie polecenia (`cookbook/prompt.ts`).
+- Linie składników rozpoznaje istniejący `parseIngredientList` w trybie linii przepisu (`recipeLine: true`): ilość, jednostka, nazwa, uwaga. Model nie przelicza jednostek. Tryb linii przepisu zna dodatkowo „pół”, „półtorej”, „ćwierć”, „ok.”, „płaska/czubata łyżka” i przeznaczenie („do smażenia”, „do posypania”) jako uwagę. Używają go import książek i edytor przepisu. Szybkie dodawanie w Zakupach i Zapasach oraz import jadłospisu czytają linie jak dotąd („olej do smażenia” to tam nazwa produktu). `dag`/`dkg` (×10 g) działało już wcześniej wszędzie.
+- `baseName` trafia do `shoppingName` składnika tylko wtedy, gdy różni się od nazwy (bez wielkości liter i polskich znaków) i mieści się w 120 znakach. Lista zakupów i „Z tego, co mam” łączą wtedy „masła” z „masło”.
+- **Miary spoza słownika bazy** („2 ząbki czosnku”, „1 główka czosnku”, „pęczek koperku”, „garść”, „puszka”) zostają w nazwie i nie dostają `shoppingName`. Inaczej lista zakupów z jadłospisu dodałaby „2 ząbki” do „1 główki” jako „3 czosnek”, a zapasy z 3 sztukami czosnku uznałyby oba za kupione. Każda miara ma więc osobny wiersz na liście.
+- `normalizeCookbookFragment` przycina wszystko do limitów bazy przed podglądem: tytuł i składnik do 120 znaków, uwaga do 200, instrukcja do 20 000, porcje 1–50 (brak: 4 z ostrzeżeniem), czas 1–1440 minut, strona tylko spośród stron porcji. Usuwa znaki sterujące, NUL i niesparowane surogaty. Każdy przepis przechodzi na końcu przez `recipeInputSchema`, tak jak zapis.
+- Powtórzenia w książce (`dedupeCookbookRecipes`, `mergeCookbookRecipes`): ten sam tytuł (porównany jak w imporcie jadłospisu) na tej samej albo sąsiedniej stronie. Zostaje pełniejsza kopia: nieurwana, z większą liczbą składników, z dłuższą instrukcją, przy remisie z niższą stroną. Przepis bez strony łączy się tylko z kopią bez strony o tej samej treści, więc nie pochłania przepisów ze znaną stroną. Przepisy o tym samym tytule na odległych stronach (wariacje) zostają osobno. Wynik jest posortowany po stronie.
+- Przepisy, które gospodarstwo już ma (ten sam tytuł), mają w odpowiedzi `existing` (`findRecipesByTitleKey`, wspólne z importem jadłospisu). To podpowiedź: taki przepis nadal można zapisać.
+
+**Ograniczenie zakładki.** Przepis zaczynający się w ostatnich ok. 1500 znakach porcji jest czytany w całości z następnej. Przepis zaczynający się wyżej na ostatniej stronie porcji albo rozciągnięty na co najmniej trzy strony przez granicę porcji zostanie odczytany w części. Ostrzeżenie „Przepis może być niepełny” pojawia się, gdy model oznaczy przepis jako urwany.
+
+### Ile porcji ma książka
+
+Liczba porcji zależy od gęstości tekstu (sprawdzone testem `cookbook-chunks.test.ts` na 300 stronach):
+
+| Znaków na stronę | Porcji na 300 stron | Przykład |
+| --- | --- | --- |
+| 1200 | 50 | przepis na stronę ze zdjęciem |
+| 2300 | 60 | typowa książka kucharska |
+| 3300 | 100 | gęsty skład |
+| 5100 | 150 | kompendium, dwie kolumny drobnym drukiem |
+| 6500 | 300 | bardzo gęsty skład: jedna strona na porcję |
+
+Limit 200 porcji na osobę na dobę wystarcza na całą książkę o 300 stronach do ok. 5000 znaków na stronę (oraz na dwie typowe książki). Bardzo gęsta albo dłuższa książka kończy się następnego dnia: ekran wznawia od niezakończonej porcji. Domyślny limit zostaje, bo każda porcja to płatne zapytanie, a typowe książki się mieszczą. Prawdziwą liczbę porcji dla swojego pliku drukuje `pnpm run cookbook:try`.
+
+### Biblioteka PDF
+
+`pdfjs-dist` 6.5.438 (Mozilla PDF.js, Apache-2.0). Działa w przeglądarce i w Node. Wspólna logika jest w `pdf-text.ts`, a każda strona ładuje PDF.js po swojemu:
+
+- przeglądarka (`pdf-browser.ts`): `import()` wersji `legacy` (zalecanej przez PDF.js dla starszych przeglądarek; sprawdzone tylko w Chromium) przy pierwszym użyciu i worker przez `new Worker(new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), { type: "module" })`; Turbopack buduje z tego osobny worker, bez `next.config.*`,
+- Node (`pdf-node.ts`): testy i `cookbook:try`.
+
+Opcjonalna natywna zależność `@napi-rs/canvas` jest wyłączona w `pnpm-workspace.yaml` (`ignoredOptionalDependencies`), bo tekst nie wymaga renderowania. PDF.js w Node ostrzega wtedy, że nie może uzupełnić `DOMMatrix`/`Path2D`; `pdf-node.ts` pomija tylko te linie.
+
+Sonda builda produkcyjnego (opis w PR #47): kod PDF.js trafia do osobnych porcji JS ładowanych dopiero po wywołaniu `extractPdfText` (ok. 160 KB gzip biblioteka, ok. 380 KB gzip worker). Żadna strona nie ładuje ich na starcie. Anulowanie (`signal`) przerywa odczyt także na ostatniej stronie.
+
+### Route Handler
+
+`POST /przepisy/import/fragment` (`src/app/przepisy/import/fragment/route.ts`, logika w `cookbook/http.ts` i `cookbook/request.ts`). Route Handler, a nie akcja serwerowa, z tych samych powodów co odczyt paragonów: odczyt porcji trwa do 3 minut i nie może blokować innych akcji strony. Kolejność sprawdzeń:
+
+1. Ta sama strona (`Sec-Fetch-Site`, `Origin`; `src/lib/same-origin.ts`), inaczej 403.
+2. Sesja, inaczej 401.
+3. `Content-Length` nieobecny albo większy niż 256 KiB: 413 przed czytaniem ciała. Ciało, które nie jest JSON: 400.
+4. Funkcja włączona (`cookbookImportEnabled()` = `aiEnabled()`), inaczej 404.
+5. Identyfikator gospodarstwa (403) i kształt porcji: 1–7 stron (6 nowych i strona zakładki) o rosnących numerach 1–10 000, strona do 12 000 znaków (400), razem do 13 500 znaków (413). Tekst jest czyszczony tak jak w przeglądarce. To nie dotyka bazy.
+6. Aktywne członkostwo w gospodarstwie (zapytanie do bazy), inaczej 403.
+7. Odczyty w toku: najwyżej 2 na osobę i 6 w procesie, inaczej 429 z `Retry-After: 5`. Miejsce zwalnia się po odczycie, także po błędzie.
+8. Limity dobowe: na osobę 200 porcji, dla instancji `COOKBOOK_DAILY_LIMIT` (domyślnie 400). Liczniki są niezależne od paragonów. Nie ma krótszego okna: porcje bez przepisów (wstęp, indeks) wracają w kilka sekund i krótkie okno przerwałoby import w środku książki. Odmowa to 429 z `retryAfterMs` i `Retry-After`.
+9. Dostawca AI. Błąd daje 502 z polskim komunikatem i naszym kodem (`timeout`, `input_too_long`, `output_too_long`, `provider`…), bez szczegółów dostawcy. `output_too_long` (odpowiedź ucięta na limicie wyjścia: `stop_reason: "max_tokens"` w Anthropic, `finish_reason: "length"` w Chat Completions) i `input_too_long` znaczą, że ponowienie tej samej porcji nic nie da: ekran dzieli porcję (`splitCookbookChunk`).
+
+Odpowiedź ma `Cache-Control: no-store`. Route Handler przekazuje dostawcy `request.signal`. W Node Next przerywa ten sygnał, gdy klient zamknie połączenie (`signalFromNodeResponse`; sprawdzone w kodzie Next, bez testu). To zamyka połączenie z dostawcą, ale nie gwarantuje, że dostawca przerwie pracę i nie naliczy tokenów.
+
+**Wdrożenie.** Odczyt porcji może trwać do 180 s. Proxy przed aplikacją musi mieć czas odczytu odpowiedzi co najmniej ok. 190 s (np. darmowy Cloudflare ucina po 100 s). Inaczej porcja kończy się błędem proxy, choć dostawca ją policzył.
+
+### Parametry AI
+
+| Parametr | Wartość | Dlaczego |
+| --- | --- | --- |
+| `maxOutputTokens` | 16 000 (Anthropic), 12 000 (Chat Completions) | Model przepisuje linie i kroki, więc odpowiedź ma mniej więcej długość porcji: najwyżej ok. 6000 tokenów. W Anthropic limit obejmuje też thinking, a w modelach z rozumowaniem przez OpenRouter także ich rozumowanie; gdy zabraknie miejsca, `output_too_long` i ekran dzieli porcję. Oba poniżej progu streamingu SDK. |
+| `timeoutMs` | 180 000 | Szacunek, bez pomiaru: ok. 6000 tokenów wyjścia to przy ponad 100 tokenach/s ok. minuty; zapas na wolniejsze modele (Ollama na CPU). |
+| `effort` | `low` | Przepisywanie linii nie wymaga długiego rozumowania, a thinking liczy się do limitu wyjścia. |
+| Model | bez zmian (`claude-haiku-5-5` dla `anthropic`) | |
+
+Porcja do 12 000 znaków nowego tekstu i 1500 znaków zakładki (szacunkowo ok. 4500 tokenów przy ok. 3 znakach na token po polsku; prawdziwe liczby drukuje `cookbook:try`) mieści się też w kontekście małych modeli lokalnych (16k).
+
+### Zmienne
+
+| Zmienna | Znaczenie |
+| --- | --- |
+| `COOKBOOK_DAILY_LIMIT` | Opcjonalna. Porcje książek na dobę dla całej instancji, wszyscy razem. Domyślnie 400. |
+
+### Jak sprawdzić swój e-book
+
+`pnpm run cookbook:try <plik.pdf> [--strony 10-20]` (`scripts/cookbook-try.ts`):
+
+- bez dostawcy w `.env`: tytuł z metadanych, liczba stron (z tekstem i bez), znaki, numery stron z książki, liczba porcji i szacunek tokenów wejścia; nic nie jest wysyłane,
+- z dostawcą: dodatkowo wysyła porcje (płatne zapytania) i drukuje przepisy po usunięciu powtórzeń, ostrzeżenia, czas i zużycie tokenów.
+
+### Prywatność
+
+- Plik PDF zostaje na urządzeniu. Na serwer trafia tylko tekst porcji, a serwer przekazuje go jedynie skonfigurowanemu dostawcy AI (przy OpenRouter tylko endpointy ZDR). Tekst nie jest zapisywany ani logowany.
+- Log serwera zawiera dostawcę, model, identyfikator gospodarstwa i kod błędu, nigdy tekstu książki ani odpowiedzi.
+- Repozytorium nie zawiera treści prawdziwych książek: PDF-y testowe to wymyślone strony wydrukowane przez Chromium (`tests/fixtures/make-cookbook-pdf.mjs`).
 
 ## CI na GitHubie
 

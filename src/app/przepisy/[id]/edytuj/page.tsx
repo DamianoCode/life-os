@@ -29,6 +29,8 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
           prepMinutes: recipe.prepMinutes,
           instructions: recipe.instructions,
           sourceUrl: recipe.sourceUrl,
+          sourceBook: recipe.sourceBook,
+          sourcePage: recipe.sourcePage,
           ingredients: recipe.ingredients.map(({ quantity, unit, name, note, usuallyAtHome }) => ({ quantity, unit, name, note, usuallyAtHome })),
         }} />
       </main>

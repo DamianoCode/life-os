@@ -15,6 +15,8 @@ export type RecipeFormValues = {
   prepMinutes: number | null;
   instructions: string;
   sourceUrl: string | null;
+  sourceBook: string | null;
+  sourcePage: number | null;
   ingredients: { quantity: number | null; unit: IngredientUnit | null; name: string; note: string | null; usuallyAtHome: boolean }[];
 };
 
@@ -90,7 +92,7 @@ export function RecipeForm({ householdId, recipe, cancelHref }: {
   }
 
   function addPasted() {
-    const parsed = parseIngredientList(paste);
+    const parsed = parseIngredientList(paste, { recipeLine: true });
     if (parsed.length === 0) {
       setPasteNotice("Nie znaleziono składników. Wpisz każdy w osobnej linii, np. „200 g mąki”.");
       return;
@@ -152,6 +154,18 @@ export function RecipeForm({ householdId, recipe, cancelHref }: {
               placeholder="https://" {...invalid("sourceUrl")} />
             <FieldError id="recipe-sourceUrl-error" message={errors.sourceUrl} />
           </label>
+          <div className="recipe-form-row recipe-form-book">
+            <label>Książka <span className="optional">(opcjonalnie)</span>
+              <input name="sourceBook" maxLength={200} defaultValue={recipe?.sourceBook ?? ""} placeholder="Tytuł książki"
+                {...invalid("sourceBook")} />
+              <FieldError id="recipe-sourceBook-error" message={errors.sourceBook} />
+            </label>
+            <label>Strona <span className="optional">(opcjonalnie)</span>
+              <input name="sourcePage" type="number" inputMode="numeric" min={1} max={10000} step={1}
+                defaultValue={recipe?.sourcePage ?? ""} placeholder="np. 42" {...invalid("sourcePage")} />
+              <FieldError id="recipe-sourcePage-error" message={errors.sourcePage} />
+            </label>
+          </div>
         </div>
 
         <section className="panel recipe-editor" aria-labelledby="recipe-editor-heading">

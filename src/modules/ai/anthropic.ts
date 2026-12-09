@@ -53,12 +53,22 @@ function usageOf(usage: Record<string, unknown> | null | undefined): AiUsage | n
   };
 }
 
+const tooLongBody = z.object({
+  error: z.object({ type: z.literal("invalid_request_error"), message: z.string().regex(/^prompt is too long\b/i) }),
+});
+const promptTooLong = (body: unknown) => tooLongBody.safeParse(body).success;
+
 function mapSdkError(error: unknown): AiError {
   if (error instanceof AiError) return error;
   if (error instanceof Anthropic.APIConnectionTimeoutError) return abortError(true);
   if (error instanceof Anthropic.AuthenticationError) return new AiError("provider", "HTTP 401 (authentication)");
   if (error instanceof Anthropic.RateLimitError) return new AiError("provider", "HTTP 429 (rate limit)");
-  if (error instanceof Anthropic.BadRequestError) return new AiError("provider", "HTTP 400 (bad request)");
+  if (error instanceof Anthropic.BadRequestError) {
+    // Input over the context window is an HTTP 400 "invalid_request_error" whose message starts with
+    // "prompt is too long". The message is matched, never copied: it may echo the request.
+    if (promptTooLong(error.error)) return new AiError("input_too_long", "HTTP 400 (prompt is too long)");
+    return new AiError("provider", "HTTP 400 (bad request)");
+  }
   if (error instanceof Anthropic.APIConnectionError) return new AiError("provider", "connection error");
   if (error instanceof Anthropic.APIError) return new AiError("provider", `HTTP ${error.status ?? "?"}`);
   return new AiError("provider", error instanceof Error ? error.name : "unknown error");
@@ -108,7 +118,7 @@ export function createAnthropicProvider(options: Options): AiProvider {
       const { stop_reason: stopReason, content, usage } = parsed.data;
       // Checked before the content: a refused or cut answer has no usable text.
       if (stopReason === "refusal") throw new AiError("refused", "stop_reason refusal");
-      if (stopReason === "max_tokens") throw new AiError("invalid_response", "stop_reason max_tokens");
+      if (stopReason === "max_tokens") throw new AiError("output_too_long", "stop_reason max_tokens");
       if (stopReason === "model_context_window_exceeded") throw new AiError("input_too_long", "stop_reason model_context_window_exceeded");
       const text = content?.find((block) => block.type === "text");
       if (!text || typeof text.text !== "string") throw new AiError("invalid_response", "no text block");

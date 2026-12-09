@@ -7,6 +7,12 @@ const unit = z.enum(ingredientUnits).nullable();
 const sourceUrl = z.string().trim().max(2000).regex(/^https?:\/\/\S+$/i)
   .pipe(z.url({ protocol: /^https?$/ })).nullish();
 
+/** Cookbook title and page ("Książka, s. N"); limits match the `recipe_source_book` and `recipe_source_page_range` checks. */
+export const recipeSourceBookMaxLength = 200;
+export const recipeSourcePageMax = 10_000;
+const sourceBook = z.string().trim().max(recipeSourceBookMaxLength).transform((value) => value || null).nullish();
+const sourcePage = z.number().int().min(1).max(recipeSourcePageMax).nullish();
+
 export const householdIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const recipeServingsSchema = z.number().int().min(1).max(50);
 
@@ -24,6 +30,8 @@ export const recipeIngredientSchema = z.strictObject({
   unit,
   note: z.string().trim().max(200).nullish(),
   usuallyAtHome: z.boolean().default(false),
+  /** Base form for the shopping list and pantry matching ("mąki" → "mąka"); only on create, the editor keeps the stored one. */
+  shoppingName: name.nullish(),
 });
 
 export const recipeInputSchema = z.strictObject({
@@ -32,6 +40,8 @@ export const recipeInputSchema = z.strictObject({
   prepMinutes: z.number().int().min(1).max(1440).nullish(),
   instructions: z.string().max(20_000),
   sourceUrl,
+  sourceBook,
+  sourcePage,
   ingredients: z.array(recipeIngredientSchema),
 });
 

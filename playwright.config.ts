@@ -46,6 +46,7 @@ export default defineConfig({
         AI_API_KEY: receiptTestKey,
         // Not from a developer's .env: the default instance limit, far above what the suite reads.
         RECEIPT_DAILY_LIMIT: "200",
+        COOKBOOK_DAILY_LIMIT: "400",
       },
       // Check the socket so a foreign listener is detected regardless of its HTTP response.
       port,

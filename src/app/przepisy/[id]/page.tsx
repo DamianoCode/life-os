@@ -5,7 +5,7 @@ import { DeleteRecipe } from "../../_recipes/delete-recipe";
 import { loadRecipe } from "../../_recipes/load-recipe";
 import { RecipeIngredients } from "../../_recipes/recipe-ingredients";
 import { RecipeServingsProvider } from "../../_recipes/recipe-servings";
-import { instructionSteps, prepTimeLabel, servingsLabel } from "../../_recipes/recipe-text";
+import { bookSourceLabel, instructionSteps, prepTimeLabel, servingsLabel } from "../../_recipes/recipe-text";
 import { AppShell } from "../../app-shell";
 import { StrokeIcon } from "../../icons";
 
@@ -25,6 +25,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const recipe = await loadRecipe(user.id, id);
   const household = households.find((item) => item.id === recipe.householdId);
   const steps = instructionSteps(recipe.instructions);
+  const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage);
 
   return (
     <AppShell module="przepisy" userName={user.name} households={households} household={household} householdHref={recipesHref}>
@@ -50,6 +51,12 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
                     <StrokeIcon size={18}><path d="M13.5 5.5H18.5V10.5M18.5 5.5l-8 8M16 13.5v4.5a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1H11" /></StrokeIcon>
                     {sourceHost(recipe.sourceUrl)}<span className="sr-only"> (źródło przepisu, otworzy się w nowej karcie)</span>
                   </a>
+                </li>
+              )}
+              {bookSource && (
+                <li>
+                  <StrokeIcon size={18}><path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H18v14H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H18M9 8h5" /></StrokeIcon>
+                  <span className="recipe-book"><span className="sr-only">Książka: </span>{bookSource}</span>
                 </li>
               )}
             </ul>

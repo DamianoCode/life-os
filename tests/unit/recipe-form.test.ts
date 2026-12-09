@@ -24,7 +24,7 @@ describe("recipe form parsing", () => {
     expect(parseRecipeForm(form)).toEqual({
       success: true,
       data: {
-        title: "Zupa", servings: 4, prepMinutes: 25, instructions: "", sourceUrl: "https://example.test/zupa",
+        title: "Zupa", servings: 4, prepMinutes: 25, instructions: "", sourceUrl: "https://example.test/zupa", sourceBook: null, sourcePage: null,
         ingredients: [
           { name: "Śmietanka", quantity: 0.125, unit: "l", note: "do zabielenia", usuallyAtHome: false },
           { name: "Sól", quantity: null, unit: null, note: null, usuallyAtHome: true },
@@ -39,7 +39,7 @@ describe("recipe form parsing", () => {
     expect(parseRecipeForm(form)).toEqual({
       success: true,
       data: {
-        title: "Zupa", servings: 4, prepMinutes: null, instructions: "", sourceUrl: null,
+        title: "Zupa", servings: 4, prepMinutes: null, instructions: "", sourceUrl: null, sourceBook: null, sourcePage: null,
         ingredients: [
           { name: "mąki", quantity: 1.5, unit: "kg", note: null, usuallyAtHome: false },
           { name: "Sól", quantity: null, unit: null, note: "do smaku", usuallyAtHome: false },
@@ -77,6 +77,22 @@ describe("recipe form parsing", () => {
       sourceUrl: expect.any(String),
       ingredients: expect.any(String),
     } });
+  });
+
+  it("reads the cookbook and page, trimmed, and treats blanks as none", () => {
+    expect(parseRecipeForm(recipeForm({ sourceBook: "  Kuchnia próbna  ", sourcePage: " 42 " })))
+      .toMatchObject({ success: true, data: { sourceBook: "Kuchnia próbna", sourcePage: 42 } });
+    expect(parseRecipeForm(recipeForm({ sourceBook: "   ", sourcePage: "" })))
+      .toMatchObject({ success: true, data: { sourceBook: null, sourcePage: null } });
+  });
+
+  it.each([
+    [{ sourceBook: "k".repeat(201) }, "sourceBook"],
+    [{ sourcePage: "0" }, "sourcePage"],
+    [{ sourcePage: "10001" }, "sourcePage"],
+    [{ sourcePage: "4,5" }, "sourcePage"],
+  ])("rejects an invalid cookbook source %j", (fields, field) => {
+    expect(parseRecipeForm(recipeForm(fields))).toEqual({ success: false, fieldErrors: { [field]: expect.any(String) } });
   });
 
   it("flags a file used in place of text instead of coercing its metadata", () => {

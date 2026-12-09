@@ -6,7 +6,7 @@ Notatki o tym, co może pojawić się w kolejnych wersjach. Nic z tej listy nie 
 
 ## Wdrożenie produkcyjne
 
-Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
+Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy. Import książek kucharskich trzyma żądanie do 180 s, więc proxy musi mieć czas odczytu co najmniej ok. 190 s (opis w [rozwoj.md](rozwoj.md#route-handler)).
 
 ## PDF z piątkowego jadłospisu
 
@@ -15,6 +15,16 @@ Import JSON jest gotowy (opis w [kuchnia.md](kuchnia.md#import-z-pliku)). Piątk
 ## Dostawca odczytu paragonów
 
 Wydatek ze zdjęcia paragonu działa w „Dodaj wydatek” (Budżet, Pulpit) i w propozycji po „Wyczyść kupione” (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Do zrobienia zostaje porównanie dostawców z [rozwoj.md](rozwoj.md#porównanie-dostawców) na prawdziwych polskich paragonach i fakturach: poprawność kwoty i daty, trafność kategorii oraz koszt jednego odczytu.
+
+## Import książek kucharskich
+
+Serwer odczytuje już przepisy z tekstu e-booka PDF (opis w [rozwoj.md](rozwoj.md#import-książek-kucharskich)). Kolejny krok to ekran importu: wybór pliku, postęp porcji, podgląd z wyborem przepisów i zapis z tytułem książki i stroną. Do rozważenia potem:
+
+- porównanie modeli na prawdziwym e-booku właściciela (`pnpm run cookbook:try`): trafność linii składników i nazw zakupowych, koszt całej książki,
+- OCR dla skanów (dziś odrzucane),
+- przepisy na trzech i więcej stronach albo zaczynające się wyżej niż zakładka (dziś odczytywane w części),
+- usuwanie powtarzalnych nagłówków i stopek stron (żywej paginy) przed wysłaniem do modelu,
+- zdjęcie przepisu z książki papierowej przez tego samego dostawcę.
 
 ## Zapasy a jadłospis
 
@@ -26,7 +36,7 @@ Do rozważenia zostaje:
 
 - „Do jadłospisu” prosto z karty w „Z tego, co mam” (dziś ekran Jadłospisu nie przyjmuje przepisu w adresie),
 - porównywanie ilości, nie tylko obecności produktu (wymaga przeliczania jednostek, np. łyżki na gramy),
-- pełniejsze rozpoznawanie nazw: dziś działają typowe odmiany („mleka” → „mleko”), ale nie nazwy wielowyrazowe z dodatkiem („mąki” ↔ „Mąka pszenna”); import przepisów z książek może od razu zapisywać nazwę zakupową w mianowniku,
+- pełniejsze rozpoznawanie nazw: dziś działają typowe odmiany („mleka” → „mleko”), ale nie nazwy wielowyrazowe z dodatkiem („mąki” ↔ „Mąka pszenna”); import przepisów z książek zapisze nazwę zakupową w mianowniku od modelu, przepisy wpisane ręcznie jej nie mają,
 - układanie całego tygodnia jadłospisu tak, żeby w pierwszej kolejności wykorzystać produkty z bliskim terminem.
 
 ## Kalendarz

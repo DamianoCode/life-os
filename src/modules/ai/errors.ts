@@ -2,6 +2,7 @@ export type AiErrorCode =
   | "empty_input"
   | "file_unsupported"
   | "input_too_long"
+  | "output_too_long"
   | "cancelled"
   | "timeout"
   | "refused"
@@ -16,6 +17,7 @@ export const aiErrorMessages: Record<AiErrorCode, string> = {
   empty_input: "Brak treści do odczytania.",
   file_unsupported: "Ten dostawca AI nie obsługuje tego rodzaju pliku.",
   input_too_long: "Tekst jest za długi dla modelu. Podziel go na mniejsze części.",
+  output_too_long: "Odpowiedź modelu nie zmieściła się w limicie. Podziel tekst na mniejsze części.",
   cancelled: "Przerwano.",
   timeout: "Dostawca AI odpowiadał za długo. Spróbuj ponownie później.",
   refused: "Dostawca AI odmówił odpowiedzi.",

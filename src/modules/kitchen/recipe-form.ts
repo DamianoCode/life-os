@@ -8,6 +8,8 @@ const fieldMessages = {
   prepMinutes: "Podaj czas od 1 do 1440 minut albo zostaw to pole puste.",
   instructions: "Instrukcja może mieć do 20 000 znaków.",
   sourceUrl: "Podaj poprawny adres HTTP lub HTTPS o długości do 2000 znaków.",
+  sourceBook: "Tytuł książki może mieć do 200 znaków.",
+  sourcePage: "Podaj stronę od 1 do 10 000 albo zostaw to pole puste.",
   ingredients: "Sprawdź nazwy, ilości, jednostki i notatki składników.",
 };
 
@@ -30,7 +32,7 @@ function readIngredients(form: FormData): unknown {
   if (json === null) {
     const text = form.get("ingredientsText");
     if (text === null) return [];
-    return typeof text === "string" ? parseIngredientList(text) : undefined;
+    return typeof text === "string" ? parseIngredientList(text, { recipeLine: true }) : undefined;
   }
   if (typeof json !== "string") return undefined;
 
@@ -59,6 +61,8 @@ export function parseRecipeForm(form: FormData): RecipeFormResult {
     prepMinutes: integerField(blankToNull(form.get("prepMinutes"))),
     instructions: form.get("instructions"),
     sourceUrl: blankToNull(form.get("sourceUrl")),
+    sourceBook: blankToNull(form.get("sourceBook")),
+    sourcePage: integerField(blankToNull(form.get("sourcePage"))),
     ingredients,
   });
   if (result.success) return { success: true, data: result.data };
