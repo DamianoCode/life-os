@@ -360,7 +360,7 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 
 ## Layout
 
-- **Rama.** Od `60rem` siatka ma pasek modułów o szerokości `15.5rem` (przyklejony, na pełną wysokość) i obszar roboczy. Poniżej `60rem` jest przyklejony górny pasek w zieleni lasu ze znakiem i menu, które rozwija moduły, gospodarstwo i konto.
+- **Rama.** Od `60rem` siatka ma pasek modułów o szerokości `15.5rem` (przyklejony, na pełną wysokość) i obszar roboczy. Poniżej `60rem` jest przyklejony górny pasek w zieleni lasu ze znakiem i menu, które rozwija moduły, gospodarstwo i konto. Na obu szerokościach pierwsza grupa zawiera Pulpit, Kalendarz, Zadania i Budżet. Po większym odstępie podpis „Kuchnia” poprzedza Jadłospis, Zakupy, Zapasy i Przepisy. Znak prowadzi do Pulpitu wybranego gospodarstwa. Przycisk „Menu” po rozwinięciu zmienia się w „Zamknij”. Panel przewija się wewnętrznie i leży nad dolnymi paskami modułów. Przyciemnione tło pod panelem przechwytuje dotknięcia. Fokus na zieleni lasu używa koloru `leaf`.
 - **Obszar roboczy** ma maksymalnie `92rem`, płynne marginesy (`page-block`, `page-inline`) i odstęp `1rem` między kartami.
 - **Nagłówek budżetu** to jeden wiersz: tytuł, przełącznik miesiąca, przełącznik sekcji (Przegląd / Wydatki / Cele / Plan) i „Dodaj wydatek” na prawym końcu. Między `60rem` a `90rem` nagłówek chowa nazwę gospodarstwa i ikony zakładek, żeby zmieścić się w jednym wierszu.
 - **Przegląd** od `52rem` ma dwie kolumny (`1.7fr` / min. `17rem`). Lewa to karta stanu miesiąca i kategorie, prawa to pula, plan, cele i trend. Prawa kolumna przykleja się przy wysokości okna od `50rem`. Pierwszy widok na 1280×900 mieści się bez przewijania.

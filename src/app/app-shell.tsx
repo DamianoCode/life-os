@@ -2,19 +2,40 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogOutButton } from "./forms";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
+import { ShellMenu } from "./shell-menu";
 
 type Household = { id: string; name: string };
 
-const modules: { id: ModuleId; label: string; href: (household?: Household) => string }[] = [
-  { id: "pulpit", label: "Pulpit", href: (household) => household ? `/?dom=${encodeURIComponent(household.id)}` : "/" },
-  { id: "kalendarz", label: "Kalendarz", href: (household) => household ? `/kalendarz?dom=${encodeURIComponent(household.id)}` : "/kalendarz" },
-  { id: "zadania", label: "Zadania", href: (household) => household ? `/zadania?dom=${encodeURIComponent(household.id)}` : "/zadania" },
-  { id: "budzet", label: "Budżet", href: (household) => household ? `/budzet?dom=${encodeURIComponent(household.id)}` : "/budzet" },
-  { id: "przepisy", label: "Przepisy", href: (household) => household ? `/przepisy?dom=${encodeURIComponent(household.id)}` : "/przepisy" },
-  { id: "jadlospis", label: "Jadłospis", href: (household) => household ? `/jadlospis?dom=${encodeURIComponent(household.id)}` : "/jadlospis" },
-  { id: "zakupy", label: "Zakupy", href: (household) => household ? `/zakupy?dom=${encodeURIComponent(household.id)}` : "/zakupy" },
-  { id: "zapasy", label: "Zapasy", href: (household) => household ? `/zapasy?dom=${encodeURIComponent(household.id)}` : "/zapasy" },
+type Module = { id: ModuleId; label: string; path: string };
+
+/** Pulpit's address, shared by its module entry and the logo. */
+const pulpitPath = "/";
+
+/** The one definition of the modules and their order: the household's matters first, then the kitchen. */
+const moduleGroups: { label?: string; modules: Module[] }[] = [
+  {
+    modules: [
+      { id: "pulpit", label: "Pulpit", path: pulpitPath },
+      { id: "kalendarz", label: "Kalendarz", path: "/kalendarz" },
+      { id: "zadania", label: "Zadania", path: "/zadania" },
+      { id: "budzet", label: "Budżet", path: "/budzet" },
+    ],
+  },
+  {
+    label: "Kuchnia",
+    modules: [
+      { id: "jadlospis", label: "Jadłospis", path: "/jadlospis" },
+      { id: "zakupy", label: "Zakupy", path: "/zakupy" },
+      { id: "zapasy", label: "Zapasy", path: "/zapasy" },
+      { id: "przepisy", label: "Przepisy", path: "/przepisy" },
+    ],
+  },
 ];
+
+/** A module's address, keeping the selected household. */
+function moduleHref(path: string, household?: Household) {
+  return household ? `${path}?dom=${encodeURIComponent(household.id)}` : path;
+}
 
 function Mark() {
   return (
@@ -39,16 +60,35 @@ export function AppShell({ module, userName, households, household, householdHre
   householdHref: (household: Household) => string;
   children: ReactNode;
 }) {
-  const nav = (
-    <ul className="shell-modules">
-      {modules.map(({ id, label, href }) => (
-        <li key={id}>
-          <Link href={href(household)} aria-current={module === id ? "page" : undefined}>
-            <ModuleIcon module={id} /><span>{label}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+  const nav = (instance: string) => (
+    <nav aria-label="Moduły" className="shell-nav">
+      {moduleGroups.map(({ label, modules }) => {
+        const labelId = label && `shell-${instance}-group-${label.toLowerCase()}`;
+        return (
+          <div key={label ?? "dom"} className="shell-nav-group">
+            {label && <p className="shell-nav-label" id={labelId}>{label}</p>}
+            <ul className="shell-modules" aria-labelledby={labelId}>
+              {modules.map(({ id, label: name, path }) => (
+                <li key={id}>
+                  <Link href={moduleHref(path, household)} aria-current={module === id ? "page" : undefined}>
+                    <ModuleIcon module={id} /><span>{name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </nav>
+  );
+  // The logo is the way home: the same address as Pulpit, in the same household.
+  const brand = <Link className="shell-brand" href={moduleHref(pulpitPath, household)}><Mark /><span>Life OS</span></Link>;
+  const account = (
+    <div className="shell-account">
+      <span className="shell-account-avatar" aria-hidden="true">{userName.trim().charAt(0).toUpperCase()}</span>
+      <span className="shell-account-name">{userName}</span>
+      <LogOutButton />
+    </div>
   );
   const settingsHref = household ? `/gospodarstwo?dom=${encodeURIComponent(household.id)}` : "/gospodarstwo";
   const switcher = households.length === 0 ? (
@@ -84,29 +124,18 @@ export function AppShell({ module, userName, households, household, householdHre
   return (
     <div className="shell">
       <aside className="shell-sidebar" aria-label="Life OS">
-        <Link className="shell-brand" href="/"><Mark /><span>Life OS</span></Link>
+        {brand}
         {switcher}
-        <nav aria-label="Moduły">{nav}</nav>
-        <div className="shell-account">
-          <span className="shell-account-avatar" aria-hidden="true">{userName.trim().charAt(0).toUpperCase()}</span>
-          <span className="shell-account-name">{userName}</span>
-          <LogOutButton />
-        </div>
+        {nav("sidebar")}
+        {account}
       </aside>
       <header className="shell-topbar">
-        <Link className="shell-brand" href="/"><Mark /><span>Life OS</span></Link>
-        <details className="shell-menu">
-          <summary aria-label="Menu"><StrokeIcon size={22}><path d="M4 7h16M4 12h16M4 17h16" /></StrokeIcon></summary>
-          <div className="shell-menu-panel">
-            {switcher}
-            <nav aria-label="Moduły">{nav}</nav>
-            <div className="shell-account">
-              <span className="shell-account-avatar" aria-hidden="true">{userName.trim().charAt(0).toUpperCase()}</span>
-              <span className="shell-account-name">{userName}</span>
-              <LogOutButton />
-            </div>
-          </div>
-        </details>
+        {brand}
+        <ShellMenu>
+          {switcher}
+          {nav("menu")}
+          {account}
+        </ShellMenu>
       </header>
       <div className="shell-main">{children}</div>
     </div>

@@ -306,7 +306,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     await expect(member.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
     await expect(member.getByText("Opłacić rachunek domowy")).toHaveCount(0);
     await expect(member.getByText("Prywatne zadanie Olka")).toBeVisible();
-    await member.getByLabel("Menu", { exact: true }).click();
+    await member.locator(".shell-menu > summary").click();
     await expect(member.getByRole("button", { name: "Wyloguj" })).toBeVisible();
     const revokedBudget = await memberContext.newPage();
     await revokedBudget.goto(budget.href);
