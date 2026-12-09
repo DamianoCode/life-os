@@ -29,12 +29,13 @@ export class ReceiptError extends Error {
   }
 }
 
-export function receiptTimeoutError() {
-  return new ReceiptError("timeout", receiptTimeout, "request timed out");
-}
-
+// Receipt reading never sends empty input or a cancel signal, and a photo does not overflow the context;
+// those codes still map onto the existing receipt codes.
 const fromAiCode: Record<AiErrorCode, ReceiptErrorCode> = {
+  empty_input: "provider",
   file_unsupported: "pdf_unsupported",
+  input_too_long: "invalid_response",
+  cancelled: "provider",
   timeout: "timeout",
   refused: "refused",
   provider: "provider",
@@ -42,7 +43,10 @@ const fromAiCode: Record<AiErrorCode, ReceiptErrorCode> = {
 };
 
 const receiptMessages: Record<AiErrorCode, string> = {
+  empty_input: genericReceiptFailure,
   file_unsupported: receiptPdfUnsupported,
+  input_too_long: genericReceiptFailure,
+  cancelled: genericReceiptFailure,
   timeout: receiptTimeout,
   refused: genericReceiptFailure,
   provider: genericReceiptFailure,

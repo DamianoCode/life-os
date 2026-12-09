@@ -1,5 +1,5 @@
 import { AiError } from "../../ai/errors";
-import type { AiProvider, AiResult, AiUsage } from "../../ai/provider";
+import type { AiProvider, AiProviderName, AiResult, AiUsage } from "../../ai/provider";
 import { receiptOutputSchema } from "./draft";
 import { receiptErrorFromAi } from "./errors";
 import { receiptRequestTimeoutMs, type CheckedReceiptFile } from "./limits";
@@ -24,12 +24,16 @@ export interface ReceiptExtractor {
  * Output token limit per provider. The draft is a few dozen tokens; the margin covers models that count
  * reasoning in this limit (Chat Completions) and adaptive thinking (Anthropic).
  */
-export const receiptMaxOutputTokens = { chatCompletions: 2048, anthropic: 4096 } as const;
+export const receiptMaxOutputTokens: Record<AiProviderName, number> = {
+  "openai-compatible": 2048,
+  openrouter: 2048,
+  anthropic: 4096,
+};
 
 /** Receipt reading on top of the shared AI provider: the receipt prompt, schema and limits. */
 export function receiptExtractor(ai: AiProvider, options: { timeoutMs?: number } = {}): ReceiptExtractor {
   const timeoutMs = options.timeoutMs ?? receiptRequestTimeoutMs;
-  const maxOutputTokens = ai.provider === "anthropic" ? receiptMaxOutputTokens.anthropic : receiptMaxOutputTokens.chatCompletions;
+  const maxOutputTokens = receiptMaxOutputTokens[ai.provider];
   return {
     provider: ai.provider,
     model: ai.model,

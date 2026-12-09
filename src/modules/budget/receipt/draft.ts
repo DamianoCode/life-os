@@ -201,12 +201,3 @@ export function normalizeReceipt(raw: unknown, now = new Date()): ReceiptDraft {
 
   return { seller, purchaseDate, amountMinor, currency, category, warnings: [...new Set(warnings)] };
 }
-
-/** Parses the provider's text answer as JSON; anything else is an invalid response. */
-export function parseProviderJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new ReceiptError("invalid_response", undefined, "response is not valid JSON");
-  }
-}

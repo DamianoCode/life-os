@@ -314,6 +314,23 @@ describe("Anthropic adapter (real SDK, stubbed fetch)", () => {
   });
 });
 
+describe("receipt output limits", () => {
+  it("asks Chat Completions for at most 2048 and Anthropic for at most 4096 output tokens", async () => {
+    const chat = stubFetch(() => chatAnswer(syntheticReceiptAnswer));
+    await createOpenAiCompatibleExtractor({ baseUrl: "https://example.test/v1", model: "m", fetch: chat.fetch }).extract(jpeg);
+    await createOpenAiCompatibleExtractor({ baseUrl: "https://openrouter.ai/api/v1", model: "m", apiKey: secret, openRouter: true, fetch: chat.fetch }).extract(jpeg);
+    expect(chat.calls.map((call) => call.body.max_tokens)).toEqual([2048, 2048]);
+
+    const claude = stubFetch(() => json({
+      id: "msg_test", type: "message", role: "assistant", model: "claude-haiku-5-5",
+      content: [{ type: "text", text: JSON.stringify(syntheticReceiptAnswer) }],
+      stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
+    }));
+    await createAnthropicExtractor({ apiKey: secret, fetch: claude.fetch }).extract(jpeg);
+    expect(claude.calls[0].body.max_tokens).toBe(4096);
+  });
+});
+
 describe("receipt reading service", () => {
   const context = { userId: "user-1", householdId: "household-1" };
   const now = new Date("2026-03-20T10:00:00Z");

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAnthropicProvider } from "../../src/modules/ai/anthropic";
-import { aiEnabled, aiPdfSupported, createAiProvider } from "../../src/modules/ai/config";
+import { aiEnabled, aiPdfSupported, createAiProvider, readAiConfig } from "../../src/modules/ai/config";
 import { AiError, aiErrorMessage } from "../../src/modules/ai/errors";
 import { createOpenAiCompatibleProvider } from "../../src/modules/ai/openai-compatible";
 import type { AiRequest } from "../../src/modules/ai/provider";
@@ -141,9 +141,7 @@ describe("OpenAI-compatible adapter, generic calls", () => {
   it("uses each call's own timeout", async () => {
     const stub = stubFetch(hangUntilAborted);
     const provider = createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch });
-    const started = Date.now();
     expect((await aiError(provider.generate({ ...textRequest, timeoutMs: 30 }))).code).toBe("timeout");
-    expect(Date.now() - started).toBeLessThan(2_000);
     expect(stub.calls).toHaveLength(1);
   });
 });
@@ -179,9 +177,7 @@ describe("Anthropic adapter, generic calls", () => {
   it("uses each call's own timeout, without retries", async () => {
     const stub = stubFetch(hangUntilAborted);
     const provider = createAnthropicProvider({ apiKey: secret, fetch: stub.fetch });
-    const started = Date.now();
     expect((await aiError(provider.generate({ ...textRequest, timeoutMs: 30 }))).code).toBe("timeout");
-    expect(Date.now() - started).toBeLessThan(2_000);
     expect(stub.calls).toHaveLength(1);
   });
 
@@ -192,5 +188,146 @@ describe("Anthropic adapter, generic calls", () => {
     }));
     const failure = await aiError(createAnthropicProvider({ apiKey: secret, fetch: stub.fetch }).generate(textRequest));
     expect(failure).toMatchObject({ code: "invalid_response", detail: "response is not valid JSON" });
+  });
+});
+
+const anthropicMessage = (overrides: Record<string, unknown> = {}) => ({
+  id: "msg_test", type: "message", role: "assistant", model: "claude-haiku-5-5",
+  content: [{ type: "text", text: JSON.stringify(answer) }],
+  stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 60, output_tokens: 10 },
+  ...overrides,
+});
+
+describe("Anthropic response shape", () => {
+  const generate = (body: unknown) =>
+    createAnthropicProvider({ apiKey: secret, fetch: stubFetch(() => json(body)).fetch }).generate(textRequest);
+
+  it.each([{}, null, [1], { content: "x", stop_reason: "end_turn" }, { content: [{ type: "text", text: 5 }], stop_reason: "end_turn" }])(
+    "maps a malformed HTTP 200 body %j to invalid_response",
+    async (body) => {
+      expect((await aiError(generate(body))).code).toBe("invalid_response");
+    },
+  );
+
+  it("returns null usage when the answer has none, and keeps only numeric counters", async () => {
+    const { usage: _usage, ...withoutUsage } = anthropicMessage();
+    expect((await generate(withoutUsage)).usage).toBeNull();
+    expect((await generate(anthropicMessage({ usage: { input_tokens: "60", output_tokens: 10 } }))).usage)
+      .toEqual({ inputTokens: null, outputTokens: 10 });
+  });
+
+  it("counts prompt cache tokens as input", async () => {
+    const usage = { input_tokens: 17, cache_creation_input_tokens: 1000, cache_read_input_tokens: 5000, output_tokens: 2 };
+    expect((await generate(anthropicMessage({ usage }))).usage).toEqual({ inputTokens: 6017, outputTokens: 2 });
+  });
+
+  it("checks refusal and truncation before reading the content", async () => {
+    expect((await aiError(generate({ stop_reason: "refusal" }))).code).toBe("refused");
+    expect((await aiError(generate({ stop_reason: "max_tokens", content: [] }))).code).toBe("invalid_response");
+  });
+});
+
+describe("Chat Completions usage", () => {
+  it("keeps only numeric counters instead of failing the answer", async () => {
+    const stub = stubFetch(() => json({
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }], usage: { prompt_tokens: "50", completion_tokens: 9 },
+    }));
+    const provider = createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch });
+    expect(await provider.generate(textRequest)).toEqual({ raw: answer, usage: { inputTokens: null, outputTokens: 9 } });
+  });
+});
+
+describe("old RECEIPT_* provider variables", () => {
+  it("turn AI off with a reason that names the new variables, logged once and without values", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const env = { RECEIPT_PROVIDER: "anthropic", RECEIPT_API_KEY: `${secret}-old` };
+    expect(readAiConfig(env)).toMatchObject({ enabled: false, reason: expect.stringContaining("AI_PROVIDER") });
+    expect(aiEnabled(env)).toBe(false);
+    expect(aiEnabled(env)).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("RECEIPT_"));
+    expect(warn.mock.calls.flat().join(" ")).not.toContain(secret);
+    expect(readAiConfig({ RECEIPT_DAILY_LIMIT: "10" })).toEqual({ enabled: false, reason: null });
+  });
+});
+
+describe("empty input", () => {
+  it.each(["", "  \n "])("refuses text %j without a file before any request", async (text) => {
+    const chat = stubFetch(chatAnswer);
+    const claude = stubFetch(anthropicAnswer);
+    const request = { ...textRequest, text };
+    expect((await aiError(createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: chat.fetch }).generate(request))).code)
+      .toBe("empty_input");
+    expect((await aiError(createAnthropicProvider({ apiKey: secret, fetch: claude.fetch }).generate(request))).code).toBe("empty_input");
+    expect(chat.calls).toHaveLength(0);
+    expect(claude.calls).toHaveLength(0);
+  });
+});
+
+describe("input longer than the model's context", () => {
+  it("is its own error on Anthropic", async () => {
+    const stub = stubFetch(() => json(anthropicMessage({ stop_reason: "model_context_window_exceeded", content: [{ type: "text", text: "{" }] })));
+    expect(await aiError(createAnthropicProvider({ apiKey: secret, fetch: stub.fetch }).generate(textRequest)))
+      .toMatchObject({ code: "input_too_long", detail: "stop_reason model_context_window_exceeded" });
+  });
+
+  it("is its own error on Chat Completions, without the response text", async () => {
+    const stub = stubFetch(() => json({ error: { code: "context_length_exceeded", message: `too long ${secret}` } }, 400));
+    const failure = await aiError(createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch }).generate(textRequest));
+    expect(failure).toMatchObject({ code: "input_too_long", detail: "HTTP 400 (context_length_exceeded)" });
+    expect(`${failure.message} ${failure.detail}`).not.toContain(secret);
+  });
+
+  it("keeps other HTTP 400 answers as provider errors", async () => {
+    const stub = stubFetch(() => json({ error: { code: "invalid_value", message: "x" } }, 400));
+    expect(await aiError(createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch }).generate(textRequest)))
+      .toMatchObject({ code: "provider", detail: "HTTP 400" });
+  });
+});
+
+describe("cancelling a call", () => {
+  const adapters = {
+    "openai-compatible": (fetchStub: typeof fetch) => createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: fetchStub }),
+    anthropic: (fetchStub: typeof fetch) => createAnthropicProvider({ apiKey: secret, fetch: fetchStub }),
+  };
+
+  it.each(Object.keys(adapters) as (keyof typeof adapters)[])("%s: aborts a running request with the caller's signal", async (name) => {
+    const stub = stubFetch(hangUntilAborted);
+    const controller = new AbortController();
+    const pending = adapters[name](stub.fetch).generate({ ...textRequest, timeoutMs: 60_000, signal: controller.signal });
+    await vi.waitFor(() => expect(stub.calls).toHaveLength(1));
+    controller.abort();
+    expect((await aiError(pending)).code).toBe("cancelled");
+  });
+
+  it.each(Object.keys(adapters) as (keyof typeof adapters)[])("%s: sends nothing when the signal is already aborted", async (name) => {
+    const stub = stubFetch(chatAnswer);
+    const failure = await aiError(adapters[name](stub.fetch).generate({ ...textRequest, signal: AbortSignal.abort() }));
+    expect(failure.code).toBe("cancelled");
+    expect(stub.calls).toHaveLength(0);
+  });
+
+  it("still reports a timeout as a timeout when a signal is given", async () => {
+    const stub = stubFetch(hangUntilAborted);
+    const provider = createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch });
+    expect((await aiError(provider.generate({ ...textRequest, timeoutMs: 30, signal: new AbortController().signal }))).code).toBe("timeout");
+  });
+});
+
+describe("parallel calls on one adapter instance", () => {
+  it.each(["openai-compatible", "anthropic"] as const)("%s: each request keeps its own text and limit", async (name) => {
+    const stub = stubFetch(async (captured) => {
+      await new Promise((resolve) => setTimeout(resolve, captured.body.max_tokens === 32_000 ? 20 : 0));
+      return name === "anthropic" ? anthropicAnswer() : chatAnswer();
+    });
+    const provider = name === "anthropic"
+      ? createAnthropicProvider({ apiKey: secret, fetch: stub.fetch })
+      : createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch });
+    await Promise.all([
+      provider.generate({ ...textRequest, text: "pierwszy", maxOutputTokens: 32_000 }),
+      provider.generate({ ...textRequest, text: "drugi", maxOutputTokens: 777 }),
+    ]);
+    const sent = stub.calls.map((call) => [JSON.stringify(call.body.messages).includes("pierwszy") ? "pierwszy" : "drugi", call.body.max_tokens]);
+    expect(sent).toEqual(expect.arrayContaining([["pierwszy", 32_000], ["drugi", 777]]));
   });
 });

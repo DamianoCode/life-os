@@ -1,6 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { AiError, aiTimeoutError } from "./errors";
-import { base64, parseJsonOutput, type AiFile, type AiProvider, type AiRequest, type AiResult } from "./provider";
+import { z } from "zod";
+import { abortError, AiError } from "./errors";
+import {
+  base64, parseJsonOutput, requestText, startCall, tokenCount, type AiFile, type AiProvider, type AiRequest, type AiResult, type AiUsage,
+} from "./provider";
 
 /** Owner's choice: the cheapest current model; `AI_MODEL` can pick claude-sonnet-5-5 or claude-opus-5-5. */
 export const defaultAnthropicModel = "claude-haiku-5-5";
@@ -25,13 +28,34 @@ function fileBlock(file: AiFile): Anthropic.ContentBlockParam {
 function userContent(request: AiRequest): Anthropic.ContentBlockParam[] {
   const blocks: Anthropic.ContentBlockParam[] = [];
   if (request.file) blocks.push(fileBlock(request.file));
-  if (request.text) blocks.push({ type: "text", text: request.text });
+  const text = requestText(request);
+  if (text) blocks.push({ type: "text", text });
   return blocks;
+}
+
+/**
+ * The SDK types the answer but does not check it at runtime, so the fields we use are checked here:
+ * a malformed HTTP 200 body becomes `invalid_response`, never a TypeError.
+ */
+const messageSchema = z.object({
+  stop_reason: z.string().nullish(),
+  content: z.array(z.object({ type: z.string(), text: z.unknown().optional() })).optional(),
+  usage: z.record(z.string(), z.unknown()).nullish(),
+});
+
+/** Input counts all input tokens: with prompt caching, also those written to and read from the cache. */
+function usageOf(usage: Record<string, unknown> | null | undefined): AiUsage | null {
+  if (!usage) return null;
+  const input = [usage.input_tokens, usage.cache_creation_input_tokens, usage.cache_read_input_tokens].map(tokenCount);
+  return {
+    inputTokens: input[0] === null ? null : input.reduce<number>((sum, count) => sum + (count ?? 0), 0),
+    outputTokens: tokenCount(usage.output_tokens),
+  };
 }
 
 function mapSdkError(error: unknown): AiError {
   if (error instanceof AiError) return error;
-  if (error instanceof Anthropic.APIConnectionTimeoutError) return aiTimeoutError();
+  if (error instanceof Anthropic.APIConnectionTimeoutError) return abortError(true);
   if (error instanceof Anthropic.AuthenticationError) return new AiError("provider", "HTTP 401 (authentication)");
   if (error instanceof Anthropic.RateLimitError) return new AiError("provider", "HTTP 429 (rate limit)");
   if (error instanceof Anthropic.BadRequestError) return new AiError("provider", "HTTP 400 (bad request)");
@@ -62,8 +86,8 @@ export function createAnthropicProvider(options: Options): AiProvider {
     pdf: true,
     async generate(request): Promise<AiResult> {
       // The SDK timeout stops at the response headers; this deadline also covers reading the body.
-      const deadline = AbortSignal.timeout(request.timeoutMs);
-      let message: Anthropic.Message;
+      const call = startCall(request);
+      let message: unknown;
       try {
         message = await client.messages.create({
           model,
@@ -74,18 +98,21 @@ export function createAnthropicProvider(options: Options): AiProvider {
             format: { type: "json_schema", schema: { ...request.output.schema } },
           },
           messages: [{ role: "user", content: userContent(request) }],
-        }, { signal: deadline, timeout: request.timeoutMs });
+        // An explicit timeout also keeps the SDK from refusing a large non-streaming `max_tokens`.
+        }, { signal: call.signal, timeout: request.timeoutMs });
       } catch (error) {
-        throw deadline.aborted ? aiTimeoutError() : mapSdkError(error);
+        throw call.aborted() ?? mapSdkError(error);
       }
-      if (message.stop_reason === "refusal") throw new AiError("refused", "stop_reason refusal");
-      if (message.stop_reason === "max_tokens") throw new AiError("invalid_response", "stop_reason max_tokens");
-      const text = message.content.find((block) => block.type === "text");
-      if (!text || text.type !== "text") throw new AiError("invalid_response", "no text block");
-      return {
-        raw: parseJsonOutput(text.text),
-        usage: { inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens },
-      };
+      const parsed = messageSchema.safeParse(message);
+      if (!parsed.success) throw new AiError("invalid_response", "unexpected response shape");
+      const { stop_reason: stopReason, content, usage } = parsed.data;
+      // Checked before the content: a refused or cut answer has no usable text.
+      if (stopReason === "refusal") throw new AiError("refused", "stop_reason refusal");
+      if (stopReason === "max_tokens") throw new AiError("invalid_response", "stop_reason max_tokens");
+      if (stopReason === "model_context_window_exceeded") throw new AiError("input_too_long", "stop_reason model_context_window_exceeded");
+      const text = content?.find((block) => block.type === "text");
+      if (!text || typeof text.text !== "string") throw new AiError("invalid_response", "no text block");
+      return { raw: parseJsonOutput(text.text), usage: usageOf(usage) };
     },
   };
 }

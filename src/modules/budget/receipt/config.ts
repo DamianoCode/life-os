@@ -16,8 +16,8 @@ export function createReceiptExtractor(env: Env = process.env): ReceiptExtractor
 
 /** What the expense form may offer, or `null` when the feature is off. Never names the provider or model. */
 export function receiptFormOptions(env: Env = process.env): { pdf: boolean } | null {
-  if (!receiptExtractionEnabled(env)) return null;
-  return { pdf: aiPdfSupported(env) };
+  const ai = createAiProvider(env);
+  return ai && { pdf: ai.pdf };
 }
 
 /** Whether the configured provider reads PDF files. */

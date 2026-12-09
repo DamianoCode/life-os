@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { AiError, aiTimeoutError } from "./errors";
-import { dataUrl, parseJsonOutput, type AiFile, type AiProvider, type AiRequest, type AiResult } from "./provider";
+import { AiError } from "./errors";
+import {
+  dataUrl, parseJsonOutput, requestText, startCall, tokenCount, type AiFile, type AiProvider, type AiRequest, type AiResult,
+} from "./provider";
 
 export const openRouterBaseUrl = "https://openrouter.ai/api/v1";
 
@@ -18,8 +20,21 @@ const chatCompletionSchema = z.object({
     finish_reason: z.string().nullish(),
     message: z.object({ content: z.string().nullish(), refusal: z.string().nullish() }).nullish(),
   })).min(1),
-  usage: z.object({ prompt_tokens: z.number().optional(), completion_tokens: z.number().optional() }).nullish(),
+  // Counters are read leniently (`tokenCount`): a missing or odd counter must not fail the answer.
+  usage: z.object({ prompt_tokens: z.unknown(), completion_tokens: z.unknown() }).partial().nullish(),
 });
+
+/** OpenAI's error for input longer than the model's context; OpenRouter passes it on. */
+const contextExceeded = z.object({ error: z.object({ code: z.literal("context_length_exceeded") }) });
+
+/** Only the error code is read from an error body, never its text (it may echo the request). */
+async function httpError(response: Response): Promise<AiError> {
+  if (response.status === 400) {
+    const body = await response.json().catch(() => null);
+    if (contextExceeded.safeParse(body).success) return new AiError("input_too_long", "HTTP 400 (context_length_exceeded)");
+  }
+  return new AiError("provider", `HTTP ${response.status}`);
+}
 
 function filePart(file: AiFile, openRouter: boolean) {
   if (file.mediaType !== "application/pdf") {
@@ -33,14 +48,15 @@ function filePart(file: AiFile, openRouter: boolean) {
 
 function userContent(request: AiRequest, openRouter: boolean) {
   const parts: Record<string, unknown>[] = [];
-  if (request.text) parts.push({ type: "text", text: request.text });
+  const text = requestText(request);
+  if (text) parts.push({ type: "text", text });
   if (request.file) parts.push(filePart(request.file, openRouter));
   return parts;
 }
 
 /**
  * Chat Completions over plain `fetch`, for any OpenAI-compatible server (e.g. Ollama) and OpenRouter.
- * One request, no retries, aborted after the request's `timeoutMs`.
+ * One request, no retries, aborted after the request's `timeoutMs` or by its `signal`.
  */
 export function createOpenAiCompatibleProvider(options: Options): AiProvider {
   const openRouter = options.openRouter ?? false;
@@ -53,6 +69,7 @@ export function createOpenAiCompatibleProvider(options: Options): AiProvider {
     // The generic adapter sends only images: Ollama does not take the `file` part.
     pdf: openRouter,
     async generate(request): Promise<AiResult> {
+      const call = startCall(request);
       const body: Record<string, unknown> = {
         model: options.model,
         // `max_tokens` is accepted by OpenRouter and Ollama (`max_completion_tokens` only by OpenRouter).
@@ -81,14 +98,14 @@ export function createOpenAiCompatibleProvider(options: Options): AiProvider {
       if (options.apiKey) headers.Authorization = `Bearer ${options.apiKey}`;
 
       // One deadline for the request and for reading the body.
-      const deadline = AbortSignal.timeout(request.timeoutMs);
       let payload: unknown;
       try {
-        const response = await doFetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: deadline });
-        if (!response.ok) throw new AiError("provider", `HTTP ${response.status}`);
+        const response = await doFetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: call.signal });
+        if (!response.ok) throw await httpError(response);
         payload = await response.json();
       } catch (error) {
-        if (deadline.aborted) throw aiTimeoutError();
+        const aborted = call.aborted();
+        if (aborted) throw aborted;
         if (error instanceof AiError) throw error;
         if (error instanceof SyntaxError) throw new AiError("invalid_response", "response body is not JSON");
         throw new AiError("provider", `network error (${error instanceof Error ? error.name : "unknown"})`);
@@ -107,7 +124,7 @@ export function createOpenAiCompatibleProvider(options: Options): AiProvider {
       if (typeof content !== "string") throw new AiError("invalid_response", "no message content");
 
       const usage = completion.data.usage
-        ? { inputTokens: completion.data.usage.prompt_tokens ?? null, outputTokens: completion.data.usage.completion_tokens ?? null }
+        ? { inputTokens: tokenCount(completion.data.usage.prompt_tokens), outputTokens: tokenCount(completion.data.usage.completion_tokens) }
         : null;
       return { raw: parseJsonOutput(content), usage };
     },

@@ -1,9 +1,9 @@
 import { createAnthropicProvider, defaultAnthropicModel } from "./anthropic";
 import { createOpenAiCompatibleProvider, openRouterBaseUrl } from "./openai-compatible";
-import type { AiProvider } from "./provider";
+import { aiProviderNames, type AiProvider, type AiProviderName } from "./provider";
 
-export const aiProviders = ["openrouter", "openai-compatible", "anthropic"] as const;
-export type AiProviderName = (typeof aiProviders)[number];
+/** Names used before the shared AI provider (receipts only). Not read as aliases: they only explain why AI is off. */
+const legacyVariables = ["RECEIPT_PROVIDER", "RECEIPT_MODEL", "RECEIPT_API_KEY", "RECEIPT_BASE_URL"] as const;
 
 type Env = Record<string, string | undefined>;
 
@@ -29,9 +29,15 @@ function validBaseUrl(raw: string | undefined): raw is string {
  */
 export function readAiConfig(env: Env = process.env): AiConfig {
   const provider = value(env, "AI_PROVIDER");
-  if (!provider) return { enabled: false, reason: null };
-  if (!(aiProviders as readonly string[]).includes(provider)) {
-    return { enabled: false, reason: `AI_PROVIDER ma nieznaną wartość. Dozwolone: ${aiProviders.join(", ")}.` };
+  if (!provider) {
+    if (!legacyVariables.some((name) => value(env, name))) return { enabled: false, reason: null };
+    return {
+      enabled: false,
+      reason: "Zmień RECEIPT_PROVIDER, RECEIPT_MODEL, RECEIPT_API_KEY i RECEIPT_BASE_URL na AI_PROVIDER, AI_MODEL, AI_API_KEY i AI_BASE_URL (docs/rozwoj.md, „Dostawca AI”).",
+    };
+  }
+  if (!(aiProviderNames as readonly string[]).includes(provider)) {
+    return { enabled: false, reason: `AI_PROVIDER ma nieznaną wartość. Dozwolone: ${aiProviderNames.join(", ")}.` };
   }
   const apiKey = value(env, "AI_API_KEY");
   const model = value(env, "AI_MODEL");
@@ -75,12 +81,6 @@ export function aiEnabled(env: Env = process.env): boolean {
   return loadAiConfig(env).enabled;
 }
 
-/** Whether the configured provider reads PDF files; `false` when AI is off. */
-export function aiPdfSupported(env: Env = process.env): boolean {
-  const config = loadAiConfig(env);
-  // The generic Chat Completions adapter sends only images (see openai-compatible.ts).
-  return config.enabled && config.provider !== "openai-compatible";
-}
 
 /** The configured provider, or `null` when AI is off. */
 export function createAiProvider(env: Env = process.env): AiProvider | null {
@@ -93,4 +93,9 @@ export function createAiProvider(env: Env = process.env): AiProvider | null {
     apiKey: config.apiKey,
     openRouter: config.provider === "openrouter",
   });
+}
+
+/** Whether the configured provider reads PDF files (its adapter's `pdf`); `false` when AI is off. */
+export function aiPdfSupported(env: Env = process.env): boolean {
+  return createAiProvider(env)?.pdf ?? false;
 }
