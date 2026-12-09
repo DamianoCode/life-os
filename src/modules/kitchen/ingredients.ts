@@ -82,7 +82,18 @@ const decimal = (text: string) => Number(text.replace(",", "."));
 const ratio = (whole: number, numerator: number, denominator: number) => denominator === 0 ? NaN : whole + numerator / denominator;
 
 /** Phrases that say "as much as you like"; at the end of a line they become the note. */
-const vagueAmount = /\s+(do smaku|wg uznania|według uznania|opcjonalnie|do podania|do dekoracji)$/i;
+const vagueAmount = /\s+(do smaku|wg uznania|według uznania|opcjonalnie|do podania|do dekoracji|do smażenia|do posypania|do posmarowania|do skropienia|do obtoczenia|do wysmarowania formy)$/i;
+/** Amounts written as words in cookbooks: "pół szklanki mleka", "półtorej szklanki wody", "ćwierć kostki masła". */
+const wordAmounts: Record<string, number> = { "pół": 0.5, "ćwierć": 0.25, "półtora": 1.5, "półtorej": 1.5 };
+const wordAmount = new RegExp(String.raw`^(${Object.keys(wordAmounts).join("|")})\s+(?=\p{L})`, "iu");
+/** "ok. 200 g sera": an approximate amount is still the amount; "około" goes to the note. */
+const approximate = new RegExp(String.raw`^(?:ok\.|około)\s*(?=[\d${fractionChars}]|(?:${Object.keys(wordAmounts).join("|")})\s)`, "iu");
+/** Size words between an amount and a unit: "1 płaska łyżeczka", "2 czubate łyżki"; they become the note. */
+const unitModifiers = new Set([
+  "płaska", "płaskie", "płaskiej", "płaskich", "czubata", "czubate", "czubatej", "czubatych", "kopiasta", "kopiaste", "kopiastych",
+  "pełna", "pełne", "pełnej", "pełnych", "niepełna", "niepełne", "niepełnej", "niepełnych", "duża", "duże", "dużej", "dużych",
+  "mała", "małe", "małej", "małych",
+].map(itemNameKey));
 /** Words after which a trailing number is part of the name: "mąka typ 650", "ser nr 5". */
 const numberedName = /\s(typ|typu|nr|numer|rozmiar|klasa|klasy)$/i;
 
@@ -130,17 +141,27 @@ export function parseIngredientLine(line: string, options?: IngredientParseOptio
   let unit: IngredientUnit | null = null;
   let name = text;
 
+  const approx = text.match(approximate);
+  if (approx) {
+    notes.unshift("około");
+    text = text.slice(approx[0].length);
+  }
+
   const leading = text.match(patterns.leading);
-  if (leading) {
-    quantity = amountValue(leading[1]);
-    name = text.slice(leading[0].length);
-    // "200g mąki", "2 łyżki oliwy", "1 opak. makaronu"
-    const word = name.match(/^(\p{L}+\.?)(?:\s+|$)/u);
+  const spelled = leading ? null : text.match(wordAmount);
+  if (leading || spelled) {
+    quantity = leading ? amountValue(leading[1]) : wordAmounts[spelled![1].toLocaleLowerCase("pl-PL")];
+    name = text.slice((leading ?? spelled)![0].length);
+    // "200g mąki", "2 łyżki oliwy", "1 opak. makaronu", "1 płaska łyżeczka cynamonu"
+    const modifier = name.match(/^(\p{L}+)\s+(?=\p{L})/u);
+    const afterModifier = modifier && unitModifiers.has(itemNameKey(modifier[1])) ? name.slice(modifier[0].length) : null;
+    const word = (afterModifier ?? name).match(/^(\p{L}+\.?)(?:\s+|$)/u);
     const found = word && unitOf(word[1]);
     if (word && found) {
       unit = found.unit;
       quantity = quantity === null ? null : quantity * found.factor;
-      name = name.slice(word[0].length);
+      if (afterModifier !== null) notes.push(modifier![1]);
+      name = (afterModifier ?? name).slice(word[0].length);
     }
   } else {
     const word = text.match(/^(\p{L}+\.?)\s+/u);
