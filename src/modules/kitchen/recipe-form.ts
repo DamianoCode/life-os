@@ -32,7 +32,7 @@ function readIngredients(form: FormData): unknown {
   if (json === null) {
     const text = form.get("ingredientsText");
     if (text === null) return [];
-    return typeof text === "string" ? parseIngredientList(text) : undefined;
+    return typeof text === "string" ? parseIngredientList(text, { recipeLine: true }) : undefined;
   }
   if (typeof json !== "string") return undefined;
 

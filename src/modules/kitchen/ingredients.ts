@@ -16,6 +16,12 @@ export type ParsedIngredient = {
 type IngredientParseOptions = {
   /** Keep an invalid amount or empty name for the caller's validation. */
   preserveInvalidValues?: boolean;
+  /**
+   * Lines of a recipe (the recipe editor, a cookbook): also amounts in words ("pół szklanki"), "ok. 200 g",
+   * size words before a unit ("1 płaska łyżeczka") and uses as notes ("do smażenia"). Off for quick adds to the
+   * shopping list and the pantry, where "olej do smażenia" is the product's name.
+   */
+  recipeLine?: boolean;
 };
 
 /** Unit words in the forms recipes use, compared without diacritics and a trailing dot. `factor` converts dag to g. */
@@ -82,10 +88,13 @@ const decimal = (text: string) => Number(text.replace(",", "."));
 const ratio = (whole: number, numerator: number, denominator: number) => denominator === 0 ? NaN : whole + numerator / denominator;
 
 /** Phrases that say "as much as you like"; at the end of a line they become the note. */
-const vagueAmount = /\s+(do smaku|wg uznania|według uznania|opcjonalnie|do podania|do dekoracji|do smażenia|do posypania|do posmarowania|do skropienia|do obtoczenia|do wysmarowania formy)$/i;
+const vagueAmount = /\s+(do smaku|wg uznania|według uznania|opcjonalnie|do podania|do dekoracji)$/i;
+/** Only in recipe lines: what the ingredient is for ("olej do smażenia"). */
+const recipeUse = /\s+(do smażenia|do posypania|do posmarowania|do skropienia|do obtoczenia|do wysmarowania formy)$/i;
 /** Amounts written as words in cookbooks: "pół szklanki mleka", "półtorej szklanki wody", "ćwierć kostki masła". */
 const wordAmounts: Record<string, number> = { "pół": 0.5, "ćwierć": 0.25, "półtora": 1.5, "półtorej": 1.5 };
-const wordAmount = new RegExp(String.raw`^(${Object.keys(wordAmounts).join("|")})\s+(?=\p{L})`, "iu");
+// Not "pół na pół" (a product, not half of something).
+const wordAmount = new RegExp(String.raw`^(${Object.keys(wordAmounts).join("|")})\s+(?!na\s)(?=\p{L})`, "iu");
 /** "ok. 200 g sera": an approximate amount is still the amount; "około" goes to the note. */
 const approximate = new RegExp(String.raw`^(?:ok\.|około)\s*(?=[\d${fractionChars}]|(?:${Object.keys(wordAmounts).join("|")})\s)`, "iu");
 /** Size words between an amount and a unit: "1 płaska łyżeczka", "2 czubate łyżki"; they become the note. */
@@ -131,7 +140,8 @@ export function parseIngredientLine(line: string, options?: IngredientParseOptio
     if (rest) notes.push(rest);
     text = text.slice(0, comma).trim();
   }
-  const vague = text.match(vagueAmount);
+  const recipeLine = options?.recipeLine ?? false;
+  const vague = text.match(vagueAmount) ?? (recipeLine ? text.match(recipeUse) : null);
   if (vague && vague.index! > 0) {
     notes.unshift(vague[1]);
     text = text.slice(0, vague.index).trim();
@@ -140,21 +150,23 @@ export function parseIngredientLine(line: string, options?: IngredientParseOptio
   let quantity: number | null = null;
   let unit: IngredientUnit | null = null;
   let name = text;
+  // A line without a product ("ok. 5", "1 mała łyżka") falls back to itself, without the recipe-line notes.
+  const fallback = { text, notes: [...notes] };
 
-  const approx = text.match(approximate);
+  const approx = recipeLine ? text.match(approximate) : null;
   if (approx) {
     notes.unshift("około");
     text = text.slice(approx[0].length);
   }
 
   const leading = text.match(patterns.leading);
-  const spelled = leading ? null : text.match(wordAmount);
+  const spelled = leading || !recipeLine ? null : text.match(wordAmount);
   if (leading || spelled) {
     quantity = leading ? amountValue(leading[1]) : wordAmounts[spelled![1].toLocaleLowerCase("pl-PL")];
     name = text.slice((leading ?? spelled)![0].length);
     // "200g mąki", "2 łyżki oliwy", "1 opak. makaronu", "1 płaska łyżeczka cynamonu"
     const modifier = name.match(/^(\p{L}+)\s+(?=\p{L})/u);
-    const afterModifier = modifier && unitModifiers.has(itemNameKey(modifier[1])) ? name.slice(modifier[0].length) : null;
+    const afterModifier = recipeLine && modifier && unitModifiers.has(itemNameKey(modifier[1])) ? name.slice(modifier[0].length) : null;
     const word = (afterModifier ?? name).match(/^(\p{L}+\.?)(?:\s+|$)/u);
     const found = word && unitOf(word[1]);
     if (word && found) {
@@ -190,7 +202,7 @@ export function parseIngredientLine(line: string, options?: IngredientParseOptio
   if (quantity !== null) quantity = Math.round(quantity * 1000) / 1000;
   name = name.trim();
   if (!name && !options?.preserveInvalidValues) {
-    return { quantity: null, unit: null, name: text, note: notes.join(", ") || null };
+    return { quantity: null, unit: null, name: fallback.text, note: fallback.notes.join(", ") || null };
   }
   return { quantity, unit, name, note: notes.join(", ") || null };
 }

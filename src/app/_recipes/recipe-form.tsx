@@ -92,7 +92,7 @@ export function RecipeForm({ householdId, recipe, cancelHref }: {
   }
 
   function addPasted() {
-    const parsed = parseIngredientList(paste);
+    const parsed = parseIngredientList(paste, { recipeLine: true });
     if (parsed.length === 0) {
       setPasteNotice("Nie znaleziono składników. Wpisz każdy w osobnej linii, np. „200 g mąki”.");
       return;

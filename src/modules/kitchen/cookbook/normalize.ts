@@ -96,7 +96,7 @@ function normalizeIngredient(line: string, baseName: string | null): { ingredien
   const text = oneLine(line);
   // Sub-headings ("Ciasto:") are not ingredients, even when the model kept them.
   if (!text || /:$/.test(text)) return { ingredient: null, cut: false };
-  const parsed = parseIngredientLine(text);
+  const parsed = parseIngredientLine(text, { recipeLine: true });
   if (!parsed) return { ingredient: null, cut: false };
   const name = truncateText(parsed.name.trim(), cookbookIngredientNameMaxLength);
   if (!itemNameKey(name)) return { ingredient: null, cut: false };

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { parseIngredientLine } from "../../src/modules/kitchen/ingredients";
+import { parseRecipeForm } from "../../src/modules/kitchen/recipe-form";
+import { parseShoppingTextForm } from "../../src/modules/kitchen/shopping-form";
+import { parsePantryTextForm } from "../../src/modules/pantry/pantry-form";
+
+function form(fields: Record<string, string>) {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+}
 
 /**
  * Typical ingredient lines of Polish cookbooks (written for this test), as the cookbook import passes
@@ -44,19 +53,67 @@ const lines: [string, number | null, string | null, string, string | null][] = [
   ["3–4 ziela angielskiego", 4, null, "ziela angielskiego", null],
 ];
 
-describe("cookbook ingredient lines", () => {
+const recipe = (line: string) => parseIngredientLine(line, { recipeLine: true });
+
+describe("cookbook ingredient lines (recipe-line mode)", () => {
   it.each(lines)("„%s” → %j %j %j (%j)", (line, quantity, unit, name, note) => {
-    expect(parseIngredientLine(line)).toEqual({ quantity, unit, name, note });
+    expect(recipe(line)).toEqual({ quantity, unit, name, note });
   });
 
   it("keeps a size word as the name when no unit follows", () => {
-    expect(parseIngredientLine("2 duże cebule")).toEqual({ quantity: 2, unit: null, name: "duże cebule", note: null });
-    expect(parseIngredientLine("pół cebuli")).toEqual({ quantity: 0.5, unit: null, name: "cebuli", note: null });
+    expect(recipe("2 duże cebule")).toEqual({ quantity: 2, unit: null, name: "duże cebule", note: null });
+    expect(recipe("pół cebuli")).toEqual({ quantity: 0.5, unit: null, name: "cebuli", note: null });
+    expect(recipe("pół na pół")).toEqual({ quantity: null, unit: null, name: "pół na pół", note: null });
   });
 
   it("reads „około” only before an amount", () => {
-    expect(parseIngredientLine("około 1 kg mąki")).toEqual({ quantity: 1, unit: "kg", name: "mąki", note: "około" });
-    expect(parseIngredientLine("okrasa")).toEqual({ quantity: null, unit: null, name: "okrasa", note: null });
-    expect(parseIngredientLine("pół")).toEqual({ quantity: null, unit: null, name: "pół", note: null });
+    expect(recipe("około 1 kg mąki")).toEqual({ quantity: 1, unit: "kg", name: "mąki", note: "około" });
+    expect(recipe("okrasa")).toEqual({ quantity: null, unit: null, name: "okrasa", note: null });
+    expect(recipe("pół")).toEqual({ quantity: null, unit: null, name: "pół", note: null });
+  });
+
+  it.each([
+    ["ok. 5", "ok. 5"],
+    ["ok. 2 łyżki", "ok. 2 łyżki"],
+    ["1 mała łyżka", "1 mała łyżka"],
+    ["pół szklanki", "pół szklanki"],
+  ])("gives a line without a product „%s” back whole, without notes", (line, name) => {
+    expect(recipe(line)).toEqual({ quantity: null, unit: null, name, note: null });
+  });
+});
+
+describe("quick adds keep the earlier reading", () => {
+  it.each([
+    ["olej do smażenia", null, null, "olej do smażenia"],
+    ["masło do posmarowania", null, null, "masło do posmarowania"],
+    ["pół szklanki mleka", null, null, "pół szklanki mleka"],
+    ["ok. 200 g sera", null, null, "ok. 200 g sera"],
+    ["1 płaska łyżeczka cynamonu", 1, null, "płaska łyżeczka cynamonu"],
+    ["sól do smaku", null, null, "sól"],
+    ["10 dag masła", 100, "g", "masła"],
+  ])("„%s” → %j %j „%s”", (line, quantity, unit, name) => {
+    expect(parseIngredientLine(line)).toMatchObject({ quantity, unit, name });
+    expect(parseIngredientLine(line, { preserveInvalidValues: true })).toMatchObject({ quantity, unit, name });
+  });
+});
+
+describe("where recipe-line mode applies", () => {
+  const text = "olej do smażenia\npół szklanki mleka";
+
+  it("shopping list and pantry quick adds keep „olej do smażenia” as the product", () => {
+    expect(parseShoppingTextForm(form({ householdId: "dom-1", text })).data?.items).toEqual([
+      { name: "olej do smażenia", quantity: null, unit: null },
+      { name: "pół szklanki mleka", quantity: null, unit: null },
+    ]);
+    expect(parsePantryTextForm(form({ householdId: "dom-1", text })).data?.items.map(({ name }) => name))
+      .toEqual(["olej do smażenia", "pół szklanki mleka"]);
+  });
+
+  it("the recipe editor reads them as recipe lines", () => {
+    const result = parseRecipeForm(form({ title: "Zupa", servings: "2", instructions: "", ingredientsText: text }));
+    expect(result).toMatchObject({ success: true, data: { ingredients: [
+      { name: "olej", quantity: null, unit: null, note: "do smażenia" },
+      { name: "mleka", quantity: 0.5, unit: "szklanka", note: null },
+    ] } });
   });
 });
