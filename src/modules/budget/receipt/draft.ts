@@ -3,6 +3,7 @@ import { parseIsoDay } from "../../../lib/iso-day";
 import { todayInWarsaw } from "../../../lib/warsaw-date";
 import { categoryCodes, categoryLabels, expenseTitleMaxLength, parseAmount, type CategoryCode } from "../plan";
 import { ReceiptError } from "./errors";
+import { missingCategoryWarning, missingSellerWarning } from "./warnings";
 
 /**
  * Draft of an expense read from one receipt or invoice. Every field may be `null`:
@@ -163,7 +164,7 @@ export function normalizeReceipt(raw: unknown, now = new Date()): ReceiptDraft {
   // A very long seller name is cut, not dropped: the start is what the person needs.
   const sellerText = typeof input.seller === "string" ? input.seller.slice(0, rawTextMaxLength) : null;
   const seller = sellerText ? truncate(cleanText(sellerText), sellerMaxLength) || null : null;
-  if (!seller) warnings.push("Nie odczytano sprzedawcy. Uzupełnij opis ręcznie.");
+  if (!seller) warnings.push(missingSellerWarning);
 
   const dateText = field(input, "purchaseDate");
   let purchaseDate: string | null = null;
@@ -196,7 +197,7 @@ export function normalizeReceipt(raw: unknown, now = new Date()): ReceiptDraft {
 
   const categoryText = field(input, "category");
   const category = categoryText ? normalizeCategory(categoryText) : null;
-  if (!category) warnings.push("Wybierz kategorię ręcznie.");
+  if (!category) warnings.push(missingCategoryWarning);
 
   return { seller, purchaseDate, amountMinor, currency, category, warnings: [...new Set(warnings)] };
 }

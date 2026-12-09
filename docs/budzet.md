@@ -29,7 +29,7 @@ Zapisany plan pokazuje sumę wpłat, sumę limitów i różnicę między nimi.
 
 ### Jak dodać wydatek
 
-1. Wybierz „Dodaj wydatek” (także na Pulpicie).
+1. Wybierz „Dodaj wydatek” (także na Pulpicie i w propozycji wydatku po „Wyczyść kupione” na liście zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#po-zakupach)).
 2. Wpisz opis, kwotę, kategorię i datę zakupu.
 3. Wybierz źródło płatności:
    - „Ze wspólnej puli”: formularz przypomina, ile jest dostępne,
@@ -43,13 +43,13 @@ Wydatek można zapisać także w miesiącu bez planu. Ponowienie tej samej opera
 
 Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawdzeniu, tym samym przyciskiem co zwykle.
 
-1. Wybierz „Dodaj wydatek” (także na Pulpicie).
+1. Wybierz „Dodaj wydatek” (także na Pulpicie i w propozycji wydatku po „Wyczyść kupione” na liście zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#po-zakupach)).
 2. Wybierz „Ze zdjęcia”. Telefon pozwoli zrobić zdjęcie albo wybrać je z galerii. Można też wybrać PDF, jeśli dostawca odczytu go obsługuje (podpowiedź pod przyciskiem to mówi).
 3. Poczekaj chwilę na „Odczytuję paragon…”.
 4. Sprawdź pola oznaczone „z paragonu — sprawdź” i uwagi nad przyciskiem zapisu.
 5. Wybierz źródło płatności i zapisz.
 
-- **Co się wypełnia:** opis (sprzedawca), kwota do zapłaty, kategoria i data zakupu. Czego nie udało się odczytać, zostaje bez zmian, a uwaga mówi, co uzupełnić. Kursor staje na pierwszym pustym polu albo na przycisku zapisu.
+- **Co się wypełnia:** opis (sprzedawca), kwota do zapłaty, kategoria i data zakupu. Czego nie udało się odczytać, zostaje bez zmian, a uwaga mówi, co uzupełnić. Kursor staje na pierwszym pustym polu, a gdy wszystko jest wypełnione, na nagłówku „Nowy wydatek”, więc sprawdzanie zaczyna się od góry. Uwagi czytnik ekranu odczyta przy przycisku zapisu.
 - **Źródła płatności nie ustawia odczyt.** Zostaje to, co było wybrane.
 - **Inny miesiąc:** po odczycie miesiąc idzie za datą zakupu, także poprawioną ręcznie. Gdy to inny miesiąc niż otwarty ekran, formularz pokazuje „Wydatek trafi do: listopad 2026” i zapisuje wydatek w tamtym miesiącu. Po zapisie pojawia się link do tego miesiąca. Ręczny wpis bez paragonu zostaje w otwartym miesiącu, jak dotąd.
 - **Kwota tylko w PLN.** Przy walucie obcej odczyt nie uzupełnia kwoty. Wpisz ją w PLN.
@@ -58,7 +58,8 @@ Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawd
 - **Limit:** 10 odczytów na 10 minut i 50 na dobę na osobę oraz wspólny limit dobowy całej aplikacji (domyślnie 200). Po przekroczeniu komunikat mówi, za ile można spróbować.
 - **Plik:** JPG, PNG, WebP albo PDF (jeśli dostawca go obsługuje), do 5 MB. Przeglądarka zmniejsza zdjęcie przed wysłaniem (do 2000 px dłuższego boku), więc zwykle mieści się z zapasem.
 - **Prywatność:** plik trafia tylko do skonfigurowanego dostawcy odczytu. Aplikacja go nie przechowuje (co robi dostawca, opisuje [rozwoj.md](rozwoj.md#porównanie-dostawców)). Sam odczyt niczego nie zapisuje w budżecie.
-- **Kiedy przycisku nie ma:** gdy serwer nie ma skonfigurowanego dostawcy (zmienne `RECEIPT_*`, opis w [rozwoj.md](rozwoj.md#odczyt-paragonów)) albo przeglądarka nie uruchomiła JavaScriptu. Ręczny wpis działa wtedy jak zwykle. Na liście zakupów przycisku jeszcze nie ma.
+- **Kiedy przycisku nie ma:** gdy serwer nie ma skonfigurowanego dostawcy (zmienne `RECEIPT_*`, opis w [rozwoj.md](rozwoj.md#odczyt-paragonów)) albo przeglądarka nie uruchomiła JavaScriptu. Ręczny wpis działa wtedy jak zwykle.
+- **Po zakupach:** w propozycji z listy zakupów kategoria zostaje Żywność, a opis „Zakupy spożywcze”, gdy paragon nie pokazuje sprzedawcy. Inna kategoria z paragonu daje tylko uwagę do sprawdzenia.
 
 ### Co pokazuje Przegląd
 

@@ -6,11 +6,13 @@ import { syntheticPng, withExifOrientation } from "./synthetic-image";
 // The fake provider (receipt-provider.mjs) answers by the size of the shrunk photo, with dates
 // derived from RECEIPT_MOCK_DAY (fixed for the run by playwright.config.ts):
 // 3000×600 → receipt from that day, 3000×900 → from the 15th of the month before,
-// 3000×1200 → provider error, 3000×1500 → receipt in euro without a date.
+// 3000×1200 → provider error, 3000×1500 → receipt in euro without a date,
+// 3000×1800 → receipt from that day without a seller, looking like Transport.
 const todayReceipt = syntheticPng(3000, 600);
 const lastMonthReceipt = syntheticPng(3000, 900);
 const failingReceipt = syntheticPng(3000, 1200);
 const euroReceipt = syntheticPng(3000, 1500);
+const noSellerReceipt = syntheticPng(3000, 1800);
 
 const receiptDay = process.env.RECEIPT_MOCK_DAY ?? "";
 const receiptMonth = receiptDay.slice(0, 7);
@@ -49,6 +51,28 @@ async function openBudgetExpenseForm(page: Page, householdId: string, opener = "
   return form;
 }
 
+const shoppingUrl = (householdId: string) => `/zakupy?dom=${encodeURIComponent(householdId)}`;
+
+/** On the open shopping list: adds and buys the items, clears them and opens the expense suggestion. */
+async function openShoppingSuggestion(page: Page, items: string[], opener = "Dodaj wydatek") {
+  const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
+  for (const item of items) {
+    await quickAdd.fill(item);
+    await quickAdd.press("Enter");
+    await page.getByRole("button", { name: new RegExp(`^${item}`) }).click();
+  }
+  await page.getByRole("heading", { name: `Kupione (${items.length})` }).click();
+  await page.getByText("Wyczyść kupione", { exact: true }).click();
+  await page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" }).getByRole("button", { name: "Tak, wyczyść" }).click();
+  // Done clearing: an earlier suggestion may still be on screen until the new one replaces it.
+  await expect(page.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0);
+  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
+  await suggestion.getByText(opener, { exact: true }).click();
+  const form = page.getByRole("form", { name: "Dodaj wydatek" });
+  await expect(form).toHaveAttribute("data-ready", "true");
+  return form;
+}
+
 async function chooseReceipt(page: Page, buffer: Buffer, name = "paragon.png", mimeType = "image/png") {
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Ze zdjęcia" }).click();
@@ -75,9 +99,11 @@ test("paragon ze zdjęcia wypełnia formularz, a zapis idzie zwykłą drogą", a
   await expect(form.getByLabel("Kwota w PLN")).toHaveAccessibleDescription("z paragonu — sprawdź");
   await expect(form.getByText("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.")).toBeVisible();
   await expect(form.getByText("Wydatek trafi do:")).toHaveCount(0);
-  // Every field is filled, so the person goes straight to saving, and hears the warnings there.
+  // Every field is filled, so the review starts at the top of the sheet, with "Ze zdjęcia" still in view.
+  await expect(form.getByRole("heading", { name: "Nowy wydatek" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Ze zdjęcia" })).toBeInViewport();
+  // The warnings are read out with the save button.
   const save = form.getByRole("button", { name: "Zapisz wydatek" });
-  await expect(save).toBeFocused();
   await expect(save).toHaveAccessibleDescription(/Nie rozpoznano waluty/);
   await expect(page.locator("[aria-live=polite]")).toHaveText("Wypełniono pola z paragonu. Sprawdź je i uwagi przed zapisem.");
 
@@ -189,6 +215,7 @@ test("odczyt działa też na Pulpicie", async ({ page }) => {
   await expect(form).toHaveAttribute("data-ready", "true");
   await chooseReceipt(page, todayReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
+  await expect(form.getByRole("heading", { name: "Nowy wydatek" })).toBeFocused();
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
 });
@@ -215,23 +242,173 @@ test("propozycja wydatku w Zakupach nie wczytuje paragonu z Budżetu", async ({ 
   await form.getByRole("button", { name: "Zamknij", exact: true }).click();
 
   // Same tab, so the same sessionStorage.
-  await page.goto(`/zakupy?dom=${encodeURIComponent(householdId)}`);
-  const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
-  await quickAdd.fill("chleb");
-  await quickAdd.press("Enter");
-  await page.getByRole("button", { name: /^chleb/ }).click();
-  await page.getByRole("heading", { name: "Kupione (1)" }).click();
-  await page.getByText("Wyczyść kupione", { exact: true }).click();
-  await page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" }).getByRole("button", { name: "Tak, wyczyść" }).click();
-  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
-  await suggestion.getByText("Dodaj wydatek", { exact: true }).click();
-  const expense = page.getByRole("form", { name: "Dodaj wydatek" });
-  await expect(expense).toHaveAttribute("data-ready", "true");
+  await page.goto(shoppingUrl(householdId));
+  const expense = await openShoppingSuggestion(page, ["chleb"]);
   await expect(expense.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
   await expect(expense.getByLabel("Kwota w PLN")).toHaveValue("");
   await expect(expense.getByText("z paragonu — sprawdź")).toHaveCount(0);
   await expect(expense.getByText("Wydatek trafi do:")).toHaveCount(0);
-  await expect(expense.getByRole("button", { name: "Ze zdjęcia" })).toHaveCount(0);
+  await expect(expense.getByText("Wybierz kategorię ręcznie.")).toHaveCount(0);
+});
+
+test("paragon w propozycji wydatku po zakupach zostawia Żywność i trafia do budżetu", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(shoppingUrl(householdId));
+  const form = await openShoppingSuggestion(page, ["mleko", "jabłka"]);
+  await expect(form.locator('input[type="file"]')).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
+
+  await chooseReceipt(page, todayReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Sklep Testowy");
+  await expect(form.getByLabel("Opis wydatku")).toHaveAccessibleDescription("z paragonu — sprawdź");
+  await expect(form.getByLabel("Data zakupu")).toHaveValue(receiptDay);
+  await expect(form.getByLabel("Kategoria", { exact: true })).toHaveValue("food");
+  await expect(form.getByLabel("Kategoria", { exact: true })).not.toHaveAccessibleDescription("z paragonu — sprawdź");
+  await expect(form.getByText("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.")).toBeVisible();
+  // Description and category are prefilled, so the draft is complete: focus goes to the top of the sheet.
+  await expect(form.getByRole("heading", { name: "Nowy wydatek" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Ze zdjęcia" })).toBeInViewport();
+
+  // The next receipt has no seller and looks like Transport: the suggestion keeps its description and category.
+  await chooseReceipt(page, noSellerReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("56,78");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
+  await expect(form.getByLabel("Opis wydatku")).not.toHaveAccessibleDescription("z paragonu — sprawdź");
+  await expect(form.getByLabel("Kategoria", { exact: true })).toHaveValue("food");
+  await expect(form.getByText("Paragon wygląda na kategorię Transport — sprawdź.")).toBeVisible();
+  await expect(form.getByText("Nie rozpoznano waluty")).toHaveCount(0);
+  await expect(form.getByText("Uzupełnij opis ręcznie")).toHaveCount(0);
+  const save = form.getByRole("button", { name: "Zapisz wydatek" });
+  await expect(save).toHaveAccessibleDescription(/kategorię Transport/);
+
+  await save.click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
+  await expect(form.getByText("Paragon wygląda na kategorię")).toHaveCount(0);
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
+
+  await page.goto(budgetUrl(householdId, "wydatki"));
+  const row = page.locator(".expense-row").filter({ hasText: "Zakupy spożywcze" });
+  await expect(row).toContainText("56,78");
+  await expect(row).toContainText("Żywność");
+});
+
+test("paragon z Zakupów nie trafia do Budżetu, a nowa propozycja zaczyna od czystego szkicu", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(shoppingUrl(householdId));
+  let form = await openShoppingSuggestion(page, ["chleb"]);
+  await chooseReceipt(page, lastMonthReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Apteka Testowa");
+  await expect(form.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
+  // The shopping draft stays live: neither saved nor dismissed.
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+
+  // Same tab: the budget's own draft is untouched by the shopping suggestion.
+  const budget = await openBudgetExpenseForm(page, householdId);
+  await expect(budget.getByLabel("Kwota w PLN")).toHaveValue("");
+  await expect(budget.getByLabel("Opis wydatku")).toHaveValue("");
+  await expect(budget.getByLabel("Kategoria", { exact: true })).toHaveValue("");
+  await expect(budget.getByText("z paragonu — sprawdź")).toHaveCount(0);
+  await expect(budget.locator(".receipt-warnings")).toHaveCount(0);
+
+  // Leaving the page ends the suggestion: the next one starts clean.
+  await page.goto(shoppingUrl(householdId));
+  form = await openShoppingSuggestion(page, ["masło"]);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
+  await expect(form.locator(".receipt-warnings")).toHaveCount(0);
+
+  // So does "Nie teraz", within the same page.
+  await chooseReceipt(page, todayReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
+  await expect(suggestion.getByText("Wróć do szkicu wydatku")).toBeVisible();
+  // With a draft, the quiet button says what it does.
+  await expect(suggestion.getByRole("button", { name: "Nie teraz" })).toHaveCount(0);
+  await suggestion.getByRole("button", { name: "Odrzuć szkic" }).click();
+  await expect(suggestion).toHaveCount(0);
+  form = await openShoppingSuggestion(page, ["ser"]);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
+  await expect(form.getByText("z paragonu — sprawdź")).toHaveCount(0);
+});
+
+test("każde „Wyczyść kupione” to nowa propozycja, a „Zamknij” zachowuje szkic tej samej", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(shoppingUrl(householdId));
+  let form = await openShoppingSuggestion(page, ["chleb"]);
+  await chooseReceipt(page, lastMonthReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+
+  // Closing the sheet keeps the draft of this suggestion.
+  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
+  await suggestion.getByText("Wróć do szkicu wydatku", { exact: true }).click();
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Apteka Testowa");
+  await expect(form.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+
+  // The next shopping trip, with the previous suggestion still on screen: a clean form.
+  form = await openShoppingSuggestion(page, ["masło"]);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
+  await expect(form.getByText("z paragonu — sprawdź")).toHaveCount(0);
+  await expect(form.getByText("Wydatek trafi do:")).toHaveCount(0);
+  await expect(form.locator('input[name="month"]')).toHaveValue(receiptMonth);
+
+  await form.getByLabel("Kwota w PLN").fill("12,30");
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+
+  // Nor does the saved notice carry over.
+  form = await openShoppingSuggestion(page, ["ser"]);
+  await expect(form.getByRole("status")).toHaveCount(0);
+  await expect(form.getByText("Zapisano wydatek.")).toHaveCount(0);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
+});
+
+test("odpowiedź odczytu po odrzuceniu propozycji niczego nie wypełnia ani nie przekierowuje", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(shoppingUrl(householdId));
+  // Holds each read until the test lets it through: with the provider's answer or an expired session.
+  type Answer = "provider" | "expired";
+  const held: ((answer: Answer) => Promise<void>)[] = [];
+  let arrived = () => {};
+  await page.route("**/budzet/paragon", (route) => new Promise<void>((done) => {
+    held.push(async (answer) => {
+      const reply = answer === "provider"
+        ? route.continue()
+        : route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Sesja wygasła." }) });
+      // The browser may have given up on the request already.
+      await reply.catch(() => {});
+      done();
+    });
+    arrived();
+  }));
+  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
+
+  for (const [item, answer] of [["chleb", "provider"], ["masło", "expired"]] as const) {
+    const form = await openShoppingSuggestion(page, [item]);
+    const waiting = new Promise<void>((resolve) => { arrived = resolve; });
+    await chooseReceipt(page, lastMonthReceipt);
+    await waiting;
+    await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+    await suggestion.getByRole("button", { name: "Nie teraz" }).click();
+    await expect(suggestion).toHaveCount(0);
+    await held.shift()!(answer);
+    // Time for a late answer to land, if anything still listened for it.
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/zakupy\?/);
+  }
+
+  const form = await openShoppingSuggestion(page, ["ser"]);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
+  await expect(form.getByText("z paragonu — sprawdź")).toHaveCount(0);
 });
 
 test("wygasła sesja podczas odczytu prowadzi do logowania", async ({ page, context }) => {

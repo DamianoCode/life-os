@@ -11,17 +11,20 @@ const genericFailure = "Nie udało się odczytać paragonu. Wpisz dane ręcznie.
 
 type Draft = Record<string, string>;
 type ReadBody = { ok: true; values: ReceiptFormValues; warnings: string[]; today: string } | { ok: false; error?: string };
+/** Changes what a read puts into the form, e.g. the shopping list's suggestion keeps its category. */
+export type ReceiptAdapter = (values: ReceiptFormValues, warnings: string[]) => { values: ReceiptFormValues; warnings: string[] };
 
 /**
  * Reading one receipt into a form draft: shrinking the photo, the request, the announcements and
  * where focus goes afterwards. The form decides what "the first field to fill" is (`focusFilled`).
  */
-export function useReceiptReader({ householdId, values, save, requestKey, focusFilled }: {
+export function useReceiptReader({ householdId, values, save, requestKey, focusFilled, adapt }: {
   householdId: string;
   values: Draft;
   save: (next: Draft) => void;
   requestKey: string;
   focusFilled: () => void;
+  adapt?: ReceiptAdapter;
 }) {
   const pickerRef = useRef<HTMLButtonElement>(null);
   const [reading, setReading] = useState(false);
@@ -30,6 +33,11 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
   const [focus, setFocus] = useState<{ count: number; target: "fields" | "picker" }>({ count: 0, target: "fields" });
   const focusHandled = useRef(0);
   const focusFilledRef = useRef(focusFilled);
+  // The read in flight; aborted when the form goes away (e.g. the shopping suggestion is dismissed),
+  // so a late answer neither fills a draft nobody sees nor redirects the page.
+  const inFlight = useRef<AbortController | null>(null);
+
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   useEffect(() => {
     focusFilledRef.current = focusFilled;
@@ -51,35 +59,46 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
   }
 
   async function read(chosen: File) {
+    inFlight.current?.abort();
+    const request = new AbortController();
+    inFlight.current = request;
+    const current = () => !request.signal.aborted;
     setError("");
     setStatus("Odczytuję paragon…");
     setReading(true);
     try {
       const prepared = await prepareReceiptUpload(chosen);
+      if (!current()) return;
       if ("error" in prepared) return fail(prepared.error);
       const data = new FormData();
       data.set("householdId", householdId);
       data.set("file", prepared.file);
       let response: Response;
       try {
-        response = await fetch(receiptReadPath, { method: "POST", body: data });
+        response = await fetch(receiptReadPath, { method: "POST", body: data, signal: request.signal });
       } catch {
-        return fail(genericFailure);
+        return current() ? fail(genericFailure) : undefined;
       }
+      if (!current()) return;
       if (response.status === 401) {
         // The session expired while the form was open.
         window.location.assign("/logowanie");
         return;
       }
       const body = await response.json().catch(() => null) as ReadBody | null;
+      if (!current()) return;
       if (!body?.ok) return fail(body?.error || genericFailure);
-      save(applyReceipt(values, body.values, body.warnings, requestKey, body.today));
-      setStatus(body.warnings.length > 0
+      const read = adapt ? adapt(body.values, body.warnings) : body;
+      save(applyReceipt(values, read.values, read.warnings, requestKey, body.today));
+      setStatus(read.warnings.length > 0
         ? "Wypełniono pola z paragonu. Sprawdź je i uwagi przed zapisem."
         : "Wypełniono pola z paragonu. Sprawdź je przed zapisem.");
       setFocus(({ count }) => ({ count: count + 1, target: "fields" }));
     } finally {
-      setReading(false);
+      if (inFlight.current === request) {
+        inFlight.current = null;
+        setReading(false);
+      }
     }
   }
 

@@ -2,11 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function useFormDraft(kind: "plan" | "expense" | "shopping-expense" | "pool-contribution", userId: string, householdId: string, month: string) {
-  const key = "life-os:budget-draft:" + JSON.stringify([kind, userId, householdId, month]);
+type DraftKind = "plan" | "expense" | "pool-contribution";
+
+/**
+ * A form's unsaved values. With `persist` (the default) they live in `sessionStorage`, so they survive
+ * closing the sheet and reloading the page. Without it they live only as long as the form is mounted,
+ * e.g. the shopping list's expense suggestion, which is gone after a reload anyway.
+ */
+export function useFormDraft(kind: DraftKind, userId: string, householdId: string, month: string, { persist = true } = {}) {
+  const key = persist ? "life-os:budget-draft:" + JSON.stringify([kind, userId, householdId, month]) : null;
   const [values, setValues] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    if (!key) return;
     try {
       const saved: unknown = JSON.parse(sessionStorage.getItem(key) ?? "{}");
       if (saved && typeof saved === "object" && !Array.isArray(saved)) {
@@ -19,6 +27,7 @@ export function useFormDraft(kind: "plan" | "expense" | "shopping-expense" | "po
 
   const save = useCallback((next: Record<string, string>) => {
     setValues(next);
+    if (!key) return;
     try {
       if (Object.keys(next).length > 0) sessionStorage.setItem(key, JSON.stringify(next));
       else sessionStorage.removeItem(key);

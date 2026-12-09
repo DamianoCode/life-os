@@ -222,9 +222,9 @@ test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, czyszcze
 
     await suggestion.getByText("Dodaj wydatek", { exact: true }).click();
     const expense = page.getByRole("form", { name: "Dodaj wydatek" });
-    // Reading a receipt is offered from the shopping list only in step 3, even with a reader configured.
     await expect(expense).toHaveAttribute("data-ready", "true");
-    await expect(expense.getByRole("button", { name: "Ze zdjęcia" })).toHaveCount(0);
+    // The e2e app has a (fake) receipt reader, so the suggestion offers it too (tests/e2e/receipt.spec.ts).
+    await expect(expense.getByRole("button", { name: "Ze zdjęcia" })).toBeVisible();
     await expect(expense.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
     await expect(expense.getByLabel("Kategoria", { exact: true })).toHaveValue("food");
     await expense.getByLabel("Kwota w PLN").fill("87,40");

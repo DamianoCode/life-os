@@ -11,6 +11,7 @@ import { transferToPantryAction, type PantryTransferState } from "@/modules/pant
 import { aisleIds, aisleLabels } from "@/modules/kitchen/vocabulary";
 import { plural } from "../_recipes/recipe-text";
 import { PantryTransferSheet } from "./pantry-transfer-sheet";
+import { shoppingCategory, shoppingReceipt } from "./receipt-suggestion";
 import { ShoppingRow, type ShoppingRowData } from "./shopping-row";
 
 type ExpenseContext = {
@@ -22,6 +23,8 @@ type ExpenseContext = {
   payers: { userId: string; name: string }[];
   goals: SavingsGoal[];
   availableMinor: bigint;
+  /** "Ze zdjęcia" in the suggestion when the server has a receipt reader (`receiptFormOptions()`). */
+  receipt: { pdf: boolean } | null;
 };
 
 const itemCount = (count: number) => `${count} ${plural(count, "pozycja", "pozycje", "pozycji")}`;
@@ -61,9 +64,17 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   const [seenTransfer, setSeenTransfer] = useState<PantryTransferState | null>(null);
   // The transfer notice stays until the bought items are cleared; then the expense suggestion takes over.
   const [clearSeen, setClearSeen] = useState(clearState);
+  // Each successful "Wyczyść kupione" is a new suggestion: its form mounts afresh, without the draft
+  // (amount, receipt, month) or the saved notice of the previous one.
+  const [suggestionId, setSuggestionId] = useState(0);
+  const [hasDraft, setHasDraft] = useState(false);
   if (clearSeen !== clearState) {
     setClearSeen(clearState);
-    if ((clearState.clearedCount ?? 0) > 0) setSeenTransfer(transferState);
+    if ((clearState.clearedCount ?? 0) > 0) {
+      setSeenTransfer(transferState);
+      setSuggestionId((id) => id + 1);
+      setHasDraft(false);
+    }
   }
 
   useEffect(() => {
@@ -112,7 +123,7 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   return (
     <>
       {suggest && (
-        <section className="panel shopping-suggestion" aria-labelledby="shopping-suggestion-heading">
+        <section key={suggestionId} className="panel shopping-suggestion" aria-labelledby="shopping-suggestion-heading">
           <CategoryChip category="food" />
           <div>
             <h2 id="shopping-suggestion-heading" tabIndex={-1}>Zapisz wydatek za zakupy?</h2>
@@ -124,8 +135,13 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
           <div className="shopping-suggestion-actions">
             <ExpenseForm householdId={expense.householdId} month={expense.month} today={expense.today} requestKey={expense.requestKey}
               payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals} availableMinor={expense.availableMinor}
-              defaultCategory="food" defaultTitle="Zakupy spożywcze" draftScope="shopping" />
-            <button type="button" className="quiet" onClick={() => setDismissed(clearState)}>Nie teraz</button>
+              defaultCategory={shoppingCategory} defaultTitle="Zakupy spożywcze" draftScope="shopping"
+              receipt={expense.receipt} adaptReceipt={shoppingReceipt} onDraftChange={setHasDraft} />
+            {/* The draft lives only in this suggestion's form, so dismissing the suggestion discards it. */}
+            <button type="button" className="quiet" onClick={() => {
+              setDismissed(clearState);
+              setHasDraft(false);
+            }}>{hasDraft ? "Odrzuć szkic" : "Nie teraz"}</button>
           </div>
         </section>
       )}
