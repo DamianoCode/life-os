@@ -92,6 +92,23 @@ export function truncateText(value: string, max: number): string {
   return result.trimEnd();
 }
 
+/**
+ * Measures outside the database's units ("ząbki", "główka", "pęczek"), which the parser leaves in the name.
+ * Such an ingredient gets no shopping alias: the shopping list and the pantry would read its amount as
+ * pieces of the product ("2 ząbki" + "1 główka" = "3 czosnek").
+ */
+const measureNouns = new Set([
+  "ząbek", "ząbki", "ząbków", "ząbka", "główka", "główki", "główek", "pęczek", "pęczki", "pęczka", "pęczków",
+  "garść", "garści", "garstka", "garstki", "kostka", "kostki", "kostek", "puszka", "puszki", "puszek",
+  "słoik", "słoiki", "słoika", "słoików", "słoiczek", "plaster", "plastry", "plastra", "plastrów", "plasterek",
+  "plasterki", "plasterków", "listek", "listki", "listka", "listków", "liść", "liście", "liścia", "liści",
+  "gałązka", "gałązki", "gałązek", "kawałek", "kawałki", "kawałka", "kawałków", "łodyga", "łodygi", "łodyg",
+  "kromka", "kromki", "kromek", "torebka", "torebki", "torebek", "laska", "laski", "lasek", "strąk", "strąki",
+  "strąka", "strąków", "płat", "płaty", "płatów", "porcja", "porcje", "porcji",
+].map(itemNameKey));
+
+const startsWithMeasure = (name: string) => measureNouns.has(itemNameKey(name).split(" ")[0] ?? "");
+
 function normalizeIngredient(line: string, baseName: string | null): { ingredient: CookbookIngredientDraft | null; cut: boolean } {
   const text = oneLine(line);
   // Sub-headings ("Ciasto:") are not ingredients, even when the model kept them.
@@ -104,7 +121,9 @@ function normalizeIngredient(line: string, baseName: string | null): { ingredien
   const rounded = parsed.quantity === null ? null : Math.round(parsed.quantity * 1000) / 1000;
   const quantity = rounded !== null && rounded > 0 && rounded <= maxQuantity ? rounded : null;
   const base = baseName === null ? "" : truncateText(oneLine(baseName), cookbookIngredientNameMaxLength);
-  const shoppingName = itemNameKey(base) && itemNameKey(base) !== itemNameKey(name) ? base : null;
+  // "2 ząbki czosnku" keeps its measure in the name; an alias "czosnek" would add it up with "1 główka czosnku".
+  const measured = parsed.unit === null && startsWithMeasure(name);
+  const shoppingName = !measured && itemNameKey(base) && itemNameKey(base) !== itemNameKey(name) ? base : null;
   return {
     ingredient: { name, quantity, unit: quantity === null && parsed.quantity !== null ? null : parsed.unit, note: note || null, shoppingName, line: text },
     cut: name.length < parsed.name.trim().length || (note?.length ?? 0) < (parsed.note?.length ?? 0),
@@ -170,6 +189,7 @@ function normalizeRecipe(raw: z.infer<typeof rawRecipeSchema>, pages: ReadonlySe
 }
 
 /** What the save gets for a draft (`createRecipe`), with the book's title and page. */
+/** `source.page`: the page to save; `null` clears it, only a missing value falls back to the draft's page. */
 export function cookbookRecipeInput(recipe: CookbookRecipeDraft, source: { book?: string | null; page?: number | null } = {}) {
   return {
     title: recipe.title,
@@ -178,7 +198,7 @@ export function cookbookRecipeInput(recipe: CookbookRecipeDraft, source: { book?
     instructions: recipe.instructions,
     sourceUrl: null,
     sourceBook: source.book ?? null,
-    sourcePage: source.page ?? recipe.page,
+    sourcePage: source.page === undefined ? recipe.page : source.page,
     ingredients: recipe.ingredients.map(({ name, quantity, unit, note, shoppingName }) => ({
       name, quantity, unit, note, shoppingName, usuallyAtHome: false,
     })),

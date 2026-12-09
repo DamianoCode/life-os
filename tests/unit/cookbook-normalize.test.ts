@@ -6,6 +6,7 @@ import {
 } from "../../src/modules/kitchen/cookbook/normalize";
 import { cookbookOutputSchema } from "../../src/modules/kitchen/cookbook/prompt";
 import { recipeInputSchema } from "../../src/modules/kitchen/validation";
+import { planWeekShopping } from "../../src/modules/meal-plan/shopping-plan";
 
 const recipe = (patch: Record<string, unknown> = {}) => ({
   title: "Zupa z rzepy próbnej",
@@ -36,7 +37,8 @@ describe("cookbook answer → recipes for the preview", () => {
         instructions: "Rzepę obierz.\nGotuj 30 minut.",
         ingredients: [
           { name: "masła", quantity: 100, unit: "g", note: null, shoppingName: "masło", line: "10 dag masła" },
-          { name: "ząbki czosnku", quantity: 2, unit: null, note: null, shoppingName: "czosnek", line: "2 ząbki czosnku" },
+          // A measure outside the database's units keeps the name: no alias that would add cloves to heads.
+          { name: "ząbki czosnku", quantity: 2, unit: null, note: null, shoppingName: null, line: "2 ząbki czosnku" },
           // The same name as the line's (only case or diacritics differ): no separate shopping name.
           { name: "jajka", quantity: 3, unit: null, note: null, shoppingName: null, line: "3 jajka" },
           { name: "sól", quantity: null, unit: null, note: "do smaku", shoppingName: null, line: "sól do smaku" },
@@ -164,5 +166,38 @@ describe("cookbook output schema", () => {
     const ingredient = item.properties.ingredients.items;
     expect([...ingredient.required].sort()).toEqual(Object.keys(ingredient.properties).sort());
     expect(ingredient.additionalProperties).toBe(false);
+  });
+});
+
+describe("measures outside the database's units", () => {
+  const garlic = read([
+    recipe({ title: "Zupa czosnkowa", ingredients: [{ line: "2 ząbki czosnku", baseName: "czosnek" }, { line: "1 pęczek koperku", baseName: "koperek" }] }),
+    recipe({ title: "Pieczony czosnek", ingredients: [{ line: "1 główka czosnku", baseName: "czosnek" }, { line: "garść koperku", baseName: "koperek" }] }),
+    recipe({ title: "Aioli", ingredients: [{ line: "3 czosnki", baseName: "czosnek" }] }),
+  ]).recipes;
+
+  it("never add up on the week's shopping list, nor against the pantry", () => {
+    const rows = planWeekShopping(garlic.map((draft, index) => ({
+      entryId: `e${index}`, servings: draft.servings, recipeServings: draft.servings, addedToListAt: null,
+      ingredients: draft.ingredients.map(({ name, shoppingName, quantity, unit }) => ({ name, shoppingName, quantity, unit, usuallyAtHome: false })),
+    })), { pantry: [{ name: "czosnek", unit: null, quantity: 3 }] });
+    expect(rows.map(({ name, needed, toBuy }) => [name, needed, toBuy])).toEqual([
+      ["ząbki czosnku", 2, 2],
+      ["pęczek koperku", 1, 1],
+      ["główka czosnku", 1, 1],
+      ["garść koperku", null, null],
+      // A plain count keeps its alias and meets the pantry.
+      ["czosnek", 3, 0],
+    ]);
+  });
+});
+
+describe("the page to save", () => {
+  it("falls back to the draft's page only when none is given; null clears it", () => {
+    const draft = one({ page: 3 });
+    expect(cookbookRecipeInput(draft).sourcePage).toBe(3);
+    expect(cookbookRecipeInput(draft, { page: 42 }).sourcePage).toBe(42);
+    expect(cookbookRecipeInput(draft, { page: null }).sourcePage).toBeNull();
+    expect(cookbookRecipeInput(draft, { book: "Kuchnia próbna" }).sourceBook).toBe("Kuchnia próbna");
   });
 });
