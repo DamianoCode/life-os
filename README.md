@@ -74,4 +74,6 @@ Zmiany trafiają na `main` tylko przez pull request z zaliczonym CI.
 
 ## Licencja
 
-[MIT](LICENSE).
+[GNU AGPL-3.0](LICENSE) (`AGPL-3.0-only`). Kod możesz używać, zmieniać i udostępniać, także komercyjnie. Jeśli udostępniasz zmienioną wersję innym, również jako serwis w sieci, musisz udostępnić jej kod na tej samej licencji.
+
+Commit `ad118e6` był wydany na licencji MIT. Kolejne zmiany są na AGPL-3.0.
