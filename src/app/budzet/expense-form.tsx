@@ -6,7 +6,7 @@ import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
 import { categoryCodes, categoryLabels, formatAmount, formatMonth, lastDayOfMonth, parseAmount, type CategoryCode } from "@/modules/budget/plan";
 import type { SavingsGoal } from "@/modules/budget/savings";
-import { expenseDraftKind, useFieldErrorFocus, useFormDraft } from "./form-draft";
+import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 import { expenseTargetMonth, fromReceipt, latestToday, receiptFilledFields, receiptWarnings, unmarkReceiptField } from "./receipt-fill";
 import { ReceiptPicker } from "./receipt-picker";
 import { useReceiptReader, type ReceiptAdapter } from "./use-receipt-reader";
@@ -24,7 +24,7 @@ const fieldLabels = {
 type ExpenseField = keyof typeof fieldLabels;
 
 export function ExpenseForm({
-  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, adaptReceipt, draftScope = "budget",
+  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, adaptReceipt, draftScope = "budget", onDraftChange,
 }: {
   householdId: string;
   month: string;
@@ -42,10 +42,13 @@ export function ExpenseForm({
   /** Changes what a receipt fills in, e.g. the shopping list's suggestion keeps its category and description. */
   adaptReceipt?: ReceiptAdapter;
   /**
-   * Where the draft lives. Budget and Pulpit share one draft per month; the shopping list's
-   * suggestion keeps its own, so a receipt read in the budget never prefills it.
+   * Where the draft lives. Budget and Pulpit share one draft per month in `sessionStorage`; the shopping
+   * list's suggestion keeps its own only in memory, so it lives and dies with that one suggestion and
+   * never meets a receipt read in the budget.
    */
   draftScope?: "budget" | "shopping";
+  /** Told whether the form holds an unsaved draft, e.g. so the suggestion can offer "Odrzuć szkic". */
+  onDraftChange?: (hasDraft: boolean) => void;
 }) {
   const [state, action, pending] = useActionState(addExpenseAction, { requestKey });
   const [resetConflict, setResetConflict] = useState<typeof state>();
@@ -57,7 +60,8 @@ export function ExpenseForm({
   const targetMonthId = useId();
   const warningsId = useId();
   const submitRef = useRef<HTMLButtonElement>(null);
-  const { values, save } = useFormDraft(expenseDraftKind(draftScope), currentUserId, householdId, month);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const { values, save } = useFormDraft("expense", currentUserId, householdId, month, { persist: draftScope === "budget" });
   const [draftReady, setDraftReady] = useState(false);
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
@@ -78,10 +82,11 @@ export function ExpenseForm({
   const targetMonth = expenseTargetMonth({ openedMonth: month, expenseDate, receipt: fromReceiptDraft, today: readToday });
   const reader = useReceiptReader({
     householdId, values, save, requestKey: draftRequestKey, adapt: adaptReceipt,
-    // The first field still empty, or the save button when all are filled.
+    // The first field still empty; when all are filled, the sheet's heading, so on a phone the review starts
+    // at the top with "Ze zdjęcia" in view. Warnings are read out with the save button (aria-describedby).
     focusFilled: () => {
       const fields = formRef.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".expense-fields :is(input, select)");
-      ([...fields ?? []].find((field) => !field.value) ?? submitRef.current)?.focus();
+      ([...fields ?? []].find((field) => field.required && !field.value) ?? titleRef.current)?.focus();
     },
   });
   const reading = reader.reading;
@@ -90,6 +95,8 @@ export function ExpenseForm({
   // Marks the form as hydrated with its draft restored. The form stays enabled in server HTML so it works
   // without JavaScript; tests wait for data-ready before typing, because restoring the draft would overwrite earlier input.
   useEffect(() => setDraftReady(true), []);
+
+  useEffect(() => onDraftChange?.(hasChanges), [hasChanges, onDraftChange]);
 
   useEffect(() => {
     if (!state.notice) return;
@@ -174,7 +181,7 @@ export function ExpenseForm({
           aria-busy={reading || undefined}>
           <div className="sheet-header">
             <span className="sheet-handle" aria-hidden="true" />
-            <h2 id={headingId}>Nowy wydatek</h2>
+            <h2 id={headingId} ref={titleRef} tabIndex={-1}>Nowy wydatek</h2>
             <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>
           </div>
           <input type="hidden" name="householdId" value={householdId} />

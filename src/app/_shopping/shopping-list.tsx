@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useCallback, useEffect, useLayoutEffect, useOptimistic, useRef, useState } from "react";
+import { useActionState, useEffect, useOptimistic, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { ExpenseForm } from "@/app/budzet/expense-form";
-import { clearFormDraft } from "@/app/budzet/form-draft";
 import { CategoryChip } from "@/app/icons";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { clearCheckedItemsAction, setShoppingItemCheckedAction, type FormState } from "@/modules/kitchen/shopping-actions";
@@ -65,20 +64,18 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   const [seenTransfer, setSeenTransfer] = useState<PantryTransferState | null>(null);
   // The transfer notice stays until the bought items are cleared; then the expense suggestion takes over.
   const [clearSeen, setClearSeen] = useState(clearState);
+  // Each successful "Wyczyść kupione" is a new suggestion: its form mounts afresh, without the draft
+  // (amount, receipt, month) or the saved notice of the previous one.
+  const [suggestionId, setSuggestionId] = useState(0);
+  const [hasDraft, setHasDraft] = useState(false);
   if (clearSeen !== clearState) {
     setClearSeen(clearState);
-    if ((clearState.clearedCount ?? 0) > 0) setSeenTransfer(transferState);
+    if ((clearState.clearedCount ?? 0) > 0) {
+      setSeenTransfer(transferState);
+      setSuggestionId((id) => id + 1);
+      setHasDraft(false);
+    }
   }
-
-  const [draftUser, draftHousehold, draftMonth] = expense ? [expense.currentUserId, expense.householdId, expense.month] : [];
-  const forgetExpenseDraft = useCallback(() => {
-    if (draftUser && draftHousehold && draftMonth) clearFormDraft("shopping-expense", draftUser, draftHousehold, draftMonth);
-  }, [draftUser, draftHousehold, draftMonth]);
-
-  // The suggestion lives as long as this page: each "Wyczyść kupione" starts with a clean draft, without the
-  // amount or receipt of an earlier trip. A layout effect runs before the form's own (passive) restore, even when
-  // the suggestion hydrates together with the list (cleared before JavaScript loaded).
-  useLayoutEffect(forgetExpenseDraft, [forgetExpenseDraft]);
 
   useEffect(() => {
     // A transfer done: close the sheet, the notice under the list says what happened. When nothing is left to
@@ -126,7 +123,7 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   return (
     <>
       {suggest && (
-        <section className="panel shopping-suggestion" aria-labelledby="shopping-suggestion-heading">
+        <section key={suggestionId} className="panel shopping-suggestion" aria-labelledby="shopping-suggestion-heading">
           <CategoryChip category="food" />
           <div>
             <h2 id="shopping-suggestion-heading" tabIndex={-1}>Zapisz wydatek za zakupy?</h2>
@@ -139,11 +136,12 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
             <ExpenseForm householdId={expense.householdId} month={expense.month} today={expense.today} requestKey={expense.requestKey}
               payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals} availableMinor={expense.availableMinor}
               defaultCategory={shoppingCategory} defaultTitle="Zakupy spożywcze" draftScope="shopping"
-              receipt={expense.receipt} adaptReceipt={shoppingReceipt} />
+              receipt={expense.receipt} adaptReceipt={shoppingReceipt} onDraftChange={setHasDraft} />
+            {/* The draft lives only in this suggestion's form, so dismissing the suggestion discards it. */}
             <button type="button" className="quiet" onClick={() => {
-              forgetExpenseDraft();
               setDismissed(clearState);
-            }}>Nie teraz</button>
+              setHasDraft(false);
+            }}>{hasDraft ? "Odrzuć szkic" : "Nie teraz"}</button>
           </div>
         </section>
       )}
