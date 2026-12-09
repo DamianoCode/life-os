@@ -49,7 +49,7 @@ Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawd
 4. Sprawdź pola oznaczone „z paragonu — sprawdź” i uwagi nad przyciskiem zapisu.
 5. Wybierz źródło płatności i zapisz.
 
-- **Co się wypełnia:** opis (sprzedawca), kwota do zapłaty, kategoria i data zakupu. Czego nie udało się odczytać, zostaje bez zmian, a uwaga mówi, co uzupełnić. Kursor staje na pierwszym pustym polu albo na przycisku zapisu.
+- **Co się wypełnia:** opis (sprzedawca), kwota do zapłaty, kategoria i data zakupu. Czego nie udało się odczytać, zostaje bez zmian, a uwaga mówi, co uzupełnić. Kursor staje na pierwszym pustym polu, a gdy wszystko jest wypełnione, na nagłówku „Nowy wydatek”, więc sprawdzanie zaczyna się od góry. Uwagi czytnik ekranu odczyta przy przycisku zapisu.
 - **Źródła płatności nie ustawia odczyt.** Zostaje to, co było wybrane.
 - **Inny miesiąc:** po odczycie miesiąc idzie za datą zakupu, także poprawioną ręcznie. Gdy to inny miesiąc niż otwarty ekran, formularz pokazuje „Wydatek trafi do: listopad 2026” i zapisuje wydatek w tamtym miesiącu. Po zapisie pojawia się link do tego miesiąca. Ręczny wpis bez paragonu zostaje w otwartym miesiącu, jak dotąd.
 - **Kwota tylko w PLN.** Przy walucie obcej odczyt nie uzupełnia kwoty. Wpisz ją w PLN.
