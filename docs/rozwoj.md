@@ -77,12 +77,15 @@ Bez konfiguracji funkcje AI są wyłączone, a aplikacja działa bez nich. CI dz
 
 Niepełna konfiguracja wyłącza funkcje AI i zostawia w logu serwera jeden wpis z powodem (bez klucza i adresu).
 
+**Przeniesienie ze starszej wersji.** Do PR #44 odczyt paragonów miał własne zmienne. Zmień w `.env` nazwy: `RECEIPT_PROVIDER` → `AI_PROVIDER`, `RECEIPT_MODEL` → `AI_MODEL`, `RECEIPT_API_KEY` → `AI_API_KEY`, `RECEIPT_BASE_URL` → `AI_BASE_URL`. Wartości zostają te same, a `RECEIPT_DAILY_LIMIT` zostaje bez zmian. Stare nazwy nie działają jako zamienniki: gdy są ustawione bez `AI_PROVIDER`, funkcje AI są wyłączone, a log serwera raz o tym przypomina.
+
 ### Interfejs
 
 - `readAiConfig`, `aiEnabled`, `aiPdfSupported`, `createAiProvider` (`config.ts`): wybór dostawcy z env.
-- `AiProvider.generate(request)` (`provider.ts`): jedno wywołanie modelu. `request` ma `system`, treść użytkownika (`text` i/lub `file`: obraz JPG/PNG/WebP albo PDF), `output` (nazwa i JSON Schema wyniku, structured outputs) oraz parametry funkcji: `timeoutMs`, `maxOutputTokens` i `effort` (tylko Anthropic, bez niego pole nie jest wysyłane). Zwraca surowy JSON do walidacji przez funkcję i zużycie tokenów, jeśli dostawca je podaje. `pdf` mówi, czy dostawca przyjmuje PDF.
+- `AiProvider.generate(request)` (`provider.ts`): jedno wywołanie modelu. `request` ma `system`, treść użytkownika (`text` i/lub `file`: obraz JPG/PNG/WebP albo PDF), `output` (nazwa i JSON Schema wyniku, structured outputs) oraz parametry funkcji: `timeoutMs`, `maxOutputTokens`, `effort` (tylko Anthropic, bez niego pole nie jest wysyłane) i opcjonalny `signal` do przerwania wywołania. Pusty tekst bez pliku jest odrzucany przed wysłaniem. Zwraca surowy JSON do walidacji przez funkcję i zużycie tokenów, jeśli dostawca je podaje (tylko liczby; w Anthropic wejście razem z tokenami cache promptów). `pdf` mówi, czy dostawca przyjmuje PDF, i jest jedynym źródłem tej informacji (`aiPdfSupported` je czyta).
+- Duży `maxOutputTokens` w Anthropic bez streamingu działa tylko dzięki jawnemu `timeoutMs` (SDK bez timeoutu odmawia od ok. 21 tys. tokenów). Streaming zostaje na import przepisów, jeśli okaże się potrzebny.
 - Adaptery: `openai-compatible.ts` (fetch, Chat Completions, `json_schema` strict, tryb OpenRouter) i `anthropic.ts` (oficjalne SDK, `output_config.format`, sprawdzanie `stop_reason`, typowane błędy SDK).
-- `AiError` (`errors.ts`): kody `file_unsupported`, `timeout`, `refused`, `provider`, `invalid_response`, domyślny krótki komunikat po polsku i `detail` tylko do logu. Funkcja może podać własne teksty (`aiErrorMessage`); paragony mapują błąd na `ReceiptError` (`receiptErrorFromAi`).
+- `AiError` (`errors.ts`): kody `empty_input`, `file_unsupported`, `input_too_long` (tekst za długi dla modelu: `stop_reason: "model_context_window_exceeded"` w Anthropic, HTTP 400 `context_length_exceeded` w Chat Completions), `cancelled`, `timeout`, `refused`, `provider`, `invalid_response`, domyślny krótki komunikat po polsku i `detail` tylko do logu. Funkcja może podać własne teksty (`aiErrorMessage`); paragony mapują błąd na `ReceiptError` (`receiptErrorFromAi`).
 
 ### Porównanie dostawców
 
@@ -103,7 +106,7 @@ Niepełna konfiguracja wyłącza funkcje AI i zostawia w logu serwera jeden wpis
 - Anthropic: zawsze `https://api.anthropic.com` (bez `ANTHROPIC_BASE_URL`), logowanie SDK wyłączone na stałe (`logLevel: "off"`), także przy `ANTHROPIC_LOG=debug`.
 - `AI_BASE_URL` musi być adresem http(s) bez parametrów, fragmentu i danych logowania, bo trafiłyby do każdego żądania.
 - Błąd ma tylko kod i `detail` (status HTTP albo klasa błędu SDK), nigdy klucza, treści żądania ani odpowiedzi.
-- Odpowiedź modelu to niezaufane dane: waliduje ją funkcja, która wywołała dostawcę.
+- Odpowiedź modelu to niezaufane dane: adapter sprawdza tylko kształt odpowiedzi dostawcy (zły kształt to `invalid_response`), a treść JSON waliduje funkcja, która wywołała dostawcę.
 
 ## Odczyt paragonów
 
@@ -119,7 +122,7 @@ Dostawcę ustawiają zmienne `AI_*` (sekcja [Dostawca AI](#dostawca-ai)). Parago
 | --- | --- |
 | `RECEIPT_DAILY_LIMIT` | Opcjonalna. Odczyty na dobę dla całej instancji, wszyscy razem. Domyślnie 200. |
 
-Parametry wywołania: limit 30 s (`receiptRequestTimeoutMs`), `maxOutputTokens` 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie) i 4096 w Anthropic (obejmuje thinking), `effort: "low"`.
+Parametry wywołania: limit 30 s (`receiptRequestTimeoutMs`), `maxOutputTokens` z mapy `receiptMaxOutputTokens` w `receipt/extractor.ts`: 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie) i 4096 w Anthropic (obejmuje thinking), `effort: "low"`.
 
 ### Jak spróbować
 
@@ -160,7 +163,7 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 ### Atrapa dostawcy w testach e2e
 
-`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
+`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Oba procesy dostają też puste stare `RECEIPT_PROVIDER/MODEL/API_KEY/BASE_URL`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
 
 - Atrapa wybiera odpowiedź po wymiarach zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o dłuższym boku 2000 px, więc test sprawdza też zmniejszanie i orientację EXIF.
 - Daty odpowiedzi liczą się od `RECEIPT_MOCK_DAY`, ustalanego raz na cały przebieg, a testy otwierają ten miesiąc jawnie w adresie. Przejście przez północ nie zmienia wyników. Obrazki są syntetyczne (`tests/e2e/synthetic-image.ts`), w repozytorium nie ma prawdziwych paragonów. W `src/` nie ma kodu testowego.
