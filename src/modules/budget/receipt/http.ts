@@ -7,8 +7,6 @@ export type ReceiptHttpDependencies = ReceiptRequestDependencies & {
   userId: (headers: Headers) => Promise<string | null>;
 };
 
-export { sameOrigin } from "../../../lib/same-origin";
-
 export const receiptSessionExpired = "Sesja wygasła. Zaloguj się ponownie.";
 
 function json(body: unknown, status: number) {

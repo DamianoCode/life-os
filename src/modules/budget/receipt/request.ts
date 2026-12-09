@@ -2,7 +2,7 @@ import { todayInWarsaw } from "../../../lib/warsaw-date";
 import { ReceiptError, receiptPdfUnsupported } from "./errors";
 import { receiptDraftToFormValues, type ReceiptFormValues } from "./form-fields";
 import { checkReceiptFile, receiptMaxBytes, type CheckedReceiptFile, type ReceiptFile } from "./limits";
-import type { ReceiptLimitDecision } from "./rate-limit";
+import type { AiLimitDecision } from "../../ai/rate-limit";
 import type { ReceiptReadResult, VerifiedReceiptContext } from "./service";
 
 /**
@@ -17,7 +17,7 @@ export type ReceiptRequestDependencies = {
   enabled: () => boolean;
   pdfSupported: () => boolean;
   isMember: (userId: string, householdId: string) => Promise<boolean>;
-  limits: { take(userId: string): ReceiptLimitDecision };
+  limits: { take(userId: string): AiLimitDecision };
   read: (context: VerifiedReceiptContext, file: ReceiptFile, now: Date) => Promise<ReceiptReadResult>;
   now?: () => Date;
 };

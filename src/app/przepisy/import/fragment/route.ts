@@ -3,7 +3,7 @@ import { asUser } from "@/db/database";
 import { auth } from "@/lib/auth";
 import { cookbookImportEnabled } from "@/modules/kitchen/cookbook/config";
 import { handleCookbookFragmentPost } from "@/modules/kitchen/cookbook/http";
-import { cookbookLimits } from "@/modules/kitchen/cookbook/rate-limit";
+import { cookbookInFlight, cookbookLimits } from "@/modules/kitchen/cookbook/rate-limit";
 import { readCookbookFragment } from "@/modules/kitchen/cookbook/service";
 import { KitchenAccessError, matchRecipeTitles, recipeTitleKey } from "@/modules/kitchen/recipes";
 
@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     enabled: () => cookbookImportEnabled(),
     isMember: isActiveMember,
     limits: cookbookLimits,
+    inFlight: cookbookInFlight,
     read: (pages, { householdId }) => readCookbookFragment(pages, { logContext: `gospodarstwo=${householdId}`, signal: request.signal }),
     // Membership lost during the read: the preview just shows no matches (saving checks it again).
     matchTitles: (userId, householdId, titles) => matchRecipeTitles(userId, householdId, titles).catch((error: unknown) => {

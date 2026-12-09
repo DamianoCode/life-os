@@ -4,9 +4,10 @@ export const cookbookFailure = "Nie udało się odczytać przepisów z tego frag
 
 /** Cookbook wording for AI failures; the code itself is ours (never a provider detail), so the browser may act on it. */
 const cookbookMessages: Partial<Record<AiErrorCode, string>> = {
-  input_too_long: "Ten fragment książki jest za długi dla modelu. Wybierz mniej stron naraz.",
-  // A retry would be cut again: the fragment has more recipes than one answer holds.
-  output_too_long: "W tym fragmencie jest za dużo przepisów na jedną odpowiedź. Wybierz mniej stron naraz.",
+  // The import screen splits the fragment (`splitCookbookChunk`) and sends both halves; the person chooses nothing.
+  input_too_long: "Ten fragment książki był za długi dla modelu. Dzielę go na mniejsze części.",
+  // A retry of the same fragment would be cut again: it has more recipes than one answer holds.
+  output_too_long: "W tym fragmencie było za dużo przepisów na jedną odpowiedź. Dzielę go na mniejsze części.",
   timeout: "Odczyt fragmentu trwał za długo. Spróbuj ponownie.",
   refused: "Dostawca AI odmówił odczytu tego fragmentu.",
   provider: cookbookFailure,

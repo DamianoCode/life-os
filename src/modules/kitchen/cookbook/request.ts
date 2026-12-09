@@ -6,6 +6,7 @@ import type { CookbookPage } from "./chunks";
 import { cookbookChunkMaxChars, cookbookFragmentMaxChars, cookbookFragmentMaxPages, cookbookMaxPage } from "./limits";
 import type { CookbookRecipeDraft } from "./normalize";
 import { cleanPdfText } from "./pdf-text";
+import type { InFlightDecision } from "./rate-limit";
 import type { CookbookFragmentRead } from "./service";
 
 /** A recipe of the household's recipe book with the same title (as the meal plan import compares titles). */
@@ -21,6 +22,7 @@ export type CookbookRequestDependencies = {
   enabled: () => boolean;
   isMember: (userId: string, householdId: string) => Promise<boolean>;
   limits: { take(userId: string): AiLimitDecision };
+  inFlight: { acquire(userId: string): InFlightDecision };
   read: (pages: CookbookPage[], context: { userId: string; householdId: string }) => Promise<CookbookFragmentRead>;
   /** Recipes of the household by title key (`recipeTitleKey`). */
   matchTitles: (userId: string, householdId: string, titles: string[]) => Promise<ReadonlyMap<string, CookbookExistingRecipe>>;
@@ -42,6 +44,9 @@ const bodySchema = z.object({
   })).min(1),
 });
 
+/** A line of the book that looks like the server's page marker would mislead the model about pages. */
+const markerLine = /^[^\S\n]*\[\[\s*strona\s+\d+\s*\]\][^\S\n]*$/gim;
+
 type PagesCheck = { ok: true; pages: CookbookPage[] } | { ok: false; error: string; status: number };
 
 /** Pages in increasing order, within the fragment limits, cleaned like the browser cleans them. */
@@ -51,7 +56,7 @@ export function checkFragmentPages(raw: unknown): PagesCheck {
   const { pages } = body.data;
   if (pages.length > cookbookFragmentMaxPages) return { ok: false, error: cookbookFragmentTooLong, status: 413 };
   if (pages.some(({ page }, index) => index > 0 && page <= pages[index - 1].page)) return { ok: false, error: badFragment, status: 400 };
-  const cleaned = pages.map(({ page, text }) => ({ page, text: cleanPdfText(text) })).filter(({ text }) => text.length > 0);
+  const cleaned = pages.map(({ page, text }) => ({ page, text: cleanPdfText(text.replace(markerLine, "")) })).filter(({ text }) => text.length > 0);
   if (cleaned.length === 0) return { ok: false, error: emptyFragment, status: 400 };
   if (cleaned.reduce((sum, { text }) => sum + text.length, 0) > cookbookFragmentMaxChars) {
     return { ok: false, error: cookbookFragmentTooLong, status: 413 };
@@ -60,9 +65,9 @@ export function checkFragmentPages(raw: unknown): PagesCheck {
 }
 
 /**
- * One fragment of a signed-in person, in order of cost: feature switch, household membership,
- * the fragment's shape and size, the limits, the paid read, then which recipes the household
- * already has. Nothing is stored.
+ * One fragment of a signed-in person, in order of cost: feature switch, the fragment's shape and
+ * size, household membership (a database query), reads running at once, the daily limits, the paid
+ * read, then which recipes the household already has. Nothing is stored.
  */
 export async function readCookbookFragmentForImport(
   userId: string,
@@ -73,15 +78,20 @@ export async function readCookbookFragmentForImport(
   const household = householdIdSchema.safeParse(typeof body === "object" && body !== null && "householdId" in body ? body.householdId : null);
   if (!household.success) return failure(unavailable, 403);
   const householdId = household.data;
-  if (!(await dependencies.isMember(userId, householdId))) return failure(unavailable, 403);
-
   const checked = checkFragmentPages(body);
   if (!checked.ok) return failure(checked.error, checked.status);
+  if (!(await dependencies.isMember(userId, householdId))) return failure(unavailable, 403);
 
-  const decision = dependencies.limits.take(userId);
-  if (!decision.allowed) return { ...failure(decision.error, 429), retryAfterMs: decision.retryAfterMs };
-
-  const result = await dependencies.read(checked.pages, { userId, householdId });
+  const slot = dependencies.inFlight.acquire(userId);
+  if (!slot.allowed) return { ...failure(slot.error, 429), retryAfterMs: slot.retryAfterMs };
+  let result: CookbookFragmentRead;
+  try {
+    const decision = dependencies.limits.take(userId);
+    if (!decision.allowed) return { ...failure(decision.error, 429), retryAfterMs: decision.retryAfterMs };
+    result = await dependencies.read(checked.pages, { userId, householdId });
+  } finally {
+    slot.release();
+  }
   if (!result.ok) return failure(result.error, 502, result.code);
 
   const existing = result.recipes.length > 0

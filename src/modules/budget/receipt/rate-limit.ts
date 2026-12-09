@@ -1,7 +1,5 @@
-import { createAiLimits, formatRetryAfter, readDailyLimit, type AiLimitDecision, type RateWindow } from "../../ai/rate-limit";
+import { createAiLimits, formatRetryAfter, readDailyLimit, type RateWindow } from "../../ai/rate-limit";
 import { receiptInstanceDailyLimit, receiptRateLimits } from "./limits";
-
-export { createRateLimiter, formatRetryAfter, type RateDecision, type RateWindow } from "../../ai/rate-limit";
 
 export function rateLimitMessage(retryAfterMs: number) {
   return `Wykorzystano limit odczytów paragonów. Spróbuj ponownie ${formatRetryAfter(retryAfterMs)} albo wpisz dane ręcznie.`;
@@ -10,8 +8,6 @@ export function rateLimitMessage(retryAfterMs: number) {
 export function instanceLimitMessage(retryAfterMs: number) {
   return `Wykorzystano dzienny limit odczytów paragonów w tej aplikacji. Spróbuj ponownie ${formatRetryAfter(retryAfterMs)} albo wpisz dane ręcznie.`;
 }
-
-export type ReceiptLimitDecision = AiLimitDecision;
 
 /**
  * Both limits of receipt reading: per person, and one shared daily count for the whole instance,

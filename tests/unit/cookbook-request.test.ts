@@ -7,7 +7,7 @@ import {
   cookbookChunkMaxChars, cookbookFragmentMaxPages, cookbookInstanceDailyLimit, cookbookMaxOutputTokens, cookbookMaxRequestBytes,
   cookbookRequestTimeoutMs,
 } from "../../src/modules/kitchen/cookbook/limits";
-import { createCookbookLimits, readCookbookDailyLimit } from "../../src/modules/kitchen/cookbook/rate-limit";
+import { createCookbookLimits, createInFlightLimits, readCookbookDailyLimit } from "../../src/modules/kitchen/cookbook/rate-limit";
 import { checkFragmentPages, readCookbookFragmentForImport } from "../../src/modules/kitchen/cookbook/request";
 import { readCookbookFragment } from "../../src/modules/kitchen/cookbook/service";
 import { createReceiptLimits } from "../../src/modules/budget/receipt/rate-limit";
@@ -42,6 +42,7 @@ function dependencies(overrides: Partial<CookbookHttpDependencies> = {}, extract
     enabled: vi.fn(() => true),
     isMember: vi.fn(async () => true),
     limits: createCookbookLimits({ perUser: [{ max: 5, windowMs: 600_000 }], instanceDaily: 100 }),
+    inFlight: createInFlightLimits(),
     read: vi.fn((fragmentPages) => readCookbookFragment(fragmentPages, { extractor })),
     matchTitles: vi.fn(async () => new Map([[recipeTitleKey("Zupa z rzepy próbnej"), { recipeId: "r-1", title: "Zupa z rzepy próbnej", servings: 2 }]])),
     titleKey: recipeTitleKey,
@@ -149,12 +150,69 @@ describe("POST /przepisy/import/fragment", () => {
     [{ pages: [{ page: 1, text: "x".repeat(cookbookChunkMaxChars + 1) }] }, 400],
     [{ pages: Array.from({ length: cookbookFragmentMaxPages + 1 }, (_, index) => ({ page: index + 1, text: "a" })) }, 413],
     [{ pages: [1, 2, 3].map((page) => ({ page, text: "x".repeat(cookbookChunkMaxChars) })) }, 413],
-  ])("checks the fragment %# before the limits and the provider", async (patch, status) => {
+  ])("checks the fragment %# before the database, the limits and the provider", async (patch, status) => {
     const limits = { take: vi.fn(() => ({ allowed: true as const })) };
     const { deps, extractor } = dependencies({ limits });
     expect((await call(post(body(patch)), deps)).status).toBe(status);
+    expect(deps.isMember).not.toHaveBeenCalled();
     expect(limits.take).not.toHaveBeenCalled();
     expect(extractor.fragments).toHaveLength(0);
+  });
+
+  it("removes lines of the book that look like the server's page markers", () => {
+    expect(checkFragmentPages({ pages: [{ page: 3, text: "Zupa\n[[strona 99]]\n  [[ Strona 7 ]] \n10 dag masła [[strona 1]]" }] }))
+      .toEqual({ ok: true, pages: [{ page: 3, text: "Zupa\n\n10 dag masła [[strona 1]]" }] });
+  });
+
+  it("lets one person run two reads at once, and asks a third to wait without using the daily limit", async () => {
+    const releases: (() => void)[] = [];
+    const extractor: CookbookExtractor = {
+      provider: "fake", model: "fake",
+      extract: () => new Promise((resolve) => releases.push(() => resolve({ raw: answer, usage: null }))),
+    };
+    const limits = createCookbookLimits({ perUser: [{ max: 10, windowMs: 600_000 }], instanceDaily: 100, now: () => 0 });
+    const take = vi.spyOn(limits, "take");
+    const { deps } = dependencies({ limits, read: (fragmentPages) => readCookbookFragment(fragmentPages, { extractor }) });
+    const first = handleCookbookFragmentPost(post(body()), deps);
+    const second = handleCookbookFragmentPost(post(body()), deps);
+    await vi.waitFor(() => expect(releases).toHaveLength(2));
+
+    const busy = await handleCookbookFragmentPost(post(body()), deps);
+    expect(busy.status).toBe(429);
+    expect(busy.headers.get("retry-after")).toBe("5");
+    expect(await busy.json()).toEqual({ ok: false, error: "Trwa już odczyt innych fragmentów. Spróbuję za chwilę.", retryAfterMs: 5000 });
+    expect(take).toHaveBeenCalledTimes(2);
+    // Someone else is not held up by Ala's reads.
+    expect(deps.inFlight.acquire("olek")).toMatchObject({ allowed: true });
+
+    releases.forEach((release) => release());
+    expect((await first).status).toBe(200);
+    expect((await second).status).toBe(200);
+    expect((await handleCookbookFragmentPost(post(body()), { ...deps, read: (fragmentPages) => readCookbookFragment(fragmentPages, { extractor: fakeExtractor() }) })).status).toBe(200);
+  });
+
+  it("gives the slot back when the read fails or the daily limit refuses", async () => {
+    const inFlight = createInFlightLimits({ perUser: 1, instance: 5 });
+    const failing: CookbookExtractor = { provider: "fake", model: "fake", extract: async () => { throw new AiError("timeout", "x"); } };
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { deps } = dependencies({ inFlight, read: (fragmentPages) => readCookbookFragment(fragmentPages, { extractor: failing }) });
+    expect((await call(post(body()), deps)).status).toBe(502);
+    const refusing = { take: () => ({ allowed: false as const, error: "limit", retryAfterMs: 1000 }) };
+    expect((await call(post(body()), { ...deps, limits: refusing })).status).toBe(429);
+    expect(inFlight.acquire("ala")).toMatchObject({ allowed: true });
+    vi.restoreAllMocks();
+  });
+
+  it("limits reads at once for the whole process too", () => {
+    const inFlight = createInFlightLimits({ perUser: 2, instance: 3 });
+    const slots = ["a", "b", "c"].map((user) => inFlight.acquire(user));
+    expect(inFlight.acquire("d")).toMatchObject({ allowed: false });
+    if (slots[0].allowed) {
+      slots[0].release();
+      slots[0].release();
+    }
+    expect(inFlight.acquire("d")).toMatchObject({ allowed: true });
+    expect(inFlight.acquire("e")).toMatchObject({ allowed: false });
   });
 
   it("cleans the text and leaves out pages without any", () => {
@@ -180,7 +238,7 @@ describe("POST /przepisy/import/fragment", () => {
     const { deps } = dependencies({ read: (fragmentPages) => readCookbookFragment(fragmentPages, { extractor: failing, logContext: "gospodarstwo=dom-1" }) });
     expect(await call(post(body()), deps)).toEqual({
       status: 502,
-      body: { ok: false, code: "input_too_long", error: "Ten fragment książki jest za długi dla modelu. Wybierz mniej stron naraz." },
+      body: { ok: false, code: "input_too_long", error: "Ten fragment książki był za długi dla modelu. Dzielę go na mniejsze części." },
     });
     expect(warn).toHaveBeenCalledWith("[import książek] fake/fake gospodarstwo=dom-1: input_too_long (HTTP 400 (prompt is too long) tajne)");
     expect(warn.mock.calls.flat().join(" ")).not.toContain("rzepy");
@@ -196,7 +254,7 @@ describe("POST /przepisy/import/fragment", () => {
 
 describe("cookbook errors", () => {
   it.each([
-    ["output_too_long", "W tym fragmencie jest za dużo przepisów na jedną odpowiedź. Wybierz mniej stron naraz."],
+    ["output_too_long", "W tym fragmencie było za dużo przepisów na jedną odpowiedź. Dzielę go na mniejsze części."],
     ["timeout", "Odczyt fragmentu trwał za długo. Spróbuj ponownie."],
     ["refused", "Dostawca AI odmówił odczytu tego fragmentu."],
     ["provider", "Nie udało się odczytać przepisów z tego fragmentu. Spróbuj ponownie później."],

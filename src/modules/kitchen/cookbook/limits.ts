@@ -67,5 +67,9 @@ export const cookbookRateLimits = [
   { max: 200, windowMs: 24 * 60 * 60 * 1000 },
 ] as const;
 
+/** Fragment reads running at once: per person (the import screen reads one at a time, a second tab gets one more) and per process. */
+export const cookbookConcurrentPerUser = 2;
+export const cookbookConcurrentInstance = 6;
+
 /** Fragments per 24 hours for the whole instance, all people together; `COOKBOOK_DAILY_LIMIT` overrides it. */
 export const cookbookInstanceDailyLimit = 400;
