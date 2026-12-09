@@ -36,6 +36,10 @@ describe("receipt file allowlist", () => {
     expect(failure(() => checkReceiptFile({ bytes: new TextEncoder().encode("RIFFxxxxAVI "), mediaType: "image/webp" }))).toBe("unsupported_type");
   });
 
+  it("keeps the largest allowed image under Anthropic's 10 MB base64 per-image limit", () => {
+    expect(Math.ceil(receiptMaxBytes / 3) * 4).toBeLessThan(10 * 1000 * 1000);
+  });
+
   it("rejects empty files and files above the size limit", () => {
     expect(failure(() => checkReceiptFile({ bytes: new Uint8Array(), mediaType: "image/png" }))).toBe("empty_file");
     const large = new Uint8Array(receiptMaxBytes + 1);

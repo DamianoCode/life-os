@@ -1,6 +1,10 @@
 import { ReceiptError } from "./errors";
 
-/** Every limit of receipt reading lives here, so the UI (step 2) can show the same values. */
+/**
+ * Every limit of receipt reading lives here, so the UI (step 2) can show the same values.
+ * 5 MiB raw is about 7 MB in base64, below Anthropic's 10 MB (base64-encoded) per-image limit
+ * on the Claude API (https://platform.claude.com/docs/en/build-with-claude/vision, "Request limits").
+ */
 export const receiptMaxBytes = 5 * 1024 * 1024;
 export const receiptRequestTimeoutMs = 30_000;
 export const receiptMediaTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;

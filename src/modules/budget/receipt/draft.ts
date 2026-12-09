@@ -50,9 +50,15 @@ function cleanText(value: string) {
   return value.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim();
 }
 
+/** Cuts to `maxLength` UTF-16 units (as zod `.max()` in the expense form counts) without splitting a surrogate pair. */
 function truncate(value: string, maxLength: number) {
-  const characters = Array.from(value);
-  return characters.length > maxLength ? characters.slice(0, maxLength).join("").trimEnd() : value;
+  if (value.length <= maxLength) return value;
+  let result = "";
+  for (const character of value) {
+    if (result.length + character.length > maxLength) break;
+    result += character;
+  }
+  return result.trimEnd();
 }
 
 /**
@@ -80,13 +86,25 @@ export function parseReceiptAmount(text: string): bigint | null {
   return parseAmount(value);
 }
 
-const currencyAliases: Record<string, string> = { "ZŁ": "PLN", "ZL": "PLN", "PLN": "PLN" };
+const plnAliases = new Set(["PLN", "ZŁ", "ZL"]);
 
-function normalizeCurrency(text: string): string | null {
-  const value = cleanText(text).toUpperCase().replace(/\.$/, "");
-  const alias = currencyAliases[value];
-  if (alias) return alias;
-  return /^[A-Z]{3}$/.test(value) ? value : null;
+type CurrencyReading =
+  | { kind: "missing" }
+  | { kind: "pln" }
+  /** `code` is set for an ISO code; `label` is a short safe text for the warning. */
+  | { kind: "foreign"; code: string | null; label: string | null };
+
+/**
+ * Anything non-empty that is not PLN counts as foreign ("€", "$", "euro", "Kč"), so its amount is
+ * never taken as złote. Only a missing currency gets the milder "check if it is PLN" warning.
+ */
+function readCurrency(text: string | null | undefined): CurrencyReading {
+  const value = text ? cleanText(text).replace(/\.$/, "") : "";
+  if (!value) return { kind: "missing" };
+  const upper = value.toUpperCase();
+  if (plnAliases.has(upper)) return { kind: "pln" };
+  if (/^[A-Z]{3}$/.test(upper)) return { kind: "foreign", code: upper, label: upper };
+  return { kind: "foreign", code: null, label: /^[\p{L}\p{Sc}]{1,4}$/u.test(value) ? value : null };
 }
 
 function normalizeDate(text: string, now: Date): { date: string | null; warning?: string } {
@@ -140,18 +158,22 @@ export function normalizeReceipt(raw: unknown, now = new Date()): ReceiptDraft {
     warnings.push("Nie odczytano daty zakupu. Uzupełnij ją ręcznie.");
   }
 
-  const currencyText = field(input, "currency");
-  const currency = currencyText ? normalizeCurrency(currencyText) : null;
+  const currencyReading = readCurrency(field(input, "currency"));
+  const currency = currencyReading.kind === "pln" ? "PLN" : currencyReading.kind === "foreign" ? currencyReading.code : null;
 
   const amountText = field(input, "totalAmount");
   let amountMinor = amountText ? parseReceiptAmount(amountText) : null;
   if (amountMinor === 0n) amountMinor = null;
-  if (currency !== null && currency !== "PLN") {
+  if (currencyReading.kind === "foreign") {
     amountMinor = null;
-    warnings.push(`Paragon w walucie ${currency} — wpisz kwotę w PLN.`);
+    warnings.push(
+      currencyReading.label
+        ? `Paragon w walucie ${currencyReading.label} — wpisz kwotę w PLN.`
+        : "Paragon w obcej walucie — wpisz kwotę w PLN.",
+    );
   } else if (amountMinor === null) {
     warnings.push("Nie odczytano kwoty do zapłaty. Wpisz ją ręcznie.");
-  } else if (currency === null) {
+  } else if (currencyReading.kind === "missing") {
     warnings.push("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.");
   }
 

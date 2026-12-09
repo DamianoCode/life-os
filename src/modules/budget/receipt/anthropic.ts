@@ -11,7 +11,7 @@ type Options = {
   apiKey: string;
   model?: string;
   timeoutMs?: number;
-  /** Tests only: SDK retries (default 2) and a stubbed `fetch`. */
+  /** Tests only: SDK retries (default here 0: every retry re-sends and re-bills the whole document). */
   maxRetries?: number;
   fetch?: typeof fetch;
 };
@@ -26,7 +26,10 @@ function fileBlock(file: CheckedReceiptFile): Anthropic.ContentBlockParam {
 
 function mapSdkError(error: unknown): ReceiptError {
   if (error instanceof ReceiptError) return error;
-  if (error instanceof Anthropic.APIConnectionTimeoutError) {
+  // Our own deadline (AbortSignal.timeout) surfaces as a user abort before the headers, or as the
+  // signal's TimeoutError while the body is read; the SDK's header timeout as a timeout error.
+  const aborted = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+  if (error instanceof Anthropic.APIConnectionTimeoutError || error instanceof Anthropic.APIUserAbortError || aborted) {
     return new ReceiptError("timeout", "Odczyt paragonu trwał za długo. Wpisz dane ręcznie.", "request timed out");
   }
   if (error instanceof Anthropic.AuthenticationError) return new ReceiptError("provider", undefined, "HTTP 401 (authentication)");
@@ -43,10 +46,11 @@ function mapSdkError(error: unknown): ReceiptError {
  */
 export function createAnthropicExtractor(options: Options): ReceiptExtractor {
   const model = options.model || defaultAnthropicModel;
+  const timeoutMs = options.timeoutMs ?? receiptRequestTimeoutMs;
   const client = new Anthropic({
     apiKey: options.apiKey,
-    timeout: options.timeoutMs ?? receiptRequestTimeoutMs,
-    maxRetries: options.maxRetries,
+    timeout: timeoutMs,
+    maxRetries: options.maxRetries ?? 0,
     fetch: options.fetch,
   });
 
@@ -62,6 +66,9 @@ export function createAnthropicExtractor(options: Options): ReceiptExtractor {
           system: receiptSystemPrompt,
           output_config: { effort: "low", format: { type: "json_schema", schema: receiptOutputSchema } },
           messages: [{ role: "user", content: [fileBlock(file), { type: "text", text: receiptUserPrompt }] }],
+        }, {
+          // The SDK timeout stops at the response headers; this deadline also covers reading the body.
+          signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (error) {
         throw mapSdkError(error);

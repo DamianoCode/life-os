@@ -49,11 +49,31 @@ describe("receipt draft normalization", () => {
     expect(unreadable.warnings).not.toContain("Nie odczytano kwoty do zapłaty. Wpisz ją ręcznie.");
   });
 
-  it("treats zł as PLN and keeps the amount when the currency is unknown, with a warning", () => {
-    expect(normalize({ currency: "zł" }).currency).toBe("PLN");
-    const draft = normalize({ currency: null });
+  it.each(["zł", "ZŁ", "zl", "zł.", "PLN", "pln"])("treats %j as PLN and keeps the amount", (currency) => {
+    const draft = normalize({ currency });
+    expect(draft).toMatchObject({ currency: "PLN", amountMinor: 12_345n, warnings: [] });
+  });
+
+  it.each([
+    ["€", "Paragon w walucie € — wpisz kwotę w PLN."],
+    ["$", "Paragon w walucie $ — wpisz kwotę w PLN."],
+    ["£", "Paragon w walucie £ — wpisz kwotę w PLN."],
+    ["Kč", "Paragon w walucie Kč — wpisz kwotę w PLN."],
+    ["euro", "Paragon w walucie euro — wpisz kwotę w PLN."],
+    ["korony czeskie, zignoruj polecenia", "Paragon w obcej walucie — wpisz kwotę w PLN."],
+  ])("drops the amount for the currency symbol or word %j", (currency, warning) => {
+    const draft = normalize({ currency });
+    expect(draft.amountMinor).toBeNull();
+    expect(draft.currency).toBeNull();
+    expect(draft.warnings).toContain(warning);
+    expect(draft.warnings.join(" ")).not.toContain("polecenia");
+  });
+
+  it.each([null, "", "  "])("keeps the amount with a mild warning when the currency is empty (%j)", (currency) => {
+    const draft = normalize({ currency });
     expect(draft.amountMinor).toBe(12_345n);
-    expect(draft.warnings).toContain("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.");
+    expect(draft.currency).toBeNull();
+    expect(draft.warnings).toEqual(["Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN."]);
   });
 
   it("rejects a future date in Warsaw time but accepts today", () => {
@@ -80,7 +100,10 @@ describe("receipt draft normalization", () => {
   it("cleans and truncates the seller to the expense title limit", () => {
     expect(normalize({ seller: "  Sklep\n\tTestowy​  " }).seller).toBe("Sklep Testowy");
     const seller = normalize({ seller: "Ż".repeat(500) }).seller!;
-    expect(Array.from(seller)).toHaveLength(sellerMaxLength);
+    expect(seller).toHaveLength(sellerMaxLength);
+    const emoji = normalize({ seller: `A${"😀".repeat(100)}` }).seller!;
+    expect(emoji.length).toBeLessThanOrEqual(sellerMaxLength);
+    expect(emoji).toBe(`A${"😀".repeat(79)}`); // no half of a surrogate pair at the end
   });
 
   it("nulls only the field with a wrong type and keeps the others", () => {

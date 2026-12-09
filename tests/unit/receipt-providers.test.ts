@@ -169,7 +169,8 @@ describe("Anthropic adapter (real SDK, stubbed fetch)", () => {
 
   const extractorWith = (respond: (captured: Captured) => Response | Promise<Response>, timeoutMs?: number) => {
     const stub = stubFetch(respond);
-    return { stub, extractor: createAnthropicExtractor({ apiKey: secret, maxRetries: 0, timeoutMs, fetch: stub.fetch }) };
+    // No explicit maxRetries: the production default is under test.
+    return { stub, extractor: createAnthropicExtractor({ apiKey: secret, timeoutMs, fetch: stub.fetch }) };
   };
 
   it("sends the image and PDF as base64 blocks with low effort and structured output", async () => {
@@ -204,9 +205,38 @@ describe("Anthropic adapter (real SDK, stubbed fetch)", () => {
     expect(await receiptError(limited.extractor.extract(jpeg))).toMatchObject({ code: "provider", detail: "HTTP 429 (rate limit)" });
   });
 
-  it("maps the SDK timeout", async () => {
-    const { extractor } = extractorWith(hangUntilAborted, 20);
+  it("times out after one attempt by default, without paid retries", async () => {
+    const { stub, extractor } = extractorWith(hangUntilAborted, 50);
+    const started = performance.now();
     expect((await receiptError(extractor.extract(jpeg))).code).toBe("timeout");
+    expect(performance.now() - started).toBeLessThan(400);
+    expect(stub.calls).toHaveLength(1);
+  });
+
+  it("does not retry a rate-limited request even with retry-after", async () => {
+    const { stub, extractor } = extractorWith(() =>
+      new Response(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "slow down" } }), {
+        status: 429, headers: { "content-type": "application/json", "retry-after": "1" },
+      }));
+    expect((await receiptError(extractor.extract(jpeg))).code).toBe("provider");
+    expect(stub.calls).toHaveLength(1);
+  });
+
+  it("times out when the response body stalls after the headers", async () => {
+    const { stub, extractor } = extractorWith((captured) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"id":"msg_test","type":"mess'));
+          // Like real fetch: aborting the request errors the body stream; otherwise it never closes.
+          captured.init.signal?.addEventListener("abort", () => controller.error(captured.init.signal?.reason));
+        },
+      });
+      return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+    }, 50);
+    const started = performance.now();
+    expect((await receiptError(extractor.extract(jpeg))).code).toBe("timeout");
+    expect(performance.now() - started).toBeLessThan(400);
+    expect(stub.calls).toHaveLength(1);
   });
 });
 

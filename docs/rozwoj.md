@@ -98,10 +98,10 @@ Niepełna konfiguracja wyłącza funkcję i zostawia w logu serwera jeden wpis z
 ### Bezpieczeństwo
 
 - Przed wysłaniem serwer sprawdza typ pliku po pierwszych bajtach (JPG, PNG, WebP, PDF) i rozmiar (do 5 MB). Limity są w `limits.ts`.
-- Jedno żądanie ma limit 30 s. Adaptery `openrouter` i `openai-compatible` nie ponawiają żądań. SDK Anthropic ponawia je domyślnie do 2 razy, więc odczyt może trwać do ok. 90 s.
+- Odczyt ma limit 30 s, łącznie z pobraniem treści odpowiedzi. Żaden adapter nie ponawia żądań, bo każde ponowienie to płatne wysłanie całego dokumentu.
 - Plik nie jest nigdzie zapisywany.
 - Treść dokumentu jest niezaufana. Do szkicu trafia tylko pięć pól po walidacji, a sprzedawca jest skracany do 160 znaków.
-- Kwota w walucie innej niż PLN nie jest przepisywana. Data z przyszłości (czas warszawski) i kategoria spoza listy zostają puste.
+- Kwota w walucie innej niż PLN nie jest przepisywana, także gdy model poda symbol lub słowo („€”, „Kč”, „euro”). Data z przyszłości (czas warszawski) i kategoria spoza listy zostają puste.
 - Użytkownik widzi krótkie komunikaty po polsku. Log serwera zawiera tylko kod błędu i status HTTP, nigdy klucza ani treści odpowiedzi.
 - Sesję i członkostwo w gospodarstwie sprawdzi akcja serwerowa ekranu przed wywołaniem `readReceiptDraft`.
 
