@@ -62,7 +62,7 @@ Nową migrację generuje `pnpm run db:generate`.
 
 ## Odczyt paragonów
 
-Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
+Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” w Budżecie, na Pulpicie i w propozycji wydatku po zakupach (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
 
 Funkcja jest domyślnie wyłączona. Aplikacja działa bez tych zmiennych. CI działa bez ręcznej konfiguracji i bez kluczy: testy e2e same ustawiają zmienne `RECEIPT_*` na lokalną atrapę dostawcy (opis niżej).
 
@@ -109,7 +109,9 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 **Limiter w pamięci.** `receipt/rate-limit.ts` liczy próby w przesuwnym oknie w pamięci procesu. Wystarcza, bo aplikacja działa w jednym procesie. Ograniczenia: restart serwera zeruje liczniki, a kilka procesów lub instancji liczyłoby każda osobno. Przy skalowaniu trzeba przenieść licznik do bazy albo Redis.
 
-**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Do HTML trafia tylko informacja, czy dostawca czyta PDF (pole `accept` i podpowiedź), bez nazwy dostawcy i modelu. Logika odczytu jest w `use-receipt-reader.ts` i `receipt-picker.tsx`, gotowa do użycia w kroku 3. Zdjęcie jest zmniejszane przed wysłaniem (`receipt-image.ts`): najpierw wymiary z uwzględnieniem EXIF, potem dekodowanie od razu do rozmiaru docelowego (`createImageBitmap` z `resizeWidth`/`resizeHeight`), dłuższy bok do 2000 px, JPEG 0,85. Przeglądarka bez tych opcji dekoduje pełny rozmiar, a skaluje canvas. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Plik bez typu dostaje typ z rozszerzenia. Stan odczytu (zaznaczone pola, ostrzeżenia, dzień odczytu) siedzi w szkicu formularza w `sessionStorage`, jak reszta pól. Kolejny odczyt najpierw usuwa wartości poprzedniego, których domownik nie zmienił. Propozycja wydatku w Zakupach ma osobny szkic.
+**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Do HTML trafia tylko informacja, czy dostawca czyta PDF (pole `accept` i podpowiedź), bez nazwy dostawcy i modelu. Logika odczytu jest w `use-receipt-reader.ts` i `receipt-picker.tsx`. Zdjęcie jest zmniejszane przed wysłaniem (`receipt-image.ts`): najpierw wymiary z uwzględnieniem EXIF, potem dekodowanie od razu do rozmiaru docelowego (`createImageBitmap` z `resizeWidth`/`resizeHeight`), dłuższy bok do 2000 px, JPEG 0,85. Przeglądarka bez tych opcji dekoduje pełny rozmiar, a skaluje canvas. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Plik bez typu dostaje typ z rozszerzenia. Stan odczytu (zaznaczone pola, ostrzeżenia, dzień odczytu) siedzi w szkicu formularza w `sessionStorage`, jak reszta pól. Kolejny odczyt najpierw usuwa wartości poprzedniego, których domownik nie zmienił. Propozycja wydatku w Zakupach ma osobny szkic.
+
+**Propozycja po zakupach.** `ShoppingList` przekazuje do `ExpenseForm` funkcję `shoppingReceipt` (`src/app/_shopping/receipt-suggestion.ts`, parametr `adapt` w `useReceiptReader`). Zmienia ona odpowiedź przed wpisaniem do szkicu: usuwa kategorię i dodaje uwagę „Paragon wygląda na kategorię X — sprawdź”, gdy nie jest to Żywność. Pomija też uwagi o pustym opisie i kategorii, bo propozycja ma je wypełnione. Bez sprzedawcy opis wraca do „Zakupy spożywcze”. `ShoppingList` usuwa szkic propozycji z `sessionStorage` (`clearFormDraft`) przy wejściu na listę i po „Nie teraz”, więc stan paragonu nie przechodzi na kolejne zakupy.
 
 **Inny miesiąc.** Ukryte pole `month` formularza idzie za datą zakupu (`expenseTargetMonth` w `src/app/budzet/receipt-fill.ts`), także poprawioną ręcznie. Za „dziś” formularz bierze późniejszy z dni: strony albo odczytu, więc formularz otwarty przed północą przyjmie paragon z nowego dnia. `addExpenseAction` nadal wymaga, żeby data należała do przesłanego miesiąca.
 
@@ -144,10 +146,6 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 - Użytkownik widzi krótkie komunikaty po polsku. Log serwera zawiera dostawcę, model, identyfikator gospodarstwa, kod błędu i status HTTP, nigdy klucza, pliku ani treści odpowiedzi. Logowanie SDK Anthropic jest wyłączone na stałe, także przy `ANTHROPIC_LOG=debug`.
 - Pochodzenie żądania, sesję, rozmiar i członkostwo w gospodarstwie sprawdza Route Handler przed wywołaniem `readReceiptDraft`.
 - Odpowiedź modelu jest ograniczona: `max_tokens` 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie), 4096 w Anthropic (obejmuje thinking).
-
-### Do zrobienia w kroku 3
-
-- Przycisk „Ze zdjęcia” w propozycji wydatku po „Wyczyść kupione” w Zakupach (`useReceiptReader` i `ReceiptPicker` są gotowe).
 
 ## CI na GitHubie
 

@@ -41,6 +41,7 @@ const answers = {
   "2000x600": { seller: "Apteka Testowa", purchaseDate: previousMonthDay(day), totalAmount: "45,60", currency: "PLN", category: null },
   "2000x800": null,
   "2000x1000": { seller: "Café Berlin", purchaseDate: null, totalAmount: "9,50", currency: "EUR", category: null },
+  "2000x1200": { seller: null, purchaseDate: day, totalAmount: "56,78", currency: "PLN", category: "transport" },
   // A photo stored sideways with EXIF orientation 6: only an upright shrink gives this size.
   "400x2000": { seller: "Sklep Obrócony", purchaseDate: day, totalAmount: "7,00", currency: "PLN", category: "other" },
 };

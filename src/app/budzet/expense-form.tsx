@@ -6,10 +6,10 @@ import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
 import { categoryCodes, categoryLabels, formatAmount, formatMonth, lastDayOfMonth, parseAmount, type CategoryCode } from "@/modules/budget/plan";
 import type { SavingsGoal } from "@/modules/budget/savings";
-import { useFieldErrorFocus, useFormDraft } from "./form-draft";
+import { expenseDraftKind, useFieldErrorFocus, useFormDraft } from "./form-draft";
 import { expenseTargetMonth, fromReceipt, latestToday, receiptFilledFields, receiptWarnings, unmarkReceiptField } from "./receipt-fill";
 import { ReceiptPicker } from "./receipt-picker";
-import { useReceiptReader } from "./use-receipt-reader";
+import { useReceiptReader, type ReceiptAdapter } from "./use-receipt-reader";
 
 type Payer = { userId: string; name: string };
 const fieldLabels = {
@@ -24,7 +24,7 @@ const fieldLabels = {
 type ExpenseField = keyof typeof fieldLabels;
 
 export function ExpenseForm({
-  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, draftScope = "budget",
+  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, adaptReceipt, draftScope = "budget",
 }: {
   householdId: string;
   month: string;
@@ -39,6 +39,8 @@ export function ExpenseForm({
   defaultTitle?: string;
   /** Offers "Ze zdjęcia" when the server has a receipt reader (`receiptFormOptions()`); `pdf` when it reads PDF files. */
   receipt?: { pdf: boolean } | null;
+  /** Changes what a receipt fills in, e.g. the shopping list's suggestion keeps its category and description. */
+  adaptReceipt?: ReceiptAdapter;
   /**
    * Where the draft lives. Budget and Pulpit share one draft per month; the shopping list's
    * suggestion keeps its own, so a receipt read in the budget never prefills it.
@@ -55,7 +57,7 @@ export function ExpenseForm({
   const targetMonthId = useId();
   const warningsId = useId();
   const submitRef = useRef<HTMLButtonElement>(null);
-  const { values, save } = useFormDraft(draftScope === "shopping" ? "shopping-expense" : "expense", currentUserId, householdId, month);
+  const { values, save } = useFormDraft(expenseDraftKind(draftScope), currentUserId, householdId, month);
   const [draftReady, setDraftReady] = useState(false);
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
@@ -75,7 +77,7 @@ export function ExpenseForm({
   const readToday = latestToday(today, values);
   const targetMonth = expenseTargetMonth({ openedMonth: month, expenseDate, receipt: fromReceiptDraft, today: readToday });
   const reader = useReceiptReader({
-    householdId, values, save, requestKey: draftRequestKey,
+    householdId, values, save, requestKey: draftRequestKey, adapt: adaptReceipt,
     // The first field still empty, or the save button when all are filled.
     focusFilled: () => {
       const fields = formRef.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".expense-fields :is(input, select)");

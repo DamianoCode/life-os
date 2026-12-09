@@ -2,8 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function useFormDraft(kind: "plan" | "expense" | "shopping-expense" | "pool-contribution", userId: string, householdId: string, month: string) {
-  const key = "life-os:budget-draft:" + JSON.stringify([kind, userId, householdId, month]);
+type DraftKind = "plan" | "expense" | "shopping-expense" | "pool-contribution";
+
+const draftKey = (kind: DraftKind, userId: string, householdId: string, month: string) =>
+  "life-os:budget-draft:" + JSON.stringify([kind, userId, householdId, month]);
+
+/** Budget and Pulpit share one expense draft; the shopping list's suggestion keeps its own. */
+export const expenseDraftKind = (scope: "budget" | "shopping"): DraftKind => scope === "shopping" ? "shopping-expense" : "expense";
+
+/** Forgets a draft without a mounted form, e.g. when the shopping list's suggestion goes away. */
+export function clearFormDraft(kind: DraftKind, userId: string, householdId: string, month: string) {
+  try {
+    sessionStorage.removeItem(draftKey(kind, userId, householdId, month));
+  } catch {
+    // Nothing to forget when browser storage is unavailable.
+  }
+}
+
+export function useFormDraft(kind: DraftKind, userId: string, householdId: string, month: string) {
+  const key = draftKey(kind, userId, householdId, month);
   const [values, setValues] = useState<Record<string, string>>({});
 
   useEffect(() => {

@@ -31,6 +31,9 @@ Pozycje stoją w kolejności sklepu: Warzywa i owoce, Pieczywo, Nabiał, Mięso 
 2. Opcjonalnie: „Przenieś do zapasów” (opis niżej).
 3. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu.
 4. Aplikacja proponuje zapisanie wydatku: kategoria Żywność, dzisiejsza data, opis „Zakupy spożywcze”, kwota z paragonu. Bez „Zapisz wydatek” budżet się nie zmienia.
+5. Opcjonalnie: w „Dodaj wydatek” wybierz „Ze zdjęcia” i zrób zdjęcie paragonu. Kwota i data przychodzą z paragonu, a opis zmienia się na sprzedawcę („Biedronka”), jeśli dało się go odczytać. Kategoria zostaje Żywność. Gdy paragon wygląda na inną, uwaga nad przyciskiem zapisu mówi „Paragon wygląda na kategorię Transport — sprawdź”. Sprawdź pola oznaczone „z paragonu — sprawdź” i zapisz.
+
+Szkic propozycji jest osobny: nie trafia do „Dodaj wydatek” w Budżecie ani na Pulpicie i odwrotnie. Znika po zapisie, po „Nie teraz” i po wyjściu z listy, więc kolejne „Wyczyść kupione” zaczyna od czystego formularza. Przycisk „Ze zdjęcia” działa tak jak w Budżecie (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)), także z tymi samymi limitami.
 
 Lista nie zna cen. Skrót listy z szybkim dopisywaniem jest domyślnie widoczny na Pulpicie. Można go ukryć w „Dostosuj”.
 

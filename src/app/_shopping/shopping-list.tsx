@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useOptimistic, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useOptimistic, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { ExpenseForm } from "@/app/budzet/expense-form";
+import { clearFormDraft } from "@/app/budzet/form-draft";
 import { CategoryChip } from "@/app/icons";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { clearCheckedItemsAction, setShoppingItemCheckedAction, type FormState } from "@/modules/kitchen/shopping-actions";
@@ -11,6 +12,7 @@ import { transferToPantryAction, type PantryTransferState } from "@/modules/pant
 import { aisleIds, aisleLabels } from "@/modules/kitchen/vocabulary";
 import { plural } from "../_recipes/recipe-text";
 import { PantryTransferSheet } from "./pantry-transfer-sheet";
+import { shoppingCategory, shoppingReceipt } from "./receipt-suggestion";
 import { ShoppingRow, type ShoppingRowData } from "./shopping-row";
 
 type ExpenseContext = {
@@ -22,6 +24,8 @@ type ExpenseContext = {
   payers: { userId: string; name: string }[];
   goals: SavingsGoal[];
   availableMinor: bigint;
+  /** "Ze zdjęcia" in the suggestion when the server has a receipt reader (`receiptFormOptions()`). */
+  receipt: { pdf: boolean } | null;
 };
 
 const itemCount = (count: number) => `${count} ${plural(count, "pozycja", "pozycje", "pozycji")}`;
@@ -65,6 +69,15 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
     setClearSeen(clearState);
     if ((clearState.clearedCount ?? 0) > 0) setSeenTransfer(transferState);
   }
+
+  const [draftUser, draftHousehold, draftMonth] = expense ? [expense.currentUserId, expense.householdId, expense.month] : [];
+  const forgetExpenseDraft = useCallback(() => {
+    if (draftUser && draftHousehold && draftMonth) clearFormDraft("shopping-expense", draftUser, draftHousehold, draftMonth);
+  }, [draftUser, draftHousehold, draftMonth]);
+
+  // The suggestion lives as long as this page: each "Wyczyść kupione" starts with a clean draft, without the
+  // amount or receipt of an earlier trip. Runs while no suggestion is mounted, so its form never restores a stale draft.
+  useEffect(forgetExpenseDraft, [forgetExpenseDraft]);
 
   useEffect(() => {
     // A transfer done: close the sheet, the notice under the list says what happened. When nothing is left to
@@ -124,8 +137,12 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
           <div className="shopping-suggestion-actions">
             <ExpenseForm householdId={expense.householdId} month={expense.month} today={expense.today} requestKey={expense.requestKey}
               payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals} availableMinor={expense.availableMinor}
-              defaultCategory="food" defaultTitle="Zakupy spożywcze" draftScope="shopping" />
-            <button type="button" className="quiet" onClick={() => setDismissed(clearState)}>Nie teraz</button>
+              defaultCategory={shoppingCategory} defaultTitle="Zakupy spożywcze" draftScope="shopping"
+              receipt={expense.receipt} adaptReceipt={shoppingReceipt} />
+            <button type="button" className="quiet" onClick={() => {
+              forgetExpenseDraft();
+              setDismissed(clearState);
+            }}>Nie teraz</button>
           </div>
         </section>
       )}

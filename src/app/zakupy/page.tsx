@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { householdDay } from "@/modules/budget/plan";
+import { receiptFormOptions } from "@/modules/budget/receipt/config";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { listShoppingItems } from "@/modules/kitchen/shopping";
 import { guessLocation } from "@/modules/pantry/locations";
@@ -58,6 +59,7 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
               expense={budget && {
                 householdId: household.id, month, today, requestKey: randomUUID(), currentUserId: user.id,
                 payers: budget.overview.payers, goals: budget.budget.savings, availableMinor: budget.overview.availableMinor,
+                receipt: receiptFormOptions(),
               }} />
           </div>
         )}

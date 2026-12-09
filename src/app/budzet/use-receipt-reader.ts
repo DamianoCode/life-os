@@ -11,17 +11,20 @@ const genericFailure = "Nie udało się odczytać paragonu. Wpisz dane ręcznie.
 
 type Draft = Record<string, string>;
 type ReadBody = { ok: true; values: ReceiptFormValues; warnings: string[]; today: string } | { ok: false; error?: string };
+/** Changes what a read puts into the form, e.g. the shopping list's suggestion keeps its category. */
+export type ReceiptAdapter = (values: ReceiptFormValues, warnings: string[]) => { values: ReceiptFormValues; warnings: string[] };
 
 /**
  * Reading one receipt into a form draft: shrinking the photo, the request, the announcements and
  * where focus goes afterwards. The form decides what "the first field to fill" is (`focusFilled`).
  */
-export function useReceiptReader({ householdId, values, save, requestKey, focusFilled }: {
+export function useReceiptReader({ householdId, values, save, requestKey, focusFilled, adapt }: {
   householdId: string;
   values: Draft;
   save: (next: Draft) => void;
   requestKey: string;
   focusFilled: () => void;
+  adapt?: ReceiptAdapter;
 }) {
   const pickerRef = useRef<HTMLButtonElement>(null);
   const [reading, setReading] = useState(false);
@@ -73,8 +76,9 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
       }
       const body = await response.json().catch(() => null) as ReadBody | null;
       if (!body?.ok) return fail(body?.error || genericFailure);
-      save(applyReceipt(values, body.values, body.warnings, requestKey, body.today));
-      setStatus(body.warnings.length > 0
+      const read = adapt ? adapt(body.values, body.warnings) : body;
+      save(applyReceipt(values, read.values, read.warnings, requestKey, body.today));
+      setStatus(read.warnings.length > 0
         ? "Wypełniono pola z paragonu. Sprawdź je i uwagi przed zapisem."
         : "Wypełniono pola z paragonu. Sprawdź je przed zapisem.");
       setFocus(({ count }) => ({ count: count + 1, target: "fields" }));
