@@ -64,7 +64,7 @@ Nową migrację generuje `pnpm run db:generate`.
 
 Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
 
-Funkcja jest domyślnie wyłączona. Aplikacja i CI działają bez tych zmiennych.
+Funkcja jest domyślnie wyłączona. Aplikacja działa bez tych zmiennych. CI działa bez ręcznej konfiguracji i bez kluczy: testy e2e same ustawiają zmienne `RECEIPT_*` na lokalną atrapę dostawcy (opis niżej).
 
 ### Zmienne
 
@@ -74,6 +74,7 @@ Funkcja jest domyślnie wyłączona. Aplikacja i CI działają bez tych zmiennyc
 | `RECEIPT_API_KEY` | Klucz dostawcy. Wymagany dla `openrouter` i `anthropic`. |
 | `RECEIPT_MODEL` | Model z obsługą obrazu. Wymagany dla `openrouter` i `openai-compatible`. Dla `anthropic` domyślnie `claude-haiku-5-5`. |
 | `RECEIPT_BASE_URL` | Tylko `openai-compatible`, np. `http://localhost:11434/v1` (Ollama). Adres http(s) bez parametrów, fragmentu i danych logowania. |
+| `RECEIPT_DAILY_LIMIT` | Opcjonalna. Odczyty na dobę dla całej instancji, wszyscy razem. Domyślnie 200. |
 
 Niepełna konfiguracja wyłącza funkcję i zostawia w logu serwera jeden wpis z powodem (bez klucza).
 
@@ -83,31 +84,41 @@ Niepełna konfiguracja wyłącza funkcję i zostawia w logu serwera jeden wpis z
 2. Uruchom `pnpm run receipt:try <plik>` ze zdjęciem (JPG, PNG, WebP) albo PDF.
 3. Skrypt drukuje szkic, ostrzeżenia, czas i zużycie tokenów. Każde uruchomienie to płatne zapytanie do dostawcy (poza Ollamą).
 
-### Akcja serwerowa
+### Route Handler odczytu
 
-`readReceiptAction` (`src/modules/budget/receipt-action.ts`) obsługuje przycisk „Ze zdjęcia”. Niczego nie zapisuje: wydatek zapisuje dopiero `addExpenseAction` po potwierdzeniu.
+Przycisk „Ze zdjęcia” wysyła plik do `POST /budzet/paragon` (`src/app/budzet/paragon/route.ts`, logika w `receipt/http.ts` i `receipt/request.ts`). Odczyt niczego nie zapisuje: wydatek zapisuje dopiero `addExpenseAction` po potwierdzeniu.
 
-1. Sesja. Bez niej przekierowanie do `/logowanie`, jak w innych akcjach.
-2. Funkcja włączona (`receiptExtractionEnabled()`). Wyłączona: komunikat, bez zapytania do dostawcy.
-3. Aktywne członkostwo w gospodarstwie (`is_household_member`).
-4. `File.size`: plik niepusty i nie większy niż `receiptMaxBytes`, zanim serwer przeczyta bajty.
-5. Typ po pierwszych bajtach. Zły plik nie zużywa limitu.
-6. Limit na użytkownika (`receiptRateLimits` w `limits.ts`: 10 na 10 minut, 50 na dobę).
-7. `readReceiptDraft`. Do przeglądarki wraca tylko tekst pól formularza (kwota przez `inputAmount`) i ostrzeżenia, nigdy szczegóły błędu dostawcy.
+Dlaczego Route Handler, a nie akcja serwerowa:
 
-Logika kroków 2–7 jest w `receipt/request.ts` z wstrzykiwanymi zależnościami, więc testy jednostkowe nie potrzebują bazy ani dostawcy.
+- Akcje serwerowe mają w Next jeden wspólny limit ciała (domyślnie 1 MB). Zdjęcie do 5 MB wymagałoby podniesienia go dla wszystkich akcji, także przed sprawdzeniem sesji. Repozytorium nie ma więc `next.config.*`, a akcje zostają przy 1 MB.
+- Next wykonuje akcje serwerowe strony po kolei. Odczyt trwa do 30 s i blokowałby w tym czasie np. odhaczenie zadania na Pulpicie.
+
+Kolejność sprawdzeń:
+
+1. Ta sama strona. Akcje serwerowe porównują `Origin` z hostem same, Route Handler nie. Handler odrzuca (403) żądanie z `Sec-Fetch-Site` innym niż `same-origin` albo z `Origin`, którego host nie zgadza się z `x-forwarded-host` lub `host`. To ochrona przed CSRF.
+2. Sesja. Bez niej 401, a przeglądarka przechodzi do `/logowanie`.
+3. `Content-Length` nieobecny albo większy niż 5 MiB + 64 KiB (`receiptMaxRequestBytes`): 413, zanim serwer przeczyta ciało.
+4. Funkcja włączona (`receiptExtractionEnabled()`). Wyłączona: komunikat, bez zapytania do dostawcy.
+5. Aktywne członkostwo w gospodarstwie (`is_household_member`).
+6. `File.size`: plik niepusty i nie większy niż `receiptMaxBytes`, zanim serwer skopiuje bajty.
+7. Typ po pierwszych bajtach. Pusty typ z przeglądarki (zdarza się na Androidzie) nie przeszkadza: decydują bajty. PDF u dostawcy bez obsługi PDF (`openai-compatible`) jest odrzucany tutaj. Zły plik nie zużywa limitów.
+8. Limity: na osobę (10 na 10 minut, 50 na dobę) i dla całej instancji (`RECEIPT_DAILY_LIMIT`, domyślnie 200 na dobę), bo każdy może założyć konto i gospodarstwo. Próba liczy się w obu tylko wtedy, gdy oba mają miejsce.
+9. `readReceiptDraft`. Odpowiedź JSON (`Cache-Control: no-store`) ma tylko tekst pól formularza (kwota przez `inputAmount`), ostrzeżenia i warszawski dzień odczytu. Szczegóły błędu dostawcy nie trafiają do przeglądarki.
+
+Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzebują bazy ani dostawcy.
 
 **Limiter w pamięci.** `receipt/rate-limit.ts` liczy próby w przesuwnym oknie w pamięci procesu. Wystarcza, bo aplikacja działa w jednym procesie. Ograniczenia: restart serwera zeruje liczniki, a kilka procesów lub instancji liczyłoby każda osobno. Przy skalowaniu trzeba przenieść licznik do bazy albo Redis.
 
-**Rozmiar żądania.** Next przyjmuje domyślnie najwyżej 1 MB w ciele akcji serwerowej. `next.config.ts` ustawia `experimental.serverActions.bodySizeLimit` na `receiptMaxBytes` + 64 KiB (narzut multipart i pozostałe pola). Limit dotyczy wszystkich akcji. Inne akcje wysyłają dużo mniejsze dane i działają jak wcześniej. Import jadłospisu ma własny limit 256 KB.
+**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Do HTML trafia tylko informacja, czy dostawca czyta PDF (pole `accept` i podpowiedź), bez nazwy dostawcy i modelu. Logika odczytu jest w `use-receipt-reader.ts` i `receipt-picker.tsx`, gotowa do użycia w kroku 3. Zdjęcie jest zmniejszane przed wysłaniem (`receipt-image.ts`): najpierw wymiary z uwzględnieniem EXIF, potem dekodowanie od razu do rozmiaru docelowego (`createImageBitmap` z `resizeWidth`/`resizeHeight`), dłuższy bok do 2000 px, JPEG 0,85. Przeglądarka bez tych opcji dekoduje pełny rozmiar, a skaluje canvas. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Plik bez typu dostaje typ z rozszerzenia. Stan odczytu (zaznaczone pola, ostrzeżenia, dzień odczytu) siedzi w szkicu formularza w `sessionStorage`, jak reszta pól. Kolejny odczyt najpierw usuwa wartości poprzedniego, których domownik nie zmienił. Propozycja wydatku w Zakupach ma osobny szkic.
 
-**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Nazwa dostawcy i modelu nie trafia do HTML. Zdjęcie jest zmniejszane przed wysłaniem (`src/app/budzet/receipt-image.ts`): dłuższy bok do 2000 px, JPEG 0,85, orientacja z EXIF. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Stan odczytu (zaznaczone pola, ostrzeżenia) siedzi w szkicu formularza w `sessionStorage`, jak reszta pól.
-
-**Inny miesiąc.** Ukryte pole `month` formularza idzie za datą z paragonu (`expenseTargetMonth` w `src/app/budzet/receipt-fill.ts`). `addExpenseAction` nadal wymaga, żeby data należała do przesłanego miesiąca.
+**Inny miesiąc.** Ukryte pole `month` formularza idzie za datą zakupu (`expenseTargetMonth` w `src/app/budzet/receipt-fill.ts`), także poprawioną ręcznie. Za „dziś” formularz bierze późniejszy z dni: strony albo odczytu, więc formularz otwarty przed północą przyjmie paragon z nowego dnia. `addExpenseAction` nadal wymaga, żeby data należała do przesłanego miesiąca.
 
 ### Atrapa dostawcy w testach e2e
 
-`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `RECEIPT_PROVIDER=openai-compatible`, `RECEIPT_BASE_URL` wskazującym na atrapę i `RECEIPT_MODEL=test`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`). Atrapa wybiera odpowiedź po wysokości zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o szerokości 2000 px, więc test sprawdza też zmniejszanie. Obrazki są syntetyczne (`tests/e2e/synthetic-image.ts`), w repozytorium nie ma prawdziwych paragonów. W `src/` nie ma kodu testowego.
+`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `RECEIPT_PROVIDER=openai-compatible`, `RECEIPT_BASE_URL` wskazującym na atrapę, `RECEIPT_MODEL=test` i syntetycznym `RECEIPT_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `RECEIPT_API_KEY`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
+
+- Atrapa wybiera odpowiedź po wymiarach zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o dłuższym boku 2000 px, więc test sprawdza też zmniejszanie i orientację EXIF.
+- Daty odpowiedzi liczą się od `RECEIPT_MOCK_DAY`, ustalanego raz na cały przebieg, a testy otwierają ten miesiąc jawnie w adresie. Przejście przez północ nie zmienia wyników. Obrazki są syntetyczne (`tests/e2e/synthetic-image.ts`), w repozytorium nie ma prawdziwych paragonów. W `src/` nie ma kodu testowego.
 
 ### Porównanie dostawców
 
@@ -131,15 +142,12 @@ Logika kroków 2–7 jest w `receipt/request.ts` z wstrzykiwanymi zależnościam
 - Separator tysięcy jest przyjmowany tylko w pełnych grupach po 3 cyfry („1 234,56”), inaczej kwota zostaje pusta.
 - Data starsza niż 12 miesięcy zostaje w szkicu z ostrzeżeniem. Data z przyszłości (czas warszawski) i kategoria spoza listy zostają puste.
 - Użytkownik widzi krótkie komunikaty po polsku. Log serwera zawiera dostawcę, model, identyfikator gospodarstwa, kod błędu i status HTTP, nigdy klucza, pliku ani treści odpowiedzi. Logowanie SDK Anthropic jest wyłączone na stałe, także przy `ANTHROPIC_LOG=debug`.
-- Sesję i członkostwo w gospodarstwie sprawdzi akcja serwerowa ekranu przed wywołaniem `readReceiptDraft`.
+- Pochodzenie żądania, sesję, rozmiar i członkostwo w gospodarstwie sprawdza Route Handler przed wywołaniem `readReceiptDraft`.
 - Odpowiedź modelu jest ograniczona: `max_tokens` 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie), 4096 w Anthropic (obejmuje thinking).
 
-### Do zrobienia w kroku 2 (ekran)
+### Do zrobienia w kroku 3
 
-- Next.js domyślnie przyjmuje w akcji serwerowej najwyżej 1 MB. Ustaw `serverActions.bodySizeLimit` na co najmniej 5 MiB plus narzut multipart i sprawdź `File.size` przed `arrayBuffer()`.
-- Limit odczytów na użytkownika przed płatnym zapytaniem.
-- Data ze szkicu spoza miesiąca formularza: formularz zapisuje tylko dni wybranego miesiąca.
-- Decyzja o `allow_fallbacks` w OpenRouter (dziś router może spróbować kolejnego endpointu ZDR).
+- Przycisk „Ze zdjęcia” w propozycji wydatku po „Wyczyść kupione” w Zakupach (`useReceiptReader` i `ReceiptPicker` są gotowe).
 
 ## CI na GitHubie
 
