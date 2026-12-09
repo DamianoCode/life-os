@@ -206,3 +206,4 @@ Zasady:
 - Najwyżej 40 przepisów i 12 dań dziennie. Cały JSON ma mniej niż 256 KB.
 - Dane w JSON muszą zgadzać się z jadłospisem opisanym wyżej w odpowiedzi.
 ````
+
