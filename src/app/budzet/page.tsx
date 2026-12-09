@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { formatAmount, formatMonth, householdDay, monthSchema } from "@/modules/budget/plan";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
+import { receiptExtractionEnabled } from "@/modules/budget/receipt/config";
 import { shiftMonth } from "@/modules/budget/summary";
 import { AppShell } from "../app-shell";
 import { BudgetForm } from "./budget-form";
@@ -82,7 +83,7 @@ export default async function BudgetPage({ searchParams }: {
                   {!future && (
                     <ExpenseForm key={`${session.user.id}:${household.id}:${month}`} householdId={household.id} month={month} today={today}
                       requestKey={randomUUID()} payers={overview.payers} currentUserId={session.user.id} goals={budget.savings}
-                      availableMinor={overview.availableMinor} />
+                      availableMinor={overview.availableMinor} receiptEnabled={receiptExtractionEnabled()} />
                   )}
                   <a className={`${budget.revision ? "secondary" : "primary"} budget-plan-link`} href="#budget-plan-heading">{planAction}</a>
                 </MonthStatus>

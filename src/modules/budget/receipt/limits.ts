@@ -5,9 +5,9 @@ import { ReceiptError } from "./errors";
  * 5 MiB raw is about 7 MB in base64, below Anthropic's 10 MB (base64-encoded) per-image limit
  * on the Claude API (https://platform.claude.com/docs/en/build-with-claude/vision, "Request limits").
  *
- * Step 2 (server action): Next.js accepts at most 1 MB of Server Action body by default, so
- * `serverActions.bodySizeLimit` must be at least this limit plus the multipart overhead, and the
- * action should check `File.size` before calling `arrayBuffer()`.
+ * Next.js accepts at most 1 MB of Server Action body by default, so `next.config.ts` raises
+ * `serverActions.bodySizeLimit` to this limit plus the multipart overhead, and `request.ts`
+ * checks `File.size` before calling `arrayBuffer()`.
  */
 export const receiptMaxBytes = 5 * 1024 * 1024;
 export const receiptRequestTimeoutMs = 30_000;
@@ -50,3 +50,16 @@ export function checkReceiptFile(file: ReceiptFile): CheckedReceiptFile {
   }
   return { bytes: file.bytes, mediaType: detected };
 }
+
+/** Longest side of a photo after the browser shrinks it, and the JPEG quality it uses. */
+export const receiptImageMaxSide = 2000;
+export const receiptImageQuality = 0.85;
+
+/**
+ * Reads per user before the paid request. Every window must have room; the counter lives in
+ * the memory of the single server process (see `rate-limit.ts`).
+ */
+export const receiptRateLimits = [
+  { max: 10, windowMs: 10 * 60 * 1000 },
+  { max: 50, windowMs: 24 * 60 * 60 * 1000 },
+] as const;

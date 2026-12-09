@@ -11,7 +11,8 @@ import { revalidateBudget } from "./revalidate";
 
 type ExpenseField = "title" | "category" | "expenseDate" | "source" | "payerId" | "goalId" | "amount";
 type ExpenseErrors = Partial<Record<ExpenseField, string>>;
-type ExpenseState = { error?: string; notice?: string; requestKey: string; fieldErrors?: ExpenseErrors; conflict?: boolean };
+/** `month` is the month a saved expense went to; it may differ from the screen when a receipt set the date. */
+type ExpenseState = { error?: string; notice?: string; requestKey: string; fieldErrors?: ExpenseErrors; conflict?: boolean; month?: string };
 const invalidFieldMessages = {
   title: `Wpisz opis zakupu, maksymalnie ${expenseTitleMaxLength} znaków.`,
   category: "Wybierz kategorię zakupu.",
@@ -76,7 +77,7 @@ export async function addExpenseAction(previous: ExpenseState, form: FormData): 
   switch (result) {
     case "saved":
       revalidateBudget();
-      return { notice: "Zapisano wydatek.", requestKey: randomUUID() };
+      return { notice: "Zapisano wydatek.", requestKey: randomUUID(), month };
     case "conflict":
       revalidateBudget();
       return { conflict: true, requestKey: randomUUID() };

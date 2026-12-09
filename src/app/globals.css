@@ -627,6 +627,14 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .expense-dialog::backdrop { background: rgb(20 32 27 / .45); }
 .expense-dialog > form { align-content: start; padding: 1rem 1.5rem 1.5rem; border: 0; border-radius: 0; }
 .expense-dialog .expense-fields > .expense-hint { margin: -.35rem 0 0; }
+/* Receipt reading: a quiet secondary action above the fields; ochre only for what needs checking. */
+.receipt-picker { display: grid; gap: .4rem; }
+.receipt-picker > button { justify-self: start; }
+.receipt-picker > .expense-hint { font-size: .8125rem; }
+.receipt-mark { margin-left: .45rem; padding: .05rem .4rem; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: .75rem; font-weight: 650; white-space: nowrap; }
+.receipt-warnings { padding: .65rem .8rem; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-soft); font-size: .875rem; }
+.receipt-warnings > p { margin: 0 0 .25rem; color: var(--warn); font-weight: 650; }
+.receipt-warnings > ul { margin: 0; padding-left: 1.1rem; }
 :root:has(.expense-sheet[open]:not(.expense-modal-entry), .expense-dialog:modal) { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .expense-sheet[open] > :is(form, .expense-dialog:modal) { animation: drawer-in 280ms cubic-bezier(.16, 1, .3, 1); }

@@ -67,7 +67,11 @@ export function createOpenAiCompatibleExtractor(options: Options): ReceiptExtrac
       };
       if (openRouter) {
         // https://openrouter.ai/docs/features/provider-routing, https://openrouter.ai/docs/features/zdr
-        body.provider = { zdr: true, require_parameters: true };
+        // `allow_fallbacks` stays at OpenRouter's default (true): another ZDR endpoint may answer when the
+        // first one fails. The docs price a request by the model that was finally used and say nothing about
+        // charging failed attempts (https://openrouter.ai/docs/guides/routing/provider-selection,
+        // https://openrouter.ai/docs/guides/routing/model-fallbacks), so it is written out only to make the choice visible.
+        body.provider = { zdr: true, require_parameters: true, allow_fallbacks: true };
         // Without an engine OpenRouter falls back to paid OCR (mistral-ocr), which ZDR does not cover.
         if (file.mediaType === "application/pdf") body.plugins = [{ id: "file-parser", pdf: { engine: "native" } }];
       }

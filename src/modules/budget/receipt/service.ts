@@ -5,9 +5,9 @@ import type { ReceiptExtractor, ReceiptUsage } from "./extractor";
 import { checkReceiptFile, type ReceiptFile } from "./limits";
 
 /**
- * Who asks. The caller has already checked it: the server action of step 2 verifies the session
- * (`auth.api.getSession`) and active membership in `householdId` before calling this service,
- * exactly like `addExpenseAction`. This module does not touch the database.
+ * Who asks. The caller has already checked it: `readReceiptAction` (via `request.ts`) verifies the session
+ * (`auth.api.getSession`) and active membership in `householdId` before calling this service.
+ * This module does not touch the database.
  */
 export type VerifiedReceiptContext = { userId: string; householdId: string };
 

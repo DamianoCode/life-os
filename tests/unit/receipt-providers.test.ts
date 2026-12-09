@@ -148,12 +148,12 @@ describe("OpenAI-compatible and OpenRouter adapter", () => {
     const [pdfCall, imageCall] = stub.calls;
     expect(pdfCall.url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(pdfCall.headers.get("authorization")).toBe(`Bearer ${secret}`);
-    expect(pdfCall.body.provider).toEqual({ zdr: true, require_parameters: true });
+    expect(pdfCall.body.provider).toEqual({ zdr: true, require_parameters: true, allow_fallbacks: true });
     expect(pdfCall.body.plugins).toEqual([{ id: "file-parser", pdf: { engine: "native" } }]);
     expect(pdfCall.body.messages[1].content[1]).toEqual({
       type: "file", file: { filename: "dokument.pdf", file_data: `data:application/pdf;base64,${b64(syntheticPdf)}` },
     });
-    expect(imageCall.body.provider).toEqual({ zdr: true, require_parameters: true });
+    expect(imageCall.body.provider).toEqual({ zdr: true, require_parameters: true, allow_fallbacks: true });
     expect(imageCall.body).not.toHaveProperty("plugins");
   });
 

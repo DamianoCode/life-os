@@ -62,7 +62,7 @@ Nową migrację generuje `pnpm run db:generate`.
 
 ## Odczyt paragonów
 
-Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Ekranu jeszcze nie ma. Kod jest w `src/modules/budget/receipt/`.
+Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
 
 Funkcja jest domyślnie wyłączona. Aplikacja i CI działają bez tych zmiennych.
 
@@ -83,6 +83,32 @@ Niepełna konfiguracja wyłącza funkcję i zostawia w logu serwera jeden wpis z
 2. Uruchom `pnpm run receipt:try <plik>` ze zdjęciem (JPG, PNG, WebP) albo PDF.
 3. Skrypt drukuje szkic, ostrzeżenia, czas i zużycie tokenów. Każde uruchomienie to płatne zapytanie do dostawcy (poza Ollamą).
 
+### Akcja serwerowa
+
+`readReceiptAction` (`src/modules/budget/receipt-action.ts`) obsługuje przycisk „Ze zdjęcia”. Niczego nie zapisuje: wydatek zapisuje dopiero `addExpenseAction` po potwierdzeniu.
+
+1. Sesja. Bez niej przekierowanie do `/logowanie`, jak w innych akcjach.
+2. Funkcja włączona (`receiptExtractionEnabled()`). Wyłączona: komunikat, bez zapytania do dostawcy.
+3. Aktywne członkostwo w gospodarstwie (`is_household_member`).
+4. `File.size`: plik niepusty i nie większy niż `receiptMaxBytes`, zanim serwer przeczyta bajty.
+5. Typ po pierwszych bajtach. Zły plik nie zużywa limitu.
+6. Limit na użytkownika (`receiptRateLimits` w `limits.ts`: 10 na 10 minut, 50 na dobę).
+7. `readReceiptDraft`. Do przeglądarki wraca tylko tekst pól formularza (kwota przez `inputAmount`) i ostrzeżenia, nigdy szczegóły błędu dostawcy.
+
+Logika kroków 2–7 jest w `receipt/request.ts` z wstrzykiwanymi zależnościami, więc testy jednostkowe nie potrzebują bazy ani dostawcy.
+
+**Limiter w pamięci.** `receipt/rate-limit.ts` liczy próby w przesuwnym oknie w pamięci procesu. Wystarcza, bo aplikacja działa w jednym procesie. Ograniczenia: restart serwera zeruje liczniki, a kilka procesów lub instancji liczyłoby każda osobno. Przy skalowaniu trzeba przenieść licznik do bazy albo Redis.
+
+**Rozmiar żądania.** Next przyjmuje domyślnie najwyżej 1 MB w ciele akcji serwerowej. `next.config.ts` ustawia `experimental.serverActions.bodySizeLimit` na `receiptMaxBytes` + 64 KiB (narzut multipart i pozostałe pola). Limit dotyczy wszystkich akcji. Inne akcje wysyłają dużo mniejsze dane i działają jak wcześniej. Import jadłospisu ma własny limit 256 KB.
+
+**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Nazwa dostawcy i modelu nie trafia do HTML. Zdjęcie jest zmniejszane przed wysłaniem (`src/app/budzet/receipt-image.ts`): dłuższy bok do 2000 px, JPEG 0,85, orientacja z EXIF. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Stan odczytu (zaznaczone pola, ostrzeżenia) siedzi w szkicu formularza w `sessionStorage`, jak reszta pól.
+
+**Inny miesiąc.** Ukryte pole `month` formularza idzie za datą z paragonu (`expenseTargetMonth` w `src/app/budzet/receipt-fill.ts`). `addExpenseAction` nadal wymaga, żeby data należała do przesłanego miesiąca.
+
+### Atrapa dostawcy w testach e2e
+
+`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `RECEIPT_PROVIDER=openai-compatible`, `RECEIPT_BASE_URL` wskazującym na atrapę i `RECEIPT_MODEL=test`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`). Atrapa wybiera odpowiedź po wysokości zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o szerokości 2000 px, więc test sprawdza też zmniejszanie. Obrazki są syntetyczne (`tests/e2e/synthetic-image.ts`), w repozytorium nie ma prawdziwych paragonów. W `src/` nie ma kodu testowego.
+
 ### Porównanie dostawców
 
 | Dostawca | Koszt | Prywatność | PDF |
@@ -92,7 +118,7 @@ Niepełna konfiguracja wyłącza funkcję i zostawia w logu serwera jeden wpis z
 | Anthropic (`anthropic`) | [cennik Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) | bezpośrednio u dostawcy modelu | tak |
 
 - **Ollama**: jakość odczytu zależy od modelu i sprzętu. Potrzebny model z obsługą obrazu i structured outputs.
-- **OpenRouter**: jeden klucz do wielu modeli, ceny na [liście modeli](https://openrouter.ai/models). Każde żądanie ma `provider: { zdr: true, require_parameters: true }`, więc trafia tylko do [endpointów ZDR](https://openrouter.ai/docs/features/zdr) obsługujących structured outputs. PDF idzie z silnikiem `native`, bo domyślny awaryjny OCR jest płatny i nie podlega ZDR. Model bez natywnej obsługi PDF zwróci błąd.
+- **OpenRouter**: jeden klucz do wielu modeli, ceny na [liście modeli](https://openrouter.ai/models). Każde żądanie ma `provider: { zdr: true, require_parameters: true, allow_fallbacks: true }`, więc trafia tylko do [endpointów ZDR](https://openrouter.ai/docs/features/zdr) obsługujących structured outputs. `allow_fallbacks` to domyślne zachowanie OpenRouter, zapisane jawnie: gdy pierwszy endpoint zawiedzie, może odpowiedzieć kolejny. [Dokumentacja](https://openrouter.ai/docs/guides/routing/model-fallbacks) wycenia żądanie według modelu, który ostatecznie odpowiedział, i nie mówi o opłatach za nieudane próby. PDF idzie z silnikiem `native`, bo domyślny awaryjny OCR jest płatny i nie podlega ZDR. Model bez natywnej obsługi PDF zwróci błąd.
 - **Anthropic**: oficjalne SDK, zawsze bezpośrednio do `api.anthropic.com` (bez `ANTHROPIC_BASE_URL`). Domyślnie najtańszy `claude-haiku-5-5` z `effort: "low"`. `RECEIPT_MODEL` pozwala wybrać `claude-sonnet-5-5` albo `claude-opus-5-5`, jeśli odczyt okaże się za słaby. Ceny w [cenniku Anthropic](https://platform.claude.com/docs/en/about-claude/pricing).
 
 ### Bezpieczeństwo
