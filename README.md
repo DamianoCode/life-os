@@ -56,7 +56,7 @@ Dwie zasady obowiązują wszędzie:
 ## Czego jeszcze nie ma
 
 - Wdrożenia produkcyjnego: hostingu, prawdziwej poczty, kopii zapasowych.
-- Wydatku ze zdjęcia paragonu lub PDF faktury.
+- Wydatku ze zdjęcia paragonu prosto z listy zakupów (w „Dodaj wydatek” już działa, opis w [docs/budzet.md](docs/budzet.md#jak-dodać-wydatek-ze-zdjęcia)).
 - Wydarzeń cyklicznych, przypomnień i kanału ICS / Google Calendar.
 - PDF jadłospisu przechowywanego przy zaimportowanym tygodniu.
 - Układania jadłospisu pod produkty z bliskim terminem.

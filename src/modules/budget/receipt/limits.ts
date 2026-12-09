@@ -5,11 +5,13 @@ import { ReceiptError } from "./errors";
  * 5 MiB raw is about 7 MB in base64, below Anthropic's 10 MB (base64-encoded) per-image limit
  * on the Claude API (https://platform.claude.com/docs/en/build-with-claude/vision, "Request limits").
  *
- * Step 2 (server action): Next.js accepts at most 1 MB of Server Action body by default, so
- * `serverActions.bodySizeLimit` must be at least this limit plus the multipart overhead, and the
- * action should check `File.size` before calling `arrayBuffer()`.
+ * The file goes to a Route Handler (`src/app/budzet/paragon/route.ts`), not a Server Action, so the
+ * global 1 MB Server Action limit stays as it is. The handler refuses a body larger than
+ * `receiptMaxRequestBytes` by its Content-Length before reading it.
  */
 export const receiptMaxBytes = 5 * 1024 * 1024;
+/** The whole multipart request: the file plus boundaries, part headers and the household id. */
+export const receiptMaxRequestBytes = receiptMaxBytes + 64 * 1024;
 export const receiptRequestTimeoutMs = 30_000;
 export const receiptMediaTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
 export type ReceiptMediaType = (typeof receiptMediaTypes)[number];
@@ -30,6 +32,7 @@ export function sniffReceiptMediaType(bytes: Uint8Array): ReceiptMediaType | nul
   return null;
 }
 
+/** Browser's type for the file, normalised; "" when the browser gave none. */
 function declaredMediaType(mediaType: string) {
   const type = mediaType.split(";")[0].trim().toLowerCase();
   return type === "image/jpg" || type === "image/pjpeg" ? "image/jpeg" : type;
@@ -37,7 +40,8 @@ function declaredMediaType(mediaType: string) {
 
 /**
  * Checks size, the declared type and the magic bytes before any provider sees the file.
- * The declared type (from the browser) must agree with the bytes.
+ * The declared type (from the browser) must agree with the bytes. Some Android file pickers give
+ * no type at all; then the bytes alone decide.
  */
 export function checkReceiptFile(file: ReceiptFile): CheckedReceiptFile {
   if (file.bytes.length === 0) throw new ReceiptError("empty_file", "Plik jest pusty.");
@@ -45,8 +49,25 @@ export function checkReceiptFile(file: ReceiptFile): CheckedReceiptFile {
     throw new ReceiptError("too_large", `Plik jest za duży. Maksymalny rozmiar to ${receiptMaxBytes / 1024 / 1024} MB.`);
   }
   const detected = sniffReceiptMediaType(file.bytes);
-  if (!detected || detected !== declaredMediaType(file.mediaType)) {
+  const declared = declaredMediaType(file.mediaType);
+  if (!detected || (declared !== "" && detected !== declared)) {
     throw new ReceiptError("unsupported_type", "Wybierz zdjęcie JPG, PNG lub WebP albo plik PDF.");
   }
   return { bytes: file.bytes, mediaType: detected };
 }
+
+/** Longest side of a photo after the browser shrinks it, and the JPEG quality it uses. */
+export const receiptImageMaxSide = 2000;
+export const receiptImageQuality = 0.85;
+
+/**
+ * Reads per user before the paid request. Every window must have room; the counter lives in
+ * the memory of the single server process (see `rate-limit.ts`).
+ */
+export const receiptRateLimits = [
+  { max: 10, windowMs: 10 * 60 * 1000 },
+  { max: 50, windowMs: 24 * 60 * 60 * 1000 },
+] as const;
+
+/** Reads per 24 hours for the whole instance, all people together; `RECEIPT_DAILY_LIMIT` overrides it. */
+export const receiptInstanceDailyLimit = 200;

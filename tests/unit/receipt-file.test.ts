@@ -29,6 +29,12 @@ describe("receipt file allowlist", () => {
     expect(checkReceiptFile({ bytes: syntheticPdf, mediaType: "application/pdf; charset=binary" }).mediaType).toBe("application/pdf");
   });
 
+  it("trusts the bytes when the browser declared no type", () => {
+    expect(checkReceiptFile({ bytes: syntheticJpeg, mediaType: "" }).mediaType).toBe("image/jpeg");
+    expect(checkReceiptFile({ bytes: syntheticPdf, mediaType: " " }).mediaType).toBe("application/pdf");
+    expect(failure(() => checkReceiptFile({ bytes: new TextEncoder().encode("<svg/>"), mediaType: "" }))).toBe("unsupported_type");
+  });
+
   it("rejects a declared type that the bytes do not confirm", () => {
     expect(failure(() => checkReceiptFile({ bytes: syntheticPdf, mediaType: "image/png" }))).toBe("unsupported_type");
     expect(failure(() => checkReceiptFile({ bytes: new TextEncoder().encode("<svg/>"), mediaType: "image/svg+xml" }))).toBe("unsupported_type");

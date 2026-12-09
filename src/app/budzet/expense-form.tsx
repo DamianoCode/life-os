@@ -1,11 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
-import { categoryCodes, categoryLabels, formatAmount, lastDayOfMonth, parseAmount, type CategoryCode } from "@/modules/budget/plan";
+import { categoryCodes, categoryLabels, formatAmount, formatMonth, lastDayOfMonth, parseAmount, type CategoryCode } from "@/modules/budget/plan";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
+import { expenseTargetMonth, fromReceipt, latestToday, receiptFilledFields, receiptWarnings, unmarkReceiptField } from "./receipt-fill";
+import { ReceiptPicker } from "./receipt-picker";
+import { useReceiptReader } from "./use-receipt-reader";
 
 type Payer = { userId: string; name: string };
 const fieldLabels = {
@@ -19,7 +23,9 @@ const fieldLabels = {
 } as const;
 type ExpenseField = keyof typeof fieldLabels;
 
-export function ExpenseForm({ householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle }: {
+export function ExpenseForm({
+  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, draftScope = "budget",
+}: {
   householdId: string;
   month: string;
   requestKey: string;
@@ -31,6 +37,13 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   /** Prefilled category and description, e.g. when the shopping list suggests the expense. Empty when left out. */
   defaultCategory?: CategoryCode;
   defaultTitle?: string;
+  /** Offers "Ze zdjęcia" when the server has a receipt reader (`receiptFormOptions()`); `pdf` when it reads PDF files. */
+  receipt?: { pdf: boolean } | null;
+  /**
+   * Where the draft lives. Budget and Pulpit share one draft per month; the shopping list's
+   * suggestion keeps its own, so a receipt read in the budget never prefills it.
+   */
+  draftScope?: "budget" | "shopping";
 }) {
   const [state, action, pending] = useActionState(addExpenseAction, { requestKey });
   const [resetConflict, setResetConflict] = useState<typeof state>();
@@ -39,7 +52,10 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   const openerRef = useRef<HTMLElement | null>(null);
   const headingId = useId();
   const poolHintId = useId();
-  const { values, save } = useFormDraft("expense", currentUserId, householdId, month);
+  const targetMonthId = useId();
+  const warningsId = useId();
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const { values, save } = useFormDraft(draftScope === "shopping" ? "shopping-expense" : "expense", currentUserId, householdId, month);
   const [draftReady, setDraftReady] = useState(false);
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
@@ -51,13 +67,34 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
   const draftRequestKey = values.requestKey ?? state.requestKey;
   const hasChanges = Object.keys(defaults).some((field) => values[field] !== undefined);
   const hasConflict = state.conflict && resetConflict !== state;
+  const fromReceiptDraft = fromReceipt(values);
+  const marked = new Set<string>(receiptFilledFields(values));
+  const warnings = receiptWarnings(values);
+  const expenseDate = values.expenseDate ?? defaults.expenseDate;
+  // After a read past midnight the server's day is newer than the page's.
+  const readToday = latestToday(today, values);
+  const targetMonth = expenseTargetMonth({ openedMonth: month, expenseDate, receipt: fromReceiptDraft, today: readToday });
+  const reader = useReceiptReader({
+    householdId, values, save, requestKey: draftRequestKey,
+    // The first field still empty, or the save button when all are filled.
+    focusFilled: () => {
+      const fields = formRef.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".expense-fields :is(input, select)");
+      ([...fields ?? []].find((field) => !field.value) ?? submitRef.current)?.focus();
+    },
+  });
+  const reading = reader.reading;
+  const savedElsewhere = !hasChanges && state.notice && state.month && state.month !== month ? state.month : undefined;
 
   // Marks the form as hydrated with its draft restored. The form stays enabled in server HTML so it works
   // without JavaScript; tests wait for data-ready before typing, because restoring the draft would overwrite earlier input.
   useEffect(() => setDraftReady(true), []);
 
   useEffect(() => {
-    if (state.notice) save({});
+    if (!state.notice) return;
+    save({});
+    reader.clearError();
+    // reader.clearError only sets state; the effect runs once per saved expense.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, save]);
 
   function close() {
@@ -77,9 +114,19 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
     return state.fieldErrors?.[field];
   }
 
+  function receiptMark(field: ExpenseField) {
+    return marked.has(field)
+      && <span id={`expense-receipt-${field}`} className="receipt-mark">z paragonu — sprawdź</span>;
+  }
+
   function fieldProps(field: ExpenseField) {
     let value = values[field] ?? defaults[field];
     const message = fieldMessage(field);
+    const describedBy = [
+      message && `expense-error-${field}`,
+      marked.has(field) && `expense-receipt-${field}`,
+      field === "expenseDate" && targetMonth !== month && targetMonthId,
+    ].filter(Boolean).join(" ");
     if (field === "payerId" && !payers.some(({ userId }) => userId === value)) value = "";
     if (field === "goalId" && !goals.some(({ id }) => id === value)) value = "";
     return {
@@ -88,9 +135,9 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
       required: true,
       "aria-label": fieldLabels[field],
       "aria-invalid": message ? true as const : undefined,
-      "aria-describedby": message ? `expense-error-${field}` : undefined,
+      "aria-describedby": describedBy || undefined,
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        const next = { ...values, requestKey: draftRequestKey, [field]: event.target.value };
+        const next = { ...unmarkReceiptField(values, field), requestKey: draftRequestKey, [field]: event.target.value };
         if (event.target.value === defaults[field]) delete next[field];
         save(Object.keys(defaults).some((name) => next[name] !== undefined) ? next : {});
       },
@@ -119,32 +166,42 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
       <dialog ref={dialogRef} open className="expense-dialog" aria-labelledby={headingId}
         onCancel={(event) => { event.preventDefault(); close(); }}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-        <form ref={formRef} className="form-panel field-stack" action={action} aria-label="Dodaj wydatek" data-ready={draftReady ? "true" : undefined}>
+        {/* Outside the form, which is aria-busy while reading: screen readers may hold back changes inside it. */}
+        {receipt && <p aria-live="polite" className="sr-only">{reader.status}</p>}
+        <form ref={formRef} className="form-panel field-stack" action={action} aria-label="Dodaj wydatek" data-ready={draftReady ? "true" : undefined}
+          aria-busy={reading || undefined}>
           <div className="sheet-header">
             <span className="sheet-handle" aria-hidden="true" />
             <h2 id={headingId}>Nowy wydatek</h2>
             <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>
           </div>
           <input type="hidden" name="householdId" value={householdId} />
-          <input type="hidden" name="month" value={month} />
+          <input type="hidden" name="month" value={targetMonth} />
           <input type="hidden" name="requestKey" value={draftRequestKey} />
-          <fieldset className="field-stack expense-fields" disabled={pending}>
-            <label className="expense-amount-field">{fieldLabels.amount}
+          {/* Needs JavaScript: rendered only after hydration, so the HTML-only form stays as it was. */}
+          {receipt && draftReady && <ReceiptPicker reader={reader} pdf={receipt.pdf} disabled={pending} />}
+          <fieldset className="field-stack expense-fields" disabled={pending || reading}>
+            <label className="expense-amount-field">{fieldLabels.amount}{receiptMark("amount")}
               <span className="expense-amount-input"><input inputMode="decimal" maxLength={15} placeholder="0,00" {...fieldProps("amount")} /><span aria-hidden="true">zł</span></span>
               {fieldError("amount")}
             </label>
-            <label>{fieldLabels.title}<input maxLength={160} {...fieldProps("title")} />{fieldError("title")}</label>
-            <label>{fieldLabels.category}
+            <label>{fieldLabels.title}{receiptMark("title")}<input maxLength={160} {...fieldProps("title")} />{fieldError("title")}</label>
+            <label>{fieldLabels.category}{receiptMark("category")}
               <select {...fieldProps("category")}>
                 <option value="" disabled>Wybierz kategorię</option>
                 {categoryCodes.map((code) => <option key={code} value={code}>{categoryLabels[code]}</option>)}
               </select>
               {fieldError("category")}
             </label>
-            <label>{fieldLabels.expenseDate}
-              <input type="date" min={`${month}-01`} max={current ? today : lastDayOfMonth(month)} {...fieldProps("expenseDate")} />
+            <label>{fieldLabels.expenseDate}{receiptMark("expenseDate")}
+              {/* A receipt may come from another month: the date then picks the month (see expenseTargetMonth). */}
+              <input type="date" min={fromReceiptDraft ? undefined : `${month}-01`} max={fromReceiptDraft ? readToday : current ? today : lastDayOfMonth(month)}
+                {...fieldProps("expenseDate")} />
               {fieldError("expenseDate")}
             </label>
+            {targetMonth !== month && (
+              <p className="expense-hint" id={targetMonthId}>Wydatek trafi do: <strong>{formatMonth(targetMonth)}</strong></p>
+            )}
             <label>{fieldLabels.source}
               <select {...fieldProps("source")} aria-describedby={sourceDescription || undefined}>
                 <option value="private">Prywatnie przez domownika</option>
@@ -179,7 +236,21 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
               </label>
             )}
           </fieldset>
+          {warnings.length > 0 && (
+            <div className="receipt-warnings" id={warningsId}>
+              <p>Sprawdź przed zapisem:</p>
+              <ul>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+            </div>
+          )}
           <FormMessage state={hasChanges ? { error: state.error } : state} />
+          {savedElsewhere && (
+            <p className="form-notice">
+              Wydatek trafił do miesiąca {formatMonth(savedElsewhere)}.{" "}
+              <Link href={`/budzet?dom=${encodeURIComponent(householdId)}&miesiac=${savedElsewhere}&widok=wydatki`}>
+                Pokaż {formatMonth(savedElsewhere)}
+              </Link>
+            </p>
+          )}
           {hasConflict && (
             <>
               <p className="form-error" role="alert">Ten wpis został już zapisany z innymi danymi. Sprawdź historię wydatków przed dodaniem kolejnego.</p>
@@ -189,7 +260,8 @@ export function ExpenseForm({ householdId, month, requestKey, payers, currentUse
               }}>Rozpocznij nowy wpis</button>
             </>
           )}
-          <button className="primary" disabled={pending || hasConflict}>{pending ? "Zapisywanie…" : "Zapisz wydatek"}</button>
+          <button ref={submitRef} className="primary" disabled={pending || reading || hasConflict}
+            aria-describedby={warnings.length > 0 ? warningsId : undefined}>{pending ? "Zapisywanie…" : "Zapisz wydatek"}</button>
         </form>
       </dialog>
     </details>

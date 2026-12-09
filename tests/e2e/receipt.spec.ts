@@ -1,0 +1,253 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { formatMonth } from "../../src/modules/budget/plan";
+import { syntheticPng, withExifOrientation } from "./synthetic-image";
+
+// The fake provider (receipt-provider.mjs) answers by the size of the shrunk photo, with dates
+// derived from RECEIPT_MOCK_DAY (fixed for the run by playwright.config.ts):
+// 3000×600 → receipt from that day, 3000×900 → from the 15th of the month before,
+// 3000×1200 → provider error, 3000×1500 → receipt in euro without a date.
+const todayReceipt = syntheticPng(3000, 600);
+const lastMonthReceipt = syntheticPng(3000, 900);
+const failingReceipt = syntheticPng(3000, 1200);
+const euroReceipt = syntheticPng(3000, 1500);
+
+const receiptDay = process.env.RECEIPT_MOCK_DAY ?? "";
+const receiptMonth = receiptDay.slice(0, 7);
+const lastMonth = (() => {
+  const date = new Date(`${receiptMonth}-01T00:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() - 1);
+  return date.toISOString().slice(0, 7);
+})();
+
+// Receipts are photographed on a phone.
+test.use({ viewport: { width: 390, height: 844 } });
+
+async function signUpWithHousehold(page: Page) {
+  await page.goto("/logowanie");
+  await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await page.getByLabel("Imię").fill("Iga testowa");
+  await page.getByLabel("Adres e-mail").fill(`${randomUUID()}@example.test`);
+  await page.getByLabel("Hasło").fill(randomUUID());
+  await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
+  await page.goto("/gospodarstwo");
+  await page.getByLabel("Nazwa gospodarstwa").fill("Mieszkanie testowe");
+  await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
+  await expect(page).toHaveURL(/\/\?dom=/);
+  return new URL(page.url()).searchParams.get("dom") ?? "";
+}
+
+const budgetUrl = (householdId: string, view = "") =>
+  `/budzet?dom=${encodeURIComponent(householdId)}&miesiac=${receiptMonth}${view && `&widok=${view}`}`;
+
+async function openBudgetExpenseForm(page: Page, householdId: string, opener = "Dodaj wydatek") {
+  await page.goto(budgetUrl(householdId));
+  await page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true }).getByText(opener, { exact: true }).click();
+  const form = page.getByRole("form", { name: "Dodaj wydatek" });
+  await expect(form).toHaveAttribute("data-ready", "true");
+  return form;
+}
+
+async function chooseReceipt(page: Page, buffer: Buffer, name = "paragon.png", mimeType = "image/png") {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Ze zdjęcia" }).click();
+  const fileChooser = await chooser;
+  expect(fileChooser.isMultiple()).toBe(false);
+  await fileChooser.setFiles({ name, mimeType, buffer });
+}
+
+test("paragon ze zdjęcia wypełnia formularz, a zapis idzie zwykłą drogą", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+  const fileInput = form.locator('input[type="file"]');
+  // The fake provider is openai-compatible, which reads photos only.
+  await expect(fileInput).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
+  await expect(fileInput).not.toHaveAttribute("capture");
+  await expect(form.getByText("Zdjęcie paragonu do 5 MB.", { exact: false })).toBeVisible();
+
+  await chooseReceipt(page, todayReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Sklep Testowy");
+  await expect(form.getByLabel("Kategoria", { exact: true })).toHaveValue("food");
+  await expect(form.getByLabel("Data zakupu")).toHaveValue(receiptDay);
+  await expect(form.getByLabel("Źródło płatności")).toHaveValue("private");
+  await expect(form.getByLabel("Kwota w PLN")).toHaveAccessibleDescription("z paragonu — sprawdź");
+  await expect(form.getByText("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.")).toBeVisible();
+  await expect(form.getByText("Wydatek trafi do:")).toHaveCount(0);
+  // Every field is filled, so the person goes straight to saving, and hears the warnings there.
+  const save = form.getByRole("button", { name: "Zapisz wydatek" });
+  await expect(save).toBeFocused();
+  await expect(save).toHaveAccessibleDescription(/Nie rozpoznano waluty/);
+  await expect(page.locator("[aria-live=polite]")).toHaveText("Wypełniono pola z paragonu. Sprawdź je i uwagi przed zapisem.");
+
+  // A field the person edits is no longer marked.
+  await form.getByLabel("Opis wydatku").fill("Sklep Testowy, zakupy");
+  await expect(form.getByLabel("Opis wydatku")).not.toHaveAccessibleDescription("z paragonu — sprawdź");
+
+  await save.click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
+  await expect(form.getByText("Nie rozpoznano waluty")).toHaveCount(0);
+
+  await page.goto(budgetUrl(householdId, "wydatki"));
+  const row = page.locator(".expense-row").filter({ hasText: "Sklep Testowy, zakupy" });
+  await expect(row).toContainText("123,45");
+});
+
+test("paragon z poprzedniego miesiąca trafia do tamtego miesiąca", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+
+  await chooseReceipt(page, lastMonthReceipt);
+  await expect(form.getByLabel("Data zakupu")).toHaveValue(`${lastMonth}-15`);
+  await expect(form.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
+  await expect(form.getByText("Wybierz kategorię ręcznie.")).toBeVisible();
+  // The category is the first field the receipt left empty.
+  const category = form.getByLabel("Kategoria", { exact: true });
+  await expect(category).toBeFocused();
+  await category.selectOption("other");
+
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
+  await form.getByRole("link", { name: `Pokaż ${formatMonth(lastMonth)}` }).click();
+  await expect(page).toHaveURL(new RegExp(`miesiac=${lastMonth}`));
+  const row = page.locator(".expense-row").filter({ hasText: "Apteka Testowa" });
+  await expect(row).toContainText("45,60");
+  await expect(row).toContainText("Pozostałe");
+});
+
+test("drugi paragon nie zostawia pól z pierwszego", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+
+  await chooseReceipt(page, lastMonthReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
+  await expect(form.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
+  await form.getByLabel("Źródło płatności").selectOption("pool");
+
+  // The second receipt is in euro and has no readable date.
+  await chooseReceipt(page, euroReceipt);
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Café Berlin");
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
+  await expect(form.getByLabel("Kwota w PLN")).toBeFocused();
+  await expect(form.getByLabel("Data zakupu")).not.toHaveValue(`${lastMonth}-15`);
+  await expect(form.getByLabel("Kategoria", { exact: true })).toHaveValue("");
+  await expect(form.getByText("Wydatek trafi do:")).toHaveCount(0);
+  await expect(form.getByText("Paragon w walucie EUR — wpisz kwotę w PLN.")).toBeVisible();
+  // The payment source is the person's choice and stays.
+  await expect(form.getByLabel("Źródło płatności")).toHaveValue("pool");
+});
+
+test("błąd odczytu zostawia formularz do ręcznego wypełnienia", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+  await chooseReceipt(page, failingReceipt);
+  await expect(form.getByRole("alert")).toHaveText("Nie udało się odczytać paragonu. Wpisz dane ręcznie.");
+  await expect(page.getByRole("button", { name: "Ze zdjęcia" })).toBeFocused();
+
+  await form.getByLabel("Kwota w PLN").fill("19,99");
+  await form.getByLabel("Opis wydatku").fill("Wpis ręczny");
+  await form.getByLabel("Kategoria", { exact: true }).selectOption("food");
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
+});
+
+test("zdjęcie zapisane bokiem (EXIF 6) idzie do odczytu obrócone", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+  // A 3000×600 JPEG with orientation 6 shows as 600×3000; upright and shrunk it is 400×2000.
+  const sideways = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 3000;
+    canvas.height = 600;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, 3000, 600);
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, 300, 600);
+    return canvas.toDataURL("image/jpeg", 0.6).split(",")[1];
+  }), "base64");
+  await chooseReceipt(page, withExifOrientation(sideways, 6), "IMG_0001.jpg", "image/jpeg");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Sklep Obrócony");
+});
+
+test("PDF większy niż 1 MB dochodzi do serwera, który odmawia bez zużycia limitu", async ({ page }) => {
+  // Above the 1 MB Server Action limit: the receipt goes to a Route Handler with its own limit.
+  const pdf = Buffer.concat([Buffer.from("%PDF-1.7\n% syntetyczna faktura\n"), Buffer.alloc(3 * 1024 * 1024, 0x20), Buffer.from("\n%%EOF")]);
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+  await chooseReceipt(page, pdf, "faktura.pdf", "application/pdf");
+  // The fake provider is openai-compatible: the handler got the whole PDF and refused it before the limits.
+  await expect(form.getByRole("alert")).toHaveText("Ten dostawca nie obsługuje PDF. Wybierz zdjęcie paragonu.");
+});
+
+test("odczyt działa też na Pulpicie", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(`/?dom=${encodeURIComponent(householdId)}`);
+  await page.getByRole("main").getByText("Dodaj wydatek", { exact: true }).click();
+  const form = page.getByRole("form", { name: "Dodaj wydatek" });
+  await expect(form).toHaveAttribute("data-ready", "true");
+  await chooseReceipt(page, todayReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
+});
+
+test("odczytany paragon przetrwa przeładowanie strony", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+  await chooseReceipt(page, lastMonthReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
+
+  await page.reload();
+  const restored = await openBudgetExpenseForm(page, householdId, "Wróć do szkicu wydatku");
+  await expect(restored.getByLabel("Kwota w PLN")).toHaveValue("45,60");
+  await expect(restored.getByLabel("Kwota w PLN")).toHaveAccessibleDescription("z paragonu — sprawdź");
+  await expect(restored.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
+  await expect(restored.getByText("Wybierz kategorię ręcznie.")).toBeVisible();
+});
+
+test("propozycja wydatku w Zakupach nie wczytuje paragonu z Budżetu", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+  await chooseReceipt(page, lastMonthReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+
+  // Same tab, so the same sessionStorage.
+  await page.goto(`/zakupy?dom=${encodeURIComponent(householdId)}`);
+  const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
+  await quickAdd.fill("chleb");
+  await quickAdd.press("Enter");
+  await page.getByRole("button", { name: /^chleb/ }).click();
+  await page.getByRole("heading", { name: "Kupione (1)" }).click();
+  await page.getByText("Wyczyść kupione", { exact: true }).click();
+  await page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" }).getByRole("button", { name: "Tak, wyczyść" }).click();
+  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
+  await suggestion.getByText("Dodaj wydatek", { exact: true }).click();
+  const expense = page.getByRole("form", { name: "Dodaj wydatek" });
+  await expect(expense).toHaveAttribute("data-ready", "true");
+  await expect(expense.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
+  await expect(expense.getByLabel("Kwota w PLN")).toHaveValue("");
+  await expect(expense.getByText("z paragonu — sprawdź")).toHaveCount(0);
+  await expect(expense.getByText("Wydatek trafi do:")).toHaveCount(0);
+  await expect(expense.getByRole("button", { name: "Ze zdjęcia" })).toHaveCount(0);
+});
+
+test("wygasła sesja podczas odczytu prowadzi do logowania", async ({ page, context }) => {
+  const householdId = await signUpWithHousehold(page);
+  await openBudgetExpenseForm(page, householdId);
+  await context.clearCookies();
+  await chooseReceipt(page, todayReceipt);
+  await expect(page).toHaveURL(/\/logowanie/);
+});
+
+test("odczyt przez HTTP wymaga tej samej strony i sesji", async ({ request, baseURL }) => {
+  const multipart = { householdId: "dom", file: { name: "paragon.png", mimeType: "image/png", buffer: todayReceipt } };
+  const foreign = await request.post("/budzet/paragon", { multipart, headers: { origin: "https://zly.example" } });
+  expect(foreign.status()).toBe(403);
+  const anonymous = await request.post("/budzet/paragon", { multipart, headers: { origin: baseURL ?? "" } });
+  expect(anonymous.status()).toBe(401);
+  expect(anonymous.headers()["cache-control"]).toBe("no-store");
+  expect(await anonymous.json()).toEqual({ ok: false, error: "Sesja wygasła. Zaloguj się ponownie." });
+});

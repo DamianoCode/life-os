@@ -124,7 +124,7 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
           <div className="shopping-suggestion-actions">
             <ExpenseForm householdId={expense.householdId} month={expense.month} today={expense.today} requestKey={expense.requestKey}
               payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals} availableMinor={expense.availableMinor}
-              defaultCategory="food" defaultTitle="Zakupy spożywcze" />
+              defaultCategory="food" defaultTitle="Zakupy spożywcze" draftScope="shopping" />
             <button type="button" className="quiet" onClick={() => setDismissed(clearState)}>Nie teraz</button>
           </div>
         </section>
