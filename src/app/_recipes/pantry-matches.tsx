@@ -30,14 +30,15 @@ export function PantryMatches({ householdId, today, matches }: {
                 <span>{servingsLabel(recipe.servings)}</span>
                 {recipe.prepMinutes !== null && <span>{prepTimeLabel(recipe.prepMinutes)}</span>}
               </p>
-              <p className="pantry-match-have" data-complete={needed > 0 && available === needed || undefined}>
-                <strong>{pantryCoverageLabel(available, needed)}</strong>
-                {needed > 0 && (
+              {/* A recipe of only usually-at-home products has nothing to count; "Masz wszystko" below says enough. */}
+              {needed > 0 && (
+                <p className="pantry-match-have" data-complete={available === needed || undefined}>
+                  <strong>{pantryCoverageLabel(available, needed)}</strong>
                   <span className="pantry-match-meter" aria-hidden="true">
                     <span style={{ inlineSize: `${Math.round((available / needed) * 100)}%` }} />
                   </span>
-                )}
-              </p>
+                </p>
+              )}
               {expiring.length > 0 && (
                 <p className="pantry-match-uses">
                   <span className="pantry-match-label">Zużyje:</span>{" "}

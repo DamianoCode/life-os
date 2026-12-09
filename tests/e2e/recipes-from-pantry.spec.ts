@@ -131,6 +131,18 @@ test("przepisy z tego, co mam: termin na górze, braki na listę zakupów, wejś
       await expect(card(plain, "Naleśniki z koperkiem")).toContainText("Zużyje: mleko — jutro");
       await expect(card(plain, "Fasolka z ryżem")).toHaveCount(0);
       await noHorizontalScroll(plain, 390);
+
+      // Without JavaScript the sheet submits its server-rendered selection: the missing products only.
+      const pancakes = card(plain, "Naleśniki z koperkiem");
+      await pancakes.getByText("Dodaj braki do listy zakupów", { exact: true }).click();
+      await pancakes.getByRole("button", { name: "Dodaj 2 pozycje do listy" }).click();
+      // The page comes back with the sheet closed; the notice is inside it.
+      await expect(plain.getByText("Dodano 2 pozycje z przepisu „Naleśniki z koperkiem”.")).toBeAttached();
+      await plain.goto(`/zakupy?dom=${householdId}`);
+      await expect(plain.getByRole("listitem").filter({ has: plain.getByRole("button", { name: "Edytuj: śmietana" }) }))
+        .toContainText("400 ml");
+      await expect(plain.getByRole("button", { name: /^Edytuj: (Mleko|jajka|sól)/ })).toHaveCount(0);
+
       await plain.goto(`${viewUrl}&produkt=pomidory`);
       await expect(plain.getByRole("heading", { name: "Nic do ugotowania z „pomidory”" })).toBeVisible();
     } finally {

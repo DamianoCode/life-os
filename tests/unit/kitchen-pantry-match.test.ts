@@ -66,6 +66,13 @@ describe("matching a recipe", () => {
     expect(match.expiring).toEqual([{ key: "maslo", name: "masło", expiresOn: "2026-12-10", status: "soon" }]);
   });
 
+  it("keeps a recipe of only usually-at-home products when it uses a near date, with nothing to count", () => {
+    const [match] = matchRecipesToPantry([recipe("Grzanki", [ingredient("masło", { usuallyAtHome: true })])],
+      [batch("masło", 1, "2026-12-09")], today);
+    expect(match).toMatchObject({ needed: 0, available: 0, missing: [] });
+    expect(match.expiring.map(({ status }) => status)).toEqual(["soon"]);
+  });
+
   it("treats a product with only empty batches as missing", () => {
     const [match] = matchRecipesToPantry([recipe("Naleśniki", [ingredient("mleko"), ingredient("jajka")])],
       [batch("mleko", 0, "2026-12-10"), batch("jajka", 4)], today);
