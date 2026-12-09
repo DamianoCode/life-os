@@ -33,6 +33,11 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
   const [focus, setFocus] = useState<{ count: number; target: "fields" | "picker" }>({ count: 0, target: "fields" });
   const focusHandled = useRef(0);
   const focusFilledRef = useRef(focusFilled);
+  // The read in flight; aborted when the form goes away (e.g. the shopping suggestion is dismissed),
+  // so a late answer neither fills a draft nobody sees nor redirects the page.
+  const inFlight = useRef<AbortController | null>(null);
+
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   useEffect(() => {
     focusFilledRef.current = focusFilled;
@@ -54,27 +59,34 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
   }
 
   async function read(chosen: File) {
+    inFlight.current?.abort();
+    const request = new AbortController();
+    inFlight.current = request;
+    const current = () => !request.signal.aborted;
     setError("");
     setStatus("Odczytuję paragon…");
     setReading(true);
     try {
       const prepared = await prepareReceiptUpload(chosen);
+      if (!current()) return;
       if ("error" in prepared) return fail(prepared.error);
       const data = new FormData();
       data.set("householdId", householdId);
       data.set("file", prepared.file);
       let response: Response;
       try {
-        response = await fetch(receiptReadPath, { method: "POST", body: data });
+        response = await fetch(receiptReadPath, { method: "POST", body: data, signal: request.signal });
       } catch {
-        return fail(genericFailure);
+        return current() ? fail(genericFailure) : undefined;
       }
+      if (!current()) return;
       if (response.status === 401) {
         // The session expired while the form was open.
         window.location.assign("/logowanie");
         return;
       }
       const body = await response.json().catch(() => null) as ReadBody | null;
+      if (!current()) return;
       if (!body?.ok) return fail(body?.error || genericFailure);
       const read = adapt ? adapt(body.values, body.warnings) : body;
       save(applyReceipt(values, read.values, read.warnings, requestKey, body.today));
@@ -83,7 +95,10 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
         : "Wypełniono pola z paragonu. Sprawdź je przed zapisem.");
       setFocus(({ count }) => ({ count: count + 1, target: "fields" }));
     } finally {
-      setReading(false);
+      if (inFlight.current === request) {
+        inFlight.current = null;
+        setReading(false);
+      }
     }
   }
 
