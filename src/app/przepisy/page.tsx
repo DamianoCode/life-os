@@ -3,10 +3,12 @@ import { todayInWarsaw } from "@/lib/warsaw-date";
 import { matchRecipesToPantry } from "@/modules/kitchen/pantry-match";
 import { listRecipes, listRecipesWithIngredients } from "@/modules/kitchen/recipes";
 import { listPantryItems } from "@/modules/pantry/service";
+import { cookbookImportEnabled } from "@/modules/kitchen/cookbook/config";
 import { AddToListSheet } from "../_recipes/add-to-list-sheet";
+import { CookbookImportLink } from "../_recipes/cookbook-import-link";
 import { PantryMatches } from "../_recipes/pantry-matches";
 import { NoHouseholdNote, recipeSession, recipesHref, type Household } from "../_recipes/recipe-page";
-import { ingredientCountLabel, prepTimeLabel, servingsLabel } from "../_recipes/recipe-text";
+import { bookSourceLabel, ingredientCountLabel, prepTimeLabel, servingsLabel } from "../_recipes/recipe-text";
 import { AppShell } from "../app-shell";
 import { StrokeIcon } from "../icons";
 
@@ -61,7 +63,7 @@ async function loadMatches(userId: string, householdId: string, today: string, p
 }
 
 export default async function RecipesPage({ searchParams }: {
-  searchParams: Promise<Record<"dom" | "q" | "widok" | "produkt" | "ile" | "braki", string | string[] | undefined>>;
+  searchParams: Promise<Record<"dom" | "q" | "widok" | "produkt" | "ile" | "braki" | "ksiazka", string | string[] | undefined>>;
 }) {
   const { user, households } = await recipeSession();
   const query = await searchParams;
@@ -69,13 +71,16 @@ export default async function RecipesPage({ searchParams }: {
   const household = dom ? households.find(({ id }) => id === dom) : households[0];
   const view: RecipesView = household && first(query.widok) === "z-zapasow" ? "z-zapasow" : "wszystkie";
   const search = (first(query.q) ?? "").trim().slice(0, 120);
+  // `?ksiazka=` lists the recipes of one cookbook, e.g. right after its import.
+  const book = (first(query.ksiazka) ?? "").trim().slice(0, 200);
   const product = (first(query.produkt) ?? "").trim().slice(0, 120);
   const shown = shownCount(first(query.ile));
   const missingFor = first(query.braki);
   const today = todayInWarsaw();
-  const recipes = household && view === "wszystkie" ? await listRecipes(user.id, household.id, search || undefined) : [];
+  const recipes = household && view === "wszystkie" ? await listRecipes(user.id, household.id, search || undefined, book || undefined) : [];
   const fromPantry = household && view === "z-zapasow" ? await loadMatches(user.id, household.id, today, product) : null;
   const newHref = household ? `/przepisy/nowy?dom=${encodeURIComponent(household.id)}` : "/przepisy/nowy";
+  const importEnabled = Boolean(household) && cookbookImportEnabled();
   const listed = fromPantry?.matches.slice(0, shown) ?? [];
   const sheetFor = fromPantry?.matches.find(({ recipe, missing }) => recipe.id === missingFor && missing.length > 0);
 
@@ -93,6 +98,12 @@ export default async function RecipesPage({ searchParams }: {
                 <Link key={name} href={viewHref(household, name)} aria-current={view === name ? "page" : undefined}>{viewLabels[name]}</Link>
               ))}
             </nav>
+          )}
+          {household && importEnabled && (
+            <>
+              <CookbookImportLink href={`/przepisy/import?dom=${encodeURIComponent(household.id)}`} />
+              <noscript><p className="recipes-header-note">Import z książki wymaga JavaScriptu.</p></noscript>
+            </>
           )}
           {household && (
             // In "Z tego, co mam" the phone's floating button would cover the cards' actions; the header keeps it on wide screens.
@@ -165,6 +176,7 @@ export default async function RecipesPage({ searchParams }: {
           <div className="recipes-layout">
             <form className="recipe-search" role="search" action="/przepisy" method="get">
               <input type="hidden" name="dom" value={household.id} />
+              {book && <input type="hidden" name="ksiazka" value={book} />}
               <label htmlFor="recipe-search-q" className="sr-only">Szukaj przepisu lub składnika</label>
               <span className="recipe-search-field">
                 <StrokeIcon size={18}><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></StrokeIcon>
@@ -173,6 +185,12 @@ export default async function RecipesPage({ searchParams }: {
               </span>
               <button className="secondary">Szukaj</button>
             </form>
+            {book && (
+              <p className="recipe-search-summary">
+                Przepisy z książki „{book}”: {recipes.length}
+                {" · "}<Link href={recipesHref(household)}>Pokaż wszystkie</Link>
+              </p>
+            )}
             {recipes.length > 0 ? (
               <>
                 {search && (
@@ -190,6 +208,7 @@ export default async function RecipesPage({ searchParams }: {
                           <span>{servingsLabel(recipe.servings)}</span>
                           {recipe.prepMinutes !== null && <span>{prepTimeLabel(recipe.prepMinutes)}</span>}
                           <span>{ingredientCountLabel(recipe.ingredientCount)}</span>
+                          {recipe.sourceBook && <span className="recipe-card-book">{bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile)}</span>}
                         </span>
                         <StrokeIcon size={18}><path d="m9.5 6 6 6-6 6" /></StrokeIcon>
                       </Link>
@@ -197,6 +216,12 @@ export default async function RecipesPage({ searchParams }: {
                   ))}
                 </ul>
               </>
+            ) : book && !search ? (
+              <div className="panel recipe-empty">
+                <h2>Nie ma przepisów z książki „{book}”</h2>
+                <p>Przepisy z tej książki mogły zostać usunięte albo mieć w polu „Książka” inny tytuł.</p>
+                <Link className="secondary recipe-empty-action" href={recipesHref(household)}>Pokaż wszystkie przepisy</Link>
+              </div>
             ) : search ? (
               <div className="panel recipe-empty">
                 <h2>Nic nie pasuje do „{search}”</h2>

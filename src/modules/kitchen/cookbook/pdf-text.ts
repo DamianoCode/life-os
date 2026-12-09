@@ -230,16 +230,22 @@ export type PdfTextOptions = {
   /** Called after each page, e.g. for a progress bar. */
   onPage?: (done: number, total: number) => void;
   signal?: AbortSignal;
+  /**
+   * The caller hands the bytes over and does not use them again: PDF.js takes them as they are (and
+   * moves them to its worker) instead of a copy, so a large file is not in memory twice.
+   */
+  transfer?: boolean;
 };
 
 /**
- * Reads the text of every page. The bytes are copied first (PDF.js hands its copy to the worker).
+ * Reads the text of every page. The bytes are copied first (PDF.js hands its copy to the worker),
+ * unless `transfer`.
  * Throws `PdfTextError` for a file that is not a PDF or needs a password.
  */
 export async function extractPdfTextWith(pdfjs: PdfjsModule, bytes: Uint8Array, options: PdfTextOptions = {}): Promise<PdfText> {
   options.signal?.throwIfAborted();
   const task = pdfjs.getDocument({
-    data: new Uint8Array(bytes),
+    data: options.transfer ? bytes : new Uint8Array(bytes),
     // Text only: no font loading, no console noise. (PDF.js 6 no longer evaluates code from fonts.)
     disableFontFace: true,
     verbosity: 0,

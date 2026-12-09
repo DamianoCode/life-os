@@ -77,7 +77,7 @@ const rawRecipeSchema = z.object({
 const rawFragmentSchema = z.object({ recipes: z.array(z.unknown()) });
 
 /** Text on one line: control characters and lone surrogates removed, spaces collapsed. */
-function oneLine(value: string) {
+export function oneLine(value: string) {
   return cleanPdfText(value).replace(/\s+/g, " ").trim();
 }
 

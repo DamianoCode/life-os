@@ -17,6 +17,8 @@ export const recipes = pgTable("recipes", {
   /** Cookbook the recipe comes from, e.g. read from a PDF ("Książka, s. N"). */
   sourceBook: text("source_book"),
   sourcePage: integer("source_page"),
+  /** `source_page` is the page of the PDF file, not the book's printed number ("s. N pliku"). */
+  sourcePageInFile: boolean("source_page_in_file").default(false).notNull(),
   createdByUserId: text("created_by_user_id").notNull().references(() => user.id),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -29,6 +31,25 @@ export const recipes = pgTable("recipes", {
   check("recipe_source_url", sql`char_length(${table.sourceUrl}) <= 2000 AND ${table.sourceUrl} ~* '^https?://[^[:space:]]+$'`),
   check("recipe_source_book", sql`${table.sourceBook} = btrim(${table.sourceBook}) AND char_length(${table.sourceBook}) BETWEEN 1 AND 200`),
   check("recipe_source_page_range", sql`${table.sourcePage} BETWEEN 1 AND 10000`),
+]);
+
+/**
+ * One saved cookbook import (`POST /przepisy/import/zapis`): the idempotency key of the save, so a repeated
+ * request does not add the recipes twice, and what it saved, so the repeat can say so.
+ */
+export const cookbookImports = pgTable("cookbook_imports", {
+  requestKey: uuid("request_key").primaryKey(),
+  householdId: text("household_id").notNull().references(() => organization.id),
+  createdByUserId: text("created_by_user_id").notNull().references(() => user.id),
+  sourceBook: text("source_book").notNull(),
+  recipeCount: integer("recipe_count").notNull(),
+  /** SHA-256 of what was saved: a repeat with the same key but other recipes is refused, not taken as done. */
+  contentHash: text("content_hash").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check("cookbook_import_source_book", sql`${table.sourceBook} = btrim(${table.sourceBook}) AND char_length(${table.sourceBook}) BETWEEN 1 AND 200`),
+  check("cookbook_import_recipe_count", sql`${table.recipeCount} >= 1`),
+  check("cookbook_import_content_hash", sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
 ]);
 
 export const recipeIngredients = pgTable("recipe_ingredients", {

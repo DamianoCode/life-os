@@ -25,7 +25,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const recipe = await loadRecipe(user.id, id);
   const household = households.find((item) => item.id === recipe.householdId);
   const steps = instructionSteps(recipe.instructions);
-  const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage);
+  const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile);
 
   return (
     <AppShell module="przepisy" userName={user.name} households={households} household={household} householdHref={recipesHref}>

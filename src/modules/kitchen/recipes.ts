@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, exists, getTableColumns, or, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
 import { recipeIngredients, recipes } from "../../db/kitchen-schema";
@@ -8,9 +9,10 @@ import { recipeInputSchema, type RecipeInput } from "./validation";
 export { KitchenAccessError } from "./access";
 
 function recipeValues(input: RecipeInput) {
-  const { ingredients, prepMinutes, sourceUrl, sourceBook, sourcePage, ...details } = recipeInputSchema.parse(input);
+  const { ingredients, prepMinutes, sourceUrl, sourceBook, sourcePage, sourcePageInFile, ...details } = recipeInputSchema.parse(input);
   return {
     ingredients,
+    sourcePageInFile: sourcePage == null ? false : sourcePageInFile,
     details: { ...details, prepMinutes: prepMinutes ?? null, sourceUrl: sourceUrl ?? null, sourceBook: sourceBook ?? null, sourcePage: sourcePage ?? null },
   };
 }
@@ -22,8 +24,11 @@ async function insertIngredients(tx: AppTransaction, recipeId: string, ingredien
   await tx.insert(recipeIngredients).values(ingredients.map((ingredient, position) => ({ ...ingredient, recipeId, position })));
 }
 
-/** Search without case or Polish diacritics, treating SQL wildcard characters as literal input. */
-export function listRecipes(userId: string, householdId: string, search?: string) {
+/**
+ * Search without case or Polish diacritics, treating SQL wildcard characters as literal input.
+ * `book` keeps only the recipes of that cookbook (`source_book`, exact title).
+ */
+export function listRecipes(userId: string, householdId: string, search?: string, book?: string) {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
     const term = search?.trim();
@@ -39,6 +44,7 @@ export function listRecipes(userId: string, householdId: string, search?: string
       ingredientCount: tx.$count(recipeIngredients, eq(recipeIngredients.recipeId, recipes.id)).as("ingredientCount"),
     }).from(recipes).where(and(
       eq(recipes.householdId, householdId),
+      book ? eq(recipes.sourceBook, book) : undefined,
       term ? or(sql`${fold(recipes.title)} LIKE ${fold(pattern)}`, exists(ingredientMatch)) : undefined,
     )).orderBy(asc(recipes.title), asc(recipes.id));
   });
@@ -114,11 +120,29 @@ export function getRecipe(userId: string, recipeId: string) {
 }
 
 export async function createRecipeInTx(tx: AppTransaction, userId: string, householdId: string, input: RecipeInput): Promise<string> {
-  const { details, ingredients } = recipeValues(input);
-  const [recipe] = await tx.insert(recipes).values({ ...details, householdId, createdByUserId: userId })
-    .returning({ id: recipes.id });
-  await insertIngredients(tx, recipe.id, ingredients);
-  return recipe.id;
+  const [id] = await createRecipesInTx(tx, userId, householdId, [input]);
+  return id;
+}
+
+/** Rows per multi-row INSERT: well under Postgres's 65 535 parameters (recipes have 12 columns, ingredients 9). */
+const insertBatch = 1_000;
+
+/**
+ * Several recipes in two multi-row INSERTs (more only past `insertBatch` rows), not two per recipe. Ids are
+ * made here, so ingredients need no `RETURNING` order. Every input is checked by `recipeInputSchema`
+ * before anything is written.
+ */
+export async function createRecipesInTx(tx: AppTransaction, userId: string, householdId: string, inputs: readonly RecipeInput[]): Promise<string[]> {
+  const rows = inputs.map((input) => ({ id: randomUUID(), ...recipeValues(input) }));
+  const recipeRows = rows.map(({ id, details, sourcePageInFile }) => ({
+    ...details, id, sourcePageInFile: sourcePageInFile ?? false, householdId, createdByUserId: userId,
+  }));
+  const ingredientRows = rows.flatMap(({ id, ingredients }) => ingredients.map((ingredient, position) => ({ ...ingredient, recipeId: id, position })));
+  for (let start = 0; start < recipeRows.length; start += insertBatch) await tx.insert(recipes).values(recipeRows.slice(start, start + insertBatch));
+  for (let start = 0; start < ingredientRows.length; start += insertBatch) {
+    await tx.insert(recipeIngredients).values(ingredientRows.slice(start, start + insertBatch));
+  }
+  return rows.map(({ id }) => id);
 }
 
 export function createRecipe(userId: string, householdId: string, input: RecipeInput): Promise<string> {
@@ -130,8 +154,10 @@ export function createRecipe(userId: string, householdId: string, input: RecipeI
 
 export function updateRecipe(userId: string, recipeId: string, input: RecipeInput): Promise<void> {
   return asKitchenUser(userId, async (tx) => {
-    const { details, ingredients } = recipeValues(input);
-    const [updated] = await tx.update(recipes).set({ ...details, updatedAt: sql`now()` })
+    const { details, ingredients, sourcePageInFile } = recipeValues(input);
+    // Without the flag (the editor), "s. N pliku" stays only while the page is the same.
+    const inFile = sourcePageInFile ?? sql`(${recipes.sourcePageInFile} AND ${recipes.sourcePage} IS NOT DISTINCT FROM ${details.sourcePage})`;
+    const [updated] = await tx.update(recipes).set({ ...details, sourcePageInFile: details.sourcePage === null ? false : inFile, updatedAt: sql`now()` })
       .where(eq(recipes.id, recipeId)).returning({ id: recipes.id });
     if (!updated) throw new KitchenAccessError();
 

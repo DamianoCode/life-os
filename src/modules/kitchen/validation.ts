@@ -42,6 +42,11 @@ export const recipeInputSchema = z.strictObject({
   sourceUrl,
   sourceBook,
   sourcePage,
+  /**
+   * `sourcePage` is the page of the PDF file, not the book's printed number (cookbook import, "s. N pliku").
+   * Left out by the editor: an update then keeps the stored flag while the page stays the same.
+   */
+  sourcePageInFile: z.boolean().optional(),
   ingredients: z.array(recipeIngredientSchema),
 });
 

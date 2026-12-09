@@ -18,13 +18,15 @@ Wydatek ze zdjęcia paragonu działa w „Dodaj wydatek” (Budżet, Pulpit) i w
 
 ## Import książek kucharskich
 
-Serwer odczytuje już przepisy z tekstu e-booka PDF (opis w [rozwoj.md](rozwoj.md#import-książek-kucharskich)). Kolejny krok to ekran importu: wybór pliku, postęp porcji, podgląd z wyborem przepisów i zapis z tytułem książki i stroną. Do rozważenia potem:
+Import z e-booka PDF działa (opis w [kuchnia.md](kuchnia.md#import-z-książki-kucharskiej) i [rozwoj.md](rozwoj.md#import-książek-kucharskich)). Do rozważenia:
 
 - porównanie modeli na prawdziwym e-booku właściciela (`pnpm run cookbook:try`): trafność linii składników i nazw zakupowych, koszt całej książki,
 - OCR dla skanów (dziś odrzucane),
 - przepisy na trzech i więcej stronach albo zaczynające się wyżej niż zakładka (dziś odczytywane w części),
 - usuwanie powtarzalnych nagłówków i stopek stron (żywej paginy) przed wysłaniem do modelu,
-- zdjęcie przepisu z książki papierowej przez tego samego dostawcę.
+- zdjęcie przepisu z książki papierowej przez tego samego dostawcę,
+- postęp przerwanego importu w IndexedDB zamiast `sessionStorage`, żeby przetrwał zamknięcie karty (dziś znika razem z nią; tekstu książki i tak nie przechowujemy),
+- edycja składników i kroków w podglądzie (dziś tylko tytuł; resztę poprawia się po zapisie w „Edytuj”).
 
 ## Zapasy a jadłospis
 

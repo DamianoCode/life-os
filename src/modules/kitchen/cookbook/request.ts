@@ -16,7 +16,14 @@ export type CookbookRecipePreview = CookbookRecipeDraft & { existing: CookbookEx
 /** What the browser gets back; never provider details. `status` is the HTTP status. */
 export type CookbookFragmentResponse =
   | { ok: true; recipes: CookbookRecipePreview[]; warnings: string[] }
-  | { ok: false; error: string; status: number; code?: AiErrorCode; retryAfterMs?: number };
+  | { ok: false; error: string; status: number; code?: AiErrorCode; retryAfterMs?: number; limit?: CookbookLimitKind };
+
+/**
+ * Which 429: `busy` (other reads of this person are running; try again in a few seconds) or `daily`
+ * (the daily limit of the person or of the instance; the retry time of a sliding window may be
+ * seconds or hours, so the import screen keeps its progress and waits for the person).
+ */
+export type CookbookLimitKind = "busy" | "daily";
 
 export type CookbookRequestDependencies = {
   enabled: () => boolean;
@@ -83,11 +90,11 @@ export async function readCookbookFragmentForImport(
   if (!(await dependencies.isMember(userId, householdId))) return failure(unavailable, 403);
 
   const slot = dependencies.inFlight.acquire(userId);
-  if (!slot.allowed) return { ...failure(slot.error, 429), retryAfterMs: slot.retryAfterMs };
+  if (!slot.allowed) return { ...failure(slot.error, 429), retryAfterMs: slot.retryAfterMs, limit: "busy" };
   let result: CookbookFragmentRead;
   try {
     const decision = dependencies.limits.take(userId);
-    if (!decision.allowed) return { ...failure(decision.error, 429), retryAfterMs: decision.retryAfterMs };
+    if (!decision.allowed) return { ...failure(decision.error, 429), retryAfterMs: decision.retryAfterMs, limit: "daily" };
     result = await dependencies.read(checked.pages, { userId, householdId });
   } finally {
     slot.release();
