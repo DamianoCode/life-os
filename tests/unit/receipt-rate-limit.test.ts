@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { receiptRateLimits } from "../../src/modules/budget/receipt/limits";
-import { createRateLimiter, formatRetryAfter, rateLimitMessage } from "../../src/modules/budget/receipt/rate-limit";
+import { receiptInstanceDailyLimit, receiptRateLimits } from "../../src/modules/budget/receipt/limits";
+import {
+  createRateLimiter, createReceiptLimits, formatRetryAfter, rateLimitMessage, readInstanceDailyLimit,
+} from "../../src/modules/budget/receipt/rate-limit";
 
 const minute = 60_000;
 
@@ -82,5 +84,42 @@ describe("rate limit message", () => {
 
   it("says when to try again in Polish", () => {
     expect(rateLimitMessage(7 * minute)).toBe("Wykorzystano limit odczytów paragonów. Spróbuj ponownie za 7 min albo wpisz dane ręcznie.");
+  });
+});
+
+describe("receipt limits per person and per instance", () => {
+  it("counts an attempt in neither when one refuses it", () => {
+    const time = clock();
+    const limits = createReceiptLimits({ perUser: [{ max: 1, windowMs: minute }], instanceDaily: 2, now: time.now });
+    expect(limits.take("ala")).toEqual({ allowed: true });
+    // Ala's own limit refuses; the instance keeps its second slot for someone else.
+    expect(limits.take("ala").allowed).toBe(false);
+    expect(limits.take("ola")).toEqual({ allowed: true });
+    // The instance is full now; Ewa's own count stays untouched, so she reads first when a slot frees up.
+    expect(limits.take("ewa")).toEqual({
+      allowed: false, error: "Wykorzystano dzienny limit odczytów paragonów w tej aplikacji. Spróbuj ponownie za 24 godz. albo wpisz dane ręcznie.",
+    });
+    time.advance(24 * 60 * minute);
+    expect(limits.take("ewa")).toEqual({ allowed: true });
+  });
+
+  it("defaults to 200 reads a day for the instance", () => {
+    const time = clock();
+    const limits = createReceiptLimits({ perUser: [{ max: 1, windowMs: minute }], now: time.now });
+    for (let index = 0; index < receiptInstanceDailyLimit; index += 1) expect(limits.take(`osoba-${index}`).allowed).toBe(true);
+    expect(limits.take("kolejna").allowed).toBe(false);
+  });
+
+  it.each([
+    [undefined, 200],
+    ["", 200],
+    ["30", 30],
+    [" 1 ", 1],
+    ["0", 200],
+    ["-5", 200],
+    ["1.5", 200],
+    ["dużo", 200],
+  ])("reads RECEIPT_DAILY_LIMIT=%j as %i", (value, limit) => {
+    expect(readInstanceDailyLimit({ RECEIPT_DAILY_LIMIT: value })).toBe(limit);
   });
 });

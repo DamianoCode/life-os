@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { ReceiptFormValues } from "@/modules/budget/receipt/form-fields";
+import { applyReceipt } from "./receipt-fill";
+import { prepareReceiptUpload } from "./receipt-image";
+
+/** Route Handler that reads a receipt (`src/app/budzet/paragon/route.ts`). */
+export const receiptReadPath = "/budzet/paragon";
+const genericFailure = "Nie udało się odczytać paragonu. Wpisz dane ręcznie.";
+
+type Draft = Record<string, string>;
+type ReadBody = { ok: true; values: ReceiptFormValues; warnings: string[]; today: string } | { ok: false; error?: string };
+
+/**
+ * Reading one receipt into a form draft: shrinking the photo, the request, the announcements and
+ * where focus goes afterwards. The form decides what "the first field to fill" is (`focusFilled`).
+ */
+export function useReceiptReader({ householdId, values, save, requestKey, focusFilled }: {
+  householdId: string;
+  values: Draft;
+  save: (next: Draft) => void;
+  requestKey: string;
+  focusFilled: () => void;
+}) {
+  const pickerRef = useRef<HTMLButtonElement>(null);
+  const [reading, setReading] = useState(false);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [focus, setFocus] = useState<{ count: number; target: "fields" | "picker" }>({ count: 0, target: "fields" });
+  const focusHandled = useRef(0);
+  const focusFilledRef = useRef(focusFilled);
+
+  useEffect(() => {
+    focusFilledRef.current = focusFilled;
+  });
+
+  // Waits until the fields are enabled again: a disabled control cannot take focus.
+  useEffect(() => {
+    if (reading || focus.count === focusHandled.current) return;
+    focusHandled.current = focus.count;
+    // After an error the button was disabled while reading, so focus would otherwise be lost.
+    if (focus.target === "picker") pickerRef.current?.focus();
+    else focusFilledRef.current();
+  }, [focus, reading]);
+
+  function fail(message: string) {
+    setStatus("");
+    setError(message);
+    setFocus(({ count }) => ({ count: count + 1, target: "picker" }));
+  }
+
+  async function read(chosen: File) {
+    setError("");
+    setStatus("Odczytuję paragon…");
+    setReading(true);
+    try {
+      const prepared = await prepareReceiptUpload(chosen);
+      if ("error" in prepared) return fail(prepared.error);
+      const data = new FormData();
+      data.set("householdId", householdId);
+      data.set("file", prepared.file);
+      let response: Response;
+      try {
+        response = await fetch(receiptReadPath, { method: "POST", body: data });
+      } catch {
+        return fail(genericFailure);
+      }
+      if (response.status === 401) {
+        // The session expired while the form was open.
+        window.location.assign("/logowanie");
+        return;
+      }
+      const body = await response.json().catch(() => null) as ReadBody | null;
+      if (!body?.ok) return fail(body?.error || genericFailure);
+      save(applyReceipt(values, body.values, body.warnings, requestKey, body.today));
+      setStatus(body.warnings.length > 0
+        ? "Wypełniono pola z paragonu. Sprawdź je i uwagi przed zapisem."
+        : "Wypełniono pola z paragonu. Sprawdź je przed zapisem.");
+      setFocus(({ count }) => ({ count: count + 1, target: "fields" }));
+    } finally {
+      setReading(false);
+    }
+  }
+
+  return { pickerRef, reading, status, error, clearError: () => setError(""), read };
+}
+
+export type ReceiptReader = ReturnType<typeof useReceiptReader>;

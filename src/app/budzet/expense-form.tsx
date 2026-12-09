@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
 import { categoryCodes, categoryLabels, formatAmount, formatMonth, lastDayOfMonth, parseAmount, type CategoryCode } from "@/modules/budget/plan";
-import { readReceiptAction } from "@/modules/budget/receipt-action";
-import { receiptMaxBytes, receiptMediaTypes } from "@/modules/budget/receipt/limits";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
-import { applyReceipt, expenseTargetMonth, fromReceipt, receiptFilledFields, receiptWarnings, unmarkReceiptField } from "./receipt-fill";
-import { prepareReceiptUpload } from "./receipt-image";
+import { expenseTargetMonth, fromReceipt, latestToday, receiptFilledFields, receiptWarnings, unmarkReceiptField } from "./receipt-fill";
+import { ReceiptPicker } from "./receipt-picker";
+import { useReceiptReader } from "./use-receipt-reader";
 
 type Payer = { userId: string; name: string };
 const fieldLabels = {
@@ -23,11 +22,9 @@ const fieldLabels = {
   goalId: "Cel oszczędzania",
 } as const;
 type ExpenseField = keyof typeof fieldLabels;
-const receiptAccept = receiptMediaTypes.join(",");
-const receiptFailure = "Nie udało się odczytać paragonu. Wpisz dane ręcznie.";
 
 export function ExpenseForm({
-  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receiptEnabled = false,
+  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, draftScope = "budget",
 }: {
   householdId: string;
   month: string;
@@ -40,8 +37,13 @@ export function ExpenseForm({
   /** Prefilled category and description, e.g. when the shopping list suggests the expense. Empty when left out. */
   defaultCategory?: CategoryCode;
   defaultTitle?: string;
-  /** Offers "Ze zdjęcia" when the server has a receipt reader configured (`receiptExtractionEnabled()`). */
-  receiptEnabled?: boolean;
+  /** Offers "Ze zdjęcia" when the server has a receipt reader (`receiptFormOptions()`); `pdf` when it reads PDF files. */
+  receipt?: { pdf: boolean } | null;
+  /**
+   * Where the draft lives. Budget and Pulpit share one draft per month; the shopping list's
+   * suggestion keeps its own, so a receipt read in the budget never prefills it.
+   */
+  draftScope?: "budget" | "shopping";
 }) {
   const [state, action, pending] = useActionState(addExpenseAction, { requestKey });
   const [resetConflict, setResetConflict] = useState<typeof state>();
@@ -50,17 +52,10 @@ export function ExpenseForm({
   const openerRef = useRef<HTMLElement | null>(null);
   const headingId = useId();
   const poolHintId = useId();
-  const receiptHintId = useId();
   const targetMonthId = useId();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const pickerRef = useRef<HTMLButtonElement>(null);
+  const warningsId = useId();
   const submitRef = useRef<HTMLButtonElement>(null);
-  const [reading, startReading] = useTransition();
-  const [receiptStatus, setReceiptStatus] = useState("");
-  const [receiptError, setReceiptError] = useState("");
-  const [focusRequest, setFocusRequest] = useState<{ count: number; target: "fields" | "picker" }>({ count: 0, target: "fields" });
-  const focusHandled = useRef(0);
-  const { values, save } = useFormDraft("expense", currentUserId, householdId, month);
+  const { values, save } = useFormDraft(draftScope === "shopping" ? "shopping-expense" : "expense", currentUserId, householdId, month);
   const [draftReady, setDraftReady] = useState(false);
   const formRef = useFieldErrorFocus(state.fieldErrors, pending);
   const current = today.startsWith(month);
@@ -72,11 +67,22 @@ export function ExpenseForm({
   const draftRequestKey = values.requestKey ?? state.requestKey;
   const hasChanges = Object.keys(defaults).some((field) => values[field] !== undefined);
   const hasConflict = state.conflict && resetConflict !== state;
-  const receipt = fromReceipt(values);
-  const markedFields = receiptFilledFields(values);
+  const fromReceiptDraft = fromReceipt(values);
+  const marked = new Set<string>(receiptFilledFields(values));
   const warnings = receiptWarnings(values);
   const expenseDate = values.expenseDate ?? defaults.expenseDate;
-  const targetMonth = expenseTargetMonth({ openedMonth: month, expenseDate, receipt, today });
+  // After a read past midnight the server's day is newer than the page's.
+  const readToday = latestToday(today, values);
+  const targetMonth = expenseTargetMonth({ openedMonth: month, expenseDate, receipt: fromReceiptDraft, today: readToday });
+  const reader = useReceiptReader({
+    householdId, values, save, requestKey: draftRequestKey,
+    // The first field still empty, or the save button when all are filled.
+    focusFilled: () => {
+      const fields = formRef.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".expense-fields :is(input, select)");
+      ([...fields ?? []].find((field) => !field.value) ?? submitRef.current)?.focus();
+    },
+  });
+  const reading = reader.reading;
   const savedElsewhere = !hasChanges && state.notice && state.month && state.month !== month ? state.month : undefined;
 
   // Marks the form as hydrated with its draft restored. The form stays enabled in server HTML so it works
@@ -86,62 +92,10 @@ export function ExpenseForm({
   useEffect(() => {
     if (!state.notice) return;
     save({});
-    setReceiptError("");
+    reader.clearError();
+    // reader.clearError only sets state; the effect runs once per saved expense.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, save]);
-
-  // After a read, focus the first field that is still empty, or the save button when all are filled.
-  useEffect(() => {
-    // Waits until the fieldset is enabled again: a disabled field cannot take focus.
-    if (reading || focusRequest.count === focusHandled.current) return;
-    focusHandled.current = focusRequest.count;
-    // After an error the button was disabled while reading, so focus would otherwise be lost.
-    if (focusRequest.target === "picker") {
-      pickerRef.current?.focus();
-      return;
-    }
-    const form = formRef.current;
-    const empty = [...form?.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".expense-fields :is(input, select)") ?? []]
-      .find((field) => !field.value);
-    (empty ?? submitRef.current)?.focus();
-  }, [focusRequest, reading, formRef]);
-
-  function chooseReceipt(event: React.ChangeEvent<HTMLInputElement>) {
-    const chosen = event.target.files?.[0];
-    // Lets the same file be chosen again after an error.
-    event.target.value = "";
-    if (!chosen) return;
-    setReceiptError("");
-    setReceiptStatus("Odczytuję paragon…");
-    startReading(async () => {
-      const prepared = await prepareReceiptUpload(chosen);
-      if ("error" in prepared) {
-        setReceiptStatus("");
-        setReceiptError(prepared.error);
-        setFocusRequest(({ count }) => ({ count: count + 1, target: "picker" }));
-        return;
-      }
-      const data = new FormData();
-      data.set("householdId", householdId);
-      data.set("file", prepared.file);
-      let response: Awaited<ReturnType<typeof readReceiptAction>>;
-      try {
-        response = await readReceiptAction(data);
-      } catch {
-        response = { ok: false, error: receiptFailure };
-      }
-      if (!response.ok) {
-        setReceiptStatus("");
-        setReceiptError(response.error);
-        setFocusRequest(({ count }) => ({ count: count + 1, target: "picker" }));
-        return;
-      }
-      save(applyReceipt(values, response.values, response.warnings, draftRequestKey));
-      setReceiptStatus(response.warnings.length > 0
-        ? "Wypełniono pola z paragonu. Sprawdź je i uwagi przed zapisem."
-        : "Wypełniono pola z paragonu. Sprawdź je przed zapisem.");
-      setFocusRequest(({ count }) => ({ count: count + 1, target: "fields" }));
-    });
-  }
 
   function close() {
     const sheet = sheetRef.current;
@@ -161,7 +115,7 @@ export function ExpenseForm({
   }
 
   function receiptMark(field: ExpenseField) {
-    return (markedFields as string[]).includes(field)
+    return marked.has(field)
       && <span id={`expense-receipt-${field}`} className="receipt-mark">z paragonu — sprawdź</span>;
   }
 
@@ -170,7 +124,7 @@ export function ExpenseForm({
     const message = fieldMessage(field);
     const describedBy = [
       message && `expense-error-${field}`,
-      (markedFields as string[]).includes(field) && `expense-receipt-${field}`,
+      marked.has(field) && `expense-receipt-${field}`,
       field === "expenseDate" && targetMonth !== month && targetMonthId,
     ].filter(Boolean).join(" ");
     if (field === "payerId" && !payers.some(({ userId }) => userId === value)) value = "";
@@ -212,6 +166,8 @@ export function ExpenseForm({
       <dialog ref={dialogRef} open className="expense-dialog" aria-labelledby={headingId}
         onCancel={(event) => { event.preventDefault(); close(); }}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+        {/* Outside the form, which is aria-busy while reading: screen readers may hold back changes inside it. */}
+        {receipt && <p aria-live="polite" className="sr-only">{reader.status}</p>}
         <form ref={formRef} className="form-panel field-stack" action={action} aria-label="Dodaj wydatek" data-ready={draftReady ? "true" : undefined}
           aria-busy={reading || undefined}>
           <div className="sheet-header">
@@ -223,22 +179,7 @@ export function ExpenseForm({
           <input type="hidden" name="month" value={targetMonth} />
           <input type="hidden" name="requestKey" value={draftRequestKey} />
           {/* Needs JavaScript: rendered only after hydration, so the HTML-only form stays as it was. */}
-          {receiptEnabled && draftReady && (
-            <div className="receipt-picker">
-              <button ref={pickerRef} type="button" className="secondary" disabled={reading || pending} aria-describedby={receiptHintId}
-                onClick={() => fileRef.current?.click()}>
-                {reading ? "Odczytuję paragon…" : "Ze zdjęcia"}
-              </button>
-              <span id={receiptHintId} className="expense-hint">
-                Zdjęcie paragonu albo PDF do {receiptMaxBytes / 1024 / 1024} MB. Wypełni pola do sprawdzenia, nic nie zapisze.
-              </span>
-              <input ref={fileRef} type="file" accept={receiptAccept} className="sr-only" tabIndex={-1} aria-hidden="true"
-                onChange={chooseReceipt} />
-              {/* aria-live, not role="status": the save message keeps the only status role in the form. */}
-              <p aria-live="polite" className="sr-only">{receiptStatus}</p>
-              {receiptError && <p role="alert" className="form-error">{receiptError}</p>}
-            </div>
-          )}
+          {receipt && draftReady && <ReceiptPicker reader={reader} pdf={receipt.pdf} disabled={pending} />}
           <fieldset className="field-stack expense-fields" disabled={pending || reading}>
             <label className="expense-amount-field">{fieldLabels.amount}{receiptMark("amount")}
               <span className="expense-amount-input"><input inputMode="decimal" maxLength={15} placeholder="0,00" {...fieldProps("amount")} /><span aria-hidden="true">zł</span></span>
@@ -254,7 +195,7 @@ export function ExpenseForm({
             </label>
             <label>{fieldLabels.expenseDate}{receiptMark("expenseDate")}
               {/* A receipt may come from another month: the date then picks the month (see expenseTargetMonth). */}
-              <input type="date" min={receipt ? undefined : `${month}-01`} max={receipt || current ? today : lastDayOfMonth(month)}
+              <input type="date" min={fromReceiptDraft ? undefined : `${month}-01`} max={fromReceiptDraft ? readToday : current ? today : lastDayOfMonth(month)}
                 {...fieldProps("expenseDate")} />
               {fieldError("expenseDate")}
             </label>
@@ -296,7 +237,7 @@ export function ExpenseForm({
             )}
           </fieldset>
           {warnings.length > 0 && (
-            <div className="receipt-warnings">
+            <div className="receipt-warnings" id={warningsId}>
               <p>Sprawdź przed zapisem:</p>
               <ul>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
             </div>
@@ -319,7 +260,8 @@ export function ExpenseForm({
               }}>Rozpocznij nowy wpis</button>
             </>
           )}
-          <button ref={submitRef} className="primary" disabled={pending || reading || hasConflict}>{pending ? "Zapisywanie…" : "Zapisz wydatek"}</button>
+          <button ref={submitRef} className="primary" disabled={pending || reading || hasConflict}
+            aria-describedby={warnings.length > 0 ? warningsId : undefined}>{pending ? "Zapisywanie…" : "Zapisz wydatek"}</button>
         </form>
       </dialog>
     </details>

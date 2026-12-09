@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { todayInWarsaw } from "@/lib/warsaw-date";
-import { receiptExtractionEnabled } from "@/modules/budget/receipt/config";
+import { receiptFormOptions } from "@/modules/budget/receipt/config";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { getTaskSnapshot } from "@/modules/tasks/snapshot";
 import { AddTaskSheet } from "../_tasks/add-task-sheet";
@@ -62,7 +62,7 @@ export async function PulpitView({ userId, userName, household, households, widg
         {household && snapshot && (
           <ExpenseForm key={`${userId}:${household.id}:${month}`} householdId={household.id} month={month} today={today}
             requestKey={randomUUID()} payers={snapshot.overview.payers} currentUserId={userId} goals={snapshot.budget.savings}
-            availableMinor={snapshot.overview.availableMinor} receiptEnabled={receiptExtractionEnabled()} />
+            availableMinor={snapshot.overview.availableMinor} receipt={receiptFormOptions()} />
         )}
       </PulpitHeader>
       {layout.length === 0 && (

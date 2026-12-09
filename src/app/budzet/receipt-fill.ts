@@ -4,11 +4,13 @@ import { receiptFormFields, type ReceiptFormField, type ReceiptFormValues } from
 /**
  * Receipt state rides in the expense form draft (`form-draft.ts`), next to the field values, so it
  * survives closing the sheet and reloading the page. Both keys stay out of the form submission.
- * `receiptFields` lists the fields the last read filled (comma-separated); its presence means
- * the draft came from a receipt.
+ * `receiptFields` lists the fields the last read filled and the person has not changed since
+ * (comma-separated); its presence means the draft came from a receipt.
  */
 const fieldsKey = "receiptFields";
 const warningsKey = "receiptWarnings";
+/** Warsaw day on the server when the receipt was read; may be newer than the page's `today` after midnight. */
+const todayKey = "receiptToday";
 type Draft = Record<string, string>;
 
 export function fromReceipt(draft: Draft) {
@@ -30,15 +32,18 @@ export function receiptWarnings(draft: Draft): string[] {
 }
 
 /**
- * Puts what the receipt shows into the draft. Fields the receipt does not know keep their
- * current value; the payment source is never touched.
+ * Puts what the receipt shows into the draft. Values a previous read filled and the person left
+ * untouched are removed first, so nothing of an earlier receipt survives (an amount, date or
+ * month that the new receipt does not show). Fields typed by hand and the payment source stay.
  */
-export function applyReceipt(draft: Draft, values: ReceiptFormValues, warnings: string[], requestKey: string): Draft {
+export function applyReceipt(draft: Draft, values: ReceiptFormValues, warnings: string[], requestKey: string, today: string): Draft {
   const filled = receiptFormFields.filter((field) => values[field] !== undefined);
   const next: Draft = { ...draft, requestKey };
+  for (const field of receiptFilledFields(draft)) delete next[field];
   for (const field of filled) next[field] = values[field] as string;
   next[fieldsKey] = filled.join(",");
   next[warningsKey] = JSON.stringify(warnings);
+  next[todayKey] = today;
   return next;
 }
 
@@ -55,6 +60,15 @@ function validDay(value: string) {
   } catch {
     return false;
   }
+}
+
+/**
+ * The later of the page's day and the day of the last read. A form left open over midnight
+ * would otherwise refuse a receipt from the new day (date input `max`, target month).
+ */
+export function latestToday(today: string, draft: Draft) {
+  const read = draft[todayKey];
+  return read && validDay(read) && read > today ? read : today;
 }
 
 /**

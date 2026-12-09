@@ -86,3 +86,17 @@ export function createReceiptExtractor(env: Env = process.env): ReceiptExtractor
     openRouter: config.provider === "openrouter",
   });
 }
+
+/** What the expense form may offer, or `null` when the feature is off. Never names the provider or model. */
+export function receiptFormOptions(env: Env = process.env): { pdf: boolean } | null {
+  const config = readReceiptConfig(env);
+  reportDisabled(config);
+  if (!config.enabled) return null;
+  // The generic Chat Completions adapter sends only images (see openai-compatible.ts).
+  return { pdf: config.provider !== "openai-compatible" };
+}
+
+/** Whether the configured provider reads PDF files. */
+export function receiptPdfSupported(env: Env = process.env): boolean {
+  return receiptFormOptions(env)?.pdf ?? false;
+}
