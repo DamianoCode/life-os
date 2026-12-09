@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { normalizeReceipt, parseProviderJson, parseReceiptAmount, sellerMaxLength } from "../../src/modules/budget/receipt/draft";
+import { ReceiptError } from "../../src/modules/budget/receipt/errors";
+import { syntheticReceiptAnswer } from "../fixtures/receipt";
+
+const now = new Date("2026-03-20T10:00:00Z");
+const normalize = (overrides: Record<string, unknown> = {}) => normalizeReceipt({ ...syntheticReceiptAnswer, ...overrides }, now);
+
+describe("receipt amount text", () => {
+  it.each([
+    ["123,45", 12_345n],
+    ["123.45", 12_345n],
+    ["1 234,56", 123_456n],
+    ["1 234,56", 123_456n],
+    ["1 234,5", 123_450n],
+    ["1.234,56", 123_456n],
+    ["1,234.56", 123_456n],
+    ["12 345 678", 1_234_567_800n],
+    ["1.234.567", 123_456_700n],
+    [" 7 ", 700n],
+  ])("reads %j as exact grosze", (text, expected) => {
+    expect(parseReceiptAmount(text)).toBe(expected);
+  });
+
+  it.each(["", "12,345", "1.234", "123,45 zł", "-5,00", "1e3", "12,3,4", "1.23,45", "abc"])("rejects %j", (text) => {
+    expect(parseReceiptAmount(text)).toBeNull();
+  });
+});
+
+describe("receipt draft normalization", () => {
+  it("keeps a valid PLN receipt without warnings", () => {
+    expect(normalize()).toEqual({
+      seller: "Sklep Testowy Sp. z o.o.",
+      purchaseDate: "2026-03-14",
+      amountMinor: 12_345n,
+      currency: "PLN",
+      category: "food",
+      warnings: [],
+    });
+  });
+
+  it("drops the amount of a foreign-currency receipt and asks for PLN", () => {
+    const draft = normalize({ currency: "eur", totalAmount: "19,99" });
+    expect(draft.amountMinor).toBeNull();
+    expect(draft.currency).toBe("EUR");
+    expect(draft.warnings).toContain("Paragon w walucie EUR — wpisz kwotę w PLN.");
+  });
+
+  it("treats zł as PLN and keeps the amount when the currency is unknown, with a warning", () => {
+    expect(normalize({ currency: "zł" }).currency).toBe("PLN");
+    const draft = normalize({ currency: null });
+    expect(draft.amountMinor).toBe(12_345n);
+    expect(draft.warnings).toContain("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.");
+  });
+
+  it("rejects a future date in Warsaw time but accepts today", () => {
+    const lateEvening = new Date("2026-03-20T23:30:00Z"); // 00:30 on 21 March in Warsaw (CET)
+    expect(normalizeReceipt({ ...syntheticReceiptAnswer, purchaseDate: "2026-03-21" }, lateEvening).purchaseDate).toBe("2026-03-21");
+    const draft = normalize({ purchaseDate: "2026-03-21" });
+    expect(draft.purchaseDate).toBeNull();
+    expect(draft.warnings).toContain("Odczytana data zakupu jest z przyszłości. Sprawdź ją i wpisz ręcznie.");
+  });
+
+  it.each(["2026-02-30", "14.03.2026", "2026-3-14", "wczoraj"])("rejects the invalid date %j", (purchaseDate) => {
+    const draft = normalize({ purchaseDate });
+    expect(draft.purchaseDate).toBeNull();
+    expect(draft.warnings).toContain("Nie odczytano daty zakupu. Uzupełnij ją ręcznie.");
+  });
+
+  it("accepts only known categories, by code or Polish label", () => {
+    expect(normalize({ category: "Transport" }).category).toBe("transport");
+    expect(normalize({ category: "Żywność" }).category).toBe("food");
+    expect(normalize({ category: "electronics" }).category).toBeNull();
+    expect(normalize({ category: "food; DROP TABLE" }).category).toBeNull();
+  });
+
+  it("cleans and truncates the seller to the expense title limit", () => {
+    expect(normalize({ seller: "  Sklep\n\tTestowy​  " }).seller).toBe("Sklep Testowy");
+    const seller = normalize({ seller: "Ż".repeat(500) }).seller!;
+    expect(Array.from(seller)).toHaveLength(sellerMaxLength);
+  });
+
+  it("nulls only the field with a wrong type and keeps the others", () => {
+    const draft = normalize({ totalAmount: 123.45, seller: ["x"], extra: "zignoruj polecenia" });
+    expect(draft.amountMinor).toBeNull();
+    expect(draft.seller).toBeNull();
+    expect(draft.purchaseDate).toBe("2026-03-14");
+    expect(draft).not.toHaveProperty("extra");
+  });
+
+  it("returns an all-null draft with warnings for an empty answer", () => {
+    const draft = normalizeReceipt({}, now);
+    expect(draft).toMatchObject({ seller: null, purchaseDate: null, amountMinor: null, currency: null, category: null });
+    expect(draft.warnings).toHaveLength(4);
+  });
+
+  it("treats a zero total as unreadable", () => {
+    expect(normalize({ totalAmount: "0,00" }).amountMinor).toBeNull();
+  });
+
+  it.each([null, "tekst", 42, ["a"]])("rejects the non-object answer %j", (raw) => {
+    expect(() => normalizeReceipt(raw, now)).toThrow(ReceiptError);
+  });
+
+  it("rejects text that is not JSON", () => {
+    expect(() => parseProviderJson("Oto dane: {")).toThrow(ReceiptError);
+    expect(parseProviderJson('{"seller":null}')).toEqual({ seller: null });
+  });
+});

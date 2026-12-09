@@ -60,6 +60,50 @@ Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapyta
 
 Nową migrację generuje `pnpm run db:generate`.
 
+## Odczyt paragonów
+
+Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Ekranu jeszcze nie ma. Kod jest w `src/modules/budget/receipt/`.
+
+Funkcja jest domyślnie wyłączona. Aplikacja i CI działają bez tych zmiennych.
+
+### Zmienne
+
+| Zmienna | Znaczenie |
+| --- | --- |
+| `RECEIPT_PROVIDER` | `openrouter`, `openai-compatible` albo `anthropic`. Puste wyłącza funkcję. |
+| `RECEIPT_API_KEY` | Klucz dostawcy. Wymagany dla `openrouter` i `anthropic`. |
+| `RECEIPT_MODEL` | Model z obsługą obrazu. Wymagany dla `openrouter` i `openai-compatible`. Dla `anthropic` domyślnie `claude-opus-5-5`. |
+| `RECEIPT_BASE_URL` | Tylko `openai-compatible`, np. `http://localhost:11434/v1` (Ollama). |
+
+Niepełna konfiguracja wyłącza funkcję i zostawia w logu serwera jeden wpis z powodem (bez klucza).
+
+### Jak spróbować
+
+1. Dopisz zmienne `RECEIPT_*` do `.env` (wzór w `.env.example`).
+2. Uruchom `pnpm run receipt:try <plik>` ze zdjęciem (JPG, PNG, WebP) albo PDF.
+3. Skrypt drukuje szkic, ostrzeżenia, czas i zużycie tokenów. Każde uruchomienie to płatne zapytanie do dostawcy (poza Ollamą).
+
+### Porównanie dostawców
+
+| Dostawca | Koszt | Prywatność | PDF |
+| --- | --- | --- | --- |
+| Ollama lokalnie (`openai-compatible`) | 0 zł | dane zostają w domu | nie, tylko zdjęcia |
+| OpenRouter (`openrouter`) | cena modelu bez narzutu, 5,5% opłaty przy zakupie kredytów ([FAQ](https://openrouter.ai/docs/faq)) | tylko endpointy Zero Data Retention | tak, jeśli model czyta PDF natywnie |
+| Anthropic (`anthropic`) | [cennik Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) | bezpośrednio u dostawcy modelu | tak |
+
+- **Ollama**: jakość odczytu zależy od modelu i sprzętu. Potrzebny model z obsługą obrazu i structured outputs.
+- **OpenRouter**: jeden klucz do wielu modeli, ceny na [liście modeli](https://openrouter.ai/models). Każde żądanie ma `provider: { zdr: true, require_parameters: true }`, więc trafia tylko do [endpointów ZDR](https://openrouter.ai/docs/features/zdr) obsługujących structured outputs. PDF idzie z silnikiem `native`, bo domyślny awaryjny OCR jest płatny i nie podlega ZDR. Model bez natywnej obsługi PDF zwróci błąd.
+- **Anthropic**: oficjalne SDK, domyślnie `claude-opus-5-5` z `effort: "low"`.
+
+### Bezpieczeństwo
+
+- Przed wysłaniem serwer sprawdza typ pliku po pierwszych bajtach (JPG, PNG, WebP, PDF) i rozmiar (do 5 MB). Limity są w `limits.ts`.
+- Żądanie ma limit 30 s. Plik nie jest nigdzie zapisywany.
+- Treść dokumentu jest niezaufana. Do szkicu trafia tylko pięć pól po walidacji, a sprzedawca jest skracany do 160 znaków.
+- Kwota w walucie innej niż PLN nie jest przepisywana. Data z przyszłości (czas warszawski) i kategoria spoza listy zostają puste.
+- Użytkownik widzi krótkie komunikaty po polsku. Log serwera zawiera tylko kod błędu i status HTTP, nigdy klucza ani treści odpowiedzi.
+- Sesję i członkostwo w gospodarstwie sprawdzi akcja serwerowa ekranu przed wywołaniem `readReceiptDraft`.
+
 ## CI na GitHubie
 
 Workflow `CI` (`.github/workflows/ci.yml`) rusza przy każdym pull requeście i wypchnięciu na `main`. Można go też włączyć ręcznie w zakładce Actions. Przebieg trwa ok. 2,5 minuty.
