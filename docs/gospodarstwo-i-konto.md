@@ -31,7 +31,7 @@ Terminy:
 
 - Właściciel może anulować oczekujące zaproszenie albo usunąć domownika.
 - Usunięcie działa od następnego żądania tej osoby. Jej prywatne zadania i sesja zostają.
-- Usunięcie anuluje też oczekujące zaproszenia tej osoby.
+- Usunięcie anuluje też oczekujące zaproszenia do tego gospodarstwa wysłane na adres tej osoby.
 
 ## Nie pamiętam hasła
 

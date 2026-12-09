@@ -23,9 +23,9 @@ Adres: `/przepisy`.
 
 Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Edytuj” otwiera ten sam formularz. „Usuń” trwale usuwa przepis po potwierdzeniu.
 
-### Strona przepisu
+### Lista i strona przepisu
 
-- Lista pokazuje porcje, czas i liczbę składników.
+- Lista przepisów pokazuje porcje, czas i liczbę składników.
 - Składniki oznaczone „zwykle w domu” są wyciszone.
 - Link do źródła otwiera się w nowej karcie.
 

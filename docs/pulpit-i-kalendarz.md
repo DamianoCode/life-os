@@ -106,7 +106,7 @@ Kolejność w dniu: wydarzenia z godziną (według godziny), potem całodniowe, 
 
 ### Bez gospodarstwa
 
-Kalendarz pokazuje same prywatne zadania i wydarzenia oraz notkę z odnośnikiem do `/gospodarstwo`. Tę samą notkę widać, gdy straciłeś dostęp do gospodarstwa.
+Kalendarz pokazuje same prywatne zadania i wydarzenia oraz notkę z odnośnikiem do `/gospodarstwo`. Notka pojawia się też, gdy straciłeś dostęp do gospodarstwa.
 
 ### Adres zapamiętuje widok
 

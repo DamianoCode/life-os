@@ -20,7 +20,7 @@ Na koniec wybierz „Utwórz konto”. Maile (zaproszenia, reset hasła) trafiaj
 
 Zatrzymanie: `Ctrl+C` w terminalu z aplikacją, potem `docker compose stop db mailpit`. Dane bazy zostają w wolumenie Dockera.
 
-Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.env.example`](.env.example) i dopisz brakujące klucze, bo aplikacja nie wystartuje bez żadnego z nich.
+Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.env.example`](.env.example) i dopisz brakujące klucze, bo aplikacja nie wystartuje bez któregokolwiek z nich.
 
 ## Co jest w aplikacji
 
@@ -60,6 +60,8 @@ Dwie zasady obowiązują wszędzie:
 - Wydarzeń cyklicznych, przypomnień i kanału ICS / Google Calendar.
 - PDF jadłospisu przechowywanego przy zaimportowanym tygodniu.
 - Układania jadłospisu pod produkty z bliskim terminem.
+
+Szczegóły tych pomysłów: [docs/pomysly.md](docs/pomysly.md).
 
 ## Dla programistów
 
