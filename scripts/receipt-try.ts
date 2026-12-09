@@ -1,10 +1,10 @@
 // Ręczna próba odczytu paragonu: pnpm run receipt:try <plik>
 // Czyta RECEIPT_* z .env i wywołuje skonfigurowanego dostawcę (płatne zapytanie). Nie działa w CI.
 import "dotenv/config";
-import { readFile } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { inputAmount } from "../src/modules/budget/plan";
 import { readReceiptConfig, createReceiptExtractor } from "../src/modules/budget/receipt/config";
-import { sniffReceiptMediaType } from "../src/modules/budget/receipt/limits";
+import { receiptMaxBytes, sniffReceiptMediaType } from "../src/modules/budget/receipt/limits";
 import { readReceiptDraft } from "../src/modules/budget/receipt/service";
 
 async function main() {
@@ -22,7 +22,15 @@ async function main() {
   }
   let bytes: Uint8Array;
   try {
-    bytes = new Uint8Array(await readFile(path));
+    // At most one byte over the limit, so the service reports "too large" without loading a huge file.
+    const handle = await open(path, "r");
+    try {
+      const buffer = Buffer.alloc(receiptMaxBytes + 1);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      bytes = buffer.subarray(0, bytesRead);
+    } finally {
+      await handle.close();
+    }
   } catch {
     console.error(`Nie można odczytać pliku ${path}.`);
     process.exitCode = 1;
