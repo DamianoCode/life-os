@@ -145,7 +145,9 @@ Zakup ze wspólnej puli zmniejsza saldo i wlicza się do wydatków miesiąca. Pr
 - Zadanie dziedziczy widoczność z listy. Na start przypada jedna lista na konto i jedna na gospodarstwo. Aplikacja weryfikuje zakres na serwerze, a PostgreSQL dodatkowo stosuje Row-Level Security do odczytu, edycji i usuwania zadań.
 - Migracja `0011_task_editing` dodaje osobę przypisaną do zadania. Trigger PostgreSQL sprawdza każde nowe przypisanie i pozwala zachować dotychczasowe przypisanie po odebraniu członkostwa.
 - Migracja `0012_dashboard_layouts` dodaje układ Pulpitu zapisany dla konta. Row-Level Security pozwala odczytać i zmienić tylko własny układ.
-- Ekran nawiązuje do Rytmu II. Szczegóły wyglądu całej aplikacji pozostają do ustalenia.
+- Migracje `0013`–`0020` dodają przepisy i listę zakupów, zapasy z historią operacji, jadłospis z importami i wydarzenia kalendarza. Każda z tych tabel ma Row-Level Security: dane gospodarstwa widzą tylko jego aktywni członkowie, a prywatne wydarzenia tylko autor.
+- Moduły: Pulpit, Kalendarz, Zadania, Przepisy, Jadłospis, Zakupy, Zapasy, Budżet i ustawienia gospodarstwa (opis każdego wyżej).
+- Wygląd całej aplikacji opisuje [DESIGN.md](DESIGN.md), a cel produktu i zasady dostępu [PRODUCT.md](PRODUCT.md).
 
 Wersja służy do pracy lokalnej. Plan tygodnia pozostaje w prototypie. Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
 
