@@ -1,0 +1,124 @@
+# Pulpit i Kalendarz
+
+[← README](../README.md)
+
+## Pulpit
+
+Adres: `/`. Otwiera się po zalogowaniu.
+
+### Najważniejsze
+
+- Na górze zawsze są: powitanie z datą i nazwą gospodarstwa, szybkie akcje i karta „Na dziś”.
+- Poniżej stoją karty, które sam wybierasz w „Dostosuj”.
+- Układ kart zapisuje się na koncie i obowiązuje we wszystkich gospodarstwach. Przy dwóch zapisach wygrywa ostatni.
+
+### Stałe elementy
+
+- **„Dodaj zadanie”** otwiera ten sam formularz co w Zadaniach.
+- **„Dodaj wydatek”** otwiera ten sam formularz co w Budżecie. Widać go tylko w gospodarstwie.
+- **„Na dziś”** zbiera zadania zaległe i zaplanowane na dziś. Pokazuje do 6 zadań, a resztę pod linkiem „Jeszcze N” do `/zadania`.
+
+### Jak zmienić karty
+
+1. Wybierz „Dostosuj” w nagłówku Pulpitu.
+2. Zaznacz albo odznacz karty.
+3. Ułóż kolejność przyciskami „w górę” i „w dół”.
+4. Wybierz „Zapisz układ”.
+
+„Przywróć domyślne” wraca do zestawu startowego. Wybór kart i zapis działają bez JavaScriptu. Zmiana kolejności wymaga JavaScriptu. Gdy ukryjesz wszystkie karty, Pulpit pokaże odnośnik „Dostosuj Pulpit”.
+
+### Dostępne karty
+
+Domyślnie włączone:
+
+- **Miesiąc**: pozostały limit miesiąca i środki dostępne we wspólnej puli. Bez planu prowadzi do jego utworzenia.
+- **Lista zakupów**: ile zostało do kupienia, do 5 pozycji w kolejności działów i pole szybkiego dopisywania. „Cała lista ›” prowadzi do `/zakupy`.
+
+Budżet, do włączenia:
+
+- **Wspólna pula**: środki na zakupy, saldo puli i wpłaty w miesiącu.
+- **Wykorzystanie limitów**: do 3 kategorii z największym wykorzystaniem limitu.
+- **Cele**: postęp celów oszczędzania.
+- **Trend wydatków**: wydatki netto z ostatnich 6 miesięcy.
+- **Saldo planu**: czy wpłaty pokrywają limity i cele miesiąca.
+
+Dom i czas, do włączenia:
+
+- **Zapasy: termin się kończy**: do 5 produktów po terminie albo z terminem w ciągu tygodnia. Link „Wszystkie zapasy ›”. Gdy nic się nie kończy: „Nic nie kończy się w tym tygodniu.”.
+- **Dziś w jadłospisie**: dzisiejsze posiłki z linkami do przepisów i do całego tygodnia.
+- **Najbliższe 7 dni**: wydarzenia, zadania i terminy z zapasów na dziś i 6 kolejnych dni, pogrupowane po dniach („Dziś”, „Jutro”, dalej dzień tygodnia i data). Do 8 wpisów i link „Cały kalendarz ›”.
+- **Najbliższe zadania**: zadania na jutro i resztę tygodnia (nagłówek karty: „Najbliższe dni”).
+
+### Bez gospodarstwa
+
+- Karty „Najbliższe 7 dni” i „Najbliższe zadania” działają z samymi prywatnymi zadaniami i wydarzeniami.
+- Karty budżetu, zakupów, zapasów i jadłospisu się nie pokazują. Jeśli któraś z nich jest włączona, Pulpit pokazuje w ich miejscu jeden odnośnik „Utwórz gospodarstwo”.
+
+Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Zadań.
+
+---
+
+## Kalendarz
+
+Adres: `/kalendarz`. W menu stoi zaraz po Pulpicie.
+
+### Najważniejsze
+
+- Kalendarz zbiera w jednym miejscu: zadania z zaplanowanym dniem, dania z jadłospisu, terminy ważności z zapasów, dzienne sumy wydatków i własne wydarzenia.
+- Nie przechowuje kopii danych. Czyta je z modułów, więc każda zmiana jest widoczna od razu.
+- Prywatne zadania widzi tylko ich właściciel.
+
+### Jak dodać wydarzenie
+
+1. Wybierz „Dodaj wydarzenie” w nagłówku (na dziś albo na otwarty dzień) albo w panelu dnia.
+2. Wpisz tytuł i dzień.
+3. Opcjonalnie: godzina początku, godzina końca (wymaga początku), miejsce, notatka.
+4. Wybierz „Wspólne” albo „Prywatne” i zapisz.
+
+Wydarzenie bez godzin trwa cały dzień. Godziny to czas lokalny, bez strefy.
+
+### Wspólne i prywatne wydarzenia
+
+- **Wspólne** należy do gospodarstwa. Widzą je i edytują wszyscy aktywni domownicy. W gospodarstwie to opcja domyślna.
+- **Prywatne** widzi i zmienia tylko autor. Bez gospodarstwa to jedyna opcja.
+- Kliknięcie wydarzenia otwiera w panelu formularz edycji z przyciskiem usuwania (z potwierdzeniem).
+- Wydarzenia nie powtarzają się i nie mają przypomnień.
+
+### Widoki
+
+- **Miesiąc**: siatka 6 tygodni od poniedziałku. Na telefonie to numery dni z kropkami w kolorach rodzajów wpisów.
+- **Tydzień**: 7 kolumn. Na węższym ekranie dni stoją jeden pod drugim.
+- **Agenda**: najbliższe 14 dni. Kolejne puste dni zwijają się w jedną linię „Brak wpisów”.
+
+Bez wybranego widoku szeroki ekran pokazuje miesiąc, a telefon agendę. Strzałki przechodzą o miesiąc, tydzień albo 14 dni. „Dziś” wraca do bieżącego okresu.
+
+„Filtry” rozwijają listę rodzajów wpisów. Liczba obok przycisku pokazuje, ile rodzajów jest ukrytych. Przeglądarka zapamiętuje wybrany filtr.
+
+### Panel dnia
+
+Kliknij dzień, żeby go otworzyć. Panel zawiera:
+
+- wszystkie wpisy pogrupowane według rodzaju, każdy z odnośnikiem do źródła (Zadania, przepis albo tydzień jadłospisu, Zapasy, wydatki miesiąca w Budżecie),
+- formularz „Dodaj zadanie na ten dzień” z wpisaną datą (w gospodarstwie domyślnie jako wspólne),
+- przycisk „Dodaj wydarzenie”.
+
+Kolejność w dniu: wydarzenia z godziną (według godziny), potem całodniowe, potem zadania i reszta.
+
+### Bez gospodarstwa
+
+Kalendarz pokazuje same prywatne zadania i wydarzenia oraz notkę z odnośnikiem do `/gospodarstwo`. Notka pojawia się też, gdy straciłeś dostęp do gospodarstwa.
+
+### Adres zapamiętuje widok
+
+Cały stan ekranu jest w adresie, więc odnośnik, odświeżenie i „Wstecz” wracają do tego samego widoku:
+
+| Parametr | Przykład | Znaczenie |
+| --- | --- | --- |
+| `widok` | `miesiac`, `tydzien`, `agenda` | widok |
+| `miesiac` | `2026-12` | pokazany miesiąc |
+| `dzien` | `2026-12-08` | tydzień i początek agendy |
+| `rodzaje` | `task,meal` | filtr rodzajów |
+| `panel` | `2026-12-08` | otwarty dzień |
+| `wydarzenie` | `nowe` albo `<id>` | formularz wydarzenia w panelu |
+
+Wszystko działa także bez JavaScriptu.
