@@ -71,3 +71,7 @@ Szczegóły tych pomysłów: [docs/pomysly.md](docs/pomysly.md).
 - [DESIGN.md](DESIGN.md): system projektowy (kolory, typografia, komponenty).
 
 Zmiany trafiają na `main` tylko przez pull request z zaliczonym CI.
+
+## Licencja
+
+[MIT](LICENSE).
