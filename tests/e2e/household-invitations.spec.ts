@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { mailLink } from "./mailpit";
+import { openExpenseSheet } from "./expense-sheet";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
 const verificationSubject = "Life OS — potwierdź adres e-mail";
@@ -149,8 +150,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
 
       await test.step("Zakup opłacony prywatnie pojawia się na obu kontach i przekracza limit kategorii", async () => {
         await openTab(memberBudget, "Przegląd");
-        await memberBudget.getByText("Dodaj wydatek", { exact: true }).click();
-        const expenseForm = memberBudget.getByRole("form", { name: "Dodaj wydatek" });
+        const expenseForm = await openExpenseSheet(memberBudget.getByText("Dodaj wydatek", { exact: true }));
         await expenseForm.getByLabel("Opis wydatku").fill("Internet domowy");
         await expenseForm.getByLabel("Kwota w PLN").fill("120,50");
         await expenseForm.getByLabel("Kategoria").selectOption("bills");
@@ -193,8 +193,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await memberBudget.reload();
         const memberPool = memberBudget.getByRole("region", { name: "Wspólna pula", includeHidden: true });
         await expect(memberPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/250,00\s*zł/);
-        await memberBudget.getByText("Dodaj wydatek", { exact: true }).click();
-        const expenseForm = memberBudget.getByRole("form", { name: "Dodaj wydatek" });
+        const expenseForm = await openExpenseSheet(memberBudget.getByText("Dodaj wydatek", { exact: true }));
         await expenseForm.getByLabel("Opis wydatku").fill("Zakupy ze wspólnej puli");
         await expenseForm.getByLabel("Kwota w PLN").fill("35");
         await expenseForm.getByLabel("Kategoria").selectOption("food");
@@ -275,9 +274,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     const budget = new URL(`/budzet?dom=${householdId}&miesiac=${budgetMonth}`, houseUrl);
     const draftPage = await owner.context().newPage();
     await draftPage.goto(budget.href);
-    await draftPage.getByRole("button", { name: "Dodaj wydatek" }).click();
-    const draft = draftPage.getByRole("form", { name: "Dodaj wydatek" });
-    await expect(draft).toHaveAttribute("data-ready", "true");
+    const draft = await openExpenseSheet(draftPage.getByRole("button", { name: "Dodaj wydatek" }));
     await draft.getByLabel("Opis wydatku").fill("Środki czystości");
     await draft.getByLabel("Kwota w PLN").fill("12,10");
     await draft.getByLabel("Kategoria").selectOption("other");

@@ -4,6 +4,7 @@ import { nearDayLabel } from "../../src/app/_calendar/calendar-text";
 import { addDays } from "../../src/lib/iso-day";
 import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
+import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
 
 async function signUp(page: Page) {
@@ -59,17 +60,15 @@ test("pulpit z gospodarstwem: szybkie dodawanie i linki do modułów", async ({ 
   const month = page.getByRole("region", { name: "Podsumowanie miesiąca" });
   await expect(month).toContainText("Brak planu");
   const addExpense = main.getByText("Dodaj wydatek", { exact: true });
-  await addExpense.click();
-  const expenseForm = page.getByRole("form", { name: "Dodaj wydatek" });
+  const expenseForm = await openExpenseSheet(addExpense);
   const expenseDialog = page.getByRole("dialog", { name: "Nowy wydatek" });
-  await expect(expenseForm.getByLabel("Kwota w PLN")).toBeFocused();
   await expenseForm.getByRole("button", { name: "Zapisz wydatek" }).focus();
   await page.keyboard.press("Tab");
   await expect(page.locator("main :focus:not(dialog *)")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(expenseDialog).toBeHidden();
   await expect(addExpense).toBeFocused();
-  await addExpense.click();
+  await openExpenseSheet(addExpense);
   const source = expenseForm.getByLabel("Źródło płatności");
   await source.selectOption("pool");
   await expect(source).toHaveAccessibleDescription(`Dostępne we wspólnej puli: ${formatAmount(0n)}`);

@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { mailLink } from "./mailpit";
+import { openExpenseSheet } from "./expense-sheet";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
 const verificationSubject = "Life OS — potwierdź adres e-mail";
@@ -106,8 +107,7 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
     await expect(pantry.getByRole("status")).toHaveText("Dodano do zapasów.");
 
     await page.goto(`/?dom=${householdId}`);
-    await page.getByRole("main").getByText("Dodaj wydatek", { exact: true }).click();
-    const expense = page.getByRole("form", { name: "Dodaj wydatek" });
+    const expense = await openExpenseSheet(page.getByRole("main").getByText("Dodaj wydatek", { exact: true }));
     await expense.getByLabel("Kwota w PLN").fill("184,50");
     await expense.getByLabel("Opis wydatku").fill("Zakupy w piekarni");
     await expense.getByLabel("Kategoria").selectOption("food");
