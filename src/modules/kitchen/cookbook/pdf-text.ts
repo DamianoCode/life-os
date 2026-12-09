@@ -22,8 +22,15 @@ export type PdfText = {
   pages: PdfPageText[];
   /** From the document's metadata, when it looks like a title. */
   title?: string;
-  /** Most pages have no text layer: a scan, which the import does not read (no OCR). */
+  /** Practically no text layer (`isTextless`): a scan, which the import does not read (no OCR). */
   textless: boolean;
+  /** Pages without text (photos, blank pages); the import skips them. */
+  pagesWithoutText: number;
+  /**
+   * Whether `printedPage` is known for the pages: `false` when the PDF has no numeric page labels,
+   * and the page to save is then the page of the file ("s. 12 pliku"), not the book's own number.
+   */
+  printedPageNumbers: boolean;
 };
 
 export type PdfTextErrorCode = "invalid" | "encrypted";
@@ -43,8 +50,10 @@ export class PdfTextError extends Error {
   }
 }
 
-/** A page with fewer visible characters than this is treated as having no text (a photo, a blank page, a lone page number). */
-export const pdfTextMinCharsPerPage = 20;
+/** A page with fewer letters than this has no text (a photo with a page number, a blank page). */
+export const pdfTextMinLettersPerPage = 3;
+/** A file with fewer letters than this in all its pages is a scan. */
+export const pdfTextMinLetters = 40;
 
 /** Control and format characters except line breaks, and lone surrogates; Postgres and JSON reject some of them. */
 export function cleanPdfText(text: string): string {
@@ -58,38 +67,146 @@ export function cleanPdfText(text: string): string {
     .trim();
 }
 
-type TextPiece = { str: string; hasEOL: boolean; transform: number[]; height: number };
+type TextPiece = { str: string; hasEOL: boolean; transform: number[]; height: number; width?: number };
+type Placed = { text: string; x: number; end: number; y: number; height: number };
+type Segment = { text: string; x: number; end: number };
+type Line = { y: number; height: number; segments: Segment[] };
 
 const isTextPiece = (item: unknown): item is TextPiece =>
   typeof item === "object" && item !== null && "str" in item && typeof item.str === "string";
 
-/**
- * Joins PDF.js text items into lines. PDF.js marks most line ends (`hasEOL`); a jump in the
- * baseline without the mark also starts a new line.
- */
-export function joinTextItems(items: readonly unknown[]): string {
+/** Text in content-stream order, for items without a position. */
+function streamOrder(items: readonly TextPiece[]): string {
   let text = "";
   let lastY: number | null = null;
   for (const item of items) {
-    if (!isTextPiece(item)) continue;
     const y = item.transform?.[5];
     const height = Math.max(Math.abs(item.height) || 0, 1);
-    if (lastY !== null && typeof y === "number" && Math.abs(y - lastY) > height / 2 && item.str && !text.endsWith("\n")) {
-      text += "\n";
-    }
+    if (lastY !== null && typeof y === "number" && Math.abs(y - lastY) > height / 2 && item.str && !text.endsWith("\n")) text += "\n";
     text += item.str;
     if (item.hasEOL) text += "\n";
     if (typeof y === "number" && item.str) lastY = y;
   }
-  return cleanPdfText(text);
+  return text;
 }
 
-const visibleLength = (text: string) => text.replace(/\s/g, "").length;
+function place(item: TextPiece): Placed | null {
+  const [x, y] = [item.transform?.[4], item.transform?.[5]];
+  if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const height = Math.max(Math.abs(item.height) || 0, 1);
+  const width = typeof item.width === "number" && item.width > 0 ? item.width : item.str.length * height * 0.5;
+  return { text: item.str, x, end: x + width, y, height };
+}
 
-/** Whether most pages have no text: a scan. A PDF without pages counts as one too (nothing to read). */
+/** Items on one baseline, left to right, cut into segments at gaps wider than two letter heights. */
+function toLines(placed: Placed[]): Line[] {
+  const sorted = [...placed].sort((a, b) => b.y - a.y || a.x - b.x);
+  const rows: Placed[][] = [];
+  for (const item of sorted) {
+    const row = rows[rows.length - 1];
+    if (row && Math.abs(row[0].y - item.y) <= Math.max(row[0].height, item.height) / 2) row.push(item);
+    else rows.push([item]);
+  }
+  return rows.map((row) => {
+    row.sort((a, b) => a.x - b.x);
+    const height = Math.max(...row.map((item) => item.height));
+    const segments: Segment[] = [];
+    for (const item of row) {
+      const last = segments[segments.length - 1];
+      const gap = last ? item.x - last.end : Infinity;
+      if (!last || gap > 2 * height) {
+        segments.push({ text: item.text, x: item.x, end: item.end });
+        continue;
+      }
+      const space = gap > 0.15 * height && !/\s$/.test(last.text) && !/^\s/.test(item.text);
+      last.text += (space ? " " : "") + item.text;
+      last.end = Math.max(last.end, item.end);
+    }
+    return { y: row[0].y, height, segments: segments.filter(({ text }) => text.trim()) };
+  }).filter(({ segments }) => segments.length > 0);
+}
+
+/**
+ * The gutter between two columns: an x that falls into the gap between segments on at least three
+ * lines and is crossed by no more lines (full-width headings) than it separates. `null` for one column.
+ */
+function findGutter(lines: readonly Line[]): number | null {
+  let best: { x: number; support: number } | null = null;
+  const gaps = lines.flatMap(({ segments }) => segments.slice(1).map((segment, index) => (segments[index].end + segment.x) / 2));
+  for (const x of gaps) {
+    let support = 0;
+    let crossing = 0;
+    for (const { segments } of lines) {
+      if (segments.some((segment) => segment.x < x && segment.end > x)) crossing += 1;
+      else if (segments.some((segment) => segment.end <= x) && segments.some((segment) => segment.x >= x)) support += 1;
+    }
+    if (support >= 3 && crossing <= support && (!best || support > best.support)) best = { x, support };
+  }
+  return best?.x ?? null;
+}
+
+const lineText = (segments: readonly Segment[]) => segments.map(({ text }) => text.trim()).join(" ");
+
+/** Lines with an empty line before a paragraph (a gap of more than ~1.8 line heights). */
+function joinLines(lines: readonly Line[]): string {
+  return lines.map((line, index) => {
+    const previous = lines[index - 1];
+    const paragraph = previous && previous.y - line.y > 1.8 * Math.max(previous.height, line.height);
+    return `${paragraph ? "\n" : ""}${lineText(line.segments)}`;
+  }).join("\n");
+}
+
+/**
+ * Joins PDF.js text items into lines by position, not by the order of the content stream: items on
+ * one baseline make a line, read left to right. A page in two columns (a gap that runs down the
+ * page) is read column by column, the left one first; a line across the gutter (a heading) ends
+ * the columns above it. Items without a position fall back to stream order.
+ */
+export function joinTextItems(items: readonly unknown[]): string {
+  const pieces = items.filter(isTextPiece);
+  const placed = pieces.filter(({ str }) => str.trim()).map(place);
+  if (placed.some((item) => item === null)) return cleanPdfText(streamOrder(pieces));
+  const lines = toLines(placed as Placed[]);
+  const gutter = findGutter(lines);
+  if (gutter === null) return cleanPdfText(joinLines(lines));
+
+  const blocks: string[] = [];
+  let left: Line[] = [];
+  let right: Line[] = [];
+  const flush = () => {
+    for (const column of [left, right]) if (column.length > 0) blocks.push(joinLines(column));
+    left = [];
+    right = [];
+  };
+  for (const line of lines) {
+    if (line.segments.some(({ x, end }) => x < gutter && end > gutter)) {
+      flush();
+      blocks.push(lineText(line.segments));
+      continue;
+    }
+    const leftSide = line.segments.filter(({ end }) => end <= gutter);
+    const rightSide = line.segments.filter(({ x }) => x >= gutter);
+    if (leftSide.length > 0) left.push({ ...line, segments: leftSide });
+    if (rightSide.length > 0) right.push({ ...line, segments: rightSide });
+  }
+  flush();
+  return cleanPdfText(blocks.join("\n\n"));
+}
+
+/** Letters on a page; a page with fewer than `pdfTextMinLettersPerPage` (a photo, a lone page number) has no text. */
+const letterCount = (text: string) => text.match(/\p{L}/gu)?.length ?? 0;
+export const pageHasText = (text: string) => letterCount(text) >= pdfTextMinLettersPerPage;
+
+/**
+ * A scan: there is practically no text, i.e. more than 90% of the pages have none, or the whole
+ * file has fewer than `pdfTextMinLetters` letters. An illustrated book with many photo pages is
+ * not a scan: its pages with text are read and the rest are counted in `pagesWithoutText`.
+ */
 export function isTextless(pages: readonly Pick<PdfPageText, "text">[]): boolean {
-  const empty = pages.filter(({ text }) => visibleLength(text) < pdfTextMinCharsPerPage).length;
-  return pages.length === 0 || empty * 2 > pages.length;
+  if (pages.length === 0) return true;
+  const empty = pages.filter(({ text }) => !pageHasText(text)).length;
+  const letters = pages.reduce((sum, { text }) => sum + letterCount(text), 0);
+  return empty > 0.9 * pages.length || letters < pdfTextMinLetters;
 }
 
 /** The metadata title, unless it is empty or the name of a file the PDF was made from. */
@@ -120,6 +237,7 @@ export type PdfTextOptions = {
  * Throws `PdfTextError` for a file that is not a PDF or needs a password.
  */
 export async function extractPdfTextWith(pdfjs: PdfjsModule, bytes: Uint8Array, options: PdfTextOptions = {}): Promise<PdfText> {
+  options.signal?.throwIfAborted();
   const task = pdfjs.getDocument({
     data: new Uint8Array(bytes),
     // Text only: no font loading, no console noise. (PDF.js 6 no longer evaluates code from fonts.)
@@ -151,9 +269,17 @@ export async function extractPdfTextWith(pdfjs: PdfjsModule, bytes: Uint8Array, 
       pdfPage.cleanup();
       options.onPage?.(page - first + 1, last - first + 1);
     }
+    // Cancelled during the last page: the caller asked for no result.
+    options.signal?.throwIfAborted();
     const info = metadata?.info as Record<string, unknown> | undefined;
     const title = bookTitleFromMetadata(info?.Title) ?? bookTitleFromMetadata(metadata?.metadata?.get("dc:title"));
-    return { pages, ...(title ? { title } : {}), textless: isTextless(pages) };
+    return {
+      pages,
+      ...(title ? { title } : {}),
+      textless: isTextless(pages),
+      pagesWithoutText: pages.filter(({ text }) => !pageHasText(text)).length,
+      printedPageNumbers: pages.some(({ printedPage }) => printedPage !== null),
+    };
   } finally {
     options.signal?.removeEventListener("abort", abort);
     await task.destroy();

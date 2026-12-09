@@ -6,24 +6,27 @@ import type { AiProviderName } from "../../ai/provider";
  *
  * Output binds, not context: the model copies every ingredient line and step back, so a fragment's
  * answer is about as long as its text plus the JSON around it. Polish text is roughly 3 characters per
- * token (an estimate; `pnpm run cookbook:try` prints the real count). A chunk has up to 10 000 characters of new pages plus the one page it repeats from the
- * previous chunk: typically 12–13 000 characters (~4500 tokens in, at most ~6000 out), at worst
- * 20 000 (~7000 in, ~9000 out). Both fit the output limits below, and the input fits even small
- * local models (16k context).
+ * token (an estimate; `pnpm run cookbook:try` prints the real count). A fragment has up to 12 000
+ * characters of new pages plus up to 1500 characters repeated from the end of the page before:
+ * at most 13 500 characters, ~4500 tokens in and at most ~6000 out. That fits the output limits
+ * below, and the input fits even small local models (16k context).
  */
-export const cookbookChunkMaxChars = 10_000;
-/** A chunk ends after this many pages even when they are short (photos, one recipe per page). */
+export const cookbookChunkMaxChars = 12_000;
+/** A chunk ends after this many new pages even when they are short (photos, one recipe per page). */
 export const cookbookChunkMaxPages = 6;
 /**
- * The longest fragment the server accepts: a full chunk plus one overlap page of up to the same size
- * (see `chunkCookbookPages`). Longer pages are cut to `cookbookChunkMaxChars` by the chunker.
+ * The overlap: the end of the previous page (up to this many characters, from a line start) is
+ * repeated at the start of the next fragment, so a recipe that starts near the bottom of a page
+ * and goes on over the page break is read whole from one fragment.
  */
-export const cookbookFragmentMaxChars = 2 * cookbookChunkMaxChars;
-/** The repeated page counts towards `cookbookChunkMaxPages`. */
-export const cookbookFragmentMaxPages = cookbookChunkMaxPages;
+export const cookbookOverlapMaxChars = 1_500;
+/** The longest fragment the server accepts: a full chunk plus its overlap. Longer pages are cut by the chunker. */
+export const cookbookFragmentMaxChars = cookbookChunkMaxChars + cookbookOverlapMaxChars;
+/** New pages plus the page the overlap comes from. */
+export const cookbookFragmentMaxPages = cookbookChunkMaxPages + 1;
 /**
- * The whole JSON body. A maximal fragment is 20 000 characters: at most 80 KB in UTF-8 (4 bytes for
- * astral characters) or 120 KB if every character were an escaped control code (`\u0001`, 6 bytes).
+ * The whole JSON body. A maximal fragment is 13 500 characters: at most 54 KB in UTF-8 (4 bytes for
+ * astral characters) or 81 KB if every character were an escaped control code (`\u0001`, 6 bytes).
  */
 export const cookbookMaxRequestBytes = 256 * 1024;
 
@@ -44,7 +47,7 @@ export const cookbookDefaultServings = 4;
 export const cookbookRequestTimeoutMs = 180_000;
 
 /**
- * Output token limit per provider: ~6000 tokens of recipes for a typical chunk, ~9000 at worst; Anthropic's limit also
+ * Output token limit per provider: at most ~6000 tokens of recipes for a full fragment; Anthropic's limit also
  * covers adaptive thinking, hence the larger margin. Both stay below the ~21 333 tokens at which
  * Anthropic's SDK asks for streaming, and the adapter passes an explicit timeout anyway, which skips
  * that check (`messages.create` computes it only when no timeout is given).

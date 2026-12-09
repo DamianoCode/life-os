@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  chunkCookbookPages, cutText, fragmentText, pageMarker, sourcePageFor, type CookbookPage,
+  chunkCookbookPages, cutText, fragmentText, pageMarker, pageTail, sourcePageFor, sourcePageInfo, splitCookbookChunk, type CookbookPage,
 } from "../../src/modules/kitchen/cookbook/chunks";
 import { dedupeCookbookRecipes, mergeCookbookRecipes, sameCookbookRecipe } from "../../src/modules/kitchen/cookbook/dedupe";
-import { cookbookChunkMaxChars, cookbookFragmentMaxChars, cookbookFragmentMaxPages } from "../../src/modules/kitchen/cookbook/limits";
+import {
+  cookbookChunkMaxChars, cookbookFragmentMaxChars, cookbookFragmentMaxPages, cookbookOverlapMaxChars,
+} from "../../src/modules/kitchen/cookbook/limits";
+import { checkFragmentPages } from "../../src/modules/kitchen/cookbook/request";
 import { normalizeCookbookFragment, type CookbookRecipeDraft } from "../../src/modules/kitchen/cookbook/normalize";
 
 const filler = (page: number, length = 1000) => `Strona ${page}. ${"Tekst wymyślonej książki. ".repeat(Math.ceil(length / 26))}`.slice(0, length);
@@ -12,21 +15,35 @@ const book = (count: number, length = 1000): CookbookPage[] =>
 const pagesOf = (chunks: ReturnType<typeof chunkCookbookPages>) => chunks.map(({ pages }) => pages.map(({ page }) => page));
 
 describe("splitting a book into fragments", () => {
-  it("overlaps every fragment with the last page of the one before", () => {
-    expect(pagesOf(chunkCookbookPages(book(10, 3000)))).toEqual([[1, 2, 3], [3, 4, 5, 6], [6, 7, 8, 9], [9, 10]]);
+  const overlapOf = (chunk: ReturnType<typeof chunkCookbookPages>[number]) => chunk.pages[0].text;
+
+  it("starts every fragment after the first with the end of the page before", () => {
+    const chunks = chunkCookbookPages(book(10, 3000));
+    expect(pagesOf(chunks)).toEqual([[1, 2, 3, 4], [4, 5, 6, 7, 8], [8, 9, 10]]);
+    // Only the end of page 4, from a word start, not the whole page again.
+    expect(overlapOf(chunks[1]).length).toBeLessThanOrEqual(cookbookOverlapMaxChars);
+    expect(book(10, 3000)[3].text.endsWith(overlapOf(chunks[1]))).toBe(true);
+    expect(overlapOf(chunks[1])).not.toMatch(/^\S*\s?$/);
   });
 
-  it("ends a fragment after the page limit, the overlap page included", () => {
-    expect(pagesOf(chunkCookbookPages(book(12, 100), { maxPages: 4 }))).toEqual([[1, 2, 3, 4], [4, 5, 6, 7], [7, 8, 9, 10], [10, 11, 12]]);
+  it("takes the overlap from a line start, and a short page whole", () => {
+    expect(pageTail("a".repeat(1000) + "\nKoniec strony.", 20)).toBe("Koniec strony.");
+    expect(pageTail("Krótka strona.", 1500)).toBe("Krótka strona.");
+    expect(pageTail(`${"słowo ".repeat(500)}🍲 koniec`, 30).length).toBeLessThanOrEqual(30);
   });
 
-  it("leaves out pages without text, also as the overlap", () => {
-    const pages = book(6, 3000).map((page) => (page.page === 3 || page.page === 4 ? { ...page, text: "  12 " } : page));
+  it("ends a fragment after the page limit, the overlap not included", () => {
+    expect(pagesOf(chunkCookbookPages(book(12, 100), { maxPages: 4 }))).toEqual([[1, 2, 3, 4], [4, 5, 6, 7, 8], [8, 9, 10, 11, 12]]);
+  });
+
+  it("leaves out pages without text, also as the overlap, but keeps a short page with words", () => {
+    const pages = book(6, 4000).map((page) => (page.page === 3 || page.page === 4 ? { ...page, text: "  12 " } : page));
     expect(pagesOf(chunkCookbookPages(pages))).toEqual([[1, 2, 5], [5, 6]]);
     expect(chunkCookbookPages([{ page: 1, text: "" }])).toEqual([]);
+    expect(pagesOf(chunkCookbookPages([{ page: 1, text: "Podawaj gorące." }]))).toEqual([[1]]);
   });
 
-  it("cuts a page longer than a fragment and sends it alone with its overlap page", () => {
+  it("cuts a page longer than a fragment and sends it alone with its overlap", () => {
     const pages = [{ page: 1, text: filler(1, 2000) }, { page: 2, text: filler(2, 25_000) }, { page: 3, text: filler(3, 2000) }];
     const chunks = chunkCookbookPages(pages);
     expect(pagesOf(chunks)).toEqual([[1], [1, 2], [2, 3]]);
@@ -35,10 +52,11 @@ describe("splitting a book into fragments", () => {
   });
 
   it("never makes a fragment the server refuses", () => {
-    for (const length of [10, 900, 4999, 5001, 9999, 10_001, 30_000]) {
+    for (const length of [10, 900, 4999, 5001, 9999, 12_001, 30_000]) {
       for (const chunk of chunkCookbookPages(book(25, length))) {
         expect(chunk.pages.length).toBeLessThanOrEqual(cookbookFragmentMaxPages);
         expect(chunk.pages.reduce((sum, { text }) => sum + text.length, 0)).toBeLessThanOrEqual(cookbookFragmentMaxChars);
+        expect(checkFragmentPages({ pages: chunk.pages })).toMatchObject({ ok: true });
       }
     }
   });
@@ -48,6 +66,37 @@ describe("splitting a book into fragments", () => {
     expect([...new Set(pagesOf(chunks).flat())]).toEqual(Array.from({ length: 40 }, (_, index) => index + 1));
   });
 
+  // The numbers in docs/rozwoj.md ("Ile porcji ma książka").
+  it.each([[1200, 50], [2300, 60], [3300, 100], [5100, 150], [6500, 300]])(
+    "makes a 300-page book of %i characters a page into %i fragments",
+    (length, count) => expect(chunkCookbookPages(book(300, length))).toHaveLength(count),
+  );
+});
+
+describe("splitting a fragment the model could not take", () => {
+  it("splits the pages in half, the second half starting with the end of the first", () => {
+    const [chunk] = chunkCookbookPages(book(4, 2000));
+    const [first, second] = splitCookbookChunk(chunk)!;
+    expect(pagesOf([first, second])).toEqual([[1, 2], [2, 3, 4]]);
+    expect(second.pages[0].text.length).toBeLessThanOrEqual(cookbookOverlapMaxChars);
+    expect(checkFragmentPages({ pages: second.pages })).toMatchObject({ ok: true });
+  });
+
+  it("splits a single page at a line break near its middle, and keeps the cut-page mark", () => {
+    const text = Array.from({ length: 80 }, (_, index) => `Linia ${index} tekstu wymyślonej książki kucharskiej.`).join("\n");
+    const [first, second] = splitCookbookChunk({ pages: [{ page: 7, text }], cutPages: [7] })!;
+    expect(first.pages[0].text.endsWith("kucharskiej.")).toBe(true);
+    expect(second.pages[0].text.startsWith("Linia")).toBe(true);
+    expect(`${first.pages[0].text}\n${second.pages[0].text}`).toBe(text);
+    expect([first.cutPages, second.cutPages]).toEqual([[7], [7]]);
+  });
+
+  it("gives up on a fragment too small to split", () => {
+    expect(splitCookbookChunk({ pages: [{ page: 1, text: "x".repeat(1999) }], cutPages: [] })).toBeNull();
+  });
+});
+
+describe("fragment text and pages", () => {
   it("writes a marker before each page", () => {
     expect(fragmentText([{ page: 3, text: "Zupa" }, { page: 4, text: "Placki" }])).toBe(`${pageMarker(3)}\nZupa\n\n${pageMarker(4)}\nPlacki`);
   });
@@ -63,6 +112,8 @@ describe("splitting a book into fragments", () => {
     expect(sourcePageFor(7, pages)).toBe(5);
     expect(sourcePageFor(8, pages)).toBe(8);
     expect(sourcePageFor(9, pages)).toBe(9);
+    expect(sourcePageInfo(7, pages)).toEqual({ page: 5, printed: true });
+    expect(sourcePageInfo(8, pages)).toEqual({ page: 8, printed: false });
   });
 });
 
@@ -106,24 +157,33 @@ describe("a recipe cut by a fragment boundary", () => {
 
   it("comes out once, whole, from the fragment that has all of it", () => {
     const pages = book(10, 2800);
-    // Fragment 1 is pages 1–3, fragment 2 starts with page 3 again: the recipe starts on 3 and ends on 4.
-    pages[2] = recipePage(3, "PRZEPIS: Zupa graniczna\n2 ziemniaki\n1 marchewka");
-    pages[3] = recipePage(4, "1 l wody\nKrok 1: gotuj.\nKoniec przepisu.\nKONIEC: Zupa graniczna");
-    expect(pagesOf(chunkCookbookPages(pages)).slice(0, 2)).toEqual([[1, 2, 3], [3, 4, 5, 6]]);
+    // Fragment 1 is pages 1–4, fragment 2 starts with the end of page 4: the recipe starts there and ends on 5.
+    pages[3] = recipePage(4, "PRZEPIS: Zupa graniczna\n2 ziemniaki\n1 marchewka");
+    pages[4] = recipePage(5, "1 l wody\nKrok 1: gotuj.\nKoniec przepisu.\nKONIEC: Zupa graniczna");
+    expect(pagesOf(chunkCookbookPages(pages)).slice(0, 2)).toEqual([[1, 2, 3, 4], [4, 5, 6, 7, 8]]);
 
     const recipes = importBook(pages);
     expect(recipes).toHaveLength(1);
-    expect(recipes[0]).toMatchObject({ title: "Zupa graniczna", page: 3, incomplete: false });
+    expect(recipes[0]).toMatchObject({ title: "Zupa graniczna", page: 4, incomplete: false });
     expect(recipes[0].ingredients.map(({ name }) => name)).toEqual(["ziemniaki", "marchewka", "wody"]);
     expect(recipes[0].warnings).not.toContain(expect.stringContaining("niepełny"));
   });
 
-  it("comes out once when it sits on the overlap page itself", () => {
+  it("comes out once when it sits at the end of the last page of a fragment", () => {
     const pages = book(10, 2800);
-    pages[5] = recipePage(6, "PRZEPIS: Placki na styku\n3 jajka\nKrok 1: smaż.\nKONIEC: Placki na styku");
+    pages[3] = recipePage(4, "PRZEPIS: Placki na styku\n3 jajka\nKrok 1: smaż.\nKONIEC: Placki na styku");
     const recipes = importBook(pages);
     expect(recipes).toHaveLength(1);
-    expect(recipes[0]).toMatchObject({ page: 6, incomplete: false });
+    expect(recipes[0]).toMatchObject({ page: 4, incomplete: false });
+  });
+
+  it("comes out once, marked incomplete, when it starts higher up than the overlap", () => {
+    const pages = book(10, 2800);
+    pages[3] = { page: 4, text: `PRZEPIS: Długi gulasz\n1 kg wołowiny\n${filler(4, 2800)}` };
+    pages[4] = recipePage(5, "KONIEC: Długi gulasz");
+    const recipes = importBook(pages);
+    expect(recipes).toHaveLength(1);
+    expect(recipes[0]).toMatchObject({ page: 4, incomplete: true });
   });
 });
 

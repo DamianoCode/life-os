@@ -11,7 +11,7 @@ import { createCookbookExtractor } from "../src/modules/kitchen/cookbook/config"
 import { mergeCookbookRecipes } from "../src/modules/kitchen/cookbook/dedupe";
 import type { CookbookRecipeDraft } from "../src/modules/kitchen/cookbook/normalize";
 import { extractPdfText } from "../src/modules/kitchen/cookbook/pdf-node";
-import { PdfTextError, pdfTextlessMessage, pdfTextMinCharsPerPage } from "../src/modules/kitchen/cookbook/pdf-text";
+import { PdfTextError, pdfTextlessMessage, pageHasText } from "../src/modules/kitchen/cookbook/pdf-text";
 import { readCookbookFragment } from "../src/modules/kitchen/cookbook/service";
 
 const usage = "Użycie: pnpm run cookbook:try <plik.pdf> [--strony 10-20]";
@@ -75,12 +75,13 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const withText = pdf.pages.filter(({ text }) => text.replace(/\s/g, "").length >= pdfTextMinCharsPerPage);
+  const withText = pdf.pages.filter(({ text }) => pageHasText(text));
   const chars = withText.reduce((sum, { text }) => sum + text.length, 0);
   console.log(`Tytuł z metadanych: ${pdf.title ?? "brak"}`);
   console.log(`Strony: ${pdf.pages.length} (z tekstem: ${withText.length}), znaki: ${chars}, czas: ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  console.log(`Strony bez tekstu (zdjęcia, puste): ${pdf.pagesWithoutText}`);
   const printed = pdf.pages.filter(({ printedPage }) => printedPage !== null).length;
-  console.log(`Numery stron z książki (etykiety PDF): ${printed > 0 ? `${printed} stron` : "brak, zapis użyje numeru strony PDF"}`);
+  console.log(`Numery stron z książki (etykiety PDF): ${pdf.printedPageNumbers ? `${printed} stron` : "brak, zapis użyje numeru strony pliku"}`);
   if (pdf.textless) {
     console.error(pdfTextlessMessage);
     process.exitCode = 1;
