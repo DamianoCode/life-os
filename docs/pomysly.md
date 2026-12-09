@@ -26,7 +26,6 @@ Import z e-booka PDF działa (opis w [kuchnia.md](kuchnia.md#import-z-książki-
 - usuwanie powtarzalnych nagłówków i stopek stron (żywej paginy) przed wysłaniem do modelu,
 - zdjęcie przepisu z książki papierowej przez tego samego dostawcę,
 - postęp przerwanego importu w IndexedDB zamiast `sessionStorage`, żeby przetrwał zamknięcie karty (dziś znika razem z nią; tekstu książki i tak nie przechowujemy),
-- zapamiętanie, czy zapisana strona to numer z książki, czy strona pliku (dziś tylko podgląd pokazuje „s. N pliku”, przepis ma samo „s. N”),
 - edycja składników i kroków w podglądzie (dziś tylko tytuł; resztę poprawia się po zapisie w „Edytuj”).
 
 ## Zapasy a jadłospis
