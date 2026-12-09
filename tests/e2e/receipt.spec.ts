@@ -64,6 +64,8 @@ async function openShoppingSuggestion(page: Page, items: string[], opener = "Dod
   await page.getByRole("heading", { name: `Kupione (${items.length})` }).click();
   await page.getByText("Wyczyść kupione", { exact: true }).click();
   await page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" }).getByRole("button", { name: "Tak, wyczyść" }).click();
+  // Done clearing: an earlier suggestion may still be on screen until the new one replaces it.
+  await expect(page.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0);
   const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
   await suggestion.getByText(opener, { exact: true }).click();
   const form = page.getByRole("form", { name: "Dodaj wydatek" });
@@ -372,31 +374,34 @@ test("każde „Wyczyść kupione” to nowa propozycja, a „Zamknij” zachowu
 test("odpowiedź odczytu po odrzuceniu propozycji niczego nie wypełnia ani nie przekierowuje", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(shoppingUrl(householdId));
-  // Holds each read until the test lets it through; `answer` says how.
-  let release: (answer: "provider" | "expired") => void = () => {};
-  let handled = Promise.resolve();
-  await page.route("**/budzet/paragon", (route) => {
-    handled = new Promise<"provider" | "expired">((resolve) => { release = resolve; }).then(async (answer) => {
+  // Holds each read until the test lets it through: with the provider's answer or an expired session.
+  type Answer = "provider" | "expired";
+  const held: ((answer: Answer) => Promise<void>)[] = [];
+  let arrived = () => {};
+  await page.route("**/budzet/paragon", (route) => new Promise<void>((done) => {
+    held.push(async (answer) => {
       const reply = answer === "provider"
         ? route.continue()
         : route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Sesja wygasła." }) });
-      // The browser has already given up on the request.
+      // The browser may have given up on the request already.
       await reply.catch(() => {});
+      done();
     });
-  });
+    arrived();
+  }));
   const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
 
-  for (const [items, answer] of [[["chleb"], "provider"], [["masło"], "expired"]] as const) {
-    const form = await openShoppingSuggestion(page, [...items]);
-    const sent = page.waitForRequest("**/budzet/paragon");
+  for (const [item, answer] of [["chleb", "provider"], ["masło", "expired"]] as const) {
+    const form = await openShoppingSuggestion(page, [item]);
+    const waiting = new Promise<void>((resolve) => { arrived = resolve; });
     await chooseReceipt(page, lastMonthReceipt);
-    await sent;
+    await waiting;
     await form.getByRole("button", { name: "Zamknij", exact: true }).click();
     await suggestion.getByRole("button", { name: "Nie teraz" }).click();
     await expect(suggestion).toHaveCount(0);
-    release(answer);
-    await handled;
-    await page.waitForTimeout(300);
+    await held.shift()!(answer);
+    // Time for a late answer to land, if anything still listened for it.
+    await page.waitForTimeout(500);
     await expect(page).toHaveURL(/\/zakupy\?/);
   }
 
