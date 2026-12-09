@@ -44,27 +44,32 @@ Widok pokazuje przepisy gospodarstwa, które da się ugotować z tego, co jest w
 
 Karta przepisu mówi:
 
-- „Masz 5 z 7 składników”, z paskiem postępu,
+- „Masz w domu 5 z 7 składników”, z paskiem. To liczba składników, które są w zapasach, a nie sprawdzenie ilości,
 - „Zużyje: mleko — jutro”, czyli produkty z zapasów po terminie albo z terminem w ciągu 7 dni, tymi samymi słowami i kolorami co w Zapasach,
-- „Brakuje: śmietana, koperek” albo „Masz wszystko, czego trzeba.”.
+- „Brakuje: śmietany, koperek” (nazwy tak, jak w przepisie) albo „Każdy składnik jest w domu.”.
 
-Z karty otworzysz przepis albo wybierzesz „Dodaj braki do listy zakupów”. To ten sam arkusz co na stronie przepisu, ale zaznaczone są w nim tylko braki.
+Z karty otworzysz przepis albo wybierzesz „Dodaj braki do listy zakupów”. Otwiera się ten sam arkusz co na stronie przepisu, ale zaznaczone są w nim tylko braki. Arkusz ma swój adres (`&braki=…`), więc „Zamknij” i wynik dodania działają także bez JavaScriptu. Bez JavaScriptu wyboru w arkuszu nie da się zmienić: dodają się zaznaczone braki.
 
 Kolejność:
 
-1. Najpierw przepisy, które zużywają produkt po terminie albo z najbliższym terminem.
+1. Najpierw przepisy, które zużywają potrzebny produkt po terminie albo z najbliższym terminem.
 2. Potem te, dla których w domu jest największa część składników.
 3. Potem te z najmniejszą liczbą braków, a przy remisie alfabetycznie.
 
-Przepis, z którego w domu nie ma niczego, się nie pojawia.
+Widok pokazuje 20 najlepszych przepisów. „Pokaż więcej” dokłada kolejne 20 (`&ile=40`).
+
+Przepis pojawia się tylko wtedy, gdy w domu jest co najmniej jeden jego potrzebny składnik.
 
 Jak aplikacja porównuje składniki z zapasami:
 
-- Liczy się nazwa zakupowa składnika (np. „dynia” zapamiętana dla „dyni”), a bez niej nazwa z przepisu. Nazwy porównuje tak samo jak lista zakupów: bez względu na wielkość liter, spacje i polskie znaki. Odmiany nie rozpoznaje: „mleka” w przepisie nie pasuje do „mleko” w zapasach, dopóki przepis nie ma zapamiętanej nazwy „mleko”.
+- Liczy się nazwa zakupowa składnika (np. „dynia” zapamiętana dla „dyni”), a bez niej nazwa z przepisu.
+- Nazwy porównuje bez względu na wielkość liter, spacje, polskie znaki i typowe odmiany: „200 g mąki” znajdzie „mąka”, „2 łyżki masła” znajdzie „masło”, „3 jajek” znajdzie „jajka”, „pół kilo ziemniaków” znajdzie „ziemniaki”. Służą do tego krótka lista nieregularnych form (np. „cukru”, „sera”, „soli”) i ucięcie jednej typowej końcówki. Słowa miary („pół kilo”, „ząbki”, „pęczek”) są pomijane. Krótkie, podobne nazwy zostają osobne: „ser” to nie „serek”, a „mąka” to nie „makaron”.
+- Nazwy wielowyrazowe muszą się zgadzać w całości: „mleko kokosowe” to nie „mleko”, a „Mąka pszenna” nie pasuje do „mąki”. Gdy nazwa nie pasuje, popraw ją w „Dodaj do listy zakupów” na stronie przepisu i zaznacz „zapamiętaj nazwę”. Zapamiętana nazwa ma pierwszeństwo.
+- Odmiana działa tylko przy porównaniu. Na kartach, w arkuszu i na liście zakupów nazwy zostają takie, jak w przepisie.
 - Produkt „jest”, gdy suma jego partii jest większa od zera. Ilości i jednostek nie porównujemy: 2 łyżki masła pasują do masła 200 g, a 500 ml mleka do 1 l. Partie wyzerowane się nie liczą.
-- Składniki „zwykle w domu” nie liczą się ani do składników, ani do braków. Gdy taki produkt jest w zapasach z bliskim terminem, karta i tak pokaże go w „Zużyje”.
+- Składniki „zwykle w domu” nie liczą się ani do składników, ani do braków. Gdy taki produkt jest w zapasach z bliskim terminem, karta pokaże go w „Zużyje”, ale nie przesuwa to przepisu wyżej i nie wystarcza, żeby przepis się pojawił.
 
-Z Zapasów prowadzi tu link „Przepisy z tym produktem” przy produktach w „Termin się kończy”. Adres ma wtedy postać `?widok=z-zapasow&produkt=mleko`, a „Pokaż wszystkie” zdejmuje filtr. Widok działa bez JavaScriptu (bez niego arkusz dodaje domyślny wybór, czyli braki).
+Z Zapasów prowadzi tu link „Przepisy z tym produktem” przy produktach w „Termin się kończy”. Adres ma wtedy postać `?widok=z-zapasow&produkt=mleko`, a „Pokaż wszystkie” zdejmuje filtr. Widok działa bez JavaScriptu.
 
 ---
 
