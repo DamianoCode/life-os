@@ -1,5 +1,5 @@
 // Stand-in for an OpenAI-compatible Chat Completions endpoint, started by playwright.config.ts.
-// The app reads receipts through it (RECEIPT_PROVIDER=openai-compatible), so e2e tests never call
+// The app reads receipts through it (AI_PROVIDER=openai-compatible), so e2e tests never call
 // a real provider. The scenario is chosen by the size of the image the browser sends: the browser
 // shrinks every photo to 2000 px on the longer side, and the other side says what to answer.
 // Anything else (no JPEG, not shrunk) gets HTTP 400, so the shrinking is checked too.

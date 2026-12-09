@@ -10,6 +10,8 @@ const receiptPort = Number(process.env.PLAYWRIGHT_RECEIPT_PORT ?? port + 1010);
 const receiptTestKey = "e2e-syntetyczny-klucz";
 // One fixed day for the whole run (workers inherit it), so receipt dates do not move at midnight.
 const receiptDay = process.env.RECEIPT_MOCK_DAY ??= new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" }).format(new Date());
+// Provider variables from before AI_* (a developer's .env may still have them, with a real key): blank in both processes.
+const legacyProviderEnv = { RECEIPT_PROVIDER: "", RECEIPT_MODEL: "", RECEIPT_API_KEY: "", RECEIPT_BASE_URL: "" };
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -25,7 +27,8 @@ export default defineConfig({
         RECEIPT_MOCK_PORT: String(receiptPort),
         RECEIPT_MOCK_DAY: receiptDay,
         RECEIPT_MOCK_EXPECTED_KEY: receiptTestKey,
-        RECEIPT_API_KEY: "",
+        AI_API_KEY: "",
+        ...legacyProviderEnv,
       },
       port: receiptPort,
       reuseExistingServer: false,
@@ -36,10 +39,11 @@ export default defineConfig({
       env: {
         PORT: String(port),
         LIFE_OS_DISABLE_RATE_LIMIT: "1",
-        RECEIPT_PROVIDER: "openai-compatible",
-        RECEIPT_BASE_URL: `http://127.0.0.1:${receiptPort}/v1`,
-        RECEIPT_MODEL: "test",
-        RECEIPT_API_KEY: receiptTestKey,
+        ...legacyProviderEnv,
+        AI_PROVIDER: "openai-compatible",
+        AI_BASE_URL: `http://127.0.0.1:${receiptPort}/v1`,
+        AI_MODEL: "test",
+        AI_API_KEY: receiptTestKey,
         // Not from a developer's .env: the default instance limit, far above what the suite reads.
         RECEIPT_DAILY_LIMIT: "200",
       },

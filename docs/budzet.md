@@ -58,7 +58,7 @@ Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawd
 - **Limit:** 10 odczytów na 10 minut i 50 na dobę na osobę oraz wspólny limit dobowy całej aplikacji (domyślnie 200). Po przekroczeniu komunikat mówi, za ile można spróbować.
 - **Plik:** JPG, PNG, WebP albo PDF (jeśli dostawca go obsługuje), do 5 MB. Przeglądarka zmniejsza zdjęcie przed wysłaniem (do 2000 px dłuższego boku), więc zwykle mieści się z zapasem.
 - **Prywatność:** plik trafia tylko do skonfigurowanego dostawcy odczytu. Aplikacja go nie przechowuje (co robi dostawca, opisuje [rozwoj.md](rozwoj.md#porównanie-dostawców)). Sam odczyt niczego nie zapisuje w budżecie.
-- **Kiedy przycisku nie ma:** gdy serwer nie ma skonfigurowanego dostawcy (zmienne `RECEIPT_*`, opis w [rozwoj.md](rozwoj.md#odczyt-paragonów)) albo przeglądarka nie uruchomiła JavaScriptu. Ręczny wpis działa wtedy jak zwykle.
+- **Kiedy przycisku nie ma:** gdy serwer nie ma skonfigurowanego dostawcy AI (zmienne `AI_*`, opis w [rozwoj.md](rozwoj.md#dostawca-ai)) albo przeglądarka nie uruchomiła JavaScriptu. Ręczny wpis działa wtedy jak zwykle.
 - **Po zakupach:** w propozycji z listy zakupów kategoria zostaje Żywność, a opis „Zakupy spożywcze”, gdy paragon nie pokazuje sprzedawcy. Inna kategoria z paragonu daje tylko uwagę do sprawdzenia.
 
 ### Co pokazuje Przegląd

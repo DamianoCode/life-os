@@ -1,12 +1,17 @@
-import type { CheckedReceiptFile } from "./limits";
+import { AiError } from "../../ai/errors";
+import type { AiProvider, AiProviderName, AiResult, AiUsage } from "../../ai/provider";
+import { receiptOutputSchema } from "./draft";
+import { receiptErrorFromAi } from "./errors";
+import { receiptRequestTimeoutMs, type CheckedReceiptFile } from "./limits";
+import { receiptSystemPrompt, receiptUserPrompt } from "./prompt";
 
-export type ReceiptUsage = { inputTokens: number | null; outputTokens: number | null };
+export type ReceiptUsage = AiUsage;
 
 /** What a provider returned: unvalidated JSON (normalised later by `normalizeReceipt`) and token usage. */
-export type ExtractionResult = { raw: unknown; usage: ReceiptUsage | null };
+export type ExtractionResult = AiResult;
 
 /**
- * One provider. Receives a file that already passed `checkReceiptFile`; never stores it.
+ * Reads one receipt. Receives a file that already passed `checkReceiptFile`; never stores it.
  * Throws `ReceiptError` with a user-safe message on any failure.
  */
 export interface ReceiptExtractor {
@@ -15,10 +20,38 @@ export interface ReceiptExtractor {
   extract(file: CheckedReceiptFile): Promise<ExtractionResult>;
 }
 
-export function base64(bytes: Uint8Array) {
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
-}
+/**
+ * Output token limit per provider. The draft is a few dozen tokens; the margin covers models that count
+ * reasoning in this limit (Chat Completions) and adaptive thinking (Anthropic).
+ */
+export const receiptMaxOutputTokens: Record<AiProviderName, number> = {
+  "openai-compatible": 2048,
+  openrouter: 2048,
+  anthropic: 4096,
+};
 
-export function dataUrl(file: CheckedReceiptFile) {
-  return `data:${file.mediaType};base64,${base64(file.bytes)}`;
+/** Receipt reading on top of the shared AI provider: the receipt prompt, schema and limits. */
+export function receiptExtractor(ai: AiProvider, options: { timeoutMs?: number } = {}): ReceiptExtractor {
+  const timeoutMs = options.timeoutMs ?? receiptRequestTimeoutMs;
+  const maxOutputTokens = receiptMaxOutputTokens[ai.provider];
+  return {
+    provider: ai.provider,
+    model: ai.model,
+    async extract(file): Promise<ExtractionResult> {
+      try {
+        return await ai.generate({
+          system: receiptSystemPrompt,
+          text: receiptUserPrompt,
+          file,
+          output: { name: "receipt_draft", schema: receiptOutputSchema },
+          timeoutMs,
+          maxOutputTokens,
+          effort: "low",
+        });
+      } catch (error) {
+        // The adapters throw only `AiError`; anything else is passed on as is (the service maps it).
+        throw error instanceof AiError ? receiptErrorFromAi(error) : error;
+      }
+    },
+  };
 }

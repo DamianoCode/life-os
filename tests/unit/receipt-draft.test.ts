@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeReceipt, parseProviderJson, parseReceiptAmount, sellerMaxLength } from "../../src/modules/budget/receipt/draft";
+import { normalizeReceipt, parseReceiptAmount, sellerMaxLength } from "../../src/modules/budget/receipt/draft";
 import { ReceiptError } from "../../src/modules/budget/receipt/errors";
 import { syntheticReceiptAnswer } from "../fixtures/receipt";
 
@@ -143,10 +143,5 @@ describe("receipt draft normalization", () => {
 
   it.each([null, "tekst", 42, ["a"]])("rejects the non-object answer %j", (raw) => {
     expect(() => normalizeReceipt(raw, now)).toThrow(ReceiptError);
-  });
-
-  it("rejects text that is not JSON", () => {
-    expect(() => parseProviderJson("Oto dane: {")).toThrow(ReceiptError);
-    expect(parseProviderJson('{"seller":null}')).toEqual({ seller: null });
   });
 });

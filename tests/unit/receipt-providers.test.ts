@@ -1,11 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAnthropicExtractor } from "../../src/modules/budget/receipt/anthropic";
-import { createReceiptExtractor, readReceiptConfig, receiptExtractionEnabled } from "../../src/modules/budget/receipt/config";
+import { createAnthropicProvider } from "../../src/modules/ai/anthropic";
+import { readAiConfig } from "../../src/modules/ai/config";
+import { createOpenAiCompatibleProvider } from "../../src/modules/ai/openai-compatible";
+import { createReceiptExtractor, receiptExtractionEnabled } from "../../src/modules/budget/receipt/config";
 import { ReceiptError } from "../../src/modules/budget/receipt/errors";
+import { receiptExtractor } from "../../src/modules/budget/receipt/extractor";
 import { createFakeExtractor } from "../fixtures/fake-extractor";
 import type { CheckedReceiptFile } from "../../src/modules/budget/receipt/limits";
-import { createOpenAiCompatibleExtractor } from "../../src/modules/budget/receipt/openai-compatible";
 import { readReceiptDraft } from "../../src/modules/budget/receipt/service";
+
+// The receipt extractor on top of each shared AI adapter; `timeoutMs` is the receipt's per-call limit.
+type WithTimeout = { timeoutMs?: number };
+const createOpenAiCompatibleExtractor = ({ timeoutMs, ...options }: Parameters<typeof createOpenAiCompatibleProvider>[0] & WithTimeout) =>
+  receiptExtractor(createOpenAiCompatibleProvider(options), { timeoutMs });
+const createAnthropicExtractor = ({ timeoutMs, ...options }: Parameters<typeof createAnthropicProvider>[0] & WithTimeout) =>
+  receiptExtractor(createAnthropicProvider(options), { timeoutMs });
 import { syntheticJpeg, syntheticPdf, syntheticReceiptAnswer } from "../fixtures/receipt";
 
 const secret = "sk-test-SECRET-123";
@@ -62,28 +71,28 @@ const chatAnswer = (content: unknown, extra: Record<string, unknown> = {}) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("receipt provider selection from env", () => {
-  it("is off without RECEIPT_PROVIDER and does not log", () => {
+  it("is off without AI_PROVIDER and does not log", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(readReceiptConfig({})).toEqual({ enabled: false, reason: null });
-    expect(receiptExtractionEnabled({ RECEIPT_PROVIDER: "  " })).toBe(false);
+    expect(readAiConfig({})).toEqual({ enabled: false, reason: null });
+    expect(receiptExtractionEnabled({ AI_PROVIDER: "  " })).toBe(false);
     expect(createReceiptExtractor({})).toBeNull();
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("requires RECEIPT_MODEL for openrouter and openai-compatible, and logs the reason without the key", () => {
+  it("requires AI_MODEL for openrouter and openai-compatible, and logs the reason without the key", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(receiptExtractionEnabled({ RECEIPT_PROVIDER: "openrouter", RECEIPT_API_KEY: secret })).toBe(false);
-    expect(readReceiptConfig({ RECEIPT_PROVIDER: "openai-compatible", RECEIPT_BASE_URL: "http://localhost:11434/v1" }).enabled).toBe(false);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("RECEIPT_MODEL"));
+    expect(receiptExtractionEnabled({ AI_PROVIDER: "openrouter", AI_API_KEY: secret })).toBe(false);
+    expect(readAiConfig({ AI_PROVIDER: "openai-compatible", AI_BASE_URL: "http://localhost:11434/v1" }).enabled).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("AI_MODEL"));
     expect(warn.mock.calls.flat().join(" ")).not.toContain(secret);
   });
 
   it("rejects unknown providers, a missing key and a bad base URL", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(readReceiptConfig({ RECEIPT_PROVIDER: "fake", RECEIPT_MODEL: "x" }).enabled).toBe(false);
-    expect(readReceiptConfig({ RECEIPT_PROVIDER: "openrouter", RECEIPT_MODEL: "x" }).enabled).toBe(false);
-    expect(readReceiptConfig({ RECEIPT_PROVIDER: "anthropic" }).enabled).toBe(false);
-    expect(readReceiptConfig({ RECEIPT_PROVIDER: "openai-compatible", RECEIPT_MODEL: "m", RECEIPT_BASE_URL: "file:///etc" }).enabled).toBe(false);
+    expect(readAiConfig({ AI_PROVIDER: "fake", AI_MODEL: "x" }).enabled).toBe(false);
+    expect(readAiConfig({ AI_PROVIDER: "openrouter", AI_MODEL: "x" }).enabled).toBe(false);
+    expect(readAiConfig({ AI_PROVIDER: "anthropic" }).enabled).toBe(false);
+    expect(readAiConfig({ AI_PROVIDER: "openai-compatible", AI_MODEL: "m", AI_BASE_URL: "file:///etc" }).enabled).toBe(false);
   });
 
   it.each([
@@ -92,21 +101,21 @@ describe("receipt provider selection from env", () => {
     "https://example.test/v1#x",
     "https://user:pass@example.test/v1",
     "https://user@example.test/v1",
-  ])("rejects RECEIPT_BASE_URL %j with query, fragment or credentials", (url) => {
+  ])("rejects AI_BASE_URL %j with query, fragment or credentials", (url) => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const config = readReceiptConfig({ RECEIPT_PROVIDER: "openai-compatible", RECEIPT_MODEL: "m", RECEIPT_BASE_URL: url });
-    expect(config).toMatchObject({ enabled: false, reason: expect.stringContaining("RECEIPT_BASE_URL") });
+    const config = readAiConfig({ AI_PROVIDER: "openai-compatible", AI_MODEL: "m", AI_BASE_URL: url });
+    expect(config).toMatchObject({ enabled: false, reason: expect.stringContaining("AI_BASE_URL") });
     expect(JSON.stringify(config)).not.toContain("pass");
   });
 
   it("configures each provider", () => {
-    expect(readReceiptConfig({ RECEIPT_PROVIDER: "anthropic", RECEIPT_API_KEY: secret })).toMatchObject({
+    expect(readAiConfig({ AI_PROVIDER: "anthropic", AI_API_KEY: secret })).toMatchObject({
       enabled: true, provider: "anthropic", model: "claude-haiku-5-5",
     });
-    expect(readReceiptConfig({ RECEIPT_PROVIDER: "openrouter", RECEIPT_API_KEY: secret, RECEIPT_MODEL: "vendor/model", RECEIPT_BASE_URL: "http://ignored" }))
+    expect(readAiConfig({ AI_PROVIDER: "openrouter", AI_API_KEY: secret, AI_MODEL: "vendor/model", AI_BASE_URL: "http://ignored" }))
       .toMatchObject({ enabled: true, provider: "openrouter", model: "vendor/model", baseUrl: "https://openrouter.ai/api/v1" });
-    const local = { RECEIPT_PROVIDER: "openai-compatible", RECEIPT_MODEL: "qwen", RECEIPT_BASE_URL: "http://localhost:11434/v1" };
-    expect(readReceiptConfig(local)).toMatchObject({ enabled: true, apiKey: undefined });
+    const local = { AI_PROVIDER: "openai-compatible", AI_MODEL: "qwen", AI_BASE_URL: "http://localhost:11434/v1" };
+    expect(readAiConfig(local)).toMatchObject({ enabled: true, apiKey: undefined });
     expect(createReceiptExtractor(local)).toMatchObject({ provider: "openai-compatible", model: "qwen" });
   });
 });
@@ -302,6 +311,23 @@ describe("Anthropic adapter (real SDK, stubbed fetch)", () => {
     const { stub, extractor } = extractorWith(stalledBody(200), 50);
     expect((await receiptError(extractor.extract(jpeg))).code).toBe("timeout");
     expect(stub.calls).toHaveLength(1);
+  });
+});
+
+describe("receipt output limits", () => {
+  it("asks Chat Completions for at most 2048 and Anthropic for at most 4096 output tokens", async () => {
+    const chat = stubFetch(() => chatAnswer(syntheticReceiptAnswer));
+    await createOpenAiCompatibleExtractor({ baseUrl: "https://example.test/v1", model: "m", fetch: chat.fetch }).extract(jpeg);
+    await createOpenAiCompatibleExtractor({ baseUrl: "https://openrouter.ai/api/v1", model: "m", apiKey: secret, openRouter: true, fetch: chat.fetch }).extract(jpeg);
+    expect(chat.calls.map((call) => call.body.max_tokens)).toEqual([2048, 2048]);
+
+    const claude = stubFetch(() => json({
+      id: "msg_test", type: "message", role: "assistant", model: "claude-haiku-5-5",
+      content: [{ type: "text", text: JSON.stringify(syntheticReceiptAnswer) }],
+      stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
+    }));
+    await createAnthropicExtractor({ apiKey: secret, fetch: claude.fetch }).extract(jpeg);
+    expect(claude.calls[0].body.max_tokens).toBe(4096);
   });
 });
 

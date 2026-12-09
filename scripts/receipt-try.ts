@@ -1,9 +1,10 @@
 // Ręczna próba odczytu paragonu: pnpm run receipt:try <plik>
-// Czyta RECEIPT_* z .env i wywołuje skonfigurowanego dostawcę (płatne zapytanie). Nie działa w CI.
+// Czyta AI_* z .env i wywołuje skonfigurowanego dostawcę (płatne zapytanie). Nie działa w CI.
 import "dotenv/config";
 import { open } from "node:fs/promises";
 import { inputAmount } from "../src/modules/budget/plan";
-import { readReceiptConfig, createReceiptExtractor } from "../src/modules/budget/receipt/config";
+import { readAiConfig } from "../src/modules/ai/config";
+import { createReceiptExtractor } from "../src/modules/budget/receipt/config";
 import { receiptMaxBytes, sniffReceiptMediaType } from "../src/modules/budget/receipt/limits";
 import { readReceiptDraft } from "../src/modules/budget/receipt/service";
 
@@ -14,9 +15,9 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const config = readReceiptConfig();
+  const config = readAiConfig();
   if (!config.enabled) {
-    console.error(`Odczyt paragonów jest wyłączony. ${config.reason ?? "Ustaw RECEIPT_PROVIDER w .env (docs/rozwoj.md)."}`);
+    console.error(`Odczyt paragonów jest wyłączony. ${config.reason ?? "Ustaw AI_PROVIDER w .env (docs/rozwoj.md)."}`);
     process.exitCode = 1;
     return;
   }
