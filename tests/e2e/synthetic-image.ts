@@ -25,3 +25,20 @@ export function syntheticPng(width: number, height: number) {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
+
+/**
+ * Puts an EXIF block with only the orientation tag right after the JPEG's start marker.
+ * Orientation 6: the camera stored the picture sideways; viewers turn it 90° clockwise.
+ */
+export function withExifOrientation(jpeg: Buffer, orientation: number) {
+  const exif = Buffer.from([
+    ...Buffer.from("Exif\0\0", "binary"),
+    0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08, // big-endian TIFF header, first IFD at 8
+    0x00, 0x01, // one entry
+    0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation, 0x00, 0x00, // Orientation, SHORT, 1
+    0x00, 0x00, 0x00, 0x00, // no next IFD
+  ]);
+  const length = Buffer.alloc(2);
+  length.writeUInt16BE(exif.length + 2);
+  return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1]), length, exif, jpeg.subarray(2)]);
+}
