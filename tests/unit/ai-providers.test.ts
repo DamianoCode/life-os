@@ -169,6 +169,13 @@ describe("Anthropic adapter, generic calls", () => {
     expect(stub.calls[0].body.max_tokens).toBe(8000);
   });
 
+  it("sends a large output limit without the SDK's streaming guard, since each call sets its timeout", async () => {
+    const stub = stubFetch(anthropicAnswer);
+    await createAnthropicProvider({ apiKey: secret, fetch: stub.fetch }).generate({ ...textRequest, maxOutputTokens: 32_000 });
+    expect(stub.calls).toHaveLength(1);
+    expect(stub.calls[0].body.max_tokens).toBe(32_000);
+  });
+
   it("uses each call's own timeout, without retries", async () => {
     const stub = stubFetch(hangUntilAborted);
     const provider = createAnthropicProvider({ apiKey: secret, fetch: stub.fetch });
