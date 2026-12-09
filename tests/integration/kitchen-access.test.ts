@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
 import { KitchenAccessError } from "../../src/modules/kitchen/access";
-import { createRecipe, deleteRecipe, getRecipe, listRecipes, updateRecipe } from "../../src/modules/kitchen/recipes";
+import { createRecipe, deleteRecipe, getRecipe, listRecipes, listRecipesWithIngredients, updateRecipe } from "../../src/modules/kitchen/recipes";
 import {
   addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, listShoppingItems,
   setShoppingItemChecked, updateShoppingItem,
@@ -107,6 +107,27 @@ describe("household kitchen access and shopping list", () => {
     await expect(listRecipes(member.id, home, "po zmianie")).resolves.toMatchObject([{ id, ingredientCount: 0 }]);
     await deleteRecipe(member.id, id);
     await expect(getRecipe(owner.id, id)).rejects.toBeInstanceOf(KitchenAccessError);
+  });
+
+  it("lists the household's recipes with their ingredients in one query, never another household's", async () => {
+    const id = await createRecipe(member.id, home, { ...soup, title: "Aaa zupa z zapasów" });
+    const empty = await createRecipe(owner.id, home, { ...soup, title: "Aab bez składników", ingredients: [] });
+    const foreign = await createRecipe(stranger.id, otherHome, { ...soup, title: "Aaa cudza zupa" });
+    try {
+      const listed = await listRecipesWithIngredients(owner.id, home);
+      expect(listed.map(({ id: listedId }) => listedId)).not.toContain(foreign);
+      expect(listed.slice(0, 2)).toMatchObject([
+        { id, title: "Aaa zupa z zapasów", servings: 4, ingredients: [
+          { position: 0, name: "Śmietanka", shoppingName: null, usuallyAtHome: false },
+          { position: 1, name: "Sól", usuallyAtHome: true },
+        ] },
+        { id: empty, ingredients: [] },
+      ]);
+      expect(listed).toContainEqual(expect.objectContaining({ id: privateRecipeId }));
+      await expect(listRecipesWithIngredients(stranger.id, otherHome)).resolves.toMatchObject([{ id: foreign }]);
+    } finally {
+      await Promise.all([deleteRecipe(owner.id, id), deleteRecipe(owner.id, empty), deleteRecipe(stranger.id, foreign)]);
+    }
   });
 
   it("deletes recipe ingredients and leaves the linked shopping row with a null recipe id", async () => {
@@ -256,6 +277,7 @@ describe("household kitchen access and shopping list", () => {
   async function expectDenied(userId: string) {
     const item = { name: "Sól", quantity: null, unit: null, aisle: "inne" } as const;
     await expect(listRecipes(userId, home)).rejects.toBeInstanceOf(KitchenAccessError);
+    await expect(listRecipesWithIngredients(userId, home)).rejects.toBeInstanceOf(KitchenAccessError);
     await expect(getRecipe(userId, privateRecipeId)).rejects.toBeInstanceOf(KitchenAccessError);
     await expect(createRecipe(userId, home, soup)).rejects.toBeInstanceOf(KitchenAccessError);
     await expect(updateRecipe(userId, privateRecipeId, soup)).rejects.toBeInstanceOf(KitchenAccessError);

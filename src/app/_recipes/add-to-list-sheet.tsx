@@ -22,9 +22,10 @@ export type ListIngredient = {
 
 type Row = { include: boolean; name: string; remember: boolean; rememberTouched: boolean };
 
-function initialRows(ingredients: readonly ListIngredient[]): Record<string, Row> {
+/** Ticked rows: `selectedIds` when given, otherwise everything not usually at home. */
+function initialRows(ingredients: readonly ListIngredient[], selectedIds?: readonly string[]): Record<string, Row> {
   return Object.fromEntries(ingredients.map((item) => [item.id, {
-    include: !item.usuallyAtHome,
+    include: selectedIds ? selectedIds.includes(item.id) : !item.usuallyAtHome,
     name: item.shoppingName ?? item.name,
     remember: false,
     rememberTouched: false,
@@ -39,17 +40,21 @@ const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "poz
  * "zapamiętaj nazwę", so the next time this recipe goes to the list it is already right.
  * The same drawer / bottom sheet as "Dodaj zadanie"; without JavaScript it adds the default selection.
  */
-export function AddToListSheet({ recipeId, householdId, servings, ingredients }: {
+export function AddToListSheet({ recipeId, householdId, servings, ingredients, selectedIds, label = "Dodaj do listy zakupów" }: {
   recipeId: string;
   householdId: string;
   /** The recipe's own serving count, which the quantities are written for. */
   servings: number;
   ingredients: readonly ListIngredient[];
+  /** Ingredients ticked when the sheet opens (e.g. only what the pantry lacks); by default all not usually at home. */
+  selectedIds?: readonly string[];
+  /** The button's text. */
+  label?: string;
 }) {
   const [state, action, pending] = useActionState(addRecipeToListAction, {});
   const [shownServings] = useShownServings(servings);
   const [listServings, setListServings] = useState(shownServings);
-  const [rows, setRows] = useState(() => initialRows(ingredients));
+  const [rows, setRows] = useState(() => initialRows(ingredients, selectedIds));
   // A message belongs to the visit that produced it; reopening the sheet starts clean.
   const [seenState, setSeenState] = useState<FormState | null>(null);
   const sheetRef = useRef<HTMLDetailsElement>(null);
@@ -84,14 +89,14 @@ export function AddToListSheet({ recipeId, householdId, servings, ingredients }:
         // (later, asynchronous) toggle event, so nothing typed right after opening is thrown away.
         if (sheetRef.current?.open) return;
         setListServings(shownServings);
-        setRows(initialRows(ingredients));
+        setRows(initialRows(ingredients, selectedIds));
         setSeenState(state);
       }}>
         <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none"
           stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M4.5 9h15l-1.3 9.2a1.5 1.5 0 0 1-1.5 1.3H7.3a1.5 1.5 0 0 1-1.5-1.3zM8.5 9V7.5a3.5 3.5 0 0 1 7 0V9M12 12.5v4M10 14.5h4" />
         </svg>
-        Dodaj do listy zakupów
+        {label}
       </summary>
       <div className="sheet-backdrop" aria-hidden="true" onClick={close} />
       <form className="form-panel field-stack list-sheet-form" action={action} aria-label="Dodaj do listy zakupów">

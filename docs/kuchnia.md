@@ -36,6 +36,36 @@ Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Edyt
 3. Składniki „zwykle w domu” są odznaczone. Zaznacz to, czego potrzebujesz.
 4. Nazwę na liście możesz zmienić, np. „dyni” na „dynia”. Zmiana zaznacza „zapamiętaj nazwę” i przy następnym razie przepis od razu podpowie tę nazwę. Sam przepis się nie zmienia.
 
+### Co ugotować z tego, co mam
+
+Adres: `/przepisy?widok=z-zapasow` (przełącznik „Wszystkie” / „Z tego, co mam” obok nagłówka).
+
+Widok pokazuje przepisy gospodarstwa, które da się ugotować z tego, co jest w [Zapasach](zakupy-i-zapasy.md#zapasy). Bez AI i bez kluczy.
+
+Karta przepisu mówi:
+
+- „Masz 5 z 7 składników”, z paskiem postępu,
+- „Zużyje: mleko — jutro”, czyli produkty z zapasów po terminie albo z terminem w ciągu 7 dni, tymi samymi słowami i kolorami co w Zapasach,
+- „Brakuje: śmietana, koperek” albo „Masz wszystko, czego trzeba.”.
+
+Z karty otworzysz przepis albo wybierzesz „Dodaj braki do listy zakupów”. To ten sam arkusz co na stronie przepisu, ale zaznaczone są w nim tylko braki.
+
+Kolejność:
+
+1. Najpierw przepisy, które zużywają produkt po terminie albo z najbliższym terminem.
+2. Potem te, dla których w domu jest największa część składników.
+3. Potem te z najmniejszą liczbą braków, a przy remisie alfabetycznie.
+
+Przepis, z którego w domu nie ma niczego, się nie pojawia.
+
+Jak aplikacja porównuje składniki z zapasami:
+
+- Liczy się nazwa zakupowa składnika (np. „dynia” zapamiętana dla „dyni”), a bez niej nazwa z przepisu. Nazwy porównuje tak samo jak lista zakupów: bez względu na wielkość liter, spacje i polskie znaki. Odmiany nie rozpoznaje: „mleka” w przepisie nie pasuje do „mleko” w zapasach, dopóki przepis nie ma zapamiętanej nazwy „mleko”.
+- Produkt „jest”, gdy suma jego partii jest większa od zera. Ilości i jednostek nie porównujemy: 2 łyżki masła pasują do masła 200 g, a 500 ml mleka do 1 l. Partie wyzerowane się nie liczą.
+- Składniki „zwykle w domu” nie liczą się ani do składników, ani do braków. Gdy taki produkt jest w zapasach z bliskim terminem, karta i tak pokaże go w „Zużyje”.
+
+Z Zapasów prowadzi tu link „Przepisy z tym produktem” przy produktach w „Termin się kończy”. Adres ma wtedy postać `?widok=z-zapasow&produkt=mleko`, a „Pokaż wszystkie” zdejmuje filtr. Widok działa bez JavaScriptu (bez niego arkusz dodaje domyślny wybór, czyli braki).
+
 ---
 
 ## Jadłospis

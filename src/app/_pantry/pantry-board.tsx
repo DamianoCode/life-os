@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { startTransition, useMemo, useOptimistic, useState } from "react";
 import { itemKey } from "@/modules/kitchen/merge";
 import { adjustPantryAction } from "@/modules/pantry/actions";
@@ -33,6 +34,10 @@ function adjustRows(rows: PantryBatchData[], { key, direction }: Adjustment): Pa
   return rows.map((row) => row.id !== target.id ? row
     : { ...row, quantity: target.quantity, expiresOn: row.quantity === 0 ? null : row.expiresOn });
 }
+
+/** "Co ugotować z tego, co mam", narrowed to recipes that use this product. */
+const recipesWithHref = (householdId: string, name: string) =>
+  `/przepisy?${new URLSearchParams({ dom: householdId, widok: "z-zapasow", produkt: name })}`;
 
 function Chevron() {
   return (
@@ -114,6 +119,10 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
                   <span className="pantry-expiring-amount">{expiringAmount(product)}</span>
                   <span className="pantry-expiring-when">{expiryPhrase(product.nearestExpiry!, today)}</span>
                 </button>
+                <Link className="pantry-expiring-recipes" href={recipesWithHref(householdId, product.name)}
+                  aria-label={`Przepisy z tym produktem: ${product.name}`}>
+                  Przepisy z tym produktem
+                </Link>
               </li>
             ))}
           </ul>

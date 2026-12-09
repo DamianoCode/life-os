@@ -47,3 +47,7 @@ export function instructionSteps(instructions: string): string[] {
     .map((line) => line.trim().replace(/^(?:(?:krok\s+)?\d+[.):](?=\s)|[-–—•*·](?=\s))\s*/i, "").trim())
     .filter(Boolean);
 }
+
+/** "Masz 5 z 7 składników", "Masz 1 z 1 składnika" (after "z" the genitive: składnika, then składników). */
+export const pantryCoverageLabel = (available: number, needed: number) =>
+  `Masz ${available} z ${needed} ${needed === 1 ? "składnika" : "składników"}`;
