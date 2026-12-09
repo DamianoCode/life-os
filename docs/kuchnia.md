@@ -17,7 +17,7 @@ Adres: `/przepisy`.
 ### Jak dodać przepis
 
 1. Wybierz „Dodaj przepis”.
-2. Wpisz nazwę, porcje, czas, źródło i przygotowanie (każda linia to jeden krok).
+2. Wpisz nazwę, porcje, czas, źródło i przygotowanie (każda linia to jeden krok). Źródłem może być adres strony albo książka i numer strony.
 3. Wklej listę składników, np. „200 g mąki”, „2 łyżki oliwy”, „sól do smaku”. Aplikacja rozpozna ilość, jednostkę, nazwę i uwagi.
 4. Popraw, przesuń albo usuń wiersze i zapisz.
 
@@ -28,6 +28,8 @@ Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Edyt
 - Lista przepisów pokazuje porcje, czas i liczbę składników.
 - Składniki oznaczone „zwykle w domu” są wyciszone.
 - Link do źródła otwiera się w nowej karcie.
+- Przepis z książki pokazuje „Tytuł książki, s. N”. Książkę i stronę można poprawić w „Edytuj” (tytuł do 200 znaków, strona 1–10 000).
+- Import przepisów z e-booków PDF jest w przygotowaniu: serwer już odczytuje przepisy z tekstu książki, ekran importu dojdzie w kolejnej wersji (opis techniczny w [rozwoj.md](rozwoj.md#import-książek-kucharskich)).
 
 ### Składniki na listę zakupów
 

@@ -3,6 +3,8 @@
 // a real provider. The scenario is chosen by the size of the image the browser sends: the browser
 // shrinks every photo to 2000 px on the longer side, and the other side says what to answer.
 // Anything else (no JPEG, not shrunk) gets HTTP 400, so the shrinking is checked too.
+// Cookbook fragments (schema `cookbook_recipes`, text only) get one recipe per "PRZEPIS: <title>" line,
+// on the page of the "[[strona N]]" marker above it; a title "BŁĄD" makes the provider fail.
 // Dates come from RECEIPT_MOCK_DAY (set once by playwright.config.ts), not from the clock, so a
 // test running over midnight gets the same answers. Requests must carry the synthetic test key.
 import { createServer } from "node:http";
@@ -52,6 +54,22 @@ function images(body) {
     .filter((part) => part?.type === "image_url").map((part) => part.image_url?.url ?? "");
 }
 
+/** Recipes from a cookbook fragment, as the prompt asks: title, page of its marker, lines below it. */
+function cookbookAnswer(body) {
+  const text = (body.messages ?? []).flatMap((message) => Array.isArray(message.content) ? message.content : [])
+    .filter((part) => part?.type === "text").map((part) => part.text).join("\n");
+  const recipes = [];
+  let page = null;
+  for (const line of text.split("\n")) {
+    const marker = /^\[\[strona (\d+)\]\]$/.exec(line);
+    if (marker) page = Number(marker[1]);
+    const title = /^PRZEPIS: (.+)$/.exec(line);
+    if (title) recipes.push({ title: title[1], page, servings: null, prepMinutes: null, ingredients: [], steps: [], continuesAfterText: false });
+    else if (recipes.length > 0 && /^\d/.test(line)) recipes.at(-1).ingredients.push({ line, baseName: null });
+  }
+  return recipes.some(({ title }) => title === "BŁĄD") ? null : { recipes };
+}
+
 function send(response, status, body) {
   response.writeHead(status, { "Content-Type": "application/json" });
   response.end(JSON.stringify(body));
@@ -65,6 +83,14 @@ createServer((request, response) => {
   request.on("end", () => {
     try {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      if (body.response_format?.json_schema?.name === "cookbook_recipes") {
+        const recipes = cookbookAnswer(body);
+        if (!recipes) return send(response, 500, { error: "provider failure" });
+        return send(response, 200, {
+          choices: [{ finish_reason: "stop", message: { content: JSON.stringify(recipes) } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        });
+      }
       const [image = ""] = images(body);
       const match = /^data:image\/jpeg;base64,(.+)$/.exec(image);
       const size = match && jpegSize(Buffer.from(match[1], "base64"));

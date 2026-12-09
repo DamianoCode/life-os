@@ -278,6 +278,21 @@ describe("input longer than the model's context", () => {
     expect(`${failure.message} ${failure.detail}`).not.toContain(secret);
   });
 
+  it("maps Anthropic's HTTP 400 \"prompt is too long\" to its own error, without the message", async () => {
+    const body = { type: "error", error: { type: "invalid_request_error", message: `prompt is too long: 250000 tokens > 200000 maximum ${secret}` } };
+    const stub = stubFetch(() => json(body, 400));
+    const failure = await aiError(createAnthropicProvider({ apiKey: secret, fetch: stub.fetch }).generate(textRequest));
+    expect(failure).toMatchObject({ code: "input_too_long", detail: "HTTP 400 (prompt is too long)" });
+    expect(`${failure.message} ${failure.detail}`).not.toContain(secret);
+  });
+
+  it("keeps other Anthropic HTTP 400 answers as provider errors", async () => {
+    const body = { type: "error", error: { type: "invalid_request_error", message: "max_tokens: too large; prompt is too long elsewhere" } };
+    const stub = stubFetch(() => json(body, 400));
+    expect(await aiError(createAnthropicProvider({ apiKey: secret, fetch: stub.fetch }).generate(textRequest)))
+      .toMatchObject({ code: "provider", detail: "HTTP 400 (bad request)" });
+  });
+
   it("keeps other HTTP 400 answers as provider errors", async () => {
     const stub = stubFetch(() => json({ error: { code: "invalid_value", message: "x" } }, 400));
     expect(await aiError(createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch }).generate(textRequest)))
