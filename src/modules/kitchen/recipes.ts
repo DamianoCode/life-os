@@ -40,6 +40,31 @@ export function listRecipes(userId: string, householdId: string, search?: string
   });
 }
 
+/**
+ * Every recipe of the household with its ingredients, in one query (for matching against the pantry).
+ * Alphabetical by title; ingredients in recipe order.
+ */
+export function listRecipesWithIngredients(userId: string, householdId: string) {
+  return asKitchenUser(userId, async (tx) => {
+    await requireKitchenMembership(tx, householdId);
+    const rows = await tx.select({
+      id: recipes.id, title: recipes.title, servings: recipes.servings, prepMinutes: recipes.prepMinutes, ingredient: recipeIngredients,
+    }).from(recipes)
+      .leftJoin(recipeIngredients, eq(recipeIngredients.recipeId, recipes.id))
+      .where(eq(recipes.householdId, householdId))
+      .orderBy(asc(recipes.title), asc(recipes.id), asc(recipeIngredients.position));
+    const byId = new Map<string, { id: string; title: string; servings: number; prepMinutes: number | null; ingredients: RecipeIngredientRow[] }>();
+    for (const { ingredient, ...recipe } of rows) {
+      const entry = byId.get(recipe.id) ?? { ...recipe, ingredients: [] };
+      byId.set(recipe.id, entry);
+      if (ingredient) entry.ingredients.push(ingredient);
+    }
+    return [...byId.values()];
+  });
+}
+
+type RecipeIngredientRow = typeof recipeIngredients.$inferSelect;
+
 export function getRecipe(userId: string, recipeId: string) {
   return asKitchenUser(userId, async (tx) => {
     const rows = await tx.select({ recipe: recipes, ingredient: recipeIngredients }).from(recipes)
@@ -102,4 +127,5 @@ export function deleteRecipe(userId: string, recipeId: string): Promise<void> {
 }
 
 export type RecipeRow = Awaited<ReturnType<typeof listRecipes>>[number];
-export type RecipeDetail = Awaited<ReturnType<typeof getRecipe>>;
+export type RecipeWithIngredients = Awaited<ReturnType<typeof listRecipesWithIngredients>>[number];
+export type RecipeDetail =Awaited<ReturnType<typeof getRecipe>>;

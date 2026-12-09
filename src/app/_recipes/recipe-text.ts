@@ -47,3 +47,10 @@ export function instructionSteps(instructions: string): string[] {
     .map((line) => line.trim().replace(/^(?:(?:krok\s+)?\d+[.):](?=\s)|[-–—•*·](?=\s))\s*/i, "").trim())
     .filter(Boolean);
 }
+
+/**
+ * "Masz w domu 5 z 7 składników", "… 1 z 1 składnika" (after "z" the genitive: składnika, then składników).
+ * About presence only: amounts are not compared.
+ */
+export const pantryCoverageLabel = (available: number, needed: number) =>
+  `Masz w domu ${available} z ${needed} ${needed === 1 ? "składnika" : "składników"}`;

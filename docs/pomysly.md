@@ -20,7 +20,14 @@ Wydatek ze zdjęcia paragonu działa w „Dodaj wydatek” (Budżet, Pulpit) i w
 
 Moduł Zapasy jest kompletny w wersji 1: ekran, przegląd, przenoszenie z listy zakupów i karta na Pulpicie (opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#zapasy)).
 
-Lista zakupów z jadłospisu odejmuje już ilości z zapasów (opis w [kuchnia.md](kuchnia.md#tydzień-na-listę-zakupów)). Do rozważenia zostaje układanie jadłospisu tak, żeby w pierwszej kolejności wykorzystać produkty z bliskim terminem ważności.
+Lista zakupów z jadłospisu odejmuje już ilości z zapasów (opis w [kuchnia.md](kuchnia.md#tydzień-na-listę-zakupów)). Widok „Z tego, co mam” w Przepisach pokazuje, co ugotować z zapasów, najpierw przepisy zużywające produkty z bliskim terminem (opis w [kuchnia.md](kuchnia.md#co-ugotować-z-tego-co-mam)).
+
+Do rozważenia zostaje:
+
+- „Do jadłospisu” prosto z karty w „Z tego, co mam” (dziś ekran Jadłospisu nie przyjmuje przepisu w adresie),
+- porównywanie ilości, nie tylko obecności produktu (wymaga przeliczania jednostek, np. łyżki na gramy),
+- pełniejsze rozpoznawanie nazw: dziś działają typowe odmiany („mleka” → „mleko”), ale nie nazwy wielowyrazowe z dodatkiem („mąki” ↔ „Mąka pszenna”); import przepisów z książek może od razu zapisywać nazwę zakupową w mianowniku,
+- układanie całego tygodnia jadłospisu tak, żeby w pierwszej kolejności wykorzystać produkty z bliskim terminem.
 
 ## Kalendarz
 
