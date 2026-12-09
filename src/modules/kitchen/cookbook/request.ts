@@ -15,7 +15,7 @@ export type CookbookRecipePreview = CookbookRecipeDraft & { existing: CookbookEx
 /** What the browser gets back; never provider details. `status` is the HTTP status. */
 export type CookbookFragmentResponse =
   | { ok: true; recipes: CookbookRecipePreview[]; warnings: string[] }
-  | { ok: false; error: string; status: number; code?: AiErrorCode };
+  | { ok: false; error: string; status: number; code?: AiErrorCode; retryAfterMs?: number };
 
 export type CookbookRequestDependencies = {
   enabled: () => boolean;
@@ -79,7 +79,7 @@ export async function readCookbookFragmentForImport(
   if (!checked.ok) return failure(checked.error, checked.status);
 
   const decision = dependencies.limits.take(userId);
-  if (!decision.allowed) return failure(decision.error, 429);
+  if (!decision.allowed) return { ...failure(decision.error, 429), retryAfterMs: decision.retryAfterMs };
 
   const result = await dependencies.read(checked.pages, { userId, householdId });
   if (!result.ok) return failure(result.error, 502, result.code);

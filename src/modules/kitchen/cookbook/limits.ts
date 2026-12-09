@@ -5,8 +5,8 @@ import type { AiProviderName } from "../../ai/provider";
  * Route Handler (validation). No dependencies: safe for client bundles.
  *
  * Output binds, not context: the model copies every ingredient line and step back, so a fragment's
- * answer is about as long as its text plus the JSON around it. Polish text is about 3 characters per
- * token. A chunk has up to 10 000 characters of new pages plus the one page it repeats from the
+ * answer is about as long as its text plus the JSON around it. Polish text is roughly 3 characters per
+ * token (an estimate; `pnpm run cookbook:try` prints the real count). A chunk has up to 10 000 characters of new pages plus the one page it repeats from the
  * previous chunk: typically 12–13 000 characters (~4500 tokens in, at most ~6000 out), at worst
  * 20 000 (~7000 in, ~9000 out). Both fit the output limits below, and the input fits even small
  * local models (16k context).
@@ -37,7 +37,8 @@ export const cookbookMaxIngredients = 60;
 export const cookbookDefaultServings = 4;
 
 /**
- * Time for one fragment, including reading the answer. ~6000 output tokens take Haiku well under a
+ * Time for one fragment, including reading the answer. An estimate, not measured (no call to a
+ * real provider yet): ~6000 output tokens at the usual 100+ tokens/s of a small model is about a
  * minute; the rest is for slower models (e.g. Ollama on a CPU) and for the thinking on Anthropic.
  */
 export const cookbookRequestTimeoutMs = 180_000;
@@ -55,11 +56,11 @@ export const cookbookMaxOutputTokens: Record<AiProviderName, number> = {
 };
 
 /**
- * Fragments per person. A 300-page book is about 75 fragments; one fragment takes 20–60 s, so an
- * import runs at most ~20 per 10 minutes and a whole book fits in a day. Independent of receipts.
+ * Fragments per person and day. A 300-page book is about 75 fragments, so two or three books a day
+ * fit. Only a daily window: fragments without recipes (introduction, index) come back in seconds,
+ * and a short window would stop an import in the middle of a book. Independent of receipts.
  */
 export const cookbookRateLimits = [
-  { max: 40, windowMs: 10 * 60 * 1000 },
   { max: 200, windowMs: 24 * 60 * 60 * 1000 },
 ] as const;
 

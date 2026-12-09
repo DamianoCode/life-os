@@ -59,7 +59,8 @@ export function formatRetryAfter(ms: number) {
   return rest === 0 ? `za ${hours} godz.` : `za ${hours} godz. ${rest} min`;
 }
 
-export type AiLimitDecision = { allowed: true } | { allowed: false; error: string };
+/** A refusal says in Polish when to try again, and in milliseconds for a client that waits on its own. */
+export type AiLimitDecision = { allowed: true } | { allowed: false; error: string; retryAfterMs: number };
 const dayMs = 24 * 60 * 60 * 1000;
 const instanceKey = "*";
 
@@ -80,9 +81,9 @@ export function createAiLimits({ perUser, instanceDaily, now = Date.now, personM
   return {
     take(userId: string): AiLimitDecision {
       const person = people.check(userId);
-      if (!person.allowed) return { allowed: false, error: personMessage(person.retryAfterMs) };
+      if (!person.allowed) return { allowed: false, error: personMessage(person.retryAfterMs), retryAfterMs: person.retryAfterMs };
       const shared = instance.check(instanceKey);
-      if (!shared.allowed) return { allowed: false, error: instanceMessage(shared.retryAfterMs) };
+      if (!shared.allowed) return { allowed: false, error: instanceMessage(shared.retryAfterMs), retryAfterMs: shared.retryAfterMs };
       people.record(userId);
       instance.record(instanceKey);
       return { allowed: true };

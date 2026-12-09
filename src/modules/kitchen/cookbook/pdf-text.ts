@@ -1,8 +1,8 @@
 /**
  * Text of a PDF cookbook, page by page, with PDF.js (`pdfjs-dist`). The same code runs in the browser
  * (PR D: the file never leaves the device, only its text) and in Node (tests, `cookbook:try`); each
- * side loads PDF.js its own way (`pdf-browser.ts`, `pdf-node.ts`) and passes it in. Only types are
- * imported here, so this module adds nothing to a bundle.
+ * side loads PDF.js its own way (`pdf-browser.ts`, `pdf-node.ts`) and passes it in. PDF.js itself is
+ * imported here only as a type, so a page that uses these helpers does not carry the library.
  */
 import type { getDocument as GetDocument } from "pdfjs-dist";
 import { recipeSourceBookMaxLength } from "../validation";

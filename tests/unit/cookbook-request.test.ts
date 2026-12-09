@@ -163,11 +163,14 @@ describe("POST /przepisy/import/fragment", () => {
   });
 
   it("stops at the person's limit with a message, without calling the provider", async () => {
-    const { deps, extractor } = dependencies({ limits: createCookbookLimits({ perUser: [{ max: 2, windowMs: 600_000 }], instanceDaily: 100 }) });
+    const { deps, extractor } = dependencies({ limits: createCookbookLimits({ perUser: [{ max: 2, windowMs: 600_000 }], instanceDaily: 100, now: () => 0 }) });
     expect((await call(post(body()), deps)).status).toBe(200);
     expect((await call(post(body()), deps)).status).toBe(200);
-    const refused = await call(post(body()), deps);
-    expect(refused).toEqual({ status: 429, body: { ok: false, error: "Wykorzystano limit odczytu książek. Spróbuj ponownie za 10 min." } });
+    const response = await handleCookbookFragmentPost(post(body()), deps);
+    expect(response.status).toBe(429);
+    // The import screen can wait on its own and go on with the next fragment.
+    expect(response.headers.get("retry-after")).toBe("600");
+    expect(await response.json()).toEqual({ ok: false, error: "Wykorzystano limit odczytu książek. Spróbuj ponownie za 10 min.", retryAfterMs: 600_000 });
     expect(extractor.fragments).toHaveLength(2);
   });
 
@@ -193,6 +196,7 @@ describe("POST /przepisy/import/fragment", () => {
 
 describe("cookbook errors", () => {
   it.each([
+    ["output_too_long", "W tym fragmencie jest za dużo przepisów na jedną odpowiedź. Wybierz mniej stron naraz."],
     ["timeout", "Odczyt fragmentu trwał za długo. Spróbuj ponownie."],
     ["refused", "Dostawca AI odmówił odczytu tego fragmentu."],
     ["provider", "Nie udało się odczytać przepisów z tego fragmentu. Spróbuj ponownie później."],
@@ -252,7 +256,9 @@ describe("cookbook limits", () => {
     const limits = createCookbookLimits({ perUser: [{ max: 5, windowMs: 600_000 }], instanceDaily: 2, now: () => now });
     expect(limits.take("ala")).toEqual({ allowed: true });
     expect(limits.take("olek")).toEqual({ allowed: true });
-    expect(limits.take("iga")).toEqual({ allowed: false, error: "Wykorzystano dzienny limit odczytu książek w tej aplikacji. Spróbuj ponownie za 24 godz." });
+    expect(limits.take("iga")).toEqual({
+      allowed: false, error: "Wykorzystano dzienny limit odczytu książek w tej aplikacji. Spróbuj ponownie za 24 godz.", retryAfterMs: 24 * 60 * 60 * 1000,
+    });
     now = 24 * 60 * 60 * 1000 + 1;
     expect(limits.take("iga")).toEqual({ allowed: true });
   });
@@ -269,12 +275,12 @@ describe("cookbook limits", () => {
     expect(readCookbookDailyLimit(env)).toBe(limit);
   });
 
-  it("lets a whole book through in a day for one person", () => {
+  it("lets two books of 300 pages through in a day for one person, however fast the fragments come back", () => {
     let now = 0;
     const limits = createCookbookLimits({ now: () => now });
-    // 75 fragments (a 300-page book), one every 30 s.
-    const results = Array.from({ length: 75 }, () => {
-      now += 30_000;
+    // 75 fragments a book; fragments without recipes come back in a few seconds.
+    const results = Array.from({ length: 150 }, () => {
+      now += 2_000;
       return limits.take("ala").allowed;
     });
     expect(results.every(Boolean)).toBe(true);

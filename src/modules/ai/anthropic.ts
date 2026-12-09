@@ -118,7 +118,7 @@ export function createAnthropicProvider(options: Options): AiProvider {
       const { stop_reason: stopReason, content, usage } = parsed.data;
       // Checked before the content: a refused or cut answer has no usable text.
       if (stopReason === "refusal") throw new AiError("refused", "stop_reason refusal");
-      if (stopReason === "max_tokens") throw new AiError("invalid_response", "stop_reason max_tokens");
+      if (stopReason === "max_tokens") throw new AiError("output_too_long", "stop_reason max_tokens");
       if (stopReason === "model_context_window_exceeded") throw new AiError("input_too_long", "stop_reason model_context_window_exceeded");
       const text = content?.find((block) => block.type === "text");
       if (!text || typeof text.text !== "string") throw new AiError("invalid_response", "no text block");

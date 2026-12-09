@@ -223,7 +223,7 @@ describe("Anthropic response shape", () => {
 
   it("checks refusal and truncation before reading the content", async () => {
     expect((await aiError(generate({ stop_reason: "refusal" }))).code).toBe("refused");
-    expect((await aiError(generate({ stop_reason: "max_tokens", content: [] }))).code).toBe("invalid_response");
+    expect((await aiError(generate({ stop_reason: "max_tokens", content: [] }))).code).toBe("output_too_long");
   });
 });
 
@@ -291,6 +291,12 @@ describe("input longer than the model's context", () => {
     const stub = stubFetch(() => json(body, 400));
     expect(await aiError(createAnthropicProvider({ apiKey: secret, fetch: stub.fetch }).generate(textRequest)))
       .toMatchObject({ code: "provider", detail: "HTTP 400 (bad request)" });
+  });
+
+  it("tells an answer cut at the output limit from a malformed one, on Chat Completions", async () => {
+    const stub = stubFetch(() => json({ choices: [{ finish_reason: "length", message: { content: "{\"recipes\": [" } }] }));
+    expect(await aiError(createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch }).generate(textRequest)))
+      .toMatchObject({ code: "output_too_long", detail: "output truncated" });
   });
 
   it("keeps other HTTP 400 answers as provider errors", async () => {

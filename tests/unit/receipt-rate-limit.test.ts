@@ -98,6 +98,7 @@ describe("receipt limits per person and per instance", () => {
     // The instance is full now; Ewa's own count stays untouched, so she reads first when a slot frees up.
     expect(limits.take("ewa")).toEqual({
       allowed: false, error: "Wykorzystano dzienny limit odczytów paragonów w tej aplikacji. Spróbuj ponownie za 24 godz. albo wpisz dane ręcznie.",
+      retryAfterMs: 24 * 60 * minute,
     });
     time.advance(24 * 60 * minute);
     expect(limits.take("ewa")).toEqual({ allowed: true });

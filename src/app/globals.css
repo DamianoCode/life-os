@@ -1036,6 +1036,9 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-meta li { display: inline-flex; align-items: center; gap: .35rem; }
 .recipe-source { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; color: var(--accent); text-underline-offset: .2em; overflow-wrap: anywhere; }
 .recipe-meta li:has(.recipe-source) { margin-block: -.5rem; }
+.recipe-meta li:has(.recipe-book) { min-width: 0; align-items: flex-start; }
+.recipe-meta li:has(.recipe-book) svg { flex: none; }
+.recipe-book { overflow-wrap: anywhere; }
 .recipe-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; margin-top: .35rem; }
 .recipe-actions > a { display: inline-flex; align-items: center; gap: .4rem; text-decoration: none; }
 .recipe-delete-start { gap: .4rem; color: var(--error); }
@@ -1086,6 +1089,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-form { display: grid; gap: 1rem; max-width: 60rem; }
 .recipe-form-fields { display: grid; gap: 1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .recipe-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.recipe-form-book { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .recipe-field-error { display: block; margin-top: .35rem; font-weight: 400; }
 .recipe-editor-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; }
 .recipe-editor-head span { color: var(--muted); font-size: .875rem; }

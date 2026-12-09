@@ -56,7 +56,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
               {bookSource && (
                 <li>
                   <StrokeIcon size={18}><path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H18v14H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H18M9 8h5" /></StrokeIcon>
-                  <span><span className="sr-only">Książka: </span>{bookSource}</span>
+                  <span className="recipe-book"><span className="sr-only">Książka: </span>{bookSource}</span>
                 </li>
               )}
             </ul>

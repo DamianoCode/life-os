@@ -7,8 +7,8 @@ export type CookbookHttpDependencies = CookbookRequestDependencies & {
   userId: (headers: Headers) => Promise<string | null>;
 };
 
-function json(body: unknown, status: number) {
-  return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+function json(body: unknown, status: number, headers: Record<string, string> = {}) {
+  return Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
 }
 
 /**
@@ -35,7 +35,9 @@ export async function handleCookbookFragmentPost(request: Request, dependencies:
   const result = await readCookbookFragmentForImport(userId, body, dependencies);
   if (!result.ok) {
     const { status, ...rest } = result;
-    return json(rest, status);
+    // The import screen can wait and go on with the next fragment.
+    const retry: Record<string, string> = rest.retryAfterMs === undefined ? {} : { "Retry-After": String(Math.ceil(rest.retryAfterMs / 1000)) };
+    return json(rest, status, retry);
   }
   return json(result, 200);
 }

@@ -119,7 +119,7 @@ export function createOpenAiCompatibleProvider(options: Options): AiProvider {
         throw new AiError("refused", "model refused");
       }
       if (choice.finish_reason === "error") throw new AiError("provider", "finish_reason error");
-      if (choice.finish_reason === "length") throw new AiError("invalid_response", "output truncated");
+      if (choice.finish_reason === "length") throw new AiError("output_too_long", "output truncated");
       const content = choice.message?.content;
       if (typeof content !== "string") throw new AiError("invalid_response", "no message content");
 

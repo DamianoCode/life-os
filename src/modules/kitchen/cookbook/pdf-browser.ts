@@ -2,7 +2,8 @@
  * PDF text in the browser. PDF.js and its worker load only when this function is first called
  * (`import()`), so no page bundle carries them until the import screen (PR D) asks for a file.
  * The worker is a separate file the bundler emits from `new Worker(new URL(...))`; parsing runs
- * there, off the main thread. The legacy build supports older phone browsers.
+ * there, off the main thread. The legacy build is for older browsers (PDF.js's own advice; checked
+ * here only in desktop Chromium).
  */
 import { extractPdfTextWith, type PdfjsModule, type PdfText, type PdfTextOptions } from "./pdf-text";
 
