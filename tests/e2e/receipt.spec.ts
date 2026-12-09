@@ -292,6 +292,7 @@ test("paragon z Zakupów nie trafia do Budżetu, a nowa propozycja zaczyna od cz
   await chooseReceipt(page, lastMonthReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Apteka Testowa");
+  await expect(form.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
   // The shopping draft stays live: neither saved nor dismissed.
   await form.getByRole("button", { name: "Zamknij", exact: true }).click();
 

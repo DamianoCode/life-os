@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useCallback, useEffect, useOptimistic, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useLayoutEffect, useOptimistic, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { ExpenseForm } from "@/app/budzet/expense-form";
 import { clearFormDraft } from "@/app/budzet/form-draft";
@@ -76,8 +76,9 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   }, [draftUser, draftHousehold, draftMonth]);
 
   // The suggestion lives as long as this page: each "Wyczyść kupione" starts with a clean draft, without the
-  // amount or receipt of an earlier trip. Runs while no suggestion is mounted, so its form never restores a stale draft.
-  useEffect(forgetExpenseDraft, [forgetExpenseDraft]);
+  // amount or receipt of an earlier trip. A layout effect runs before the form's own (passive) restore, even when
+  // the suggestion hydrates together with the list (cleared before JavaScript loaded).
+  useLayoutEffect(forgetExpenseDraft, [forgetExpenseDraft]);
 
   useEffect(() => {
     // A transfer done: close the sheet, the notice under the list says what happened. When nothing is left to
