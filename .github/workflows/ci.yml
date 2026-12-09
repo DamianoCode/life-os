@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Migracje, typy, build i testy
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Fikcyjne dane: .env z .env.example i losowy BETTER_AUTH_SECRET tylko na ten przebieg.
+      - run: pnpm run setup:env
+
+      # Compose, a nie services: init-db.sql musi zostać zamontowany z repozytorium.
+      - name: Start PostgreSQL i Mailpit
+        run: docker compose up -d --wait db mailpit
+
+      - run: pnpm run db:migrate
+
+      - run: pnpm run typecheck
+
+      - name: Testy jednostkowe
+        run: pnpm test
+
+      - name: Testy integracyjne
+        run: pnpm run test:integration
+
+      - uses: actions/cache@v6
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**') }}
+          restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
+      - run: pnpm run build
+
+      - name: Instalacja Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Testy Playwright
+        run: pnpm exec playwright test --trace retain-on-failure
+
+      - name: Logi kontenerów
+        if: failure()
+        run: docker compose logs db mailpit
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
