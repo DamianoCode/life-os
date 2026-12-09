@@ -60,27 +60,70 @@ Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapyta
 
 Nową migrację generuje `pnpm run db:generate`.
 
-## Odczyt paragonów
+## Dostawca AI
 
-Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” w Budżecie, na Pulpicie i w propozycji wydatku po zakupach (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
+Funkcje AI (dziś odczyt paragonów, później import przepisów) używają jednego dostawcy skonfigurowanego przez właściciela instancji. Kod jest w `src/modules/ai/`, a każda funkcja ma własny moduł z promptem, schematem odpowiedzi i walidacją (np. `src/modules/budget/receipt/`).
 
-Funkcja jest domyślnie wyłączona. Aplikacja działa bez tych zmiennych. CI działa bez ręcznej konfiguracji i bez kluczy: testy e2e same ustawiają zmienne `RECEIPT_*` na lokalną atrapę dostawcy (opis niżej).
+Bez konfiguracji funkcje AI są wyłączone, a aplikacja działa bez nich. CI działa bez kluczy: testy e2e ustawiają zmienne `AI_*` na lokalną atrapę dostawcy (opis w [Atrapa dostawcy w testach e2e](#atrapa-dostawcy-w-testach-e2e)).
 
 ### Zmienne
 
 | Zmienna | Znaczenie |
 | --- | --- |
-| `RECEIPT_PROVIDER` | `openrouter`, `openai-compatible` albo `anthropic`. Puste wyłącza funkcję. |
-| `RECEIPT_API_KEY` | Klucz dostawcy. Wymagany dla `openrouter` i `anthropic`. |
-| `RECEIPT_MODEL` | Model z obsługą obrazu. Wymagany dla `openrouter` i `openai-compatible`. Dla `anthropic` domyślnie `claude-haiku-5-5`. |
-| `RECEIPT_BASE_URL` | Tylko `openai-compatible`, np. `http://localhost:11434/v1` (Ollama). Adres http(s) bez parametrów, fragmentu i danych logowania. |
+| `AI_PROVIDER` | `openrouter`, `openai-compatible` albo `anthropic`. Puste wyłącza funkcje AI. |
+| `AI_API_KEY` | Klucz dostawcy. Wymagany dla `openrouter` i `anthropic`, opcjonalny dla `openai-compatible`. |
+| `AI_MODEL` | Wymagany dla `openrouter` i `openai-compatible`. Dla `anthropic` domyślnie `claude-haiku-5-5`. Do paragonów potrzebny model z obsługą obrazu. |
+| `AI_BASE_URL` | Tylko `openai-compatible`, np. `http://localhost:11434/v1` (Ollama). Adres http(s) bez parametrów, fragmentu i danych logowania. |
+
+Niepełna konfiguracja wyłącza funkcje AI i zostawia w logu serwera jeden wpis z powodem (bez klucza i adresu).
+
+### Interfejs
+
+- `readAiConfig`, `aiEnabled`, `aiPdfSupported`, `createAiProvider` (`config.ts`): wybór dostawcy z env.
+- `AiProvider.generate(request)` (`provider.ts`): jedno wywołanie modelu. `request` ma `system`, treść użytkownika (`text` i/lub `file`: obraz JPG/PNG/WebP albo PDF), `output` (nazwa i JSON Schema wyniku, structured outputs) oraz parametry funkcji: `timeoutMs`, `maxOutputTokens` i `effort` (tylko Anthropic, bez niego pole nie jest wysyłane). Zwraca surowy JSON do walidacji przez funkcję i zużycie tokenów, jeśli dostawca je podaje. `pdf` mówi, czy dostawca przyjmuje PDF.
+- Adaptery: `openai-compatible.ts` (fetch, Chat Completions, `json_schema` strict, tryb OpenRouter) i `anthropic.ts` (oficjalne SDK, `output_config.format`, sprawdzanie `stop_reason`, typowane błędy SDK).
+- `AiError` (`errors.ts`): kody `file_unsupported`, `timeout`, `refused`, `provider`, `invalid_response`, domyślny krótki komunikat po polsku i `detail` tylko do logu. Funkcja może podać własne teksty (`aiErrorMessage`); paragony mapują błąd na `ReceiptError` (`receiptErrorFromAi`).
+
+### Porównanie dostawców
+
+| Dostawca | Koszt | Prywatność | PDF (pliki) |
+| --- | --- | --- | --- |
+| Ollama lokalnie (`openai-compatible`) | 0 zł | dane zostają w domu | nie, tylko zdjęcia |
+| OpenRouter (`openrouter`) | cena modelu bez narzutu, 5,5% opłaty przy zakupie kredytów ([FAQ](https://openrouter.ai/docs/faq)) | tylko endpointy Zero Data Retention | tak, jeśli model czyta PDF natywnie |
+| Anthropic (`anthropic`) | [cennik Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) | bezpośrednio u dostawcy modelu | tak |
+
+- **Ollama**: jakość zależy od modelu i sprzętu. Potrzebny model ze structured outputs, a do paragonów także z obsługą obrazu.
+- **OpenRouter**: jeden klucz do wielu modeli, ceny na [liście modeli](https://openrouter.ai/models). Każde żądanie ma `provider: { zdr: true, require_parameters: true, allow_fallbacks: true }`, więc trafia tylko do [endpointów ZDR](https://openrouter.ai/docs/features/zdr) obsługujących structured outputs. `allow_fallbacks` to domyślne zachowanie OpenRouter, zapisane jawnie: gdy pierwszy endpoint zawiedzie, może odpowiedzieć kolejny. [Dokumentacja](https://openrouter.ai/docs/guides/routing/model-fallbacks) wycenia żądanie według modelu, który ostatecznie odpowiedział, i nie mówi o opłatach za nieudane próby. PDF idzie z silnikiem `native`, bo domyślny awaryjny OCR jest płatny i nie podlega ZDR. Model bez natywnej obsługi PDF zwróci błąd.
+- **Anthropic**: oficjalne SDK, zawsze bezpośrednio do `api.anthropic.com` (bez `ANTHROPIC_BASE_URL`). Domyślnie najtańszy `claude-haiku-5-5`. `AI_MODEL` pozwala wybrać `claude-sonnet-5-5` albo `claude-opus-5-5`, jeśli wyniki okażą się za słabe. `effort` ustawia każda funkcja (odczyt paragonów: `low`). Ceny w [cenniku Anthropic](https://platform.claude.com/docs/en/about-claude/pricing).
+
+### Bezpieczeństwo dostawcy
+
+- Żaden adapter nie ponawia żądań, bo każde ponowienie to płatne wysłanie całego dokumentu. Anthropic ma `maxRetries: 0`, także po timeoucie i 429 z `retry-after`.
+- Limit czasu (`timeoutMs`) obejmuje całe żądanie razem z pobraniem treści odpowiedzi. Zawieszone ciało odpowiedzi kończy się błędem `timeout`.
+- Anthropic: zawsze `https://api.anthropic.com` (bez `ANTHROPIC_BASE_URL`), logowanie SDK wyłączone na stałe (`logLevel: "off"`), także przy `ANTHROPIC_LOG=debug`.
+- `AI_BASE_URL` musi być adresem http(s) bez parametrów, fragmentu i danych logowania, bo trafiłyby do każdego żądania.
+- Błąd ma tylko kod i `detail` (status HTTP albo klasa błędu SDK), nigdy klucza, treści żądania ani odpowiedzi.
+- Odpowiedź modelu to niezaufane dane: waliduje ją funkcja, która wywołała dostawcę.
+
+## Odczyt paragonów
+
+Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” w Budżecie, na Pulpicie i w propozycji wydatku po zakupach (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
+
+Funkcja działa, gdy skonfigurowany jest [dostawca AI](#dostawca-ai) (`receiptExtractionEnabled()` = `aiEnabled()`). Moduł paragonów ma prompt, schemat odpowiedzi, normalizację szkicu, limity pliku, limiter i serwis, a model woła przez `src/modules/ai/` (`receipt/extractor.ts`).
+
+### Zmienne
+
+Dostawcę ustawiają zmienne `AI_*` (sekcja [Dostawca AI](#dostawca-ai)). Paragony mają jeszcze własny limit:
+
+| Zmienna | Znaczenie |
+| --- | --- |
 | `RECEIPT_DAILY_LIMIT` | Opcjonalna. Odczyty na dobę dla całej instancji, wszyscy razem. Domyślnie 200. |
 
-Niepełna konfiguracja wyłącza funkcję i zostawia w logu serwera jeden wpis z powodem (bez klucza).
+Parametry wywołania: limit 30 s (`receiptRequestTimeoutMs`), `maxOutputTokens` 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie) i 4096 w Anthropic (obejmuje thinking), `effort: "low"`.
 
 ### Jak spróbować
 
-1. Dopisz zmienne `RECEIPT_*` do `.env` (wzór w `.env.example`).
+1. Dopisz zmienne `AI_*` do `.env` (wzór w `.env.example`).
 2. Uruchom `pnpm run receipt:try <plik>` ze zdjęciem (JPG, PNG, WebP) albo PDF.
 3. Skrypt drukuje szkic, ostrzeżenia, czas i zużycie tokenów. Każde uruchomienie to płatne zapytanie do dostawcy (poza Ollamą).
 
@@ -117,35 +160,22 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 ### Atrapa dostawcy w testach e2e
 
-`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `RECEIPT_PROVIDER=openai-compatible`, `RECEIPT_BASE_URL` wskazującym na atrapę, `RECEIPT_MODEL=test` i syntetycznym `RECEIPT_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `RECEIPT_API_KEY`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
+`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
 
 - Atrapa wybiera odpowiedź po wymiarach zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o dłuższym boku 2000 px, więc test sprawdza też zmniejszanie i orientację EXIF.
 - Daty odpowiedzi liczą się od `RECEIPT_MOCK_DAY`, ustalanego raz na cały przebieg, a testy otwierają ten miesiąc jawnie w adresie. Przejście przez północ nie zmienia wyników. Obrazki są syntetyczne (`tests/e2e/synthetic-image.ts`), w repozytorium nie ma prawdziwych paragonów. W `src/` nie ma kodu testowego.
 
-### Porównanie dostawców
-
-| Dostawca | Koszt | Prywatność | PDF |
-| --- | --- | --- | --- |
-| Ollama lokalnie (`openai-compatible`) | 0 zł | dane zostają w domu | nie, tylko zdjęcia |
-| OpenRouter (`openrouter`) | cena modelu bez narzutu, 5,5% opłaty przy zakupie kredytów ([FAQ](https://openrouter.ai/docs/faq)) | tylko endpointy Zero Data Retention | tak, jeśli model czyta PDF natywnie |
-| Anthropic (`anthropic`) | [cennik Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) | bezpośrednio u dostawcy modelu | tak |
-
-- **Ollama**: jakość odczytu zależy od modelu i sprzętu. Potrzebny model z obsługą obrazu i structured outputs.
-- **OpenRouter**: jeden klucz do wielu modeli, ceny na [liście modeli](https://openrouter.ai/models). Każde żądanie ma `provider: { zdr: true, require_parameters: true, allow_fallbacks: true }`, więc trafia tylko do [endpointów ZDR](https://openrouter.ai/docs/features/zdr) obsługujących structured outputs. `allow_fallbacks` to domyślne zachowanie OpenRouter, zapisane jawnie: gdy pierwszy endpoint zawiedzie, może odpowiedzieć kolejny. [Dokumentacja](https://openrouter.ai/docs/guides/routing/model-fallbacks) wycenia żądanie według modelu, który ostatecznie odpowiedział, i nie mówi o opłatach za nieudane próby. PDF idzie z silnikiem `native`, bo domyślny awaryjny OCR jest płatny i nie podlega ZDR. Model bez natywnej obsługi PDF zwróci błąd.
-- **Anthropic**: oficjalne SDK, zawsze bezpośrednio do `api.anthropic.com` (bez `ANTHROPIC_BASE_URL`). Domyślnie najtańszy `claude-haiku-5-5` z `effort: "low"`. `RECEIPT_MODEL` pozwala wybrać `claude-sonnet-5-5` albo `claude-opus-5-5`, jeśli odczyt okaże się za słaby. Ceny w [cenniku Anthropic](https://platform.claude.com/docs/en/about-claude/pricing).
-
 ### Bezpieczeństwo
 
 - Przed wysłaniem serwer sprawdza typ pliku po pierwszych bajtach (JPG, PNG, WebP, PDF) i rozmiar (do 5 MB). Limity są w `limits.ts`.
-- Odczyt ma limit 30 s, łącznie z pobraniem treści odpowiedzi. Żaden adapter nie ponawia żądań, bo każde ponowienie to płatne wysłanie całego dokumentu.
+- Odczyt ma limit 30 s, łącznie z pobraniem treści odpowiedzi, bez ponowień (zasady w [Bezpieczeństwo dostawcy](#bezpieczeństwo-dostawcy)).
 - Plik nie jest nigdzie zapisywany.
 - Treść dokumentu jest niezaufana. Do szkicu trafia tylko pięć pól po walidacji, a sprzedawca jest skracany do 160 znaków.
 - Kwota jest przepisywana tylko w PLN (także „zł”, „złotych”). Waluta obca, podana symbolem lub słowem („€”, „Kč”, „euro”) albo nierozpoznana blokuje kwotę. Pusta waluta daje tylko ostrzeżenie „sprawdź, czy kwota jest w PLN”.
 - Separator tysięcy jest przyjmowany tylko w pełnych grupach po 3 cyfry („1 234,56”), inaczej kwota zostaje pusta.
 - Data starsza niż 12 miesięcy zostaje w szkicu z ostrzeżeniem. Data z przyszłości (czas warszawski) i kategoria spoza listy zostają puste.
-- Użytkownik widzi krótkie komunikaty po polsku. Log serwera zawiera dostawcę, model, identyfikator gospodarstwa, kod błędu i status HTTP, nigdy klucza, pliku ani treści odpowiedzi. Logowanie SDK Anthropic jest wyłączone na stałe, także przy `ANTHROPIC_LOG=debug`.
+- Użytkownik widzi krótkie komunikaty po polsku. Log serwera zawiera dostawcę, model, identyfikator gospodarstwa, kod błędu i status HTTP, nigdy klucza, pliku ani treści odpowiedzi.
 - Pochodzenie żądania, sesję, rozmiar i członkostwo w gospodarstwie sprawdza Route Handler przed wywołaniem `readReceiptDraft`.
-- Odpowiedź modelu jest ograniczona: `max_tokens` 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie), 4096 w Anthropic (obejmuje thinking).
 
 ## CI na GitHubie
 

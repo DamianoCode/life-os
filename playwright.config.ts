@@ -25,7 +25,7 @@ export default defineConfig({
         RECEIPT_MOCK_PORT: String(receiptPort),
         RECEIPT_MOCK_DAY: receiptDay,
         RECEIPT_MOCK_EXPECTED_KEY: receiptTestKey,
-        RECEIPT_API_KEY: "",
+        AI_API_KEY: "",
       },
       port: receiptPort,
       reuseExistingServer: false,
@@ -36,10 +36,10 @@ export default defineConfig({
       env: {
         PORT: String(port),
         LIFE_OS_DISABLE_RATE_LIMIT: "1",
-        RECEIPT_PROVIDER: "openai-compatible",
-        RECEIPT_BASE_URL: `http://127.0.0.1:${receiptPort}/v1`,
-        RECEIPT_MODEL: "test",
-        RECEIPT_API_KEY: receiptTestKey,
+        AI_PROVIDER: "openai-compatible",
+        AI_BASE_URL: `http://127.0.0.1:${receiptPort}/v1`,
+        AI_MODEL: "test",
+        AI_API_KEY: receiptTestKey,
         // Not from a developer's .env: the default instance limit, far above what the suite reads.
         RECEIPT_DAILY_LIMIT: "200",
       },

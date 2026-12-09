@@ -1,5 +1,5 @@
 import { todayInWarsaw } from "../../../lib/warsaw-date";
-import { ReceiptError } from "./errors";
+import { ReceiptError, receiptPdfUnsupported } from "./errors";
 import { receiptDraftToFormValues, type ReceiptFormValues } from "./form-fields";
 import { checkReceiptFile, receiptMaxBytes, type CheckedReceiptFile, type ReceiptFile } from "./limits";
 import type { ReceiptLimitDecision } from "./rate-limit";
@@ -22,7 +22,6 @@ export type ReceiptRequestDependencies = {
   now?: () => Date;
 };
 
-export const receiptPdfUnsupported = "Ten dostawca nie obsługuje PDF. Wybierz zdjęcie paragonu.";
 const disabled = "Odczyt paragonów jest wyłączony. Wpisz dane ręcznie.";
 const unavailable = "To gospodarstwo jest już niedostępne.";
 const noFile = "Wybierz zdjęcie paragonu albo plik PDF.";

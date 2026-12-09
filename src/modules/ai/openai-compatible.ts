@@ -1,9 +1,6 @@
 import { z } from "zod";
-import { parseProviderJson, receiptOutputSchema } from "./draft";
-import { ReceiptError, receiptTimeoutError } from "./errors";
-import { dataUrl, type ExtractionResult, type ReceiptExtractor } from "./extractor";
-import { receiptRequestTimeoutMs, type CheckedReceiptFile } from "./limits";
-import { receiptSystemPrompt, receiptUserPrompt } from "./prompt";
+import { AiError, aiTimeoutError } from "./errors";
+import { dataUrl, parseJsonOutput, type AiFile, type AiProvider, type AiRequest, type AiResult } from "./provider";
 
 export const openRouterBaseUrl = "https://openrouter.ai/api/v1";
 
@@ -13,7 +10,6 @@ type Options = {
   apiKey?: string;
   /** Adds OpenRouter routing (ZDR endpoints only, structured outputs required) and native PDF input. */
   openRouter?: boolean;
-  timeoutMs?: number;
   fetch?: typeof fetch;
 };
 
@@ -25,44 +21,49 @@ const chatCompletionSchema = z.object({
   usage: z.object({ prompt_tokens: z.number().optional(), completion_tokens: z.number().optional() }).nullish(),
 });
 
-export const receiptMaxOutputTokens = 2048;
-
-function filePart(file: CheckedReceiptFile, openRouter: boolean) {
+function filePart(file: AiFile, openRouter: boolean) {
   if (file.mediaType !== "application/pdf") {
     // https://developers.openai.com/api/reference/resources/chat (ChatCompletionContentPartImage)
     return { type: "image_url", image_url: { url: dataUrl(file) } };
   }
-  if (!openRouter) throw new ReceiptError("pdf_unsupported", "Ten dostawca nie obsługuje PDF. Wybierz zdjęcie paragonu.");
+  if (!openRouter) throw new AiError("file_unsupported", "PDF on a generic server");
   // https://openrouter.ai/docs/features/multimodal/pdfs
   return { type: "file", file: { filename: "dokument.pdf", file_data: dataUrl(file) } };
 }
 
+function userContent(request: AiRequest, openRouter: boolean) {
+  const parts: Record<string, unknown>[] = [];
+  if (request.text) parts.push({ type: "text", text: request.text });
+  if (request.file) parts.push(filePart(request.file, openRouter));
+  return parts;
+}
+
 /**
  * Chat Completions over plain `fetch`, for any OpenAI-compatible server (e.g. Ollama) and OpenRouter.
- * One request, no retries, aborted after `timeoutMs`.
+ * One request, no retries, aborted after the request's `timeoutMs`.
  */
-export function createOpenAiCompatibleExtractor(options: Options): ReceiptExtractor {
+export function createOpenAiCompatibleProvider(options: Options): AiProvider {
   const openRouter = options.openRouter ?? false;
   const doFetch = options.fetch ?? fetch;
   const endpoint = `${options.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-  const timeoutMs = options.timeoutMs ?? receiptRequestTimeoutMs;
 
   return {
     provider: openRouter ? "openrouter" : "openai-compatible",
     model: options.model,
-    async extract(file): Promise<ExtractionResult> {
+    // The generic adapter sends only images: Ollama does not take the `file` part.
+    pdf: openRouter,
+    async generate(request): Promise<AiResult> {
       const body: Record<string, unknown> = {
         model: options.model,
-        // The draft is a few dozen tokens; the margin covers models that count reasoning in this limit.
         // `max_tokens` is accepted by OpenRouter and Ollama (`max_completion_tokens` only by OpenRouter).
-        max_tokens: receiptMaxOutputTokens,
+        max_tokens: request.maxOutputTokens,
         messages: [
-          { role: "system", content: receiptSystemPrompt },
-          { role: "user", content: [{ type: "text", text: receiptUserPrompt }, filePart(file, openRouter)] },
+          { role: "system", content: request.system },
+          { role: "user", content: userContent(request, openRouter) },
         ],
         response_format: {
           type: "json_schema",
-          json_schema: { name: "receipt_draft", strict: true, schema: receiptOutputSchema },
+          json_schema: { name: request.output.name, strict: true, schema: request.output.schema },
         },
       };
       if (openRouter) {
@@ -74,41 +75,41 @@ export function createOpenAiCompatibleExtractor(options: Options): ReceiptExtrac
         // https://openrouter.ai/docs/guides/routing/model-fallbacks), so it is written out only to make the choice visible.
         body.provider = { zdr: true, require_parameters: true, allow_fallbacks: true };
         // Without an engine OpenRouter falls back to paid OCR (mistral-ocr), which ZDR does not cover.
-        if (file.mediaType === "application/pdf") body.plugins = [{ id: "file-parser", pdf: { engine: "native" } }];
+        if (request.file?.mediaType === "application/pdf") body.plugins = [{ id: "file-parser", pdf: { engine: "native" } }];
       }
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (options.apiKey) headers.Authorization = `Bearer ${options.apiKey}`;
 
       // One deadline for the request and for reading the body.
-      const deadline = AbortSignal.timeout(timeoutMs);
+      const deadline = AbortSignal.timeout(request.timeoutMs);
       let payload: unknown;
       try {
         const response = await doFetch(endpoint, { method: "POST", headers, body: JSON.stringify(body), signal: deadline });
-        if (!response.ok) throw new ReceiptError("provider", undefined, `HTTP ${response.status}`);
+        if (!response.ok) throw new AiError("provider", `HTTP ${response.status}`);
         payload = await response.json();
       } catch (error) {
-        if (deadline.aborted) throw receiptTimeoutError();
-        if (error instanceof ReceiptError) throw error;
-        if (error instanceof SyntaxError) throw new ReceiptError("invalid_response", undefined, "response body is not JSON");
-        throw new ReceiptError("provider", undefined, `network error (${error instanceof Error ? error.name : "unknown"})`);
+        if (deadline.aborted) throw aiTimeoutError();
+        if (error instanceof AiError) throw error;
+        if (error instanceof SyntaxError) throw new AiError("invalid_response", "response body is not JSON");
+        throw new AiError("provider", `network error (${error instanceof Error ? error.name : "unknown"})`);
       }
 
       const completion = chatCompletionSchema.safeParse(payload);
-      if (!completion.success) throw new ReceiptError("invalid_response", undefined, "unexpected response shape");
+      if (!completion.success) throw new AiError("invalid_response", "unexpected response shape");
       const [choice] = completion.data.choices;
       // https://openrouter.ai/docs/api_reference/overview#finish-reason
       if (choice.message?.refusal || choice.finish_reason === "content_filter") {
-        throw new ReceiptError("refused", undefined, "model refused");
+        throw new AiError("refused", "model refused");
       }
-      if (choice.finish_reason === "error") throw new ReceiptError("provider", undefined, "finish_reason error");
-      if (choice.finish_reason === "length") throw new ReceiptError("invalid_response", undefined, "output truncated");
+      if (choice.finish_reason === "error") throw new AiError("provider", "finish_reason error");
+      if (choice.finish_reason === "length") throw new AiError("invalid_response", "output truncated");
       const content = choice.message?.content;
-      if (typeof content !== "string") throw new ReceiptError("invalid_response", undefined, "no message content");
+      if (typeof content !== "string") throw new AiError("invalid_response", "no message content");
 
       const usage = completion.data.usage
         ? { inputTokens: completion.data.usage.prompt_tokens ?? null, outputTokens: completion.data.usage.completion_tokens ?? null }
         : null;
-      return { raw: parseProviderJson(content), usage };
+      return { raw: parseJsonOutput(content), usage };
     },
   };
 }
