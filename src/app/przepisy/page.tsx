@@ -3,6 +3,7 @@ import { todayInWarsaw } from "@/lib/warsaw-date";
 import { matchRecipesToPantry } from "@/modules/kitchen/pantry-match";
 import { listRecipes, listRecipesWithIngredients } from "@/modules/kitchen/recipes";
 import { listPantryItems } from "@/modules/pantry/service";
+import { AddToListSheet } from "../_recipes/add-to-list-sheet";
 import { PantryMatches } from "../_recipes/pantry-matches";
 import { NoHouseholdNote, recipeSession, recipesHref, type Household } from "../_recipes/recipe-page";
 import { ingredientCountLabel, prepTimeLabel, servingsLabel } from "../_recipes/recipe-text";
@@ -17,13 +18,34 @@ const first = (value: string | string[] | undefined) => Array.isArray(value) ? v
 type RecipesView = "wszystkie" | "z-zapasow";
 const viewLabels: Record<RecipesView, string> = { wszystkie: "Wszystkie", "z-zapasow": "Z tego, co mam" };
 
-function viewHref(household: Household | undefined, view: RecipesView, product?: string) {
+/** "Z tego, co mam" shows the best cards in pages of this size; `?ile=` asks for more (works without JavaScript). */
+const pageSize = 20;
+const maxShown = 1000;
+
+type ViewOptions = {
+  product?: string;
+  /** Cards shown; the default page is left out of the address. */
+  shown?: number;
+  /** Recipe whose missing products open in the shopping sheet. */
+  missingFor?: string;
+};
+
+function viewHref(household: Household | undefined, view: RecipesView, { product, shown, missingFor }: ViewOptions = {}) {
   const params = new URLSearchParams();
   if (household) params.set("dom", household.id);
   if (view !== "wszystkie") params.set("widok", view);
   if (product) params.set("produkt", product);
+  if (shown && shown > pageSize) params.set("ile", String(shown));
+  if (missingFor) params.set("braki", missingFor);
   const search = params.toString();
   return search ? `/przepisy?${search}` : "/przepisy";
+}
+
+/** `?ile=` rounded up to whole pages, between one page and `maxShown`. */
+function shownCount(value: string | undefined) {
+  const asked = Number.parseInt(value ?? "", 10);
+  if (!Number.isFinite(asked) || asked <= pageSize) return pageSize;
+  return Math.min(maxShown, Math.ceil(asked / pageSize) * pageSize);
 }
 
 /** Recipes and pantry in two queries, matched in memory. */
@@ -39,7 +61,7 @@ async function loadMatches(userId: string, householdId: string, today: string, p
 }
 
 export default async function RecipesPage({ searchParams }: {
-  searchParams: Promise<{ dom?: string | string[]; q?: string | string[]; widok?: string | string[]; produkt?: string | string[] }>;
+  searchParams: Promise<Record<"dom" | "q" | "widok" | "produkt" | "ile" | "braki", string | string[] | undefined>>;
 }) {
   const { user, households } = await recipeSession();
   const query = await searchParams;
@@ -48,10 +70,14 @@ export default async function RecipesPage({ searchParams }: {
   const view: RecipesView = household && first(query.widok) === "z-zapasow" ? "z-zapasow" : "wszystkie";
   const search = (first(query.q) ?? "").trim().slice(0, 120);
   const product = (first(query.produkt) ?? "").trim().slice(0, 120);
+  const shown = shownCount(first(query.ile));
+  const missingFor = first(query.braki);
   const today = todayInWarsaw();
   const recipes = household && view === "wszystkie" ? await listRecipes(user.id, household.id, search || undefined) : [];
   const fromPantry = household && view === "z-zapasow" ? await loadMatches(user.id, household.id, today, product) : null;
   const newHref = household ? `/przepisy/nowy?dom=${encodeURIComponent(household.id)}` : "/przepisy/nowy";
+  const listed = fromPantry?.matches.slice(0, shown) ?? [];
+  const sheetFor = fromPantry?.matches.find(({ recipe, missing }) => recipe.id === missingFor && missing.length > 0);
 
   return (
     <AppShell module="przepisy" userName={user.name} households={households} household={household} householdHref={(item) => viewHref(item, view)}>
@@ -62,14 +88,15 @@ export default async function RecipesPage({ searchParams }: {
             {household && <p>{household.name}</p>}
           </div>
           {household && (
-            <nav aria-label="Widok przepisów" className="task-scope recipes-view">
+            <nav aria-label="Widok przepisów" className="task-scope">
               {(Object.keys(viewLabels) as RecipesView[]).map((name) => (
                 <Link key={name} href={viewHref(household, name)} aria-current={view === name ? "page" : undefined}>{viewLabels[name]}</Link>
               ))}
             </nav>
           )}
           {household && (
-            <Link className="primary recipe-add-button" href={newHref}>
+            // In "Z tego, co mam" the phone's floating button would cover the cards' actions; the header keeps it on wide screens.
+            <Link className={`primary recipe-add-button${view === "z-zapasow" ? " recipe-add-button-header-only" : ""}`} href={newHref}>
               <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>
               <span>Dodaj przepis</span>
             </Link>
@@ -84,26 +111,54 @@ export default async function RecipesPage({ searchParams }: {
                 {" · "}<Link href={viewHref(household, "z-zapasow")}>Pokaż wszystkie</Link>
               </p>
             )}
-            {fromPantry.matches.length > 0 ? (
-              <PantryMatches householdId={household.id} today={today} matches={fromPantry.matches} />
-            ) : product ? (
-              <div className="panel recipe-empty">
-                <h2>Nic do ugotowania z „{product}”</h2>
-                <p>Żaden przepis z tym produktem nie pasuje do zapasów. Nazwy porównujemy bez względu na wielkość liter i polskie znaki.</p>
-                <Link className="secondary recipe-empty-action" href={viewHref(household, "z-zapasow")}>Pokaż wszystkie dopasowania</Link>
-              </div>
-            ) : fromPantry.pantryEmpty ? (
+            {fromPantry.pantryEmpty ? (
               <div className="panel recipe-empty">
                 <h2>Zapasy są puste</h2>
                 <p>Dopisz w Zapasach, co jest w domu, a pokażemy przepisy, które z tego ugotujesz.</p>
                 <Link className="primary recipe-empty-action" href={`/zapasy?dom=${encodeURIComponent(household.id)}`}>Przejdź do zapasów</Link>
               </div>
+            ) : listed.length > 0 ? (
+              <>
+                <PantryMatches today={today} matches={listed}
+                  missingHref={(recipeId) => viewHref(household, "z-zapasow", { product, shown, missingFor: recipeId })} />
+                {fromPantry.matches.length > listed.length && (
+                  <p className="pantry-match-more">
+                    <span>Pokazano {listed.length} z {fromPantry.matches.length}</span>
+                    <Link className="secondary" href={viewHref(household, "z-zapasow", { product, shown: shown + pageSize })} scroll={false}>
+                      Pokaż więcej
+                    </Link>
+                  </p>
+                )}
+              </>
+            ) : product ? (
+              <div className="panel recipe-empty">
+                <h2>Nic do ugotowania z „{product}”</h2>
+                <p>
+                  Żaden przepis z tym produktem nie pasuje do zapasów. Porównujemy nazwy bez względu na wielkość liter, polskie
+                  znaki i typowe odmiany („mąki” to „mąka”). Gdy nazwa wciąż nie pasuje, popraw ją w „Dodaj do listy zakupów”
+                  na stronie przepisu i zaznacz „zapamiętaj nazwę”.
+                </p>
+                <Link className="secondary recipe-empty-action" href={viewHref(household, "z-zapasow")}>Pokaż wszystkie dopasowania</Link>
+              </div>
             ) : (
               <div className="panel recipe-empty">
                 <h2>Żaden przepis nie pasuje do zapasów</h2>
-                <p>Nie ma przepisu, który używa czegoś z Zapasów. Porównujemy nazwy składników z nazwami produktów.</p>
+                <p>
+                  Nie ma przepisu, który potrzebuje czegoś z Zapasów. Porównujemy nazwy składników z nazwami produktów, także
+                  w typowych odmianach („mleka” to „mleko”). Gdy nazwa wciąż nie pasuje, popraw ją w „Dodaj do listy zakupów”
+                  na stronie przepisu i zaznacz „zapamiętaj nazwę”.
+                </p>
                 <Link className="secondary recipe-empty-action" href={recipesHref(household)}>Pokaż wszystkie przepisy</Link>
               </div>
+            )}
+            {sheetFor && (
+              <AddToListSheet key={sheetFor.recipe.id} recipeId={sheetFor.recipe.id} householdId={household.id}
+                servings={sheetFor.recipe.servings}
+                selectedIds={sheetFor.missing.flatMap(({ ingredientIds }) => ingredientIds)}
+                closeHref={viewHref(household, "z-zapasow", { product, shown })}
+                ingredients={sheetFor.recipe.ingredients.map(({ id, name, shoppingName, quantity, unit, note, usuallyAtHome }) => ({
+                  id, name, shoppingName, quantity, unit, note, usuallyAtHome,
+                }))} />
             )}
           </div>
         ) : (

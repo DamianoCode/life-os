@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useRef, useState, useSyncExternalStore } from "react";
 import { FormMessage } from "@/app/forms";
 import { formatQuantity, scaleIngredients } from "@/modules/kitchen/ingredients";
 import { addRecipeToListAction, type FormState } from "@/modules/kitchen/shopping-actions";
@@ -32,15 +33,26 @@ function initialRows(ingredients: readonly ListIngredient[], selectedIds?: reado
   }]));
 }
 
+const subscribeNothing = () => () => {};
+/** False in the server HTML and before hydration: the fields cannot change what is sent until JavaScript runs. */
+const useHydrated = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
+
 const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "pozycje", "pozycji")}`;
 
 /**
  * "Dodaj do listy zakupów": the recipe's ingredients for the chosen servings, each with a checkbox
  * (ingredients usually at home start unchecked) and the name it gets on the list. Editing a name shows and ticks
  * "zapamiętaj nazwę", so the next time this recipe goes to the list it is already right.
- * The same drawer / bottom sheet as "Dodaj zadanie"; without JavaScript it adds the default selection.
+ * The same drawer / bottom sheet as "Dodaj zadanie"; without JavaScript it adds the default selection (the fields
+ * stay disabled until JavaScript runs, so what is shown is what is sent).
+ *
+ * With `closeHref` the sheet belongs to the address instead (e.g. `?braki=<recipe>` in "Z tego, co mam"): it renders
+ * open, its button is hidden, and "Zamknij", the backdrop and Escape go to `closeHref`, so it closes without
+ * JavaScript too and the result of a plain form post stays on screen.
  */
-export function AddToListSheet({ recipeId, householdId, servings, ingredients, selectedIds, label = "Dodaj do listy zakupów" }: {
+export function AddToListSheet({
+  recipeId, householdId, servings, ingredients, selectedIds, label = "Dodaj do listy zakupów", closeHref,
+}: {
   recipeId: string;
   householdId: string;
   /** The recipe's own serving count, which the quantities are written for. */
@@ -50,7 +62,11 @@ export function AddToListSheet({ recipeId, householdId, servings, ingredients, s
   selectedIds?: readonly string[];
   /** The button's text. */
   label?: string;
+  /** Render open, closed by going to this address (see above). */
+  closeHref?: string;
 }) {
+  const router = useRouter();
+  const hydrated = useHydrated();
   const [state, action, pending] = useActionState(addRecipeToListAction, {});
   const [shownServings] = useShownServings(servings);
   const [listServings, setListServings] = useState(shownServings);
@@ -72,13 +88,18 @@ export function AddToListSheet({ recipeId, householdId, servings, ingredients, s
   }
 
   function close() {
+    if (closeHref) {
+      router.replace(closeHref, { scroll: false });
+      return;
+    }
     if (!sheetRef.current) return;
     sheetRef.current.open = false;
     sheetRef.current.querySelector("summary")?.focus({ preventScroll: true });
   }
 
   return (
-    <details ref={sheetRef} className="expense-entry expense-sheet list-sheet" onKeyDown={(event) => {
+    <details ref={sheetRef} className={`expense-entry expense-sheet list-sheet${closeHref ? " list-sheet-routed" : ""}`}
+      open={closeHref ? true : undefined} onKeyDown={(event) => {
       if (event.key === "Escape" && sheetRef.current?.open) {
         event.preventDefault();
         close();
@@ -98,12 +119,16 @@ export function AddToListSheet({ recipeId, householdId, servings, ingredients, s
         </svg>
         {label}
       </summary>
-      <div className="sheet-backdrop" aria-hidden="true" onClick={close} />
+      {closeHref
+        ? <Link className="sheet-backdrop" href={closeHref} replace scroll={false} aria-hidden="true" tabIndex={-1} />
+        : <div className="sheet-backdrop" aria-hidden="true" onClick={close} />}
       <form className="form-panel field-stack list-sheet-form" action={action} aria-label="Dodaj do listy zakupów">
         <div className="sheet-header">
           <span className="sheet-handle" aria-hidden="true" />
           <h2>Na listę zakupów</h2>
-          <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>
+          {closeHref
+            ? <Link className="quiet sheet-close" href={closeHref} replace scroll={false}>Zamknij</Link>
+            : <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>}
         </div>
         <input type="hidden" name="householdId" value={householdId} />
         <input type="hidden" name="recipeId" value={recipeId} />
@@ -123,12 +148,12 @@ export function AddToListSheet({ recipeId, householdId, servings, ingredients, s
               return (
                 <li key={item.id} className="list-sheet-row" data-skipped={!row.include || undefined}>
                   <label className="list-sheet-include">
-                    <input type="checkbox" checked={row.include} onChange={(event) => update(item.id, { include: event.target.checked })} />
+                    <input type="checkbox" checked={row.include} disabled={!hydrated} onChange={(event) => update(item.id, { include: event.target.checked })} />
                     <span className="sr-only">Kup: {item.name}</span>
                   </label>
                   <div className="list-sheet-fields">
                     <span className="list-sheet-name">
-                      <input value={row.name} maxLength={120} aria-label={`Nazwa na liście: ${item.name}`} disabled={!row.include}
+                      <input value={row.name} maxLength={120} aria-label={`Nazwa na liście: ${item.name}`} disabled={!hydrated || !row.include}
                         aria-invalid={row.include && !row.name.trim() ? true : undefined}
                         onChange={(event) => update(item.id, {
                           name: event.target.value,

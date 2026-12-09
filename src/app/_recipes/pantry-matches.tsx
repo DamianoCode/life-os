@@ -2,19 +2,20 @@ import Link from "next/link";
 import type { RecipeMatch } from "@/modules/kitchen/pantry-match";
 import type { RecipeWithIngredients } from "@/modules/kitchen/recipes";
 import { expiryPhrase, expiryTone } from "../_pantry/pantry-text";
-import { AddToListSheet } from "./add-to-list-sheet";
 import { pantryCoverageLabel, prepTimeLabel, servingsLabel } from "./recipe-text";
 
 /**
- * "Z tego, co mam": recipe cards ranked by what the pantry covers. Each card says how many products are at home,
- * what is missing and which near-dated products it would use up, in the same words and tones as Zapasy.
- * Server-rendered; "Dodaj braki do listy zakupów" is the recipe's shopping sheet with only the missing rows ticked.
+ * "Z tego, co mam": recipe cards ranked by what the pantry covers. Each card says how many needed products are at
+ * home (presence, not amounts), what is missing and which near-dated products it would use up, in the same words
+ * and tones as Zapasy. Server-rendered and light: "Dodaj braki do listy zakupów" is a link (`missingHref`) that opens
+ * the page's one shopping sheet for that recipe.
  */
-export function PantryMatches({ householdId, today, matches }: {
-  householdId: string;
+export function PantryMatches({ today, matches, missingHref }: {
   /** Warsaw calendar day of the request. */
   today: string;
   matches: readonly RecipeMatch<RecipeWithIngredients>[];
+  /** The address that opens the shopping sheet with this recipe's missing products ticked. */
+  missingHref: (recipeId: string) => string;
 }) {
   return (
     <ul className="pantry-match-list" aria-label="Przepisy z tego, co mam">
@@ -30,24 +31,19 @@ export function PantryMatches({ householdId, today, matches }: {
                 <span>{servingsLabel(recipe.servings)}</span>
                 {recipe.prepMinutes !== null && <span>{prepTimeLabel(recipe.prepMinutes)}</span>}
               </p>
-              {/* A recipe of only usually-at-home products has nothing to count; "Masz wszystko" below says enough. */}
-              {needed > 0 && (
-                <p className="pantry-match-have" data-complete={available === needed || undefined}>
-                  <strong>{pantryCoverageLabel(available, needed)}</strong>
-                  <span className="pantry-match-meter" aria-hidden="true">
-                    <span style={{ inlineSize: `${Math.round((available / needed) * 100)}%` }} />
-                  </span>
-                </p>
-              )}
+              <p className="pantry-match-have" data-complete={available === needed || undefined}>
+                <strong>{pantryCoverageLabel(available, needed)}</strong>
+                <span className="pantry-match-meter" aria-hidden="true">
+                  <span style={{ inlineSize: `${Math.round((available / needed) * 100)}%` }} />
+                </span>
+              </p>
               {expiring.length > 0 && (
                 <p className="pantry-match-uses">
                   <span className="pantry-match-label">Zużyje:</span>{" "}
                   {expiring.map((use, index) => (
                     <span key={use.key} data-tone={expiryTone(use.status)}>
-                      <span className="pantry-match-use">
-                        <span className="pantry-expiring-mark" aria-hidden="true" />
-                        {use.name} — <span className="pantry-match-when">{expiryPhrase(use.expiresOn, today)}</span>
-                      </span>
+                      <span className="pantry-expiring-mark" aria-hidden="true" />
+                      {use.name} — <span className="pantry-match-when">{expiryPhrase(use.expiresOn, today)}</span>
                       {index < expiring.length - 1 ? ", " : ""}
                     </span>
                   ))}
@@ -58,19 +54,21 @@ export function PantryMatches({ householdId, today, matches }: {
                   <span className="pantry-match-label">Brakuje:</span> {missing.map(({ name }) => name).join(", ")}
                 </p>
               ) : (
-                <p className="pantry-match-missing">Masz wszystko, czego trzeba.</p>
+                <p className="pantry-match-missing">Każdy składnik jest w domu.</p>
               )}
               <div className="pantry-match-actions">
                 <Link className="secondary" href={`/przepisy/${recipe.id}`} aria-label={`Otwórz przepis: ${recipe.title}`}>
                   Otwórz przepis
                 </Link>
                 {missing.length > 0 && (
-                  <AddToListSheet recipeId={recipe.id} householdId={householdId} servings={recipe.servings}
-                    label="Dodaj braki do listy zakupów"
-                    selectedIds={missing.flatMap(({ ingredientIds }) => ingredientIds)}
-                    ingredients={recipe.ingredients.map(({ id, name, shoppingName, quantity, unit, note, usuallyAtHome }) => ({
-                      id, name, shoppingName, quantity, unit, note, usuallyAtHome,
-                    }))} />
+                  <Link className="secondary list-sheet-button" href={missingHref(recipe.id)} scroll={false}
+                    aria-label={`Dodaj braki do listy zakupów: ${recipe.title}`}>
+                    <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none"
+                      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4.5 9h15l-1.3 9.2a1.5 1.5 0 0 1-1.5 1.3H7.3a1.5 1.5 0 0 1-1.5-1.3zM8.5 9V7.5a3.5 3.5 0 0 1 7 0V9M12 12.5v4M10 14.5h4" />
+                    </svg>
+                    Dodaj braki do listy zakupów
+                  </Link>
                 )}
               </div>
             </article>
