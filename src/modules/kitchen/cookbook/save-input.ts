@@ -6,6 +6,7 @@
  * uses the types and limits).
  */
 import { z } from "zod";
+import { itemNameKey } from "../merge";
 import { householdIdSchema, recipeInputSchema, recipeSourceBookMaxLength, type RecipeInput } from "../validation";
 import { ingredientUnits } from "../vocabulary";
 import { cookbookSaveMaxRecipes } from "./limits";
@@ -32,6 +33,8 @@ const recipeSchema = z.strictObject({
   instructions: raw,
   /** The page to save ("s. N"): the book's printed number or the page of the file; `null` for none. */
   sourcePage: z.number().nullable(),
+  /** `sourcePage` is the page of the PDF file ("s. N pliku"), not the book's printed number. */
+  sourcePageInFile: z.boolean(),
   ingredients: z.array(ingredientSchema).max(500),
 });
 
@@ -42,11 +45,23 @@ const bodySchema = z.strictObject({
   requestKey: z.uuid(),
   book: raw,
   recipes: z.array(z.unknown()).min(1).max(cookbookSaveMaxRecipes),
+  /**
+   * Titles the person chose to save although the household has a recipe with the same title (as the
+   * meal plan import compares titles). Any other such title makes the save answer with the list.
+   */
+  allowDuplicates: z.array(z.string().max(1_000)).max(cookbookSaveMaxRecipes),
 });
 
 export type CookbookSaveBody = Omit<z.input<typeof bodySchema>, "recipes"> & { recipes: CookbookSaveRecipe[] };
 
-export type CookbookSaveInput = { householdId: string; requestKey: string; book: string; recipes: RecipeInput[] };
+export type CookbookSaveInput = {
+  householdId: string;
+  requestKey: string;
+  book: string;
+  recipes: RecipeInput[];
+  /** Title keys (`recipeTitleKey`) that may be saved next to an existing recipe of the same title. */
+  allowDuplicates: string[];
+};
 
 export type CookbookSaveParse = { ok: true; input: CookbookSaveInput } | { ok: false; errors: string[] };
 
@@ -90,6 +105,7 @@ function recipeInput(recipe: CookbookSaveRecipe, book: string): RecipeInput {
     sourceUrl: null,
     sourceBook: book,
     sourcePage: recipe.sourcePage,
+    sourcePageInFile: recipe.sourcePage !== null && recipe.sourcePageInFile,
     ingredients: recipe.ingredients.map((ingredient) => ({
       name: oneLine(ingredient.name),
       quantity: ingredient.quantity,
@@ -137,5 +153,6 @@ export function parseCookbookSave(raw: unknown): CookbookSaveParse {
     recipes.push(input);
   });
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, input: { householdId, requestKey, book, recipes } };
+  const allowDuplicates = [...new Set(body.data.allowDuplicates.map((title) => itemNameKey(oneLine(title))).filter(Boolean))];
+  return { ok: true, input: { householdId, requestKey, book, recipes, allowDuplicates } };
 }

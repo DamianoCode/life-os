@@ -55,9 +55,12 @@ export function instructionSteps(instructions: string): string[] {
 export const pantryCoverageLabel = (available: number, needed: number) =>
   `Masz w domu ${available} z ${needed} ${needed === 1 ? "składnika" : "składników"}`;
 
-/** "Kuchnia domowa, s. 42", "Kuchnia domowa", "s. 42"; `null` without a book and a page. */
-export function bookSourceLabel(book: string | null, page: number | null): string | null {
-  const pageText = page === null ? null : `s. ${page}`;
+/**
+ * "Kuchnia domowa, s. 42", "Kuchnia domowa", "s. 42"; `null` without a book and a page. `inFile`: the page
+ * is the page of the PDF file, not the book's printed number ("Kuchnia domowa, s. 12 pliku").
+ */
+export function bookSourceLabel(book: string | null, page: number | null, inFile = false): string | null {
+  const pageText = page === null ? null : `s. ${page}${inFile ? " pliku" : ""}`;
   if (book && pageText) return `${book}, ${pageText}`;
   return book || pageText;
 }

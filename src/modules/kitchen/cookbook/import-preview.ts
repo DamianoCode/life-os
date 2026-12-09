@@ -41,24 +41,28 @@ export function filterCookbookRows(
 }
 
 /** The save request for the chosen rows, in book order, with the edited titles. */
-export function cookbookSaveBody({ rows, selected, titles, book, householdId, requestKey }: {
+export function cookbookSaveBody({ rows, selected, titles, book, householdId, requestKey, allowDuplicates = new Set() }: {
   rows: readonly CookbookPreviewRow[];
   selected: ReadonlySet<string>;
   titles: ReadonlyMap<string, string>;
   book: string;
   householdId: string;
   requestKey: string;
+  /** Rows the person chose to save although the household has a recipe of the same title. */
+  allowDuplicates?: ReadonlySet<string>;
 }): CookbookSaveBody {
   return {
     householdId,
     requestKey,
     book,
+    allowDuplicates: rows.filter(({ key }) => selected.has(key) && allowDuplicates.has(key)).map(({ key, recipe }) => titles.get(key) ?? recipe.title),
     recipes: rows.filter(({ key }) => selected.has(key)).map(({ key, recipe }) => {
       const { sourceUrl: _url, sourceBook: _book, sourcePage: _page, ingredients, ...input } = cookbookRecipeInput(recipe);
       return {
         ...input,
         title: titles.get(key) ?? recipe.title,
         sourcePage: recipe.source?.page ?? null,
+        sourcePageInFile: recipe.source ? !recipe.source.printed : false,
         ingredients: ingredients.map(({ usuallyAtHome: _home, ...ingredient }) => ingredient),
       };
     }),

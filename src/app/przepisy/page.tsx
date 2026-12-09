@@ -208,7 +208,7 @@ export default async function RecipesPage({ searchParams }: {
                           <span>{servingsLabel(recipe.servings)}</span>
                           {recipe.prepMinutes !== null && <span>{prepTimeLabel(recipe.prepMinutes)}</span>}
                           <span>{ingredientCountLabel(recipe.ingredientCount)}</span>
-                          {recipe.sourceBook && <span className="recipe-card-book">{bookSourceLabel(recipe.sourceBook, recipe.sourcePage)}</span>}
+                          {recipe.sourceBook && <span className="recipe-card-book">{bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile)}</span>}
                         </span>
                         <StrokeIcon size={18}><path d="m9.5 6 6 6-6 6" /></StrokeIcon>
                       </Link>

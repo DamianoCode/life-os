@@ -17,7 +17,7 @@ export async function POST(request: Request) {
         throw error;
       });
       if (!result) return null;
-      if (!result.replayed) {
+      if (result.kind === "saved" && !result.replayed) {
         revalidatePath("/przepisy");
         revalidatePath("/jadlospis");
       }
