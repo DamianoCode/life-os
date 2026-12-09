@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { mailLink } from "./mailpit";
+import { openExpenseSheet } from "./expense-sheet";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
 const verificationSubject = "Life OS — potwierdź adres e-mail";
@@ -220,9 +221,7 @@ test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, czyszcze
     await expect(page.getByRole("button", { name: /^mleko/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "bulion warzywny, 1,5 l" })).toBeVisible();
 
-    await suggestion.getByText("Dodaj wydatek", { exact: true }).click();
-    const expense = page.getByRole("form", { name: "Dodaj wydatek" });
-    await expect(expense).toHaveAttribute("data-ready", "true");
+    const expense = await openExpenseSheet(suggestion.getByText("Dodaj wydatek", { exact: true }));
     // The e2e app has a (fake) receipt reader, so the suggestion offers it too (tests/e2e/receipt.spec.ts).
     await expect(expense.getByRole("button", { name: "Ze zdjęcia" })).toBeVisible();
     await expect(expense.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");

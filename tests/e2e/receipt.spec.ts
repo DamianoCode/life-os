@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { formatMonth } from "../../src/modules/budget/plan";
 import { syntheticPng, withExifOrientation } from "./synthetic-image";
+import { openExpenseSheet } from "./expense-sheet";
 
 // The fake provider (receipt-provider.mjs) answers by the size of the shrunk photo, with dates
 // derived from RECEIPT_MOCK_DAY (fixed for the run by playwright.config.ts):
@@ -45,10 +46,7 @@ const budgetUrl = (householdId: string, view = "") =>
 
 async function openBudgetExpenseForm(page: Page, householdId: string, opener = "Dodaj wydatek") {
   await page.goto(budgetUrl(householdId));
-  await page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true }).getByText(opener, { exact: true }).click();
-  const form = page.getByRole("form", { name: "Dodaj wydatek" });
-  await expect(form).toHaveAttribute("data-ready", "true");
-  return form;
+  return openExpenseSheet(page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true }).getByText(opener, { exact: true }));
 }
 
 const shoppingUrl = (householdId: string) => `/zakupy?dom=${encodeURIComponent(householdId)}`;
@@ -67,10 +65,7 @@ async function openShoppingSuggestion(page: Page, items: string[], opener = "Dod
   // Done clearing: an earlier suggestion may still be on screen until the new one replaces it.
   await expect(page.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0);
   const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
-  await suggestion.getByText(opener, { exact: true }).click();
-  const form = page.getByRole("form", { name: "Dodaj wydatek" });
-  await expect(form).toHaveAttribute("data-ready", "true");
-  return form;
+  return openExpenseSheet(suggestion.getByText(opener, { exact: true }));
 }
 
 async function chooseReceipt(page: Page, buffer: Buffer, name = "paragon.png", mimeType = "image/png") {
@@ -210,9 +205,7 @@ test("PDF większy niż 1 MB dochodzi do serwera, który odmawia bez zużycia li
 test("odczyt działa też na Pulpicie", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(`/?dom=${encodeURIComponent(householdId)}`);
-  await page.getByRole("main").getByText("Dodaj wydatek", { exact: true }).click();
-  const form = page.getByRole("form", { name: "Dodaj wydatek" });
-  await expect(form).toHaveAttribute("data-ready", "true");
+  const form = await openExpenseSheet(page.getByRole("main").getByText("Dodaj wydatek", { exact: true }));
   await chooseReceipt(page, todayReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
   await expect(form.getByRole("heading", { name: "Nowy wydatek" })).toBeFocused();
@@ -345,7 +338,7 @@ test("każde „Wyczyść kupione” to nowa propozycja, a „Zamknij” zachowu
 
   // Closing the sheet keeps the draft of this suggestion.
   const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
-  await suggestion.getByText("Wróć do szkicu wydatku", { exact: true }).click();
+  await openExpenseSheet(suggestion.getByText("Wróć do szkicu wydatku", { exact: true }));
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Apteka Testowa");
   await expect(form.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
