@@ -6,14 +6,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { recordExpense } from "./expenses";
-import { categoryCodes, householdDay, monthSchema, parseAmount } from "./plan";
+import { categoryCodes, expenseTitleMaxLength, householdDay, monthSchema, parseAmount } from "./plan";
 import { revalidateBudget } from "./revalidate";
 
 type ExpenseField = "title" | "category" | "expenseDate" | "source" | "payerId" | "goalId" | "amount";
 type ExpenseErrors = Partial<Record<ExpenseField, string>>;
 type ExpenseState = { error?: string; notice?: string; requestKey: string; fieldErrors?: ExpenseErrors; conflict?: boolean };
 const invalidFieldMessages = {
-  title: "Wpisz opis zakupu, maksymalnie 160 znaków.",
+  title: `Wpisz opis zakupu, maksymalnie ${expenseTitleMaxLength} znaków.`,
   category: "Wybierz kategorię zakupu.",
   expenseDate: "Wpisz prawidłową datę zakupu.",
   source: "Wybierz źródło płatności.",
@@ -24,7 +24,7 @@ const commonExpenseFields = z.object({
   householdId: z.string().min(1).max(128),
   month: monthSchema,
   requestKey: z.uuid(),
-  title: z.string().trim().min(1).max(160),
+  title: z.string().trim().min(1).max(expenseTitleMaxLength),
   category: z.enum(categoryCodes),
   expenseDate: z.iso.date(),
 });

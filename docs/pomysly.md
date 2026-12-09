@@ -14,6 +14,8 @@ Import JSON jest gotowy (opis w [kuchnia.md](kuchnia.md#import-z-pliku)). Piątk
 
 ## Dodawanie wydatku ze zdjęcia lub PDF
 
+Stan: fundament gotowy, ekran w przygotowaniu. Odczyt pliku i wybór dostawcy opisuje [rozwoj.md](rozwoj.md#odczyt-paragonów).
+
 Domownik robi zdjęcie paragonu albo wybiera plik PDF z fakturą. Life OS odczytuje sprzedawcę, datę zakupu, kwotę brutto i walutę oraz proponuje jedną z istniejących kategorii budżetowych. Wstępnie wypełniony formularz pozwala poprawić dane i potwierdzić źródło płatności przed zapisem. Nieczytelne pola pozostają do uzupełnienia. Ten sam przepływ można udostępnić przy kończeniu zakupów z listy.
 
 Roboczy zakres to jeden dokument i jeden szkic wydatku. Do porównania na polskich paragonach i fakturach są model z obsługą obrazu i PDF (np. OpenAI API) oraz gotowy ekstraktor dokumentów (np. Azure Document Intelligence). Przy wyborze dostawcy warto porównać poprawność odczytu kwoty i daty, trafność kategorii oraz koszt.

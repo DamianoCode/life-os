@@ -3,6 +3,8 @@ import { currentMonthInWarsaw, todayInWarsaw } from "../../lib/warsaw-date";
 
 export const categoryCodes = ["housing", "bills", "food", "transport", "other"] as const;
 export type CategoryCode = (typeof categoryCodes)[number];
+/** Longest expense title the form accepts, in UTF-16 units (zod `.max()`). */
+export const expenseTitleMaxLength = 160;
 export const categoryLabels: Record<CategoryCode, string> = {
   housing: "Mieszkanie",
   bills: "Rachunki",

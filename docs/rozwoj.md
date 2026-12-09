@@ -60,6 +60,61 @@ Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapyta
 
 Nową migrację generuje `pnpm run db:generate`.
 
+## Odczyt paragonów
+
+Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Ekranu jeszcze nie ma. Kod jest w `src/modules/budget/receipt/`.
+
+Funkcja jest domyślnie wyłączona. Aplikacja i CI działają bez tych zmiennych.
+
+### Zmienne
+
+| Zmienna | Znaczenie |
+| --- | --- |
+| `RECEIPT_PROVIDER` | `openrouter`, `openai-compatible` albo `anthropic`. Puste wyłącza funkcję. |
+| `RECEIPT_API_KEY` | Klucz dostawcy. Wymagany dla `openrouter` i `anthropic`. |
+| `RECEIPT_MODEL` | Model z obsługą obrazu. Wymagany dla `openrouter` i `openai-compatible`. Dla `anthropic` domyślnie `claude-haiku-5-5`. |
+| `RECEIPT_BASE_URL` | Tylko `openai-compatible`, np. `http://localhost:11434/v1` (Ollama). Adres http(s) bez parametrów, fragmentu i danych logowania. |
+
+Niepełna konfiguracja wyłącza funkcję i zostawia w logu serwera jeden wpis z powodem (bez klucza).
+
+### Jak spróbować
+
+1. Dopisz zmienne `RECEIPT_*` do `.env` (wzór w `.env.example`).
+2. Uruchom `pnpm run receipt:try <plik>` ze zdjęciem (JPG, PNG, WebP) albo PDF.
+3. Skrypt drukuje szkic, ostrzeżenia, czas i zużycie tokenów. Każde uruchomienie to płatne zapytanie do dostawcy (poza Ollamą).
+
+### Porównanie dostawców
+
+| Dostawca | Koszt | Prywatność | PDF |
+| --- | --- | --- | --- |
+| Ollama lokalnie (`openai-compatible`) | 0 zł | dane zostają w domu | nie, tylko zdjęcia |
+| OpenRouter (`openrouter`) | cena modelu bez narzutu, 5,5% opłaty przy zakupie kredytów ([FAQ](https://openrouter.ai/docs/faq)) | tylko endpointy Zero Data Retention | tak, jeśli model czyta PDF natywnie |
+| Anthropic (`anthropic`) | [cennik Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) | bezpośrednio u dostawcy modelu | tak |
+
+- **Ollama**: jakość odczytu zależy od modelu i sprzętu. Potrzebny model z obsługą obrazu i structured outputs.
+- **OpenRouter**: jeden klucz do wielu modeli, ceny na [liście modeli](https://openrouter.ai/models). Każde żądanie ma `provider: { zdr: true, require_parameters: true }`, więc trafia tylko do [endpointów ZDR](https://openrouter.ai/docs/features/zdr) obsługujących structured outputs. PDF idzie z silnikiem `native`, bo domyślny awaryjny OCR jest płatny i nie podlega ZDR. Model bez natywnej obsługi PDF zwróci błąd.
+- **Anthropic**: oficjalne SDK, zawsze bezpośrednio do `api.anthropic.com` (bez `ANTHROPIC_BASE_URL`). Domyślnie najtańszy `claude-haiku-5-5` z `effort: "low"`. `RECEIPT_MODEL` pozwala wybrać `claude-sonnet-5-5` albo `claude-opus-5-5`, jeśli odczyt okaże się za słaby. Ceny w [cenniku Anthropic](https://platform.claude.com/docs/en/about-claude/pricing).
+
+### Bezpieczeństwo
+
+- Przed wysłaniem serwer sprawdza typ pliku po pierwszych bajtach (JPG, PNG, WebP, PDF) i rozmiar (do 5 MB). Limity są w `limits.ts`.
+- Odczyt ma limit 30 s, łącznie z pobraniem treści odpowiedzi. Żaden adapter nie ponawia żądań, bo każde ponowienie to płatne wysłanie całego dokumentu.
+- Plik nie jest nigdzie zapisywany.
+- Treść dokumentu jest niezaufana. Do szkicu trafia tylko pięć pól po walidacji, a sprzedawca jest skracany do 160 znaków.
+- Kwota jest przepisywana tylko w PLN (także „zł”, „złotych”). Waluta obca, podana symbolem lub słowem („€”, „Kč”, „euro”) albo nierozpoznana blokuje kwotę. Pusta waluta daje tylko ostrzeżenie „sprawdź, czy kwota jest w PLN”.
+- Separator tysięcy jest przyjmowany tylko w pełnych grupach po 3 cyfry („1 234,56”), inaczej kwota zostaje pusta.
+- Data starsza niż 12 miesięcy zostaje w szkicu z ostrzeżeniem. Data z przyszłości (czas warszawski) i kategoria spoza listy zostają puste.
+- Użytkownik widzi krótkie komunikaty po polsku. Log serwera zawiera dostawcę, model, identyfikator gospodarstwa, kod błędu i status HTTP, nigdy klucza, pliku ani treści odpowiedzi. Logowanie SDK Anthropic jest wyłączone na stałe, także przy `ANTHROPIC_LOG=debug`.
+- Sesję i członkostwo w gospodarstwie sprawdzi akcja serwerowa ekranu przed wywołaniem `readReceiptDraft`.
+- Odpowiedź modelu jest ograniczona: `max_tokens` 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie), 4096 w Anthropic (obejmuje thinking).
+
+### Do zrobienia w kroku 2 (ekran)
+
+- Next.js domyślnie przyjmuje w akcji serwerowej najwyżej 1 MB. Ustaw `serverActions.bodySizeLimit` na co najmniej 5 MiB plus narzut multipart i sprawdź `File.size` przed `arrayBuffer()`.
+- Limit odczytów na użytkownika przed płatnym zapytaniem.
+- Data ze szkicu spoza miesiąca formularza: formularz zapisuje tylko dni wybranego miesiąca.
+- Decyzja o `allow_fallbacks` w OpenRouter (dziś router może spróbować kolejnego endpointu ZDR).
+
 ## CI na GitHubie
 
 Workflow `CI` (`.github/workflows/ci.yml`) rusza przy każdym pull requeście i wypchnięciu na `main`. Można go też włączyć ręcznie w zakładce Actions. Przebieg trwa ok. 2,5 minuty.
