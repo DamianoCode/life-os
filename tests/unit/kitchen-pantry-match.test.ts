@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { parseIngredientList } from "../../src/modules/kitchen/ingredients";
+import { matchKey } from "../../src/modules/kitchen/match-key";
 import {
   matchRecipesToPantry, pantryStock, type MatchIngredient, type MatchPantryBatch, type MatchRecipe,
 } from "../../src/modules/kitchen/pantry-match";
@@ -30,7 +32,7 @@ describe("pantry stock", () => {
 
   it("takes the nearest date only from batches still in stock", () => {
     const stock = pantryStock([batch("mleko", 0, "2026-12-08"), batch("mleko", 1, "2026-12-12"), batch("mleko", 1, null)], today);
-    expect(stock.get("mleko")).toMatchObject({ nearestExpiry: "2026-12-12", status: "soon" });
+    expect(stock.get(matchKey("mleko"))).toMatchObject({ nearestExpiry: "2026-12-12", status: "soon" });
   });
 });
 
@@ -46,7 +48,7 @@ describe("matching a recipe", () => {
   });
 
   it("does not match the recipe's own name when a different shopping name is set", () => {
-    const matches = matchRecipesToPantry([recipe("Zupa", [ingredient("dyni", { shoppingName: "dynia" })])], [batch("dyni")], today);
+    const matches = matchRecipesToPantry([recipe("Zupa", [ingredient("dyni", { shoppingName: "dynia piżmowa" })])], [batch("dynia")], today);
     expect(matches).toEqual([]);
   });
 
@@ -57,20 +59,23 @@ describe("matching a recipe", () => {
     expect(match).toMatchObject({ needed: 1, available: 1, missing: [] });
   });
 
-  it("still reports a near-dated product used by a usually-at-home ingredient", () => {
+  it("shows a near-dated usually-at-home product under „Zużyje” without counting it", () => {
     const [match] = matchRecipesToPantry([recipe("Tost", [
-      ingredient("chleb"), ingredient("masło", { usuallyAtHome: true }),
-    ])], [batch("masło", 1, "2026-12-10")], today);
-    expect(match).toMatchObject({ needed: 1, available: 0 });
-    expect(match.missing.map(({ name }) => name)).toEqual(["chleb"]);
-    expect(match.expiring).toEqual([{ key: "maslo", name: "masło", expiresOn: "2026-12-10", status: "soon" }]);
+      ingredient("chleb"), ingredient("ser"), ingredient("masło", { usuallyAtHome: true }),
+    ])], [batch("chleb"), batch("masło", 1, "2026-12-10")], today);
+    expect(match).toMatchObject({ needed: 2, available: 1 });
+    expect(match.missing.map(({ name }) => name)).toEqual(["ser"]);
+    expect(match.expiring).toEqual([{ key: matchKey("masło"), name: "masło", expiresOn: "2026-12-10", status: "soon", counted: false }]);
   });
 
-  it("keeps a recipe of only usually-at-home products when it uses a near date, with nothing to count", () => {
-    const [match] = matchRecipesToPantry([recipe("Grzanki", [ingredient("masło", { usuallyAtHome: true })])],
-      [batch("masło", 1, "2026-12-09")], today);
-    expect(match).toMatchObject({ needed: 0, available: 0, missing: [] });
-    expect(match.expiring.map(({ status }) => status)).toEqual(["soon"]);
+  it("leaves out a recipe whose only product at home is a near-dated usually-at-home one", () => {
+    const recipes = [
+      recipe("Tost", [ingredient("chleb"), ingredient("masło", { usuallyAtHome: true })]),
+      recipe("Grzanki", [ingredient("masło", { usuallyAtHome: true })]),
+    ];
+    const pantry = [batch("masło", 1, "2026-12-09")];
+    expect(matchRecipesToPantry(recipes, pantry, today)).toEqual([]);
+    expect(matchRecipesToPantry(recipes, pantry, today, { product: "masło" })).toEqual([]);
   });
 
   it("treats a product with only empty batches as missing", () => {
@@ -85,7 +90,7 @@ describe("matching a recipe", () => {
     const second = ingredient("Cebula");
     const [match] = matchRecipesToPantry([recipe("Gulasz", [first, ingredient("mięso"), second])], [batch("mięso")], today);
     expect(match).toMatchObject({ needed: 2, available: 1 });
-    expect(match.missing).toEqual([{ key: "cebula", name: "cebula", ingredientIds: [first.id, second.id] }]);
+    expect(match.missing).toEqual([{ key: matchKey("cebula"), name: "cebula", ingredientIds: [first.id, second.id] }]);
   });
 
   it("lists used products past their date or due within a week, nearest first, with the pantry's statuses", () => {
@@ -110,6 +115,52 @@ describe("matching a recipe", () => {
   });
 });
 
+describe("Polish inflection", () => {
+  /** A recipe written the way people write it, parsed like the recipe form does. */
+  const pasted = (title: string, text: string) =>
+    recipe(title, parseIngredientList(text).map(({ name }) => ingredient(name)));
+
+  it("matches natural recipe lines against products in the nominative", () => {
+    const [match] = matchRecipesToPantry([pasted("Naleśniki", [
+      "200 g mąki", "3 jajka", "2 łyżki masła", "szklanka mleka", "pół kilo ziemniaków", "2 ząbki czosnku",
+      "200 g sera żółtego", "100 g cukru", "1 kg pomidorów", "3 jajek",
+    ].join("\n"))], [
+      batch("mąka"), batch("jajka"), batch("masło"), batch("mleko"), batch("ziemniaki"), batch("czosnek"),
+      batch("ser żółty"), batch("cukier"), batch("pomidory"),
+    ], today);
+    expect(match).toMatchObject({ needed: 9, available: 9, missing: [] });
+  });
+
+  it.each([
+    ["mąki", "mąka"], ["mąką", "Mąka"], ["jajek", "jajko"], ["jaj", "jajka"], ["masła", "masło"], ["masłem", "masło"],
+    ["mleka", "mleko"], ["mlekiem", "mleko"], ["śmietany", "śmietana"], ["sera", "ser"], ["jogurtu", "jogurt"],
+    ["ryżu", "ryż"], ["makaronu", "makaron"], ["oliwy", "oliwa"], ["oleju", "olej"], ["soli", "sól"], ["pieprzu", "pieprz"],
+    ["cebuli", "cebula"], ["czosnku", "czosnek"], ["ziemniaków", "ziemniaki"], ["pomidorów", "pomidor"], ["cukru", "cukier"],
+    ["kurczaka", "kurczak"], ["koperku", "koperek"], ["jogurtu naturalnego", "jogurt naturalny"], ["sera żółtego", "ser żółty"],
+  ])("„%s” in a recipe finds „%s” in the pantry", (recipeName, pantryName) => {
+    expect(matchKey(recipeName)).toBe(matchKey(pantryName));
+  });
+
+  it.each([
+    ["ser", "serek"], ["sera", "serka"], ["mąka", "makaron"], ["mąki", "makaronu"], ["mąka", "mak"], ["masło", "masa"],
+    ["mleko", "mleko kokosowe"], ["ryż", "ryżowy makaron"], ["sól", "solona ryba"],
+  ])("„%s” and „%s” stay different products", (a, b) => {
+    expect(matchKey(a)).not.toBe(matchKey(b));
+  });
+
+  it("keeps the name as written for the card and the shopping list", () => {
+    const [match] = matchRecipesToPantry([pasted("Placki", "200 g mąki\n500 ml mleka")], [batch("mleko", 1, "2026-12-10")], today);
+    expect(match.missing.map(({ name }) => name)).toEqual(["mąki"]);
+    expect(match.expiring.map(({ name }) => name)).toEqual(["mleko"]);
+  });
+
+  it("finds recipes by the pantry product's name, whatever the recipe's form", () => {
+    const recipes = [pasted("Kakao", "szklanka mleka"), pasted("Omlet", "3 jajka\n50 ml mleka"), pasted("Tost", "chleb")];
+    const matches = matchRecipesToPantry(recipes, [batch("mleko"), batch("chleb")], today, { product: "Mleko" });
+    expect(matches.map(({ recipe: { title } }) => title)).toEqual(["Kakao", "Omlet"]);
+  });
+});
+
 describe("ranking", () => {
   const titles = (recipes: MatchRecipe[], pantry: MatchPantryBatch[]) =>
     matchRecipesToPantry(recipes, pantry, today).map(({ recipe: { title } }) => title);
@@ -128,6 +179,14 @@ describe("ranking", () => {
       recipe("Połowa", [ingredient("ryż"), ingredient("fasola")]),
       recipe("Dwie trzecie", [ingredient("ryż"), ingredient("cebula"), ingredient("pomidory")]),
     ], [batch("ryż"), batch("cebula")])).toEqual(["Dwie trzecie", "Połowa"]);
+  });
+
+  it("does not lift a recipe for a near-dated usually-at-home product", () => {
+    expect(titles([
+      recipe("Słaby", [ingredient("ryż"), ...["a1", "a2", "a3", "a4", "a5"].map((name) => ingredient(`brak ${name}`)),
+        ingredient("masło", { usuallyAtHome: true })]),
+      recipe("Pełny", [ingredient("ryż"), ingredient("kurczak")]),
+    ], [batch("ryż"), batch("kurczak"), batch("masło", 1, "2026-12-10")])).toEqual(["Pełny", "Słaby"]);
   });
 
   it("then fewer missing products, then the title", () => {

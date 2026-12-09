@@ -1,11 +1,13 @@
 /**
  * "Co ugotować z tego, co mam": which of the household's recipes the pantry already covers, most urgent first.
- * Pure: no database, no UI. Names are compared with `itemNameKey` (case, spaces and diacritics ignored), the same
- * name normalization as the shopping list and the week's shopping plan. Units and quantities are NOT compared: a
- * product is "in stock" when its batches add up to more than zero, so "2 łyżki masła" matches "masło 200 g".
+ * Pure: no database, no UI. Names are compared with `matchKey`: the shopping list's normalization (`itemNameKey`:
+ * case, spaces and diacritics ignored) plus common Polish inflection, so the recipe's "mąki" finds the pantry's
+ * "mąka". Units and quantities are NOT compared: a product is "in stock" when its batches add up to more than zero,
+ * so "2 łyżki masła" matches "masło 200 g".
  */
 import { expiryStatus, type ExpiryStatus } from "../pantry/expiry";
-import { itemNameKey, tidy } from "./merge";
+import { matchKey } from "./match-key";
+import { tidy } from "./merge";
 
 export type MatchIngredient = {
   id: string;
@@ -22,8 +24,11 @@ export type MatchPantryBatch = { name: string; quantity: number; expiresOn: stri
 
 export type UrgentExpiry = Extract<ExpiryStatus, "expired" | "soon" | "week">;
 
-/** A pantry product the recipe would use up, past its date or due within a week. */
-export type ExpiringUse = { key: string; name: string; expiresOn: string; status: UrgentExpiry };
+/**
+ * A pantry product the recipe would use up, past its date or due within a week. `counted` is false when the recipe
+ * lists it only as usually at home (butter, salt): shown on the card, but it does not lift the recipe in the ranking.
+ */
+export type ExpiringUse = { key: string; name: string; expiresOn: string; status: UrgentExpiry; counted: boolean };
 
 export type MissingIngredient = {
   key: string;
@@ -53,7 +58,7 @@ const urgent = (status: ExpiryStatus): status is UrgentExpiry => status === "exp
 export function pantryStock(batches: readonly MatchPantryBatch[], today: string): Map<string, PantryStock> {
   const groups = new Map<string, { name: string; total: number; nearestExpiry: string | null }>();
   for (const batch of batches) {
-    const key = itemNameKey(batch.name);
+    const key = matchKey(batch.name);
     const group = groups.get(key) ?? { name: batch.name.trim(), total: 0, nearestExpiry: null };
     groups.set(key, group);
     group.total = tidy(group.total + batch.quantity);
@@ -70,7 +75,7 @@ export function pantryStock(batches: readonly MatchPantryBatch[], today: string)
 
 /** The comparison key of an ingredient: its shopping name when it has one. */
 export const ingredientKey = (ingredient: Pick<MatchIngredient, "name" | "shoppingName">) =>
-  itemNameKey(ingredient.shoppingName ?? ingredient.name);
+  matchKey(ingredient.shoppingName ?? ingredient.name);
 
 /** Matches one recipe against the stock. Pure bookkeeping, no ranking or filtering. */
 export function matchRecipe<R extends MatchRecipe>(recipe: R, stock: ReadonlyMap<string, PantryStock>): RecipeMatch<R> {
@@ -82,8 +87,10 @@ export function matchRecipe<R extends MatchRecipe>(recipe: R, stock: ReadonlyMap
   for (const ingredient of recipe.ingredients) {
     const key = ingredientKey(ingredient);
     const product = stock.get(key);
-    if (product && product.nearestExpiry !== null && urgent(product.status) && !expiring.has(key)) {
-      expiring.set(key, { key, name: product.name, expiresOn: product.nearestExpiry, status: product.status });
+    if (product && product.nearestExpiry !== null && urgent(product.status)) {
+      const use = expiring.get(key);
+      if (use) use.counted ||= !ingredient.usuallyAtHome;
+      else expiring.set(key, { key, name: product.name, expiresOn: product.nearestExpiry, status: product.status, counted: !ingredient.usuallyAtHome });
     }
     if (ingredient.usuallyAtHome) continue;
     const gap = missing.get(key);
@@ -106,23 +113,23 @@ export function matchRecipe<R extends MatchRecipe>(recipe: R, stock: ReadonlyMap
   };
 }
 
+/** The date that ranks a recipe: the nearest among products it needs, not those usually at home. */
+const rankingDate = (match: RecipeMatch) => match.expiring.find(({ counted }) => counted)?.expiresOn;
+
 /**
- * Ranking: recipes that use the product with the nearest date (past dates first) go on top; then the larger share
- * of needed products in stock; then fewer missing products; then the title. A recipe needing nothing beyond what is
- * usually at home counts as fully covered.
+ * Ranking: recipes that use a needed product with the nearest date (past dates first) go on top; then the larger
+ * share of needed products in stock; then fewer missing products; then the title.
  */
 export function compareMatches(a: RecipeMatch, b: RecipeMatch): number {
-  const aDate = a.expiring[0]?.expiresOn;
-  const bDate = b.expiring[0]?.expiresOn;
+  const aDate = rankingDate(a);
+  const bDate = rankingDate(b);
   if (aDate !== bDate) {
     if (aDate === undefined) return 1;
     if (bDate === undefined) return -1;
     return aDate < bDate ? -1 : 1;
   }
-  // available / needed, compared without division (needed 0 reads as 1 / 1).
-  const [aHave, aNeed] = a.needed === 0 ? [1, 1] : [a.available, a.needed];
-  const [bHave, bNeed] = b.needed === 0 ? [1, 1] : [b.available, b.needed];
-  const coverage = bHave * aNeed - aHave * bNeed;
+  // available / needed, compared without division.
+  const coverage = b.available * a.needed - a.available * b.needed;
   if (coverage !== 0) return coverage;
   return a.missing.length - b.missing.length
     || a.recipe.title.localeCompare(b.recipe.title, "pl")
@@ -136,17 +143,18 @@ export type PantryMatchOptions = {
 
 /**
  * The household's recipes that the pantry can (partly) cover, ranked by `compareMatches`.
- * A recipe is left out when no needed product is in stock and it uses no product with a near date.
+ * A recipe is left out unless at least one needed product (not usually at home) is in stock: a near-dated butter
+ * alone does not make a recipe cookable.
  * `today` is the Warsaw calendar day (YYYY-MM-DD), as everywhere in Zapasy.
  */
 export function matchRecipesToPantry<R extends MatchRecipe>(
   recipes: readonly R[], pantry: readonly MatchPantryBatch[], today: string, options: PantryMatchOptions = {},
 ): RecipeMatch<R>[] {
   const stock = pantryStock(pantry, today);
-  const productKey = options.product?.trim() ? itemNameKey(options.product) : null;
+  const productKey = options.product?.trim() ? matchKey(options.product) : null;
   return recipes
     .filter((recipe) => productKey === null || recipe.ingredients.some((ingredient) => ingredientKey(ingredient) === productKey))
     .map((recipe) => matchRecipe(recipe, stock))
-    .filter((match) => match.available > 0 || match.expiring.length > 0)
+    .filter((match) => match.available > 0)
     .sort(compareMatches);
 }
