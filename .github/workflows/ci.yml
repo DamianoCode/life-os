@@ -40,65 +40,97 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Pełna weryfikacja: $code"
 
-  verify:
-    name: Migracje, typy, build i testy
+  checks:
+    name: Migracje, typy i testy
     needs: changes
-    # Pominięty job liczy się jako zaliczony wymagany check. Gdy „Zakres zmian”
-    # się nie powiedzie, wynik jest pusty i weryfikacja rusza mimo to.
+    # Gdy „Zakres zmian” się nie powiedzie, wynik jest pusty i weryfikacja rusza mimo to.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-
       - uses: pnpm/action-setup@v6
-
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-
       - run: pnpm install --frozen-lockfile
-
       # Fikcyjne dane: .env z .env.example i losowy BETTER_AUTH_SECRET tylko na ten przebieg.
       - run: pnpm run setup:env
-
       # Compose, a nie services: init-db.sql musi zostać zamontowany z repozytorium.
       - name: Start PostgreSQL i Mailpit
         run: docker compose up -d --wait db mailpit
-
       - run: pnpm run db:migrate
-
       - run: pnpm run typecheck
-
       - name: Testy jednostkowe
         run: pnpm test
-
       - name: Testy integracyjne
         run: pnpm run test:integration
+      - name: Logi kontenerów
+        if: failure()
+        run: docker compose logs db
 
+  e2e:
+    name: Build i Playwright ${{ matrix.shard }}/2
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Każdy shard ma własną, świeżą bazę i Mailpit na swoim runnerze.
+      - run: pnpm run setup:env
+      - name: Start PostgreSQL i Mailpit
+        run: docker compose up -d --wait db mailpit
+      - run: pnpm run db:migrate
       - uses: actions/cache@v6
         with:
           path: .next/cache
           key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**') }}
           restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-
       - run: pnpm run build
-
       - name: Instalacja Chromium
         run: pnpm exec playwright install --with-deps chromium
-
+      # Testy są niezależne (każdy zakłada własne konta), więc dzielimy je pojedynczo, nie po plikach.
       - name: Testy Playwright
-        run: pnpm exec playwright test --trace retain-on-failure --fully-parallel --workers=6 --reporter=list
-
+        run: pnpm exec playwright test --trace retain-on-failure --fully-parallel --shard=${{ matrix.shard }}/2 --reporter=list
       - name: Logi kontenerów
         if: failure()
         run: docker compose logs db mailpit
-
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-test-results
+          name: playwright-test-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  verify:
+    # Wymagany check na main. Zbiera wynik wszystkich jobów; przy PR tylko z .md przechodzi bez nich.
+    name: Migracje, typy, build i testy
+    needs: [changes, checks, e2e]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CODE: ${{ needs.changes.outputs.code }}
+          CHECKS: ${{ needs.checks.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "Zakres: ${CODE:-nieznany}, testy: $CHECKS, Playwright: $E2E"
+          if [ "$CODE" = "false" ] && [ "$CHECKS" = "skipped" ] && [ "$E2E" = "skipped" ]; then
+            echo "Tylko pliki .md, weryfikacja pominięta."
+            exit 0
+          fi
+          [ "$CHECKS" = "success" ] && [ "$E2E" = "success" ]
