@@ -113,25 +113,43 @@ button:disabled { cursor: wait; opacity: .7; }
 }
 
 /* App shell */
-.shell { min-height: 100vh; }
+.shell { --topbar-height: 3.5rem; min-height: 100vh; }
 .shell-sidebar { display: none; }
-.shell-brand { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; font-weight: 780; font-size: 1.1rem; letter-spacing: -.02em; text-decoration: none; }
+.shell-brand { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; border-radius: 10px; font-weight: 780; font-size: 1.1rem; letter-spacing: -.02em; text-decoration: none; }
 .brand-mark { flex: none; color: var(--leaf); }
+/* On the green frame the accent ring would vanish; leaf carries focus there. */
+:where(.shell-sidebar, .shell-topbar) :where(a, button, summary):focus-visible { outline-color: var(--leaf); outline-offset: 2px; }
+/* Above the module bars and floating actions (20), below sheets and drawers (30+). */
 .shell-topbar {
-  position: sticky; top: 0; z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: .75rem;
-  min-height: 3.5rem; padding: .35rem max(1rem, env(safe-area-inset-right)) .35rem max(1rem, env(safe-area-inset-left));
+  position: sticky; top: 0; z-index: 25; display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  box-sizing: border-box; height: calc(var(--topbar-height) + env(safe-area-inset-top));
+  padding: calc(.35rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) .35rem max(1rem, env(safe-area-inset-left));
   background: var(--shell); color: var(--shell-ink);
 }
-.shell-menu > summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; list-style: none; }
+.shell-menu > summary {
+  display: flex; align-items: center; min-height: 44px; margin-right: -.5rem; padding: 0 .75rem 0 .6rem; border-radius: 10px;
+  color: var(--shell-ink); font-weight: 650; list-style: none;
+}
 .shell-menu > summary::-webkit-details-marker { display: none; }
+.shell-menu > summary:hover { background: var(--shell-hover); }
+.shell-menu > summary > span { display: inline-flex; align-items: center; gap: .45rem; }
 .shell-menu[open] > summary { background: var(--shell-active); }
+.shell-menu[open] .shell-menu-when-closed, .shell-menu:not([open]) .shell-menu-when-open { display: none; }
+/* Everything under the bar: dims the page and takes the taps meant for it while the menu is open. */
+.shell-menu-backdrop {
+  position: fixed; inset: calc(var(--topbar-height) + env(safe-area-inset-top)) 0 0; background: rgb(20 32 27 / .45);
+}
 .shell-menu-panel {
-  position: absolute; inset: 100% 0 auto; display: grid; gap: .75rem; padding: .75rem 1rem 1rem;
+  position: fixed; inset: calc(var(--topbar-height) + env(safe-area-inset-top)) 0 auto; display: grid; gap: .75rem;
+  max-height: calc(100dvh - var(--topbar-height) - env(safe-area-inset-top)); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+  padding: .75rem max(1rem, env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
   background: var(--shell); box-shadow: 0 14px 30px rgb(20 32 27 / .3);
 }
+.shell-nav { display: grid; align-content: start; gap: 1rem; }
+.shell-nav-label { padding: 0 .7rem .3rem; color: var(--shell-muted); font-size: .8125rem; font-weight: 700; letter-spacing: .01em; }
 .shell-modules { display: grid; gap: .15rem; margin: 0; padding: 0; list-style: none; }
 .shell-modules a {
-  display: flex; align-items: center; gap: .7rem; min-height: 42px; padding: .4rem .7rem; border-radius: 10px;
+  display: flex; align-items: center; gap: .7rem; min-height: 44px; padding: .4rem .7rem; border-radius: 10px;
   color: var(--shell-muted); font-weight: 600; text-decoration: none;
 }
 .shell-modules a:hover { background: var(--shell-hover); color: var(--shell-ink); }
@@ -143,6 +161,7 @@ button:disabled { cursor: wait; opacity: .7; }
 }
 .shell-household > summary::-webkit-details-marker { display: none; }
 .shell-household > summary:hover { background: var(--shell-hover); }
+.shell-household > summary > .icon { flex: none; }
 .shell-household-avatar, .shell-account-avatar {
   display: grid; place-items: center; width: 2rem; height: 2rem; flex: none; border-radius: 9px;
   background: var(--leaf); color: var(--shell); font-weight: 800;
@@ -151,7 +170,10 @@ button:disabled { cursor: wait; opacity: .7; }
 .shell-household-name { display: grid; min-width: 0; margin-right: auto; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .shell-household-name small { color: var(--shell-muted); font-size: .75rem; font-weight: 600; }
 .shell-household ul { display: grid; gap: .1rem; margin: .35rem 0 0; padding: 0; list-style: none; }
-.shell-household ul a { display: flex; align-items: center; min-height: 40px; padding: .3rem .7rem; border-radius: 9px; color: var(--shell-muted); text-decoration: none; }
+.shell-household ul a {
+  display: flex; align-items: center; min-height: 44px; padding: .3rem .7rem; border-radius: 9px;
+  color: var(--shell-muted); text-decoration: none; overflow-wrap: anywhere;
+}
 .shell-household ul a:hover, .shell-household ul a[aria-current] { background: var(--shell-hover); color: var(--shell-ink); }
 .shell-household .shell-household-actions { margin-top: .35rem; padding-top: .35rem; border-top: 1px solid rgb(255 255 255 / .1); }
 .shell-household-actions a { gap: .55rem; font-size: .9rem; font-weight: 600; }
@@ -165,6 +187,10 @@ button:disabled { cursor: wait; opacity: .7; }
 .shell-account-name { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-account .quiet { color: var(--shell-muted); }
 .shell-account .quiet:hover { background: var(--shell-hover); color: var(--shell-ink); }
+@media (width < 60rem) {
+  /* An open menu holds the page still; the panel scrolls on its own. */
+  html:has(.shell-menu[open]) { overflow: hidden; }
+}
 @media (width >= 60rem) {
   .shell { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); }
   .shell-topbar { display: none; }
@@ -172,7 +198,7 @@ button:disabled { cursor: wait; opacity: .7; }
     position: sticky; top: 0; display: flex; flex-direction: column; gap: 1rem; height: 100vh; padding: 1rem .85rem;
     background: var(--shell); color: var(--shell-ink); overflow-y: auto;
   }
-  .shell-sidebar > .shell-brand { padding-inline: .35rem; }
+  .shell-sidebar > .shell-brand { align-self: flex-start; padding-inline: .35rem; }
   .shell-sidebar > nav { flex: 1; }
 }
 

@@ -117,7 +117,7 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await expect(group(page, "Bez terminu").getByText("Kupić żarówki", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
-  await page.getByLabel("Menu", { exact: true }).click();
+  await page.locator(".shell-menu > summary").click();
   await page.getByRole("button", { name: "Wyloguj" }).click();
   await expect(page).toHaveURL(/\/logowanie$/);
   await page.getByLabel("Adres e-mail").fill(email);

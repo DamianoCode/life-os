@@ -62,7 +62,7 @@ test("jadłospis: dodawanie z arkusza i przeciąganiem, przenoszenie, kolejnoś�
 
   await test.step("Bez gospodarstwa jadłospis tylko zaprasza do jego utworzenia", async () => {
     const nav = page.locator(".shell-sidebar").getByRole("navigation", { name: "Moduły" });
-    await expect(nav.getByRole("link")).toHaveText(["Pulpit", "Kalendarz", "Zadania", "Budżet", "Przepisy", "Jadłospis", "Zakupy", "Zapasy"]);
+    await expect(nav.getByRole("link")).toHaveText(["Pulpit", "Kalendarz", "Zadania", "Budżet", "Jadłospis", "Zakupy", "Zapasy", "Przepisy"]);
     await nav.getByRole("link", { name: "Jadłospis" }).click();
     await expect(page).toHaveURL("/jadlospis");
     await expect(page.getByRole("heading", { name: "Jadłospis jest wspólny dla gospodarstwa" })).toBeVisible();

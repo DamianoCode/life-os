@@ -67,7 +67,7 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
 
   await test.step("Bez gospodarstwa: tylko prywatne zadania i notka z drogą do gospodarstwa", async () => {
     const nav = page.locator(".shell-sidebar").getByRole("navigation", { name: "Moduły" });
-    await expect(nav.getByRole("link")).toHaveText(["Pulpit", "Kalendarz", "Zadania", "Budżet", "Przepisy", "Jadłospis", "Zakupy", "Zapasy"]);
+    await expect(nav.getByRole("link")).toHaveText(["Pulpit", "Kalendarz", "Zadania", "Budżet", "Jadłospis", "Zakupy", "Zapasy", "Przepisy"]);
     await nav.getByRole("link", { name: "Kalendarz" }).click();
     await expect(page).toHaveURL("/kalendarz");
     await expect(nav.getByRole("link", { name: "Kalendarz" })).toHaveAttribute("aria-current", "page");

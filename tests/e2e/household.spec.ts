@@ -37,7 +37,7 @@ test("nowe konto tworzy gospodarstwo z ramy, a właściciel otwiera jego ustawie
   // Phone: the same entries live in the top bar menu, and nothing scrolls sideways.
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(`/gospodarstwo?dom=${householdId}`);
-  await page.getByLabel("Menu", { exact: true }).click();
+  await page.locator(".shell-menu > summary").click();
   const menu = page.locator(".shell-menu-panel");
   await menu.locator(".shell-household > summary").click();
   await expect(menu.getByRole("link", { name: "Nowe gospodarstwo" })).toBeVisible();
