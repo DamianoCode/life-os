@@ -40,7 +40,7 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await openNewHouseholdBudget(page);
 
   const overview = page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true });
-  await expect(overview.getByText(amount(0))).toBeInViewport();
+  await expect(overview.locator(".month-status-scale").getByText(amount(0))).toBeInViewport();
   await expect(overview.getByText("Brak planu")).toBeVisible();
   await expect(page.getByLabel("Opis wydatku")).toBeHidden();
   await overview.getByRole("link", { name: "Utwórz plan" }).click();
@@ -53,6 +53,12 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await expect(page.getByLabel("Podsumowanie planu").getByText(amount(200))).toBeVisible();
   await page.getByRole("button", { name: "Zapisz plan" }).click();
   await expect(page.getByText("Zapisano plan miesiąca.")).toBeVisible();
+  const addFromTabBar = page.getByRole("navigation", { name: "Sekcje budżetu" }).getByRole("button", { name: "Dodaj wydatek" });
+  await addFromTabBar.click();
+  await expect(page.getByLabel("Kwota w PLN")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(addFromTabBar).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Nowy wydatek" })).toBeHidden();
 
   await food.fill("432,00");
   await openTab(page, "Przegląd");

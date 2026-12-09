@@ -21,12 +21,14 @@ function startDate(month: string) {
 }
 
 /** The month at a glance: what is left to spend, and the bar against the limit with today marked. */
-export function MonthStatus({ month, today, spent, limit, hasPlan, children }: {
+export function MonthStatus({ month, today, spent, limit, hasPlan, availableMinor, compact = false, children }: {
   month: string;
   today: string;
   spent: bigint;
   limit: bigint;
   hasPlan: boolean;
+  availableMinor: bigint;
+  compact?: boolean;
   children: ReactNode;
 }) {
   const { phase, days: daysInMonth, daysLeft } = monthProgress(month, today);
@@ -38,14 +40,14 @@ export function MonthStatus({ month, today, spent, limit, hasPlan, children }: {
   let note: ReactNode = null;
   if (!hasPlan) {
     lead = <>Brak planu</>;
-    if (phase !== "future") note = "Ustal limity kategorii i wpłaty, a zobaczysz tu, ile zostało do wydania.";
+    if (phase !== "future") note = "Ustal limity kategorii i wpłaty, aby śledzić wykorzystanie limitu.";
   } else if (phase === "future") {
     lead = <>Plan na {formatMonth(month)}</>;
   } else if (over) {
     lead = <>Ponad limit o <strong>{formatAmount(-remaining)}</strong></>;
     note = phase === "current" ? `Do końca miesiąca: ${days(daysLeft)}.` : "Miesiąc zakończony z przekroczeniem limitu.";
   } else {
-    lead = <>Zostało <strong>{formatAmount(remaining)}</strong></>;
+    lead = <>Do limitu miesiąca <strong>{formatAmount(remaining)}</strong></>;
     note = phase === "current"
       ? <>Do końca miesiąca: {days(daysLeft)} · ok. <span className="nowrap">{formatAmount(remaining / BigInt(daysLeft))}</span> dziennie</>
       : "Miesiąc zakończony w limicie.";
@@ -54,11 +56,12 @@ export function MonthStatus({ month, today, spent, limit, hasPlan, children }: {
   const elapsed = phase === "current" ? (daysInMonth - daysLeft + 1) / daysInMonth * 100 : null;
 
   return (
-    <section className={`panel month-status month-status-${tone}`} aria-label="Podsumowanie miesiąca">
+    <section className={`panel month-status month-status-${tone}${compact ? " month-status-compact" : ""}`} aria-label="Podsumowanie miesiąca">
       <p className="month-status-lead">{lead}</p>
-      {note && <p className="month-status-note">{note}</p>}
+      <p className="month-status-pool"><span>Dostępne we wspólnej puli</span><strong>{formatAmount(availableMinor)}</strong></p>
+      {note && !compact && <p className="month-status-note">{note}</p>}
       {phase === "future" && <p className="month-status-note">Wydatki i wpłaty dodasz od {startDate(month)}.</p>}
-      {hasPlan && (
+      {hasPlan && !compact && (
         <div className="month-status-track">
           <div className="month-status-bar category-bar" aria-hidden="true">
             {over
@@ -70,10 +73,10 @@ export function MonthStatus({ month, today, spent, limit, hasPlan, children }: {
           )}
         </div>
       )}
-      <dl className="month-status-scale">
+      {(!compact || !hasPlan) && <dl className="month-status-scale">
         <div><dt>Wydatki netto</dt><dd>{formatAmount(spent)}</dd></div>
         {hasPlan && <div><dt>Limit miesiąca</dt><dd>{formatAmount(limit)}</dd></div>}
-      </dl>
+      </dl>}
       <div className="month-status-actions">{children}</div>
     </section>
   );

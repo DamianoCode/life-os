@@ -57,7 +57,7 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
               }))}
               expense={budget && {
                 householdId: household.id, month, today, requestKey: randomUUID(), currentUserId: user.id,
-                payers: budget.overview.payers, goals: budget.budget.savings,
+                payers: budget.overview.payers, goals: budget.budget.savings, availableMinor: budget.overview.availableMinor,
               }} />
           </div>
         )}

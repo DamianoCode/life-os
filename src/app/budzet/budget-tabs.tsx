@@ -101,12 +101,11 @@ export function BudgetTabs({ header, initialView, navigationKey, expenseCount, p
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigationKey]);
 
-  function addExpense() {
+  function addExpense(button: HTMLButtonElement) {
     const entry = root.current?.querySelector<HTMLDetailsElement>(".month-status .expense-entry");
     if (!entry) return;
+    button.focus({ preventScroll: true });
     entry.open = true;
-    // Focus while opening so a later frame cannot steal focus from another field.
-    entry.querySelector<HTMLInputElement>('input[name="amount"]')?.focus({ preventScroll: true });
   }
 
   return (
@@ -117,7 +116,7 @@ export function BudgetTabs({ header, initialView, navigationKey, expenseCount, p
         {budgetViews.map((name, index) => (
           <Fragment key={name}>
             {index === 2 && canAdd && (
-              <button type="button" className="budget-tabbar-add" onClick={addExpense} aria-label="Dodaj wydatek">
+              <button type="button" className="budget-tabbar-add" onClick={(event) => addExpense(event.currentTarget)} aria-label="Dodaj wydatek">
                 <span><Icon name="add" /></span>
               </button>
             )}

@@ -131,6 +131,13 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
   });
 
   await test.step("Filtry ukrywają rodzaje, zostają w adresie i są zapamiętane", async () => {
+    const filterDetails = page.locator(".cal-filters:visible");
+    const filterSummary = filterDetails.locator("summary");
+    const openFilters = async () => {
+      if (await filterDetails.getAttribute("open") === null) await filterSummary.click();
+    };
+    await expect(page.getByRole("link", { name: "Ukryj: Zadania" })).toBeHidden();
+    await openFilters();
     await page.getByRole("link", { name: "Ukryj: Zadania" }).click();
     await expect(page).toHaveURL(/rodzaje=event%2Cmeal%2Cexpiry%2Cexpenses|rodzaje=event,meal,expiry,expenses/);
     await expect(chips(page, today)).toHaveText(["Zupa pomidorowa", ...(expenseDay === today ? [expenseText] : [])]);
@@ -139,6 +146,8 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
     await expect(page.getByRole("link", { name: "Pokaż: Jadłospis" })).toBeVisible();
     await expect(chips(page, today)).not.toContainText(["Zupa pomidorowa"]);
     await page.reload();
+    await expect(filterSummary).toContainText("(2)");
+    await openFilters();
     await expect(page.getByRole("link", { name: "Pokaż: Jadłospis" })).toBeVisible();
     await expect(chips(page, other)).toContainText(["jogurt"]);
     await expect(chips(page, other)).not.toContainText(["Odkurzanie salonu"]);
@@ -146,15 +155,20 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
     // The module link has no filter: the remembered one comes back.
     await page.locator(".shell-sidebar").getByRole("link", { name: "Kalendarz" }).click();
     await expect(page).toHaveURL(/rodzaje=event%2Cexpiry%2Cexpenses|rodzaje=event,expiry,expenses/);
+    await expect(page.locator(".cal-auto-wide .cal-filters > summary")).toContainText("(2)");
+    await openFilters();
     await expect(page.locator(".cal-auto-wide").getByRole("link", { name: "Pokaż: Zadania" })).toBeVisible();
 
     await page.goto(`${monthUrl}&rodzaje=event,expiry,expenses`);
+    await openFilters();
     await page.getByRole("link", { name: "Pokaż: Zadania" }).click();
     await expect(page.getByRole("link", { name: "Ukryj: Zadania" })).toBeVisible();
     await page.getByRole("link", { name: "Pokaż: Jadłospis" }).click();
     await expect(page).toHaveURL(/rodzaje=wszystkie/);
     await expect(chips(page, today)).toContainText(["Dentysta Igi", "Zupa pomidorowa"]);
     await page.locator(".shell-sidebar").getByRole("link", { name: "Kalendarz" }).click();
+    await expect(page.locator(".cal-auto-wide .cal-filters > summary")).toHaveText("Filtry");
+    await openFilters();
     await expect(page.locator(".cal-auto-wide").getByRole("link", { name: "Ukryj: Zadania" })).toBeVisible();
     await expect(page).not.toHaveURL(/rodzaje=event/);
   });
@@ -299,6 +313,7 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
       await expect(plain).toHaveURL(`/kalendarz?dom=${householdId}&widok=miesiac&miesiac=${nextMonth}`);
       await plain.getByRole("link", { name: "Dziś" }).click();
       await expect(plain).toHaveURL(monthUrl);
+      await plain.locator(".cal-filters:visible > summary").click();
       await plain.getByRole("link", { name: "Ukryj: Wydatki" }).click();
       await expect(plain).toHaveURL(/rodzaje=/);
       await expect(chips(plain, expenseDay)).not.toContainText([expenseText]);

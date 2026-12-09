@@ -197,12 +197,12 @@ export function AgendaList({ days, byDay, today, dayHref, entryHref }: {
     <ol className="cal-agenda panel">
       {rows.map((row) => row.kind === "day" ? (
         <li key={row.date} className="cal-agenda-day" data-date={row.date} data-today={row.date === today || undefined}>
-          <h3 className="cal-agenda-heading">
+          <h2 className="cal-agenda-heading">
             <Link href={dayHref(row.date)} scroll={false} data-day-link={row.date} aria-label={dayName(row.date, row.items.length)}
               aria-current={row.date === today ? "date" : undefined}>
               {dayLabel(row.date)}{row.date === today && <span className="cal-today-badge">dziś</span>}
             </Link>
-          </h3>
+          </h2>
           <Entries items={row.items} today={today} entryHref={entryHref} />
         </li>
       ) : (
@@ -214,29 +214,36 @@ export function AgendaList({ days, byDay, today, dayHref, entryHref }: {
   );
 }
 
-/** The kind filter: one chip per kind; a chip link switches its kind on or off in `?rodzaje=`. */
-export function KindChips({ chips }: {
+/** Kind links keep the selection in the URL, including without JavaScript. */
+export function KindFilters({ chips }: {
   chips: readonly { kind: CalendarKind; label: string; active: boolean; href: string | null }[];
 }) {
+  const hidden = chips.filter(({ active }) => !active).length;
   return (
-    <nav className="cal-kinds" aria-label="Rodzaje wpisów">
-      <ul>
-        {chips.map(({ kind, label, active, href }) => (
-          <li key={kind}>
-            {href ? (
-              <Link className="cal-kind" href={href} scroll={false} data-kind={kind} data-active={active || undefined}
-                aria-label={`${active ? "Ukryj" : "Pokaż"}: ${label}`}>
-                <KindIcon kind={kind} /><span aria-hidden="true">{label}</span>
-              </Link>
-            ) : (
-              <span className="cal-kind" data-kind={kind} data-active title="Co najmniej jeden rodzaj zostaje widoczny">
-                <KindIcon kind={kind} /><span>{label}</span><span className="sr-only"> (jedyny widoczny rodzaj)</span>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <details className="cal-filters">
+      <summary className="secondary">
+        <StrokeIcon size={16}><path d="M4 6h16M7 12h10M10 18h4" /></StrokeIcon>
+        Filtry{hidden > 0 && <span aria-label={`Ukryte rodzaje wpisów: ${hidden}`}> ({hidden})</span>}
+      </summary>
+      <nav className="cal-kinds" aria-label="Rodzaje wpisów">
+        <ul>
+          {chips.map(({ kind, label, active, href }) => (
+            <li key={kind}>
+              {href ? (
+                <Link className="cal-kind" href={href} scroll={false} data-kind={kind} data-active={active || undefined}
+                  aria-label={`${active ? "Ukryj" : "Pokaż"}: ${label}`}>
+                  <KindIcon kind={kind} /><span aria-hidden="true">{label}</span>
+                </Link>
+              ) : (
+                <span className="cal-kind" data-kind={kind} data-active title="Co najmniej jeden rodzaj zostaje widoczny">
+                  <KindIcon kind={kind} /><span>{label}</span><span className="sr-only"> (jedyny widoczny rodzaj)</span>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </details>
   );
 }
 

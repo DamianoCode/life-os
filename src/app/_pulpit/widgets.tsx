@@ -85,8 +85,11 @@ async function withBudget({ userId, household, today }: PulpitWidgetProps,
 async function MonthWidget(props: PulpitWidgetProps) {
   return withBudget(props, ({ budget, overview }, household) => (
     <MonthStatus month={props.today.slice(0, 7)} today={props.today} spent={overview.totals.totalSpent}
-      limit={overview.totals.totalLimit} hasPlan={budget.revision > 0}>
-      <Link className="secondary pulpit-month-link" href={budgetHref(household)}>Budżet miesiąca</Link>
+      limit={overview.totals.totalLimit} hasPlan={budget.revision > 0} availableMinor={overview.availableMinor} compact>
+      <Link className="secondary pulpit-month-link" href={budget.revision > 0
+        ? budgetHref(household) : budgetHref(household, "plan", "budget-plan-heading")}>
+        {budget.revision > 0 ? "Budżet miesiąca" : "Utwórz plan"}
+      </Link>
     </MonthStatus>
   ));
 }
@@ -122,7 +125,7 @@ export async function CategoriesNearLimit(props: PulpitWidgetProps) {
     return (
       <section className="panel side-card pulpit-categories" aria-labelledby="pulpit-categories-heading">
         <div className="panel-heading">
-          <h2 id="pulpit-categories-heading">Kategorie przy limicie</h2>
+          <h2 id="pulpit-categories-heading">Wykorzystanie limitów</h2>
           <Link className="panel-more" href={budgetHref(household)}>Wszystkie ›</Link>
         </div>
         {budget.revision === 0 ? <p className="expense-hint">Ustal limity kategorii w planie budżetu.</p>

@@ -15,12 +15,13 @@ function More({ href, label }: { href: string; label: string }) {
 }
 
 /** The pool at a glance: what can be spent now, and how this month's contributions compare with the plan. */
-export function PoolCard({ balance, reserved, monthContributions, plannedContributions, href = "#budget-pool-heading" }: {
+export function PoolCard({ balance, reserved, monthContributions, plannedContributions, href = "#budget-pool-heading", showAvailable = true }: {
   balance: bigint;
   reserved: bigint;
   monthContributions: bigint;
   plannedContributions: bigint;
   href?: string;
+  showAvailable?: boolean;
 }) {
   return (
     <div className="panel side-card">
@@ -28,7 +29,7 @@ export function PoolCard({ balance, reserved, monthContributions, plannedContrib
         <h2>Wspólna pula</h2>
         <More href={href} label="Szczegóły" />
       </div>
-      <p className="side-card-figure">{formatAmount(balance - reserved)}<span>na zakupy</span></p>
+      {showAvailable && <p className="side-card-figure">{formatAmount(balance - reserved)}<span>na zakupy</span></p>}
       <dl className="side-card-rows">
         <div><dt>Saldo puli</dt><dd><Money amount={balance} /></dd></div>
         <div><dt>Odłożone na cele</dt><dd><Money amount={reserved} /></dd></div>

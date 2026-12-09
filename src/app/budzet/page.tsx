@@ -77,10 +77,12 @@ export default async function BudgetPage({ searchParams }: {
             </>}>
             <div className="budget-overview" data-tab="przeglad">
               <div className="overview-main">
-                <MonthStatus month={month} today={today} spent={overview.totals.totalSpent} limit={overview.totals.totalLimit} hasPlan={budget.revision > 0}>
+                <MonthStatus month={month} today={today} spent={overview.totals.totalSpent} limit={overview.totals.totalLimit}
+                  hasPlan={budget.revision > 0} availableMinor={overview.availableMinor}>
                   {!future && (
                     <ExpenseForm key={`${session.user.id}:${household.id}:${month}`} householdId={household.id} month={month} today={today}
-                      requestKey={randomUUID()} payers={overview.payers} currentUserId={session.user.id} goals={budget.savings} />
+                      requestKey={randomUUID()} payers={overview.payers} currentUserId={session.user.id} goals={budget.savings}
+                      availableMinor={overview.availableMinor} />
                   )}
                   <a className={`${budget.revision ? "secondary" : "primary"} budget-plan-link`} href="#budget-plan-heading">{planAction}</a>
                 </MonthStatus>
@@ -88,7 +90,7 @@ export default async function BudgetPage({ searchParams }: {
               </div>
               <div className="overview-side">
                 <PoolCard balance={budget.pool.balance} reserved={overview.reservedMinor} monthContributions={budget.pool.monthContributions}
-                  plannedContributions={overview.plannedContributionsMinor} />
+                  plannedContributions={overview.plannedContributionsMinor} showAvailable={false} />
                 <PlanCard balance={overview.planBalanceMinor} hasPlan={budget.revision > 0} planAction={planAction} />
                 <GoalsMini goals={budget.savings} />
                 <TrendMini months={budget.trend} month={month} />

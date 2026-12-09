@@ -21,11 +21,11 @@ export type PulpitWidgetInfo = {
 };
 
 export const pulpitWidgetCatalog: readonly PulpitWidgetInfo[] = [
-  { id: "month", label: "Miesiąc", description: "Ile zostało do wydania, ile dni do końca miesiąca i ile na dzień.", requiresHousehold: true, defaultOn: true, order: 10 },
-  { id: "pool", label: "Wspólna pula", description: "Środki na zakupy, saldo puli i wpłaty w miesiącu.", requiresHousehold: true, defaultOn: true, order: 20 },
-  { id: "categories-near-limit", label: "Kategorie przy limicie", description: "Do trzech kategorii najbliżej limitu albo ponad nim.", requiresHousehold: true, defaultOn: true, order: 30 },
-  { id: "goals", label: "Cele", description: "Postęp celów oszczędzania.", requiresHousehold: true, defaultOn: true, order: 40 },
-  { id: "shopping-list", label: "Lista zakupów", description: "Co zostało do kupienia, w kolejności działów, i szybkie dopisanie pozycji.", requiresHousehold: true, defaultOn: false, order: 45 },
+  { id: "month", label: "Miesiąc", description: "Pozostały limit miesiąca i środki dostępne we wspólnej puli.", requiresHousehold: true, defaultOn: true, order: 10 },
+  { id: "pool", label: "Wspólna pula", description: "Środki na zakupy, saldo puli i wpłaty w miesiącu.", requiresHousehold: true, defaultOn: false, order: 20 },
+  { id: "categories-near-limit", label: "Wykorzystanie limitów", description: "Do trzech kategorii według wykorzystanej części limitu.", requiresHousehold: true, defaultOn: false, order: 30 },
+  { id: "goals", label: "Cele", description: "Postęp celów oszczędzania.", requiresHousehold: true, defaultOn: false, order: 40 },
+  { id: "shopping-list", label: "Lista zakupów", description: "Co zostało do kupienia, w kolejności działów, i szybkie dopisanie pozycji.", requiresHousehold: true, defaultOn: true, order: 45 },
   { id: "pantry-expiring", label: "Zapasy: termin się kończy", description: "Produkty w domu po terminie albo z terminem w ciągu tygodnia, najbliższe pierwsze.", requiresHousehold: true, defaultOn: false, order: 47 },
   { id: "meal-plan-today", label: "Dziś w jadłospisie", description: "Dzisiejsze posiłki z planu tygodnia, z linkami do przepisów.", requiresHousehold: true, defaultOn: false, order: 48 },
   { id: "calendar-week", label: "Najbliższe 7 dni", description: "Wydarzenia, zadania i terminy z kalendarza na dziś i sześć kolejnych dni.", requiresHousehold: false, defaultOn: false, order: 49 },

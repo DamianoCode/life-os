@@ -207,6 +207,7 @@ test("kalendarz: własne wydarzenia — dodawanie, kolejność, widoczność, ed
   await test.step("Filtr „Wydarzenia” ukrywa wydarzenia", async () => {
     await page.goto(monthUrl);
     await expect(chips(page, today)).toHaveText(["16:00 Dentysta z Olkiem", "Urodziny mamy", "Wynieść śmieci"]);
+    await page.locator(".cal-filters:visible > summary").click();
     await page.getByRole("link", { name: "Ukryj: Wydarzenia" }).click();
     await expect(page.getByRole("link", { name: "Pokaż: Wydarzenia" })).toBeVisible();
     await expect(chips(page, today)).toHaveText(["Wynieść śmieci"]);

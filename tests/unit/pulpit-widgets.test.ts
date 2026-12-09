@@ -7,13 +7,13 @@ describe("pulpit widget catalog", () => {
     expect(new Set(pulpitWidgetCatalog.map(({ order }) => order)).size).toBe(pulpitWidgetCatalog.length);
   });
 
-  it("turns on month, pool, categories near limit and goals by default", () => {
-    expect(defaultWidgetIds).toEqual(["month", "pool", "categories-near-limit", "goals"]);
+  it("turns on the budget summary and shopping list by default", () => {
+    expect(defaultWidgetIds).toEqual(["month", "shopping-list"]);
   });
 
-  it("offers the shopping list as an opt-in household widget", () => {
+  it("includes the shopping list in the household defaults", () => {
     expect(pulpitWidgetCatalog.find(({ id }) => id === "shopping-list")).toMatchObject({
-      label: "Lista zakupów", requiresHousehold: true, defaultOn: false,
+      label: "Lista zakupów", requiresHousehold: true, defaultOn: true,
     });
   });
 
@@ -75,6 +75,6 @@ describe("resolveWidgets", () => {
   it("returns a fresh array the caller may change", () => {
     const ids = resolveWidgets(undefined);
     ids.pop();
-    expect(defaultWidgetIds).toHaveLength(4);
+    expect(defaultWidgetIds).toHaveLength(2);
   });
 });

@@ -85,11 +85,13 @@ test("jadłospis: dodawanie z arkusza i przeciąganiem, przenoszenie, kolejnoś�
     await page.goto(planUrl);
     await expect(page.getByRole("heading", { name: "Jadłospis", level: 1 })).toBeVisible();
     await expect(page.locator(".plan-week-label")).toHaveText("4–10 marca 2030");
-    await page.getByRole("button", { name: "Dodaj danie" }).click();
+    await expect(page.locator(".plan-cell-add:visible")).toHaveCount(0);
+    await expect(page.locator(".plan-day-add:visible")).toHaveCount(7);
+    await page.getByRole("button", { name: "Dodaj danie: Poniedziałek, 4 marca" }).click();
     await expect(sheet(page).getByRole("heading", { name: "Dodaj danie" })).toBeVisible();
     await sheet(page).getByRole("button", { name: /Zupa pomidorowa/ }).click();
     await expect(sheet(page).getByRole("heading", { name: "Dodaj do…" })).toBeVisible();
-    await sheet(page).getByRole("radio", { name: "Poniedziałek, 4 marca" }).check();
+    await expect(sheet(page).getByRole("radio", { name: "Poniedziałek, 4 marca" })).toBeChecked();
     await sheet(page).getByRole("radio", { name: "Obiad" }).check();
     await expect(sheet(page).getByLabel("Porcje", { exact: true })).toHaveText("4 porcje");
     await noHorizontalScroll(page, 390);
@@ -248,7 +250,7 @@ test("jadłospis: dodawanie z arkusza i przeciąganiem, przenoszenie, kolejnoś�
       await noHorizontalScroll(member, 390);
       await member.setViewportSize({ width: 360, height: 780 });
       await noHorizontalScroll(member, 360);
-      await member.getByRole("button", { name: "Dodaj danie" }).click();
+      await member.getByRole("button", { name: /^Dodaj danie:/ }).first().click();
       await sheet(member).getByRole("button", { name: /Placki ziemniaczane/ }).click();
       await noHorizontalScroll(member, 360);
       await sheet(member).getByRole("button", { name: "Zamknij" }).click();

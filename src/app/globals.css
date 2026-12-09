@@ -321,12 +321,23 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 }
 
 .month-status { padding: 1.35rem 1.5rem 1.25rem; }
-.month-status-lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; color: var(--muted); font-size: 1.13rem; font-weight: 700; }
+.month-status-lead { display: grid; gap: .25rem; color: var(--muted); font-size: 1rem; font-weight: 700; }
 .month-status-lead strong {
   color: var(--ink); font-size: clamp(2.3rem, 5vw, 3.1rem); font-weight: 780; letter-spacing: -.035em; line-height: 1.05;
   font-variant-numeric: proportional-nums;
 }
 .month-status-over .month-status-lead strong { color: var(--error); }
+.month-status-pool {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .15rem 1rem;
+  margin: .75rem 0 0; padding-block: .55rem; border-block: 1px solid var(--line); color: var(--muted); font-size: .9rem;
+}
+.month-status-pool strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.month-status-compact .month-status-lead {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .15rem 1rem;
+}
+.month-status-compact .month-status-lead strong { font-size: 1.65rem; }
+.month-status-compact .month-status-pool { border-block-start: 0; padding-block-start: 0; }
+.month-status-compact .month-status-actions { margin-top: .75rem; }
 .month-status-note { margin-top: .35rem; color: var(--muted); font-size: .9rem; }
 .month-status-track { position: relative; margin-top: 1.6rem; }
 .month-status-bar.category-bar { height: .75rem; margin-top: 0; --cat: var(--accent); }
@@ -584,7 +595,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .budget-views[data-view="plan"] [data-tab]:not([data-tab="plan"]):has(.expense-sheet[open]) {
   display: block; position: absolute; width: 0; height: 0; overflow: visible; visibility: hidden;
 }
-.expense-sheet[open] > :is(form, .sheet-backdrop) { visibility: visible; }
+.expense-sheet[open] > :is(form, dialog, .sheet-backdrop) { visibility: visible; }
 .sheet-header, .sheet-backdrop { display: none; }
 .expense-amount-input { position: relative; display: block; }
 .expense-amount-input > span { position: absolute; right: .75rem; top: 50%; translate: 0 -25%; color: var(--muted); font-weight: 600; pointer-events: none; }
@@ -603,9 +614,22 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
   padding: 1rem 1.5rem 1.5rem; box-shadow: -12px 0 40px rgb(20 32 27 / .2);
   inset: 0 0 0 auto; width: min(27rem, 100vw); border-radius: 18px 0 0 18px;
 }
-:root:has(.expense-sheet[open]) { overflow: hidden; }
+.expense-dialog {
+  position: fixed; inset: 0 0 0 auto; width: min(27rem, 100vw); height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 18px 0 0 18px; background: var(--surface); color: var(--ink); box-shadow: -12px 0 40px rgb(20 32 27 / .2);
+}
+.expense-dialog:not(:modal) {
+  position: static; width: auto; height: auto; max-height: none; margin-block-start: .5rem;
+  border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: none;
+}
+.expense-dialog:not(:modal) .sheet-close, .expense-dialog:not(:modal) .sheet-handle { display: none; }
+.expense-dialog::backdrop { background: rgb(20 32 27 / .45); }
+.expense-dialog > form { align-content: start; padding: 1rem 1.5rem 1.5rem; border: 0; border-radius: 0; }
+.expense-dialog .expense-fields > .expense-hint { margin: -.35rem 0 0; }
+:root:has(.expense-sheet[open]:not(.expense-modal-entry), .expense-dialog:modal) { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  .expense-sheet[open] > form { animation: drawer-in 280ms cubic-bezier(.16, 1, .3, 1); }
+  .expense-sheet[open] > :is(form, .expense-dialog:modal) { animation: drawer-in 280ms cubic-bezier(.16, 1, .3, 1); }
   .expense-sheet[open] > .sheet-backdrop { animation: sheet-fade 200ms ease-out; }
   @keyframes drawer-in { from { transform: translateX(100%); } }
   @keyframes sheet-fade { from { opacity: 0; } }
@@ -661,6 +685,13 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
     padding: .6rem max(1.15rem, env(safe-area-inset-right)) calc(1.25rem + env(safe-area-inset-bottom)) max(1.15rem, env(safe-area-inset-left));
     box-shadow: 0 -12px 32px rgb(20 32 27 / .18);
   }
+  .expense-dialog {
+    inset: auto 0 0; width: 100%; height: auto; max-height: calc(100dvh - 2.5rem);
+    border-radius: 18px 18px 0 0; box-shadow: 0 -12px 32px rgb(20 32 27 / .18);
+  }
+  .expense-dialog > form {
+    padding: .6rem max(1.15rem, env(safe-area-inset-right)) calc(1.25rem + env(safe-area-inset-bottom)) max(1.15rem, env(safe-area-inset-left));
+  }
   .panel { padding: 1rem; }
   .month-status { padding: 1.15rem 1.1rem 1.1rem; }
 
@@ -677,7 +708,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
   .budget-plan-section .budget-summary button { min-height: 44px; margin-top: .5rem; }
 }
 @media (width < 52rem) and (prefers-reduced-motion: no-preference) {
-  .expense-sheet[open] > form { animation-name: sheet-rise; }
+  .expense-sheet[open] > :is(form, .expense-dialog:modal) { animation-name: sheet-rise; }
   @keyframes sheet-rise { from { transform: translateY(100%); } }
 }
 
@@ -1422,14 +1453,14 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .plan-error { margin: 0; }
 
 .plan-workspace { display: grid; gap: 1rem; min-width: 0; }
-.plan-recipes, .plan-slot-label, .plan-day-short { display: none; }
+.plan-recipes, .plan-slot-label, .plan-day-short, .plan-day-add { display: none; }
 .plan-week { display: grid; gap: .75rem; min-width: 0; }
 .plan-day {
   display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; padding: .85rem 1rem 1rem;
   border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-card);
   scroll-margin-top: 4.5rem;
 }
-.plan-day[data-today] { border-color: var(--accent-light); box-shadow: inset 4px 0 0 var(--accent), var(--shadow-card); }
+.plan-day[data-today] { border-color: var(--accent-light); }
 .plan-day-heading { display: flex; flex: 1 1 100%; align-items: center; gap: .5rem; margin: 0; font-size: 1.05rem; }
 .plan-day-date { color: var(--muted); font-weight: 600; }
 .plan-today {
@@ -1449,6 +1480,19 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 }
 .plan-cell:not([data-empty]) > .plan-cell-add { min-height: 36px; border-color: transparent; color: var(--muted); }
 .plan-cell-add:hover { background: var(--soft); color: var(--accent); }
+@container plan (width < 44rem) {
+  .plan-header > .plan-add-button, .plan-cell > .plan-cell-add { display: none; }
+  .plan-day { padding-block: .35rem; column-gap: .35rem; }
+  .plan-day-heading { flex: 1 1 10rem; flex-wrap: wrap; }
+  .plan-day-add { display: inline-flex; gap: .25rem; align-items: center; margin-inline-start: auto; padding-inline: .5rem; }
+  .plan-cell:not([data-empty]) { padding-bottom: .45rem; }
+  .plan-layout:not([data-dragging]) .plan-cell[data-empty] { display: none; }
+  .plan-layout[data-dragging] .plan-day-add { visibility: hidden; }
+  .plan-layout[data-dragging] .plan-cell[data-empty] {
+    order: 0; display: grid; flex: 1 1 100%; min-height: 32px; border-top: 1px solid var(--line); padding-block: .35rem;
+  }
+  .plan-layout[data-dragging] .plan-cell[data-empty] .plan-cell-label { display: block; }
+}
 
 .plan-entries { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .plan-entry {
@@ -1656,10 +1700,6 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
   .plan-header > .page-title { flex: 1 1 100%; }
   .plan-week-nav { flex: 1 1 auto; justify-content: space-between; }
   .plan-week-label { flex: 1; min-width: 0; font-size: .95rem; }
-  .plan-add-button {
-    position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + env(safe-area-inset-bottom)); z-index: 20;
-    min-height: 3.25rem; padding: .5rem 1.2rem .5rem .95rem; border-radius: 999px; box-shadow: 0 8px 18px rgb(40 84 70 / .32);
-  }
   .plan-sheet { inset: auto 0 0; width: 100%; height: auto; max-height: calc(100dvh - 2.5rem); }
   .plan-sheet-body {
     max-height: calc(100dvh - 2.5rem); height: auto; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 32px rgb(20 32 27 / .18);
@@ -1766,17 +1806,24 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
 .cal-today { display: inline-flex; align-items: center; text-decoration: none; }
 .cal-today[aria-current] { color: var(--muted); border-color: var(--line); }
 .cal-views a { min-height: 40px; }
-.cal-kinds { flex-basis: 100%; }
-.cal-kinds ul { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.cal-filters { position: relative; }
+.cal-filters > summary { gap: .3rem; padding-inline: .55rem; }
+.cal-filters[open] > summary { background: var(--soft); }
+.cal-kinds {
+  position: absolute; z-index: 5; top: calc(100% + .35rem); inset-inline-end: 0; min-width: 10.5rem; padding: .35rem;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-card);
+}
+.cal-kinds ul { display: grid; gap: .15rem; margin: 0; padding: 0; list-style: none; }
 .cal-kind {
-  display: inline-flex; align-items: center; gap: .35rem; min-height: 40px; padding: .3rem .8rem .3rem .65rem;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted);
+  display: flex; align-items: center; gap: .4rem; min-height: 44px; padding: .3rem .65rem;
+  border-radius: 8px; color: var(--muted);
   font-size: .875rem; font-weight: 650; text-decoration: none;
 }
 .cal-kind .icon { color: var(--control-line); }
-.cal-kind:hover { border-color: var(--control-line); color: var(--ink); }
-.cal-kind[data-active] { border-color: color-mix(in srgb, var(--kind) 35%, transparent); background: var(--kind-soft); color: var(--ink); }
+.cal-kind:hover { background: var(--soft); color: var(--ink); }
+.cal-kind[data-active] { color: var(--ink); }
 .cal-kind[data-active] .icon { color: var(--kind); }
+.cal-kind[data-active]::after { content: ""; width: .45rem; height: .45rem; margin-inline-start: auto; border-radius: 50%; background: var(--accent); }
 span.cal-kind { cursor: default; }
 .cal-note {
   padding: .75rem 1rem; border: 1px solid var(--warn-line); border-radius: 12px; background: var(--warn-soft);
@@ -1877,8 +1924,6 @@ span.cal-kind { cursor: default; }
 .cal-sheet-add h3 { font-size: .95rem; }
 .cal-sheet-add-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
 .cal-sheet-add-event, .cal-add-event { display: inline-flex; align-items: center; gap: .35rem; text-decoration: none; white-space: nowrap; }
-/* Wide: the add button ends the filter row; phones: it stands next to the title. */
-.cal-header > .cal-kinds { flex: 1 1 24rem; }
 .cal-add-event { margin-left: auto; }
 .cal-sheet-back { align-self: start; justify-self: start; text-decoration: none; color: var(--accent); }
 
@@ -1912,10 +1957,10 @@ p.cal-private { gap: .35rem; }
   .cal-header > * { order: 1; }
   .cal-header > .page-title, .cal-add-event { order: 0; }
   .cal-add-event { padding-inline: .7rem; }
-  .cal-header > .cal-kinds { flex-basis: 100%; }
+  .cal-header { gap: .6rem; }
   .cal-period { flex: 1 1 14rem; justify-content: space-between; }
   .cal-period-label { flex: 1; min-width: 0; font-size: .95rem; }
-  .cal-views { flex: 1 1 100%; }
+  .cal-views { flex: 1 1 auto; }
   .cal-views a { flex: 1; justify-content: center; text-align: center; }
   .cal-month.panel { padding: .5rem; }
   .cal-cell { align-items: center; min-height: 3.6rem; padding: .3rem .1rem; }
