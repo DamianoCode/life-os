@@ -2,13 +2,17 @@ import { and, asc, eq, exists, getTableColumns, or, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
 import { recipeIngredients, recipes } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
+import { itemNameKey } from "./merge";
 import { recipeInputSchema, type RecipeInput } from "./validation";
 
 export { KitchenAccessError } from "./access";
 
 function recipeValues(input: RecipeInput) {
-  const { ingredients, prepMinutes, sourceUrl, ...details } = recipeInputSchema.parse(input);
-  return { ingredients, details: { ...details, prepMinutes: prepMinutes ?? null, sourceUrl: sourceUrl ?? null } };
+  const { ingredients, prepMinutes, sourceUrl, sourceBook, sourcePage, ...details } = recipeInputSchema.parse(input);
+  return {
+    ingredients,
+    details: { ...details, prepMinutes: prepMinutes ?? null, sourceUrl: sourceUrl ?? null, sourceBook: sourceBook ?? null, sourcePage: sourcePage ?? null },
+  };
 }
 
 type IngredientInsert = ReturnType<typeof recipeValues>["ingredients"][number] & { shoppingName?: string | null };
@@ -64,6 +68,38 @@ export function listRecipesWithIngredients(userId: string, householdId: string) 
 }
 
 type RecipeIngredientRow = typeof recipeIngredients.$inferSelect;
+
+/** How imports compare recipe titles: case, spaces and Polish diacritics do not matter. */
+export const recipeTitleKey = itemNameKey;
+
+export type RecipeTitleMatch = { recipeId: string; title: string; servings: number };
+
+/**
+ * The household's recipes whose title has one of `keys` (`recipeTitleKey`), the oldest one per key.
+ * Used by the meal plan import and the cookbook import. `lock` keeps the rows through a bulk insert.
+ */
+export async function findRecipesByTitleKey(
+  tx: AppTransaction, householdId: string, keys: ReadonlySet<string>, { lock = false } = {},
+): Promise<Map<string, RecipeTitleMatch>> {
+  const matches = new Map<string, RecipeTitleMatch>();
+  if (keys.size === 0) return matches;
+  const query = tx.select({ recipeId: recipes.id, title: recipes.title, servings: recipes.servings })
+    .from(recipes).where(eq(recipes.householdId, householdId)).orderBy(asc(recipes.createdAt), asc(recipes.id));
+  const rows = await (lock ? query.for("key share") : query);
+  for (const recipe of rows) {
+    const key = recipeTitleKey(recipe.title);
+    if (keys.has(key) && !matches.has(key)) matches.set(key, recipe);
+  }
+  return matches;
+}
+
+/** `findRecipesByTitleKey` for a signed-in member, read only. Throws `KitchenAccessError` without membership. */
+export function matchRecipeTitles(userId: string, householdId: string, titles: readonly string[]) {
+  return asKitchenUser(userId, async (tx) => {
+    await requireKitchenMembership(tx, householdId);
+    return findRecipesByTitleKey(tx, householdId, new Set(titles.map(recipeTitleKey)));
+  });
+}
 
 export function getRecipe(userId: string, recipeId: string) {
   return asKitchenUser(userId, async (tx) => {
