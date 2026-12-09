@@ -328,7 +328,8 @@ test("import z książki: oczekiwanie po 429, limit dobowy i wznowienie po odśw
     await expect(page.getByText("Dodano 1 przepis z książki „Kuchnia próbna wznawiana”.")).toBeVisible();
     await page.getByRole("link", { name: "Pokaż przepisy z tej książki" }).click();
     await expect(page.getByText("Przepisy z książki „Kuchnia próbna wznawiana”: 4")).toBeVisible();
-    // The progress is gone from the tab once saved.
+    // The progress and the preview's edits are gone from the tab once the import is over.
+    expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith("life-os:import-ksiazki:")))).toEqual([]);
     await page.goto(`/przepisy/import?dom=${dom}`);
     await expect(page.getByRole("heading", { name: "Wybierz e-book" })).toBeVisible();
   });

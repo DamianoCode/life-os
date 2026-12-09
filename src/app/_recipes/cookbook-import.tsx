@@ -164,16 +164,19 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
     });
   }, [keep]);
 
+  // Written to the tab at once (not in a state updater, which runs later): ending the import right after
+  // an edit must not be undone by a late write.
+  const editsRef = useRef(edits);
   const changeEdits = useCallback((change: (current: CookbookImportEdits) => CookbookImportEdits) => {
-    setEdits((current) => {
-      const next = change(current);
-      storeCookbookEdits(sessionStore(), storageKey, next);
-      return next;
-    });
+    const next = change(editsRef.current);
+    editsRef.current = next;
+    storeCookbookEdits(sessionStore(), storageKey, next);
+    setEdits(next);
   }, [storageKey]);
 
   const { queue, start, resume, cancel, clear, update } = useCookbookQueue({ householdId, source, persist });
-  const progress = queue ? cookbookProgress(queue) : null;
+  // Not on every keystroke in the preview: progress counts the recipes, which deduplicates every copy.
+  const progress = useMemo(() => (queue ? cookbookProgress(queue) : null), [queue]);
 
   // Every stage starts at its heading, for keyboards and screen readers.
   useEffect(() => {
@@ -212,6 +215,7 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
     clear();
     clearCookbookImport(sessionStore(), storageKey);
     setSaved(null);
+    editsRef.current = emptyCookbookEdits;
     setEdits(emptyCookbookEdits);
     setBook(null);
     setTitle("");
@@ -360,6 +364,7 @@ function CookbookImportFlow({ userId, householdId, recipesHref, importHref }: {
     clear();
     clearCookbookImport(sessionStore(), storageKey);
     setSaved(null);
+    editsRef.current = emptyCookbookEdits;
     setEdits(emptyCookbookEdits);
   }
 

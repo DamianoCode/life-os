@@ -55,7 +55,8 @@ export function CookbookPreview({
   onSaved: (saved: CookbookSaved, recipes: CookbookImportedRecipe[]) => void;
 }) {
   const rows = useMemo(() => cookbookPreviewRows(recipes), [recipes]);
-  const [selected, setSelected] = useState(() => defaultCookbookSelection(rows));
+  // A save waiting for its answer shows what it carries.
+  const [selected, setSelected] = useState(() => (pending ? new Set(pending.keys) : defaultCookbookSelection(rows)));
   const titles = useMemo(() => new Map(Object.entries(savedTitles)), [savedTitles]);
   /** Rows whose title the household has now, found by the save (another tab, an edited title): key → existing title. */
   const [conflicts, setConflicts] = useState<Map<string, string>>(() => new Map());
@@ -118,8 +119,10 @@ export function CookbookPreview({
     setSaving(true);
     setError(null);
     let answer: CookbookSaveResponse | null;
+    let status: number;
     try {
       const response = await fetch("/przepisy/import/zapis", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      status = response.status;
       answer = await response.json().catch(() => null) as CookbookSaveResponse | null;
     } catch {
       // The request may have reached the server: the same save is kept to be sent again, nothing else.
@@ -130,8 +133,14 @@ export function CookbookPreview({
     }
     setSaving(false);
     if (!answer) {
-      onPending(request);
-      setError({ message: unclear });
+      // Not our answer: a proxy's error page. A gateway error (5xx) may come after the save went through; anything
+      // else (e.g. a proxy's 413) did not reach the save, so nothing is frozen.
+      if (status >= 500) {
+        onPending(request);
+        setError({ message: unclear });
+      } else {
+        setError({ message: "Nie udało się zapisać przepisów. Nic nie zostało zapisane — spróbuj ponownie." });
+      }
       return;
     }
     onPending(null);
