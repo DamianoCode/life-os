@@ -6,7 +6,7 @@ Notatki o tym, co może pojawić się w kolejnych wersjach. Nic z tej listy nie 
 
 ## Wdrożenie produkcyjne
 
-Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy.
+Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy. Import książek kucharskich trzyma żądanie do 180 s, więc proxy musi mieć czas odczytu co najmniej ok. 190 s (opis w [rozwoj.md](rozwoj.md#route-handler)).
 
 ## PDF z piątkowego jadłospisu
 
@@ -22,7 +22,8 @@ Serwer odczytuje już przepisy z tekstu e-booka PDF (opis w [rozwoj.md](rozwoj.m
 
 - porównanie modeli na prawdziwym e-booku właściciela (`pnpm run cookbook:try`): trafność linii składników i nazw zakupowych, koszt całej książki,
 - OCR dla skanów (dziś odrzucane),
-- przepisy na trzech i więcej stronach przecinające granicę porcji (dziś odczytywane w części, z ostrzeżeniem),
+- przepisy na trzech i więcej stronach albo zaczynające się wyżej niż zakładka (dziś odczytywane w części),
+- usuwanie powtarzalnych nagłówków i stopek stron (żywej paginy) przed wysłaniem do modelu,
 - zdjęcie przepisu z książki papierowej przez tego samego dostawcę.
 
 ## Zapasy a jadłospis
