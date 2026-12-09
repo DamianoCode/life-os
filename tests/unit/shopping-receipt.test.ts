@@ -3,6 +3,7 @@ import { shoppingReceipt } from "../../src/app/_shopping/receipt-suggestion";
 import { applyReceipt, receiptFilledFields, receiptWarnings } from "../../src/app/budzet/receipt-fill";
 import { normalizeReceipt } from "../../src/modules/budget/receipt/draft";
 import { receiptDraftToFormValues } from "../../src/modules/budget/receipt/form-fields";
+import { missingCategoryWarning, missingSellerWarning } from "../../src/modules/budget/receipt/warnings";
 
 const now = new Date("2026-12-09T10:00:00Z");
 const receipt = { seller: "Biedronka", purchaseDate: "2026-12-08", totalAmount: "87,40", currency: "PLN", category: "food" };
@@ -21,6 +22,12 @@ describe("receipt in the shopping list's expense suggestion", () => {
     expect(next.category).toBeUndefined();
     expect(receiptFilledFields(next)).toEqual(["amount", "title", "expenseDate"]);
     expect(receiptWarnings(next)).toEqual([]);
+  });
+
+  it("leaves out the server's warnings about the description and category it fills itself", () => {
+    const normalized = normalizeReceipt({ ...receipt, seller: null, category: null }, now);
+    expect(normalized.warnings).toEqual([missingSellerWarning, missingCategoryWarning]);
+    expect(shoppingReceipt(receiptDraftToFormValues(normalized), normalized.warnings).warnings).toEqual([]);
   });
 
   it("keeps the suggested description when no seller was read, without asking to fill it", () => {

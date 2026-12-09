@@ -1,17 +1,12 @@
 import { categoryLabels } from "../../modules/budget/plan";
 import type { ReceiptFormValues } from "../../modules/budget/receipt/form-fields";
+import { missingCategoryWarning, missingSellerWarning } from "../../modules/budget/receipt/warnings";
 
 /** The shopping list suggests every expense as food; a receipt does not change that. */
 export const shoppingCategory = "food";
 
-/**
- * Server warnings that do not fit the suggestion: its description ("Zakupy spożywcze") and
- * category (Żywność) are already filled. Kept in sync with `normalizeReceipt` by a unit test.
- */
-const filledBySuggestion = new Set([
-  "Nie odczytano sprzedawcy. Uzupełnij opis ręcznie.",
-  "Wybierz kategorię ręcznie.",
-]);
+/** Server warnings that do not fit the suggestion: its description and category are already filled. */
+const filledBySuggestion = new Set([missingSellerWarning, missingCategoryWarning]);
 
 /**
  * What a receipt read after "Wyczyść kupione" puts into the expense suggestion. Amount and date
