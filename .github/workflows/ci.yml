@@ -89,7 +89,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Testy Playwright
-        run: pnpm exec playwright test --trace retain-on-failure --fully-parallel --workers=4
+        run: pnpm exec playwright test --trace retain-on-failure --fully-parallel --workers=6 --reporter=list
 
       - name: Logi kontenerów
         if: failure()
