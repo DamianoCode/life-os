@@ -324,7 +324,7 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 ### Stany
 
 - **Przygaszona czerwień** (`error`): błędy formularzy, kwota „Ponad limit o …”, nadwyżka na pasku kategorii i produkt po terminie („po terminie 2 dni”).
-- **Ochra uwagi** (`warn`, `warn-soft`, `warn-line`): kategoria blisko limitu (od 85%), karta „Planowany niedobór”, kropka przy zakładce Plan, nagłówek „Zaległe” i daty zaległych zadań, termin zapasów w ciągu 3 dni („jutro”, „za 2 dni”) oraz ramka konfliktu przy zapisie partii.
+- **Ochra uwagi** (`warn`, `warn-soft`, `warn-line`): kategoria blisko limitu (od 85%), karta „Planowany niedobór”, kropka przy zakładce Plan, nagłówek „Zaległe” i daty zaległych zadań, termin zapasów w ciągu 3 dni („jutro”, „za 2 dni”), ramka konfliktu przy zapisie partii oraz w formularzu wydatku plakietka „z paragonu — sprawdź” przy polach odczytanych z paragonu i ramka „Sprawdź przed zapisem” z uwagami odczytu.
 
 ### Named Rules
 

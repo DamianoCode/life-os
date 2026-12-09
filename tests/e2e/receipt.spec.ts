@@ -93,11 +93,23 @@ test("błąd odczytu zostawia formularz do ręcznego wypełnienia", async ({ pag
   const { form } = await openExpenseForm(page);
   await chooseReceipt(page, failingReceipt);
   await expect(form.getByRole("alert")).toHaveText("Nie udało się odczytać paragonu. Wpisz dane ręcznie.");
-  await expect(page.getByRole("button", { name: "Ze zdjęcia" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Ze zdjęcia" })).toBeFocused();
 
   await form.getByLabel("Kwota w PLN").fill("19,99");
   await form.getByLabel("Opis wydatku").fill("Wpis ręczny");
   await form.getByLabel("Kategoria", { exact: true }).selectOption("food");
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
+});
+
+test("PDF większy niż 1 MB dochodzi do serwera bez zmian", async ({ page }) => {
+  // Above Next's default 1 MB Server Action limit, below ours (next.config.ts). Without the raised
+  // limit the request fails before the action runs and the form shows the generic failure instead.
+  const pdf = Buffer.concat([Buffer.from("%PDF-1.7\n% syntetyczna faktura\n"), Buffer.alloc(3 * 1024 * 1024, 0x20), Buffer.from("\n%%EOF")]);
+  const { form } = await openExpenseForm(page);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Ze zdjęcia" }).click();
+  await (await chooser).setFiles({ name: "faktura.pdf", mimeType: "application/pdf", buffer: pdf });
+  // The fake provider is openai-compatible, which reads only photos: the action got the whole PDF and said so.
+  await expect(form.getByRole("alert")).toHaveText("Ten dostawca nie obsługuje PDF. Wybierz zdjęcie paragonu.");
 });

@@ -53,11 +53,12 @@ export function ExpenseForm({
   const receiptHintId = useId();
   const targetMonthId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLButtonElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const [reading, startReading] = useTransition();
   const [receiptStatus, setReceiptStatus] = useState("");
   const [receiptError, setReceiptError] = useState("");
-  const [focusRequest, setFocusRequest] = useState(0);
+  const [focusRequest, setFocusRequest] = useState<{ count: number; target: "fields" | "picker" }>({ count: 0, target: "fields" });
   const focusHandled = useRef(0);
   const { values, save } = useFormDraft("expense", currentUserId, householdId, month);
   const [draftReady, setDraftReady] = useState(false);
@@ -91,8 +92,13 @@ export function ExpenseForm({
   // After a read, focus the first field that is still empty, or the save button when all are filled.
   useEffect(() => {
     // Waits until the fieldset is enabled again: a disabled field cannot take focus.
-    if (reading || focusRequest === focusHandled.current) return;
-    focusHandled.current = focusRequest;
+    if (reading || focusRequest.count === focusHandled.current) return;
+    focusHandled.current = focusRequest.count;
+    // After an error the button was disabled while reading, so focus would otherwise be lost.
+    if (focusRequest.target === "picker") {
+      pickerRef.current?.focus();
+      return;
+    }
     const form = formRef.current;
     const empty = [...form?.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".expense-fields :is(input, select)") ?? []]
       .find((field) => !field.value);
@@ -111,6 +117,7 @@ export function ExpenseForm({
       if ("error" in prepared) {
         setReceiptStatus("");
         setReceiptError(prepared.error);
+        setFocusRequest(({ count }) => ({ count: count + 1, target: "picker" }));
         return;
       }
       const data = new FormData();
@@ -125,13 +132,14 @@ export function ExpenseForm({
       if (!response.ok) {
         setReceiptStatus("");
         setReceiptError(response.error);
+        setFocusRequest(({ count }) => ({ count: count + 1, target: "picker" }));
         return;
       }
       save(applyReceipt(values, response.values, response.warnings, draftRequestKey));
       setReceiptStatus(response.warnings.length > 0
         ? "Wypełniono pola z paragonu. Sprawdź je i uwagi przed zapisem."
         : "Wypełniono pola z paragonu. Sprawdź je przed zapisem.");
-      setFocusRequest((count) => count + 1);
+      setFocusRequest(({ count }) => ({ count: count + 1, target: "fields" }));
     });
   }
 
@@ -217,7 +225,7 @@ export function ExpenseForm({
           {/* Needs JavaScript: rendered only after hydration, so the HTML-only form stays as it was. */}
           {receiptEnabled && draftReady && (
             <div className="receipt-picker">
-              <button type="button" className="secondary" disabled={reading || pending} aria-describedby={receiptHintId}
+              <button ref={pickerRef} type="button" className="secondary" disabled={reading || pending} aria-describedby={receiptHintId}
                 onClick={() => fileRef.current?.click()}>
                 {reading ? "Odczytuję paragon…" : "Ze zdjęcia"}
               </button>
