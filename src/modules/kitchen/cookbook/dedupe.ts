@@ -9,7 +9,7 @@
 import { itemNameKey } from "../merge";
 import type { CookbookRecipeDraft } from "./normalize";
 
-type Comparable = Pick<CookbookRecipeDraft, "title" | "page" | "ingredients" | "instructions">;
+type Comparable = Pick<CookbookRecipeDraft, "title" | "page" | "instructions"> & { ingredients: readonly { line: string }[] };
 
 /** What a copy says, apart from where it was found. */
 const contentKey = (recipe: Comparable) =>

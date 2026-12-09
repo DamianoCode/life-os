@@ -94,14 +94,13 @@ export function useCookbookQueue({ householdId, source, persist }: Options) {
   }, [commit, pump]);
 
   /**
-   * Stops sending new fragments. Fragments already sent finish and their recipes are kept (they are
-   * paid and counted against the limit already), unless `abort`: then they stay to read.
+   * Stops sending new fragments. Fragments already sent finish and their recipes are kept: they are
+   * paid and counted against the limit already. (Leaving the page or a new import aborts them.)
    */
-  const cancel = useCallback(({ abort = false } = {}) => {
+  const cancel = useCallback(() => {
     if (!current.current) return;
     commit(cancelCookbookQueue(current.current));
-    if (abort) abortAll();
-  }, [abortAll, commit]);
+  }, [commit]);
 
   /** Changes the queue outside of a read, e.g. drops the recipes just saved. */
   const update = useCallback((change: (queue: CookbookQueue) => CookbookQueue) => {

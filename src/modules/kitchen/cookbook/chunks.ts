@@ -75,7 +75,7 @@ export function chunkCookbookPages(
 export const cookbookMinSplitChars = 1_000;
 
 /**
- * Two smaller fragments in place of one, for when the model answers `input_too_long` or
+ * Two strictly smaller fragments in place of one, for when the model answers `input_too_long` or
  * `output_too_long`: the pages are split in half (the second half starts with the end of the first,
  * like every fragment), and a single page is split at a line break near its middle. `null` when
  * the fragment is too small to split; the import screen then skips it and tells the person which
@@ -84,10 +84,15 @@ export const cookbookMinSplitChars = 1_000;
 export function splitCookbookChunk(chunk: CookbookChunk, overlapChars = cookbookOverlapMaxChars): [CookbookChunk, CookbookChunk] | null {
   const cutOf = (pages: CookbookPage[]) => chunk.cutPages.filter((page) => pages.some((item) => item.page === page));
   const part = (pages: CookbookPage[]): CookbookChunk => ({ pages, cutPages: cutOf(pages) });
+  const size = (pages: readonly CookbookPage[]) => pages.reduce((sum, { text }) => sum + text.length, 0);
   if (chunk.pages.length >= 2) {
     const middle = Math.ceil(chunk.pages.length / 2);
     const first = chunk.pages.slice(0, middle);
-    return [part(first), part([overlapOf(first[first.length - 1], overlapChars), ...chunk.pages.slice(middle)])];
+    const rest = chunk.pages.slice(middle);
+    const withOverlap = [overlapOf(first[first.length - 1], overlapChars), ...rest];
+    // A short first half is its own overlap: the second half would be the whole fragment again (and be split
+    // forever). Each half must be strictly smaller than the fragment, so the second goes without the overlap.
+    return [part(first), part(size(withOverlap) < size(chunk.pages) ? withOverlap : rest)];
   }
   const [only] = chunk.pages;
   if (!only || only.text.length < 2 * cookbookMinSplitChars) return null;

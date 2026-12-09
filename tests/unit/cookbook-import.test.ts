@@ -4,14 +4,16 @@ import {
   cookbookPageLabel, cookbookPreviewRows, cookbookSaveBody, defaultCookbookSelection, filterCookbookRows, randomRequestKey,
 } from "../../src/modules/kitchen/cookbook/import-preview";
 import {
-  cancelCookbookQueue, chunkPagesLabel, cookbookChunkFingerprint, cookbookFragmentOutcome, cookbookProgress, createCookbookQueue,
-  finishCookbookJob, matchedFragments, nextCookbookJobs, resumeCookbookQueue, savedCookbookQueue, startCookbookJob, withoutCookbookRecipes,
-  type CookbookImportedRecipe, type CookbookQueue,
+  cancelCookbookQueue, chunkPagesLabel, cookbookBookId, cookbookChunkFingerprint, cookbookFragmentOutcome, cookbookProgress,
+  cookbookQueueRecipes, createCookbookQueue, finishCookbookJob, markCookbookRecipesSaved, matchedFragments, nextCookbookJobs,
+  resumeCookbookQueue, savedCookbookQueue, startCookbookJob, type CookbookImportedRecipe, type CookbookQueue,
 } from "../../src/modules/kitchen/cookbook/import-queue";
 import {
-  clearCookbookImport, cookbookImportStorageKey, loadCookbookImport, sameCookbookFile, storeCookbookImport, type CookbookSavedImport,
+  clearCookbookImport, cookbookImportStorageKey, emptyCookbookEdits, loadCookbookEdits, loadCookbookImport, storeCookbookEdits,
+  storeCookbookImport, type CookbookSavedImport,
 } from "../../src/modules/kitchen/cookbook/import-session";
-import { handleCookbookSavePost, type CookbookSaveHttpDependencies } from "../../src/modules/kitchen/cookbook/save-http";
+import { errorSummary, handleCookbookSavePost, type CookbookSaveHttpDependencies } from "../../src/modules/kitchen/cookbook/save-http";
+import { dedupeCookbookRecipes } from "../../src/modules/kitchen/cookbook/dedupe";
 import {
   cookbookBookTitleError, cookbookNoRecipesError, cookbookTooManyRecipesError, parseCookbookSave,
 } from "../../src/modules/kitchen/cookbook/save-input";
@@ -75,11 +77,11 @@ describe("cookbook import queue", () => {
   it("merges each fragment's recipes without copies from the overlap", () => {
     const { state } = drain(createCookbookQueue(chunks), (_, index) =>
       ok(index === 0 ? [recipe("Zupa próbna", 4, { incomplete: true })] : index === 1 ? [recipe("Zupa próbna", 4), recipe("Placki", 6)] : []));
-    expect(state.recipes.map(({ title, incomplete }) => [title, incomplete])).toEqual([["Zupa próbna", false], ["Placki", false]]);
+    expect(cookbookQueueRecipes(state).map(({ title, incomplete }) => [title, incomplete])).toEqual([["Zupa próbna", false], ["Placki", false]]);
     expect(cookbookProgress(state)).toMatchObject({ total: chunks.length, finished: chunks.length, current: chunks.length + 1, recipes: 2, complete: true });
   });
 
-  it("splits a fragment the model could not take and reads both halves; a fragment that cannot be split is skipped with its pages", () => {
+  it("splits a fragment the model could not take and reads both halves; a fragment that cannot be split fails, to be retried", () => {
     const queue = createCookbookQueue(chunks);
     const [first] = nextCookbookJobs(queue);
     const split = finishCookbookJob(startCookbookJob(queue, first), first, { kind: "split" }, 0);
@@ -90,10 +92,10 @@ describe("cookbook import queue", () => {
 
     const single = createCookbookQueue([{ pages: [{ page: 7, text: "Krótka strona z przepisem." }], cutPages: [] }]);
     const [only] = nextCookbookJobs(single);
-    const skipped = finishCookbookJob(startCookbookJob(single, only), only, { kind: "split" }, 0);
-    expect(skipped.jobs[0]).toMatchObject({ status: "skipped" });
-    expect(skipped.jobs[0].error).toContain("s. 7 pliku");
-    expect(cookbookProgress(skipped).complete).toBe(true);
+    const failed = finishCookbookJob(startCookbookJob(single, only), only, { kind: "split" }, 0);
+    expect(failed.jobs[0]).toMatchObject({ status: "failed" });
+    expect(failed.jobs[0].error).toContain("s. 7 pliku");
+    expect(cookbookProgress(failed)).toMatchObject({ complete: true, remaining: 1, current: 1 });
   });
 
   it("waits after a busy 429 and goes on by itself, without counting a failure", () => {
@@ -106,7 +108,7 @@ describe("cookbook import queue", () => {
     expect(nextCookbookJobs(state)).toEqual([]);
     // The other fragment still lands while waiting.
     state = finishCookbookJob(state, second, ok([recipe("Placki", 5)]), 11_000);
-    expect(state.recipes).toHaveLength(1);
+    expect(cookbookQueueRecipes(state)).toHaveLength(1);
     state = resumeCookbookQueue(state);
     expect(nextCookbookJobs(state)[0]).toBe(first);
     expect(cookbookProgress(state).failed).toEqual([]);
@@ -136,7 +138,7 @@ describe("cookbook import queue", () => {
       return ok();
     }).state;
     expect(sent).toEqual(chunks.slice(3).map(cookbookChunkFingerprint));
-    expect(finished.recipes).toHaveLength(3);
+    expect(cookbookQueueRecipes(finished)).toHaveLength(3);
     expect(cookbookProgress(finished).complete).toBe(true);
   });
 
@@ -206,6 +208,96 @@ describe("cookbook import queue", () => {
     expect(cookbookFragmentOutcome(504, null, source)).toMatchObject({ kind: "failed" });
   });
 
+  it("never splits a fragment into a half as large as itself, so a split always ends (short first page in the overlap)", () => {
+    // Review probe: a short page 1 is its own overlap, so the second half used to be pages 1 and 2 again.
+    const fragment: CookbookChunk = { pages: [{ page: 1, text: "Krótka strona z tytułem przepisu." }, page(2, 8_000)], cutPages: [] };
+    const halves = splitCookbookChunk(fragment)!;
+    const size = (chunk: CookbookChunk) => chunk.pages.reduce((sum, { text }) => sum + text.length, 0);
+    for (const half of halves) expect(size(half)).toBeLessThan(size(fragment));
+    expect(halves.map(cookbookChunkFingerprint)).not.toContain(cookbookChunkFingerprint(fragment));
+    // The same for a later fragment, whose first entry is the overlap from the page before.
+    const later = chunkCookbookPages([page(1, 9_000), page(2, 900), page(3, 9_000)])[1];
+    for (const half of splitCookbookChunk(later)!) expect(size(half)).toBeLessThan(size(later));
+
+    // The model refusing every size: the queue splits down and ends with failed fragments, no loop, no twin jobs.
+    const { state, calls } = drain(createCookbookQueue([fragment]), () => ({ kind: "split" }));
+    expect(calls).toBeLessThan(40);
+    expect(new Set(state.jobs.map(({ id }) => id)).size).toBe(state.jobs.length);
+    const progress = cookbookProgress(state);
+    expect(progress.complete).toBe(true);
+    expect(progress.failed.length).toBe(progress.remaining);
+    expect(progress.failed.length).toBeGreaterThan(0);
+    // And it resumes: the recorded splits are replayed into the same fragments.
+    const resumed = createCookbookQueue([fragment], savedCookbookQueue(state));
+    expect(resumed.jobs.map(({ id }) => id)).toEqual(state.jobs.map(({ id }) => id));
+  });
+
+  it("replays a recorded split that would loop (a record from before the fix) without hanging", () => {
+    const fragment: CookbookChunk = { pages: [{ page: 1, text: "Krótka strona." }, page(2, 4_000)], cutPages: [] };
+    const id = cookbookChunkFingerprint(fragment);
+    const resumed = createCookbookQueue([fragment], { done: [], splits: [id, ...Array.from({ length: 50 }, (_, index) => `x${index}`)], found: [], saved: [], warnings: [] });
+    expect(resumed.jobs.length).toBeGreaterThan(0);
+    expect(new Set(resumed.jobs.map((item) => item.id)).size).toBe(resumed.jobs.length);
+  });
+
+  it("keeps a failed fragment open: the import is not over and resumes from it", () => {
+    const { state } = drain(createCookbookQueue(chunks), (_, index) => (index === 1 ? { kind: "failed", error: "Błąd dostawcy." } : ok()));
+    const progress = cookbookProgress(state);
+    expect(progress).toMatchObject({ complete: true, remaining: 1, current: 2 });
+    // After a save and a reload the failed fragment is still to read.
+    const resumed = createCookbookQueue(chunks, savedCookbookQueue(markCookbookRecipesSaved(state, [])));
+    expect(cookbookProgress(resumed)).toMatchObject({ remaining: 1, current: 2, complete: false });
+    expect(nextCookbookJobs(resumed)).toEqual([state.jobs[1].id]);
+  });
+
+  it("shows the same recipes whatever order the answers come in (every permutation)", () => {
+    // Review probe: one title on pages 10, 11 and 12, page 10 the most complete; pairwise merging used to keep 10 and 12.
+    const copies = [
+      recipe("Pierogi próbne", 10, { ingredients: [...recipe("x", 1).ingredients, { name: "sera", quantity: 200, unit: "g", note: null, shoppingName: "ser", line: "200 g sera" }] }),
+      recipe("Pierogi próbne", 11, { incomplete: true }),
+      recipe("Pierogi próbne", 12),
+    ];
+    const fragments: CookbookChunk[] = [10, 11, 12].map((number) => ({ pages: [page(number, 1_000)], cutPages: [] }));
+    const permutations = (items: number[]): number[][] => (items.length <= 1 ? [items]
+      : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest])));
+    const results = permutations([0, 1, 2]).map((order) => {
+      let state = createCookbookQueue(fragments);
+      for (const id of state.jobs.map((item) => item.id)) state = startCookbookJob(state, id);
+      for (const index of order) state = finishCookbookJob(state, state.jobs[index].id, ok([copies[index]]), 0);
+      return cookbookQueueRecipes(state);
+    });
+    expect(results[0]).toEqual(dedupeCookbookRecipes(copies));
+    expect(results[0].map(({ page: recipePage }) => recipePage)).toEqual([10]);
+    for (const result of results) expect(result).toEqual(results[0]);
+  });
+
+  it("hides saved recipes, also the copies a later fragment brings back from the overlap", () => {
+    const queue = createCookbookQueue(chunks);
+    const [first, second] = nextCookbookJobs(queue);
+    let state = startCookbookJob(startCookbookJob(queue, first), second);
+    state = finishCookbookJob(state, first, ok([recipe("Zupa próbna", 4), recipe("Placki", 3)]), 0);
+    state = markCookbookRecipesSaved(state, [recipe("Zupa próbna", 4)]);
+    expect(cookbookQueueRecipes(state).map(({ title }) => title)).toEqual(["Placki"]);
+    state = finishCookbookJob(state, second, ok([recipe("Zupa próbna", 4, { incomplete: true }), recipe("Sos", 6)]), 0);
+    expect(cookbookQueueRecipes(state).map(({ title }) => title)).toEqual(["Placki", "Sos"]);
+  });
+
+  it("knows a book by its text and page range, not by its file name and size", () => {
+    const pages = book(4).map((item) => ({ ...item, printedPage: null }));
+    const id = cookbookBookId(pages, { from: null, to: null });
+    expect(cookbookBookId(book(4).map((item) => ({ ...item, printedPage: null })), { from: null, to: null })).toBe(id);
+    expect(cookbookBookId(pages.map((item) => (item.page === 3 ? { ...item, text: `${item.text}.` } : item)), { from: null, to: null })).not.toBe(id);
+    expect(cookbookBookId(pages, { from: 1, to: null })).not.toBe(id);
+    expect(cookbookBookId(pages.map((item) => ({ ...item, printedPage: item.page + 10 })), { from: null, to: null })).not.toBe(id);
+  });
+
+  it("ignores a late answer for a fragment that is not running any more", () => {
+    const queue = createCookbookQueue(chunks);
+    const [first] = nextCookbookJobs(queue);
+    const state = finishCookbookJob(startCookbookJob(queue, first), first, ok([recipe("Zupa", 1)]), 0);
+    expect(finishCookbookJob(state, first, ok([recipe("Inna", 1)]), 0)).toBe(state);
+  });
+
   it("labels a fragment by its pages of the file, the overlap page included", () => {
     expect(chunkPagesLabel(chunks[0])).toBe(`s. 1–${chunks[0].pages.at(-1)!.page} pliku`);
     expect(chunkPagesLabel(chunks[1])).toBe(`s. ${chunks[1].pages[0].page}–${chunks[1].pages.at(-1)!.page} pliku`);
@@ -219,8 +311,9 @@ describe("cookbook import kept in the tab", () => {
     return { items, getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value), removeItem: (key: string) => void items.delete(key) };
   }
   const saved: CookbookSavedImport = {
-    version: 1, file: { name: "ksiazka.pdf", size: 1234 }, range: { from: 10, to: null }, book: "Kuchnia próbna", total: 12, resumeAt: 4,
-    requestKey: "1b4e28ba-2fa1-41d2-883f-0016d3cca427", queue: { done: ["a"], skipped: [], splits: [], recipes: [recipe("Zupa", 3)], warnings: [] },
+    version: 2, bookId: "1-12:abc", fileName: "ksiazka.pdf", range: { from: 10, to: null }, book: "Kuchnia próbna", total: 12, resumeAt: 4, remaining: 9,
+    requestKey: "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
+    queue: { done: ["a"], splits: [], found: [recipe("Zupa", 3)], saved: [], warnings: [] },
   };
 
   it("keeps and restores the progress per person and household", () => {
@@ -245,9 +338,20 @@ describe("cookbook import kept in the tab", () => {
     expect(storeCookbookImport(null, "k", saved)).toBe(false);
   });
 
-  it("knows the same file by name and size, whatever its modification time", () => {
-    expect(sameCookbookFile({ name: "a.pdf", size: 10 }, { name: "a.pdf", size: 10 })).toBe(true);
-    expect(sameCookbookFile({ name: "a.pdf", size: 10 }, { name: "a.pdf", size: 11 })).toBe(false);
+  it("keeps the preview's edits and a save waiting for its answer apart from the progress, and ends both together", () => {
+    const storage = memoryStorage();
+    const key = cookbookImportStorageKey("osoba", "dom");
+    expect(loadCookbookEdits(storage, key)).toEqual(emptyCookbookEdits);
+    const edits = {
+      titles: { "3:zupa": "Zupa poprawiona" }, book: "Kuchnia poprawiona",
+      pending: { requestKey: saved.requestKey, keys: ["3:zupa"], titles: { "3:zupa": "Zupa poprawiona" }, book: "Kuchnia poprawiona", allowDuplicates: [] },
+    };
+    storeCookbookImport(storage, key, saved);
+    expect(storeCookbookEdits(storage, key, edits)).toBe(true);
+    expect(loadCookbookEdits(storage, key)).toEqual(edits);
+    expect(loadCookbookImport(storage, key)).toEqual(saved);
+    clearCookbookImport(storage, key);
+    expect(storage.items.size).toBe(0);
   });
 });
 
@@ -286,24 +390,23 @@ describe("cookbook import preview", () => {
       book: "Kuchnia próbna", householdId: "dom", requestKey: "k",
     });
     expect(body).toEqual({
-      householdId: "dom", requestKey: "k", book: "Kuchnia próbna",
+      householdId: "dom", requestKey: "k", book: "Kuchnia próbna", allowDuplicates: [],
       recipes: [
-        { title: "Zupa z rzepy", servings: 4, prepMinutes: 30, instructions: "Wymieszaj.\nUpiecz.", sourcePage: 45,
+        { title: "Zupa z rzepy", servings: 4, prepMinutes: 30, instructions: "Wymieszaj.\nUpiecz.", sourcePage: 45, sourcePageInFile: false,
           ingredients: [{ name: "mąki", quantity: 200, unit: "g", note: null, shoppingName: "mąka" }] },
-        { title: "Sos kontrolny", servings: 4, prepMinutes: 30, instructions: "Wymieszaj.\nUpiecz.", sourcePage: null,
+        { title: "Sos kontrolny", servings: 4, prepMinutes: 30, instructions: "Wymieszaj.\nUpiecz.", sourcePage: null, sourcePageInFile: false,
           ingredients: [{ name: "mąki", quantity: 200, unit: "g", note: null, shoppingName: "mąka" }] },
       ],
     });
+    // A page of the file is saved as such ("s. 4 pliku"); a row chosen despite an existing title goes in allowDuplicates.
+    const withExisting = cookbookSaveBody({
+      rows, selected: new Set([rows[1].key]), titles: new Map(), book: "K", householdId: "dom", requestKey: "k", allowDuplicates: new Set([rows[1].key]),
+    });
+    expect(withExisting).toMatchObject({ allowDuplicates: ["Placki testowe"], recipes: [{ sourcePage: 4, sourcePageInFile: true }] });
     expect(parseCookbookSave(body).ok).toBe(false); // "k" is not a request key
     expect(parseCookbookSave({ ...body, requestKey: randomRequestKey(), householdId: "dom" }).ok).toBe(true);
   });
 
-  it("drops only the saved rows from an unfinished import", () => {
-    const rows = cookbookPreviewRows(recipes);
-    const left = withoutCookbookRecipes(recipes, new Set([rows[0].key, rows[3].key]));
-    expect(left).toEqual([recipes[1], recipes[2]]);
-    expect(withoutCookbookRecipes(recipes, new Set())).toEqual(recipes);
-  });
 
   it("makes version-4 request keys without crypto.randomUUID", () => {
     expect(randomRequestKey()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -315,19 +418,22 @@ describe("cookbook save, checked again on the server", () => {
   const key = "1b4e28ba-2fa1-41d2-883f-0016d3cca427";
   const goodRecipe = {
     title: "Zupa z rzepy próbnej", servings: 4, prepMinutes: 40, instructions: "Gotuj.", sourcePage: 3,
+    sourcePageInFile: true,
     ingredients: [{ name: "masła", quantity: 100, unit: "g", note: null, shoppingName: "masło" }],
   };
-  const body = (patch: Record<string, unknown> = {}) => ({ householdId: "dom-1", requestKey: key, book: "Kuchnia próbna", recipes: [goodRecipe], ...patch });
+  const body = (patch: Record<string, unknown> = {}) => ({
+    householdId: "dom-1", requestKey: key, book: "Kuchnia próbna", recipes: [goodRecipe], allowDuplicates: [], ...patch,
+  });
 
   it("builds the recipe as saved: book, page, aliases, nothing usually at home", () => {
     const parsed = parseCookbookSave(body());
     expect(parsed).toEqual({
       ok: true,
       input: {
-        householdId: "dom-1", requestKey: key, book: "Kuchnia próbna",
+        householdId: "dom-1", requestKey: key, book: "Kuchnia próbna", allowDuplicates: [],
         recipes: [{
           title: "Zupa z rzepy próbnej", servings: 4, prepMinutes: 40, instructions: "Gotuj.", sourceUrl: null, sourceBook: "Kuchnia próbna",
-          sourcePage: 3, ingredients: [{ name: "masła", quantity: 100, unit: "g", note: null, shoppingName: "masło", usuallyAtHome: false }],
+          sourcePage: 3, sourcePageInFile: true, ingredients: [{ name: "masła", quantity: 100, unit: "g", note: null, shoppingName: "masło", usuallyAtHome: false }],
         }],
       },
     });
@@ -391,7 +497,7 @@ describe("cookbook save, checked again on the server", () => {
         userId: async () => "osoba",
         save: async (userId, input) => {
           calls.push([userId, input]);
-          return { replayed: false, created: input.recipes.length, book: input.book };
+          return { kind: "saved" as const, replayed: false, created: input.recipes.length, book: input.book };
         },
         ...overrides,
       };
@@ -431,6 +537,29 @@ describe("cookbook save, checked again on the server", () => {
       });
       expect((await (await handleCookbookSavePost(post(body({ book: "" })), deps)).json())).toEqual({ ok: false, error: cookbookBookTitleError });
       expect(calls).toHaveLength(0);
+    });
+
+    it("answers a reused key and titles the household has now with 409, saving nothing", async () => {
+      const reused = await handleCookbookSavePost(post(body()), dependencies({ save: async () => ({ kind: "key_reused" }) }).deps);
+      expect(reused.status).toBe(409);
+      expect(await reused.json()).toMatchObject({ ok: false, code: "key_reused" });
+      const duplicates = [{ title: "Zupa z rzepy próbnej", existing: "zupa z rzepy próbnej" }];
+      const conflict = await handleCookbookSavePost(post(body()), dependencies({ save: async () => ({ kind: "duplicates", duplicates }) }).deps);
+      expect(conflict.status).toBe(409);
+      expect(await conflict.json()).toMatchObject({ ok: false, code: "duplicates", duplicates });
+    });
+
+    it("logs a database failure by its class and code only, never the recipes", async () => {
+      const lines: string[] = [];
+      // As DrizzleQueryError does: the query and its parameters in the message.
+      const failure = Object.assign(new Error("Failed query: insert into recipes ... params: Zupa z rzepy próbnej,Gotuj.,masła"), {
+        name: "DrizzleQueryError", cause: Object.assign(new Error("connection terminated: Zupa z rzepy próbnej"), { code: "57P01" }),
+      });
+      const response = await handleCookbookSavePost(post(body()), dependencies({ save: async () => { throw failure; }, log: (line) => lines.push(line) }).deps);
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ ok: false, error: "Nie udało się zapisać przepisów. Nic nie zostało zapisane — spróbuj ponownie." });
+      expect(lines).toEqual(["[import książek] zapis nie powiódł się: DrizzleQueryError 57P01"]);
+      expect(errorSummary("x")).toBe("string");
     });
 
     it("refuses a household the person is not in", async () => {
