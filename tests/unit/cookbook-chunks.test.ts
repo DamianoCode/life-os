@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   chunkCookbookPages, cutText, fragmentText, pageMarker, sourcePageFor, type CookbookPage,
 } from "../../src/modules/kitchen/cookbook/chunks";
-import { mergeCookbookRecipes, sameCookbookRecipe } from "../../src/modules/kitchen/cookbook/dedupe";
+import { dedupeCookbookRecipes, mergeCookbookRecipes, sameCookbookRecipe } from "../../src/modules/kitchen/cookbook/dedupe";
 import { cookbookChunkMaxChars, cookbookFragmentMaxChars, cookbookFragmentMaxPages } from "../../src/modules/kitchen/cookbook/limits";
 import { normalizeCookbookFragment, type CookbookRecipeDraft } from "../../src/modules/kitchen/cookbook/normalize";
 
@@ -128,30 +128,58 @@ describe("a recipe cut by a fragment boundary", () => {
 });
 
 describe("one recipe once per book", () => {
+  const ingredient = (name: string) => ({ name, quantity: null, unit: null, note: null, shoppingName: null, line: name });
   const draft = (patch: Partial<CookbookRecipeDraft>): CookbookRecipeDraft => ({
     title: "Zupa", page: 3, servings: 2, prepMinutes: null, instructions: "", ingredients: [], incomplete: false, warnings: [], ...patch,
   });
-  const ingredient = (name: string) => ({ name, quantity: null, unit: null, note: null, shoppingName: null, line: name });
 
-  it("compares titles without case, spaces and diacritics, on the same page or without one", () => {
+  function permutations<T>(items: readonly T[]): T[][] {
+    if (items.length <= 1) return [[...items]];
+    return items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
+  }
+
+  /** Every arrival order, also fragment by fragment, gives the same list. */
+  function expectSameInEveryOrder(recipes: CookbookRecipeDraft[], expected: CookbookRecipeDraft[]) {
+    for (const order of permutations(recipes)) {
+      expect(dedupeCookbookRecipes(order)).toEqual(expected);
+      expect(order.reduce<CookbookRecipeDraft[]>((merged, recipe) => mergeCookbookRecipes(merged, [recipe]), [])).toEqual(expected);
+    }
+  }
+
+  it("compares titles without case, spaces and diacritics, on the same or the next page", () => {
     expect(sameCookbookRecipe(draft({ title: "Żurek  Babci" }), draft({ title: "zurek babci" }))).toBe(true);
-    expect(sameCookbookRecipe(draft({ page: 3 }), draft({ page: null }))).toBe(true);
-    expect(sameCookbookRecipe(draft({ page: 3 }), draft({ page: 40 }))).toBe(false);
+    expect(sameCookbookRecipe(draft({ page: 3 }), draft({ page: 4 }))).toBe(true);
+    expect(sameCookbookRecipe(draft({ page: 3 }), draft({ page: 5 }))).toBe(false);
     expect(sameCookbookRecipe(draft({ title: "Zupa" }), draft({ title: "Zupa II" }))).toBe(false);
   });
 
-  it("keeps the more complete copy in the place of the first one", () => {
-    const cut = draft({ incomplete: true, ingredients: [ingredient("a"), ingredient("b"), ingredient("c")] });
-    const whole = draft({ ingredients: [ingredient("a")] });
-    const other = draft({ title: "Placki" });
-    expect(mergeCookbookRecipes([cut, other], [whole])).toEqual([whole, other]);
-    expect(mergeCookbookRecipes([whole], [cut])).toEqual([whole]);
-    const longer = draft({ ingredients: [ingredient("a"), ingredient("b")] });
-    expect(mergeCookbookRecipes([whole], [longer])).toEqual([longer]);
-    expect(mergeCookbookRecipes([draft({ page: null })], [draft({ page: 3 })])).toEqual([draft({ page: 3 })]);
+  it("never lets a recipe without a page swallow one with a page", () => {
+    expect(sameCookbookRecipe(draft({ page: 3 }), draft({ page: null }))).toBe(false);
+    const placed = draft({ title: "Sos", page: 12, ingredients: [ingredient("a")] });
+    const unplaced = draft({ title: "Sos", page: null, ingredients: [ingredient("a"), ingredient("b"), ingredient("c")] });
+    expectSameInEveryOrder([placed, unplaced], [placed, unplaced]);
   });
 
-  it("keeps two recipes with the same title on different pages", () => {
-    expect(mergeCookbookRecipes([draft({ page: 3 })], [draft({ page: 90 })])).toHaveLength(2);
+  it("keeps the most complete copy of a recipe read twice across the overlap, whatever the order", () => {
+    const cut = draft({ page: 10, incomplete: true, ingredients: [ingredient("a"), ingredient("b"), ingredient("c")] });
+    const whole = draft({ page: 10, ingredients: [ingredient("a"), ingredient("b")], instructions: "Gotuj." });
+    const nextPage = draft({ page: 11, ingredients: [ingredient("a")] });
+    const other = draft({ title: "Placki", page: 10 });
+    expectSameInEveryOrder([cut, whole, nextPage, other], [other, whole]);
+  });
+
+  it("keeps same-titled variants pages apart, and identical unplaced copies once", () => {
+    const sauces = [
+      draft({ title: "Sos", page: 10, ingredients: [ingredient("czosnek")] }),
+      draft({ title: "Sos", page: 40, ingredients: [ingredient("koperek")] }),
+      draft({ title: "Sos", page: null, ingredients: [ingredient("chrzan")] }),
+      draft({ title: "Sos", page: null, ingredients: [ingredient("chrzan")] }),
+      draft({ title: "Sos", page: null, ingredients: [ingredient("musztarda")] }),
+    ];
+    const expected = dedupeCookbookRecipes(sauces);
+    expect(expected.map(({ page, ingredients }) => [page, ingredients[0].name])).toEqual([
+      [10, "czosnek"], [40, "koperek"], [null, "chrzan"], [null, "musztarda"],
+    ]);
+    expectSameInEveryOrder(sauces, expected);
   });
 });
