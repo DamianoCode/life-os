@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calendarEventFormErrors, dropNotice, parseCalendarEventId, parseCreateCalendarEventForm, parseDeleteCalendarEventForm,
-  parseUpdateCalendarEventForm,
+  parseUpdateCalendarEventForm, savedDayHref,
 } from "../../src/modules/calendar/event-form";
 
 const id = "77777777-7777-4777-8777-777777777777";
@@ -112,5 +112,15 @@ describe("calendar event forms: repeating", () => {
     expect(dropNotice(1)).toContain("usunie 1 zmienione wydarzenie z tej serii");
     expect(dropNotice(3)).toContain("usunie 3 zmienione wydarzenia");
     expect(dropNotice(12)).toContain("usunie 12 zmienionych wydarzeń");
+  });
+});
+
+describe("savedDayHref", () => {
+  it("keeps only the calendar's view parameters and opens the saved day", () => {
+    expect(savedDayHref("/kalendarz?dom=d1&widok=agenda&rodzaje=event&panel=2026-12-01&wydarzenie=x&wystapienie=2026-12-01", "2026-12-08"))
+      .toBe("/kalendarz?dom=d1&widok=agenda&rodzaje=event&panel=2026-12-08");
+    for (const base of ["https://evil.example/kalendarz?dom=d1", "//evil.example/kalendarz", "/zadania?dom=d1", null, "::"]) {
+      expect(savedDayHref(base, "2026-12-08")).toBe("/kalendarz?panel=2026-12-08");
+    }
   });
 });

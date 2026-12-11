@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { FormMessage } from "@/app/forms";
 import {
   createCalendarEventAction, deleteCalendarEventAction, updateCalendarEventAction, type CalendarEventFormState,
@@ -9,7 +9,10 @@ import {
 import type { EventField } from "@/modules/calendar/event-form";
 import { sameRule, type RepeatRule } from "@/modules/calendar/recurrence";
 import { RepeatFields, useRepeatState } from "./repeat-fields";
-import { followDay, ruleOfState } from "./repeat-state";
+import { addDays } from "@/lib/iso-day";
+import { followDay, ruleOfState, validDay } from "./repeat-state";
+
+const dayDiff = (later: string, earlier: string) => (Date.parse(`${later}T00:00:00Z`) - Date.parse(`${earlier}T00:00:00Z`)) / 86_400_000;
 
 /** The stored event, as `getCalendarEvent` returns it; for a repeating event the fields of the occurrence opened. */
 export type EditedEvent = {
@@ -87,6 +90,9 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
   const savedDay = useRef(date);
   const formRef = useRef<HTMLFormElement>(null);
   const recurring = event?.occurrence != null;
+  // The rule's own day for the opened occurrence (it may have been moved on its own), shifted as the date field moves.
+  const ruleDay = recurring && event?.occurrence && validDay(date) && validDay(event.day)
+    ? addDays(event.occurrence, dayDiff(date, event.day)) : date;
 
   // A saved event: back to its day's list, which now shows it.
   useEffect(() => {
@@ -119,9 +125,18 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
 
   return (
     <form ref={formRef} action={action} className="cal-event-form field-stack" aria-label={label} noValidate={hydrated}
-      onSubmit={() => { savedDay.current = date; }}>
+      onSubmit={(submit) => {
+        savedDay.current = date;
+        // Submitted here rather than by React's form action, which resets the form afterwards: a reset <select> falls
+        // back to its first option ("Nie powtarzaj") while the state keeps the rule, and the next save would drop it.
+        // Without JavaScript the browser posts the form to the same action.
+        submit.preventDefault();
+        const data = new FormData(submit.currentTarget);
+        startTransition(() => action(data));
+      }}>
       {event && <input type="hidden" name="id" value={event.id} />}
       {event?.occurrence && <input type="hidden" name="occurrence" value={event.occurrence} />}
+      {event?.occurrence && <input type="hidden" name="calendarBase" value={calendarBase} />}
       {mode === "create" && <input type="hidden" name="householdId" value={householdId ?? ""} />}
       <div className="cal-field">
         <label>Tytuł
@@ -175,7 +190,7 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
           </>
         )}
       </fieldset>
-      <RepeatFields day={date} state={repeat} onChange={setRepeat} error={error} invalid={invalid} />
+      <RepeatFields day={ruleDay} state={repeat} onChange={setRepeat} error={error} invalid={invalid} />
       <div className="cal-field">
         <label>Miejsce <span className="optional">(opcjonalnie)</span>
           <input name="location" value={location} onChange={(change) => setLocation(change.target.value)} maxLength={120}

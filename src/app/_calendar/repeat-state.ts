@@ -1,5 +1,6 @@
 /** The repeat fields' state and the rule it stands for; pure, so it is tested without a browser. */
 import { isoWeekday, type MonthlyMode, type RepeatFrequency, type RepeatRule } from "../../modules/calendar/recurrence";
+import { parseIsoDay } from "../../lib/iso-day";
 import { canRepeatOnLast } from "./repeat-text";
 
 type RepeatEnd = "never" | "until" | "count";
@@ -14,7 +15,15 @@ export type RepeatState = {
   count: string;
 };
 
-export const validDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`));
+/** A real ISO day (the date field may hold anything while typing). */
+export function validDay(day: string): boolean {
+  try {
+    parseIsoDay(day);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The form's starting values: the saved rule, or "Nie powtarzaj" with sensible defaults for `day`. */
 export function initialRepeat(rule: RepeatRule | null, day: string): RepeatState {

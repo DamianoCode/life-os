@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "../../lib/auth";
 import {
-  calendarEventFormErrors, dropNotice, parseCreateCalendarEventForm, parseDeleteCalendarEventForm, parseUpdateCalendarEventForm,
+  calendarEventFormErrors, dropNotice, parseCreateCalendarEventForm, savedDayHref, parseDeleteCalendarEventForm, parseUpdateCalendarEventForm,
   type CalendarEventFormState,
 } from "./event-form";
 import {
@@ -61,7 +61,7 @@ export async function updateCalendarEventAction(
   const userId = await currentUserId();
   const input = parseUpdateCalendarEventForm(form);
   if (!input.success) return calendarEventFormErrors(input.error);
-  return applyCalendarEventChange(async () => {
+  const state = await applyCalendarEventChange(async () => {
     const result = await updateCalendarEvent(userId, input.data);
     if (result.status === "confirm") return { error: dropNotice(result.drop), confirmDrop: result.drop };
     return {
@@ -69,6 +69,11 @@ export async function updateCalendarEventAction(
       notice: result.dropped > 0 ? `Zapisano wydarzenie. Usunięto zmienione wydarzenia, które nie pasowały: ${result.dropped}.` : "Zapisano wydarzenie.",
     };
   });
+  // "To i następne" and "Wszystkie" may leave the opened occurrence behind (a new series, a moved one), so the
+  // address naming it would show "nie ma już": go to the saved day instead, with or without JavaScript.
+  const replacesOccurrence = input.data.occurrence !== null && input.data.scope !== "only";
+  if (replacesOccurrence && state.eventId && !state.error) redirect(savedDayHref(form.get("calendarBase"), input.data.day));
+  return state;
 }
 
 export async function deleteCalendarEventAction(

@@ -122,6 +122,32 @@ export function calendarEventFormErrors(error: ZodError): CalendarEventFormState
   };
 }
 
+/** The calendar parameters kept when going back to a day; the event ones are dropped. */
+const calendarParams = ["dom", "widok", "miesiac", "dzien", "rodzaje"] as const;
+
+/**
+ * The day panel to land on after a save that replaced the occurrence opened ("To i następne", "Wszystkie"): the
+ * calendar address the form came from (only its view parameters, so it can never lead elsewhere) with `panel=day`.
+ */
+export function savedDayHref(calendarBase: FormDataEntryValue | null, day: string): string {
+  const params = new URLSearchParams();
+  if (typeof calendarBase === "string") {
+    try {
+      const url = new URL(calendarBase, "http://life-os.invalid");
+      if (url.origin === "http://life-os.invalid" && url.pathname === "/kalendarz") {
+        for (const name of calendarParams) {
+          const value = url.searchParams.get(name);
+          if (value !== null) params.set(name, value);
+        }
+      }
+    } catch {
+      // Not an address: the plain calendar.
+    }
+  }
+  params.set("panel", day);
+  return `/kalendarz?${params}`;
+}
+
 /** The confirmation before "Wszystkie wydarzenia" drops changed occurrences that no longer fit the new rule. */
 export function dropNotice(count: number): string {
   const units = count % 10;

@@ -148,9 +148,56 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
         await expect(agendaDay(plain, day).getByRole("link", { name: /^Leki \(powtarza się\)/ })).toBeVisible();
       }
       await expect(agendaDay(plain, addDays(today, 3)).getByText("Leki")).toHaveCount(0);
+
+      // "To i następne" without JavaScript: the save lands on the saved day's panel.
+      await agendaDay(plain, addDays(today, 2)).getByRole("link", { name: /^Leki/ }).click();
+      const edit = panel(plain).getByRole("form", { name: "Edytuj wydarzenie" });
+      await edit.getByLabel("Tytuł").fill("Leki na noc");
+      await edit.getByRole("radio", { name: "To i następne" }).check();
+      await edit.getByRole("button", { name: "Zapisz zmiany" }).click();
+      await expect(plain).toHaveURL(`/kalendarz?dom=${householdId}&widok=agenda&panel=${addDays(today, 2)}`);
+      await expect(panel(plain).getByRole("link", { name: /^Leki na noc \(powtarza się\)/ })).toBeVisible();
     } finally {
       await noScript.close();
     }
+  });
+
+  await test.step("„To i następne” z JavaScriptem: od jutra nowa seria, panel zapisanego dnia", async () => {
+    const tomorrow = addDays(today, 1);
+    await page.goto(agendaUrl);
+    await agendaDay(page, tomorrow).getByRole("link", { name: /^Leki/ }).click();
+    const form = panel(page).getByRole("form", { name: "Edytuj wydarzenie" });
+    await form.getByLabel("Tytuł").fill("Leki po posiłku");
+    await form.getByRole("radio", { name: "To i następne" }).check();
+    await form.getByRole("button", { name: "Zapisz zmiany" }).click();
+    await expect(page).toHaveURL(`/kalendarz?dom=${householdId}&widok=agenda&panel=${tomorrow}`);
+    await expect(panel(page).getByRole("link", { name: /^Leki po posiłku \(powtarza się\)/ })).toBeVisible();
+    await expect(panel(page).getByText("Tego wydarzenia nie ma już w kalendarzu.")).toHaveCount(0);
+    await page.goto(agendaUrl);
+    await expect(agendaDay(page, today).getByRole("link", { name: /^Leki \(powtarza się\)/ })).toBeVisible();
+    // The changed third day of the old series came over to the new one.
+    for (const [day, title] of [[tomorrow, "Leki po posiłku"], [addDays(today, 2), "Leki na noc"]]) {
+      await expect(agendaDay(page, day).getByRole("link", { name: new RegExp(`^${title} \\(powtarza się\\)`) })).toBeVisible();
+    }
+  });
+
+  await test.step("„Wszystkie wydarzenia” ze zmianą powtarzania pyta przed usunięciem zmienionego wystąpienia", async () => {
+    await page.goto(`/kalendarz?dom=${householdId}&widok=agenda&dzien=${start}&panel=${start}`);
+    await panel(page).getByRole("link", { name: /^Basen/ }).click();
+    const form = panel(page).getByRole("form", { name: "Edytuj wydarzenie" });
+    await expect(form).toContainText("W tej serii jest 1 zmienione albo usunięte wydarzenie.");
+    await form.getByRole("spinbutton", { name: /^Co / }).fill("2");
+    await expect(form.getByRole("radio", { name: "Tylko to wydarzenie" })).toBeDisabled();
+    await form.getByRole("radio", { name: "Wszystkie wydarzenia" }).check();
+    await form.getByRole("button", { name: "Zapisz zmiany" }).click();
+    await expect(form.getByRole("alert")).toContainText("Ta zmiana usunie 1 zmienione wydarzenie z tej serii");
+    await form.getByRole("checkbox", { name: /Tak, usuń zmienione wydarzenia, które nie pasują \(1\)/ }).check();
+    await form.getByRole("button", { name: "Zapisz zmiany" }).click();
+    await expect(page).toHaveURL(`/kalendarz?dom=${householdId}&widok=agenda&dzien=${start}&panel=${start}`);
+    await expect(panel(page).getByRole("link", { name: /^Basen \(powtarza się\)/ })).toBeVisible();
+    await page.goto(startAgenda);
+    await expect(agendaTitles(page, today)).not.toContainText(["Basen z trenerem (powtarza się)"]);
+    await expect(agendaDay(page, today).getByText(/Basen/)).toHaveCount(0);
   });
 
   await test.step("Telefon: formularz z powtarzaniem bez przewijania w bok", async () => {
