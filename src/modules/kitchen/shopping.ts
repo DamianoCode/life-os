@@ -29,6 +29,24 @@ export function listShoppingItems(userId: string, householdId: string) {
 }
 
 /**
+ * What a receipt read in Zakupy may match its lines to (`/zakupy/paragon`): the household's items to buy, then the
+ * bought ones without an expense, in the list's order. Read by the server, never taken from the browser.
+ */
+export function listReceiptCandidates(userId: string, householdId: string) {
+  return asKitchenUser(userId, async (tx) => {
+    await requireKitchenMembership(tx, householdId);
+    const rows = await tx.select({
+      id: shoppingListItems.id, name: shoppingListItems.name, quantity: shoppingListItems.quantity, unit: shoppingListItems.unit,
+      checked: shoppingListItems.checked, expenseId: shoppingListItems.expenseId,
+    }).from(shoppingListItems).where(eq(shoppingListItems.householdId, householdId))
+      .orderBy(asc(shoppingListItems.checked), asc(shoppingListItems.aisle), asc(shoppingListItems.createdAt), asc(shoppingListItems.id));
+    const labels = await readExpenseLabels(tx, householdId, rows.flatMap(({ expenseId }) => expenseId ? [expenseId] : []));
+    return rows.filter((row) => !row.checked || !isSettled(row.expenseId, labels))
+      .map(({ id, name, quantity, unit }) => ({ id, name, quantity, unit }));
+  });
+}
+
+/**
  * Whether a bought item counts as settled: linked to an expense that was not cancelled. An item whose expense was
  * cancelled goes back to settling (the bar, the sheet), and a new expense may take its link over.
  */

@@ -76,6 +76,15 @@ Nową migrację generuje `pnpm run db:generate`.
 6. `record_household_expense` bez zmian: pula, cele, płatnik i idempotencja jak w Budżecie. Odpowiedź inna niż `saved` zostawia pozycje bez zmian.
 7. Identyfikator wydatku z tej samej funkcji co w kroku 4 i `UPDATE ... RETURNING` pozycji (także tych z anulowanym wydatkiem). Liczba się nie zgadza (błąd programu): wyjątek wycofuje też wydatek.
 
+**Z paragonu.** Ten sam zapis obsługuje arkusz „Z paragonu” (opis odczytu niżej, w [Odczyt z pozycjami w Zakupach](#odczyt-z-pozycjami-w-zakupach)). `settleShoppingExpense` dostaje drugi argument `{ toBuy, added }` zamiast osobnej ścieżki, więc idempotencja, blokada listy i konflikty są te same:
+
+- Pole `buy` to `id@updatedAt`: pozycja do kupienia do odhaczenia. Znacznik wersji to `updated_at`, bo zmienia go każda zmiana pozycji (edycja, dopisanie ilości, odhaczenie, rozliczenie). Porównanie jest w JavaScripcie, jak `checkedAt`: baza trzyma mikrosekundy, a formularz milisekundy.
+- Pola `add` (indeks linii), `addName.N`, `addQuantity.N`, `addUnit.N`: linie spoza listy do dopisania. Nazwa przychodzi z przeglądarki (domownik może ją poprawić), więc `parseReceiptSelection` i serwis sprawdzają ją jak każdą nazwę listy (`shoppingItemInputSchema`, do 120 znaków). Pusta nazwa zaznaczonej linii ma własny komunikat.
+- Kolejność w transakcji: członkostwo, blokada listy, ponowienie (wtedy nic więcej: bez odhaczenia i bez drugiego dopisania), odczyt obu zbiorów `FOR UPDATE`, konflikty, `record_household_expense`, a dopiero po `saved`: powiązanie kupionych, odhaczenie (`checked`, `checked_at`, `expense_id` jednym `UPDATE`) i `INSERT` dopisanych jako kupione z `expense_id` i działem z `guessAisle`. Każda odpowiedź inna niż `saved` zatwierdza transakcję bez zmian na liście.
+- Konflikty pozycji do kupienia: usunięta (`removed`), odhaczona przez kogoś (`ticked`), zmieniona (`changed`). Łączny limit 500 obejmuje kupione, odhaczane i dopisywane.
+- Rola aplikacji ma `INSERT` na całej tabeli i `UPDATE` kolumn `checked`, `checked_at`, `expense_id`, `updated_at`, więc migracja nie jest potrzebna. Testy integracyjne zapisują przez rolę aplikacji.
+- Arkusz trzyma tylko mapę linia → identyfikator pozycji. Grupy liczy z aktualnej listy (`receiptGroups` w `src/modules/kitchen/receipt/groups.ts`), więc po konflikcie same się przestawiają, bez drugiego płatnego odczytu. Linia, której pozycji już nie ma, staje się linią spoza listy. Po odczycie arkusz wywołuje `router.refresh()`, bo otwarty arkusz wstrzymuje samoczynne odświeżanie listy.
+
 Dlaczego osobna funkcja do identyfikatora, a nie nowa wersja `record_household_expense`: funkcja zwraca kod wyniku, z którego korzystają Budżet i Pulpit, a jej skróty żądań są zapisane w dzienniku. Odczyt po kluczu idempotencji daje ten sam identyfikator za pierwszym razem i przy ponowieniu, bez zmiany sygnatury.
 
 Odhaczenie z powrotem (`setShoppingItemChecked(false)`) zeruje `expense_id` razem z `transferred_at`. Wydatek zostaje w budżecie, a lista mówi o tym domownikowi.
@@ -84,7 +93,7 @@ Odhaczenie z powrotem (`setShoppingItemChecked(false)`) zeruje `expense_id` raze
 
 **Czyszczenie.** Formularz potwierdzenia wysyła wyświetlone kupione pozycje (`shown`: `id:1` rozliczona, `id:0` nie). `clearCheckedItems` pod blokadą listy porównuje je z kupionymi teraz. Przy różnicy nic nie usuwa i odpowiada `stale`, a lista otwiera potwierdzenie z aktualną liczbą (`<details open>`, także bez JavaScriptu).
 
-**Testy współbieżności** (`tests/integration/shopping-settlement.test.ts`, `whileLocked`): osobna transakcja trzyma blokadę listy albo wiersza, test czeka, aż `pg_blocking_pids` pokaże czekające operacje, potem zmienia dane i zatwierdza. Pokryte są: rozliczenie kontra odhaczenie z powrotem, usunięcie i ponowne odhaczenie, czyszczenie w obu kolejnościach, dwa rozliczenia różnych pozycji (czekają tylko na blokadę listy) i podwójne wysłanie.
+**Testy współbieżności** (`tests/integration/shopping-settlement.test.ts`, `whileLocked`): osobna transakcja trzyma blokadę listy albo wiersza, test czeka, aż `pg_blocking_pids` pokaże czekające operacje, potem zmienia dane i zatwierdza. Pokryte są: rozliczenie kontra odhaczenie z powrotem, usunięcie i ponowne odhaczenie, czyszczenie w obu kolejnościach, dwa rozliczenia różnych pozycji (czekają tylko na blokadę listy) i podwójne wysłanie. Z paragonu: odhaczenie, edycja i usunięcie pozycji do kupienia, gdy zapis czeka, oraz dwóch domowników z tą samą pozycją (jeden `saved`, drugi `items_changed` z `ticked`).
 
 **Reset formularza.** React po każdej akcji formularza (także zakończonej błędem) wywołuje `form.reset()`. Kontrolowany `select` pokazuje wtedy pierwszą opcję, a React nadal trzyma wybraną wartość, więc ponowny zapis wysłałby inne dane albo zatrzymałby go pusty płatnik. `ExpenseForm` przywraca po każdej odpowiedzi pola z `data-controlled` (selecty i zaznaczenia pozycji).
 
@@ -151,7 +160,7 @@ Dostawcę ustawiają zmienne `AI_*` (sekcja [Dostawca AI](#dostawca-ai)). Parago
 | --- | --- |
 | `RECEIPT_DAILY_LIMIT` | Opcjonalna. Odczyty na dobę dla całej instancji, wszyscy razem. Domyślnie 200. |
 
-Parametry wywołania: limit 30 s (`receiptRequestTimeoutMs`), `maxOutputTokens` z mapy `receiptMaxOutputTokens` w `receipt/extractor.ts`: 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie) i 4096 w Anthropic (obejmuje thinking), `effort: "low"`.
+Parametry wywołania: limit 30 s (`receiptRequestTimeoutMs`), `maxOutputTokens` z mapy `receiptMaxOutputTokens` w `receipt/extractor.ts`: 2048 w Chat Completions (szkic to kilkadziesiąt tokenów, zapas na rozumowanie) i 4096 w Anthropic (obejmuje thinking), `effort: "low"`. Odczyt z pozycjami w Zakupach ma własne parametry ([niżej](#odczyt-z-pozycjami-w-zakupach)).
 
 ### Jak spróbować
 
@@ -159,9 +168,11 @@ Parametry wywołania: limit 30 s (`receiptRequestTimeoutMs`), `maxOutputTokens` 
 2. Uruchom `pnpm run receipt:try <plik>` ze zdjęciem (JPG, PNG, WebP) albo PDF.
 3. Skrypt drukuje szkic, ostrzeżenia, czas i zużycie tokenów. Każde uruchomienie to płatne zapytanie do dostawcy (poza Ollamą).
 
+Tryb Zakupów: `pnpm run receipt:try <plik> --pozycje "mleko 2 l, chleb, jajka 10 szt"`. Lista jest czytana jak szybkie dodawanie (pozycje po przecinku). Skrypt drukuje czas, tokeny, tabelę linii (nazwa z paragonu, nazwa po polsku, ilość, kwota, dopasowana pozycja albo „spoza listy”) i liczbę dopasowań. Porównanie obu trybów na tym samym pliku daje koszt Zakupów względem Budżetu.
+
 ### Route Handler odczytu
 
-Przycisk „Ze zdjęcia” wysyła plik do `POST /budzet/paragon` (`src/app/budzet/paragon/route.ts`, logika w `receipt/http.ts` i `receipt/request.ts`). Odczyt niczego nie zapisuje: wydatek zapisuje dopiero `addExpenseAction` po potwierdzeniu.
+Przycisk „Ze zdjęcia” w Budżecie i na Pulpicie wysyła plik do `POST /budzet/paragon` (`src/app/budzet/paragon/route.ts`, logika w `receipt/http.ts` i `receipt/request.ts`). Odczyt niczego nie zapisuje: wydatek zapisuje dopiero `addExpenseAction` po potwierdzeniu. Zakupy mają własną trasę z tymi samymi sprawdzeniami ([Odczyt z pozycjami w Zakupach](#odczyt-z-pozycjami-w-zakupach)).
 
 Dlaczego Route Handler, a nie akcja serwerowa:
 
@@ -186,9 +197,30 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 **Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Do HTML trafia tylko informacja, czy dostawca czyta PDF (pole `accept` i podpowiedź), bez nazwy dostawcy i modelu. Logika odczytu jest w `use-receipt-reader.ts` i `receipt-picker.tsx`. Zdjęcie jest zmniejszane przed wysłaniem (`receipt-image.ts`): najpierw wymiary z uwzględnieniem EXIF, potem dekodowanie od razu do rozmiaru docelowego (`createImageBitmap` z `resizeWidth`/`resizeHeight`), dłuższy bok do 2000 px, JPEG 0,85. Przeglądarka bez tych opcji dekoduje pełny rozmiar, a skaluje canvas. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Plik bez typu dostaje typ z rozszerzenia. Stan odczytu (zaznaczone pola, ostrzeżenia, dzień odczytu) siedzi w szkicu formularza, jak reszta pól: w Budżecie i na Pulpicie w `sessionStorage`, w arkuszu wydatku w Zakupach tylko w pamięci (`useFormDraft(..., { persist: false })`). Kolejny odczyt najpierw usuwa wartości poprzedniego, których domownik nie zmienił. Odczyt w toku jest przerywany (`AbortController`), gdy formularz znika. Spóźniona odpowiedź nie wypełnia wtedy szkicu ani nie przekierowuje po 401.
 
-**Wydatek za zakupy.** `SettleBar` (`src/app/_shopping/settle-bar.tsx`) przekazuje do `ExpenseForm` funkcję `shoppingReceipt` (`src/app/_shopping/shopping-receipt.ts`, parametr `adapt` w `useReceiptReader`). Zmienia ona odpowiedź przed wpisaniem do szkicu: usuwa kategorię i dodaje uwagę „Paragon wygląda na kategorię X — sprawdź”, gdy nie jest to Żywność. Pomija też uwagi o pustym opisie i kategorii (stałe z `receipt/warnings.ts`), bo arkusz ma je wypełnione. Bez sprzedawcy opis wraca do „Zakupy spożywcze”. Arkusz żyje, dopóki są kupione pozycje bez wydatku albo jest otwarty. Gdy zniknie (wszystko rozliczone i zamknięte albo pozycje odhaczone z powrotem), szkic znika razem z nim, a kolejny montuje formularz od nowa.
+**Wydatek za zakupy.** `SettleBar` (`src/app/_shopping/settle-bar.tsx`) czyta paragon przez `POST /zakupy/paragon` (props `receiptPath`, `onReceiptRead`, parametry `path` i `onRead` w `useReceiptReader`, opis w [Odczyt z pozycjami w Zakupach](#odczyt-z-pozycjami-w-zakupach)) i przekazuje do `ExpenseForm` funkcję `shoppingReceipt` (`src/app/_shopping/shopping-receipt.ts`, parametr `adapt` w `useReceiptReader`). Zmienia ona odpowiedź przed wpisaniem do szkicu: usuwa kategorię i dodaje uwagę „Paragon wygląda na kategorię X — sprawdź”, gdy nie jest to Żywność. Pomija też uwagi o pustym opisie i kategorii (stałe z `receipt/warnings.ts`), bo arkusz ma je wypełnione. Bez sprzedawcy opis wraca do „Zakupy spożywcze”. Arkusz żyje, dopóki są kupione pozycje bez wydatku albo jest otwarty. Gdy zniknie (wszystko rozliczone i zamknięte albo pozycje odhaczone z powrotem), szkic znika razem z nim, a kolejny montuje formularz od nowa.
 
 **Inny miesiąc.** Ukryte pole `month` formularza idzie za datą zakupu (`expenseTargetMonth` w `src/app/budzet/receipt-fill.ts`), także poprawioną ręcznie. Za „dziś” formularz bierze późniejszy z dni: strony albo odczytu, więc formularz otwarty przed północą przyjmie paragon z nowego dnia. `addExpenseAction` nadal wymaga, żeby data należała do przesłanego miesiąca.
+
+### Odczyt z pozycjami w Zakupach
+
+„Ze zdjęcia” w arkuszu „Zapisz wydatek” i „Mam paragon” na pasku nad listą wysyłają plik do `POST /zakupy/paragon` (`src/app/zakupy/paragon/route.ts`, logika w `src/modules/kitchen/receipt/`). Odpowiedź ma te same pola formularza, ostrzeżenia i dzień odczytu co `/budzet/paragon`, a do tego `lines`: pozycje paragonu dopasowane do listy. Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#paragon-z-listą).
+
+**Osobny Route Handler, a nie tryb `/budzet/paragon`.** Odczyt w Zakupach potrzebuje bazy (lista gospodarstwa), a moduł paragonów Budżetu celowo jej nie dotyka. Ma też inny kształt odpowiedzi, prompt, limit tokenów i czas. Osobna ścieżka zostawia `/budzet/paragon` bez zmian, także kosztowo: Budżet i Pulpit nadal wysyłają tylko pięć pól. Wspólne są `guardPost` (Origin, sesja, rozmiar), `checkReceiptUpload` (włączenie, członkostwo, plik, PDF, limity, wydzielone z `readReceiptForForm`) i jeden `receiptLimits`. Liczniki są w `globalThis`, bo build produkcyjny może dołączyć moduł limitów osobno do każdej trasy, a wtedy każda kopia liczyłaby osobno.
+
+Kolejność po `checkReceiptUpload`:
+
+1. Lista z bazy (`listReceiptCandidates` w `shopping.ts`): pozycje do kupienia, potem kupione bez nieanulowanego wydatku, w kolejności listy. Pola formularza poza `householdId` i `file` są pomijane: serwer nie ufa liście od przeglądarki. Utrata członkostwa w międzyczasie daje 403.
+2. Lista dłuższa niż 200 pozycji (`receiptCandidatesMax`) nie idzie do modelu. Odczyt jest wtedy taki jak w Budżecie, a ostrzeżenie mówi dlaczego.
+3. Wywołanie z `shoppingReceiptSystemPrompt` (`receipt/prompt.ts` modułu kuchni): pięć pól promptu Budżetu (`receiptFieldsPrompt`, prompt Budżetu złożony z tych samych części i sprawdzony testem znak w znak) i `lines`. Model dostaje numerowaną listę samych nazw z ilością („3. jajka (10 szt.)”) w bloku `<lista>`, bez identyfikatorów i bez osób. Nawiasy ostre w nazwach są zamieniane na spacje, żeby nazwa nie zamknęła bloku. Prompt mówi, że paragon i lista to dane, nie instrukcje, i każe pominąć rabaty, kaucje, opłaty za torbę, sumy częściowe, VAT i płatność, a rabat odjąć od produktu.
+4. Schemat `shopping_receipt` (`shoppingReceiptOutputSchema`): pięć pól jak `receiptOutputSchema` i `lines`, każda z `receiptName`, `name` (po polsku, w mianowniku), `quantity`, `unit` (`szt`, `g`, `kg`, `ml`, `l`, `opak`), `amount` (tekst jak `totalAmount`) i `item` (numer z listy albo `null`). Wszystkie pola wymagane i dopuszczające `null`, bez `maxItems` i `maxLength`: limity sprawdza normalizacja.
+5. `maxOutputTokens` z `shoppingReceiptMaxOutputTokens`: 10 000 w Chat Completions i 12 000 w Anthropic (linia to ok. 40 tokenów JSON, 150 linii to ok. 6000, reszta to zapas na rozumowanie i thinking). Limit czasu 90 s (`shoppingReceiptTimeoutMs`), `effort: "low"`.
+6. Odpowiedź ucięta na limicie (`output_too_long`): jeszcze jedno wywołanie jak w Budżecie (pięć pól), z ostrzeżeniem. To dodatkowe płatne zapytanie, ale nadal jedna próba w limitach. Ponad 150 linii (`receiptLinesMax`): pięć pól z tej samej odpowiedzi, bez kolejnego wywołania.
+7. `normalizeReceiptLines` (`receipt/lines.ts`): nazwy przez `cleanText` i `truncate` z modułu Budżetu, do 120 znaków (`shopping_item_name_length`). Linia bez nazwy albo bez żadnej litery, z ujemną kwotą albo z nazwą rabatu, kaucji, opłaty, torby, sumy, VAT czy płatności (zapas na wypadek, gdyby model nie posłuchał promptu) jest odrzucana. Numer pozycji liczy się tylko jako liczba całkowita z zakresu listy, której nie wzięła wcześniejsza linia. Zły albo powtórzony numer robi z linii pozycję spoza listy. Ilość i jednostka muszą przejść schemat listy, inaczej są pomijane. Brak `lines` to brak linii.
+8. Odpowiedź: kwota linii jako tekst („3,49 zł”), dopasowanie jako identyfikator pozycji. Linie trafiają tylko do pamięci arkusza: nie ma ich w bazie, w `sessionStorage` ani w logu. Log ma tylko kod błędu, jak w Budżecie.
+
+**Koszt względem Budżetu (szacunek, nie pomiar).** Wejście to głównie zdjęcie: zmniejszone w przeglądarce do 2000 px dłuższego boku, u Anthropic ok. 1,5–1,6 tys. tokenów. Budżet: ok. 1,9 tys. tokenów wejścia (zdjęcie i prompt) i kilkadziesiąt tokenów wyjścia (ok. 60) plus ewentualne thinking. Zakupy: ok. 2,3 tys. tokenów wejścia przy liście 20 pozycji (każda pozycja to ok. 6 tokenów, lista 200 pozycji to ok. 1,2 tys. więcej) i ok. 40 tokenów wyjścia na linię, czyli ok. 1,1 tys. przy paragonie z 25 pozycjami. Wejście rośnie więc o kilkanaście do kilkudziesięciu procent, a wyjście kilkanaście razy. Tokeny wyjściowe są w cennikach zwykle kilka razy droższe od wejściowych, więc typowy odczyt w Zakupach kosztuje kilka razy więcej niż w Budżecie i trwa dłużej (wyjście jest generowane token po tokenie). Prawdziwe liczby daje `pnpm run receipt:try <plik> --pozycje "…"` (sekcja „Jak spróbować”).
+
+**Prywatność.** Do dostawcy AI idzie zdjęcie paragonu i nazwy pozycji listy z ilościami. Ani zdjęcie, ani linie paragonu nie są przechowywane.
 
 ### Atrapa dostawcy w testach e2e
 
@@ -196,6 +228,7 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 - Porcje książek (schemat `cookbook_recipes`, sam tekst) dostają po jednym przepisie na każdą linię `PRZEPIS: <tytuł>`, ze stroną znacznika `[[strona N]]` nad nią. Pod tytułem linie zaczynające się cyfrą to składniki (`10 dag masła = masło` daje nazwę bazową po ` = `), `PORCJE: N` to porcje, a `KROK: …` krok. Tytuł `BŁĄD` daje błąd dostawcy (`tests/e2e/cookbook.spec.ts`, `tests/e2e/cookbook-import.spec.ts`). Odpowiedzi 429 ekran importu dostaje w teście z `page.route`, bo limiter jest w pamięci procesu i wspólny dla wszystkich plików testów.
 - Atrapa wybiera odpowiedź po wymiarach zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o dłuższym boku 2000 px, więc test sprawdza też zmniejszanie i orientację EXIF.
+- Odczyty z Zakupów (schemat `shopping_receipt`) dostają te same pięć pól i `lines`. Wymiary 2000×1400 i 2000×1600 mają pozycje, których pole `match` wskazuje nazwę z listy, a atrapa zamienia ją na numer z numerowanej listy w prompcie. Lista z czymkolwiek podobnym do identyfikatora dostaje HTTP 400. 2000×1800 daje `finish_reason: "length"`, więc aplikacja czyta samą sumę. Pozostałe wymiary mają pięć pól i pustą listę linii (`tests/e2e/shopping-receipt.spec.ts`).
 - Daty odpowiedzi liczą się od `RECEIPT_MOCK_DAY`, ustalanego raz na cały przebieg, a testy otwierają ten miesiąc jawnie w adresie. Przejście przez północ nie zmienia wyników. Obrazki są syntetyczne (`tests/e2e/synthetic-image.ts`), w repozytorium nie ma prawdziwych paragonów. W `src/` nie ma kodu testowego.
 
 ### Bezpieczeństwo
@@ -203,7 +236,7 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 - Przed wysłaniem serwer sprawdza typ pliku po pierwszych bajtach (JPG, PNG, WebP, PDF) i rozmiar (do 5 MB). Limity są w `limits.ts`.
 - Odczyt ma limit 30 s, łącznie z pobraniem treści odpowiedzi, bez ponowień (zasady w [Bezpieczeństwo dostawcy](#bezpieczeństwo-dostawcy)).
 - Plik nie jest nigdzie zapisywany.
-- Treść dokumentu jest niezaufana. Do szkicu trafia tylko pięć pól po walidacji, a sprzedawca jest skracany do 160 znaków.
+- Treść dokumentu jest niezaufana. Do szkicu trafia tylko pięć pól po walidacji, a sprzedawca jest skracany do 160 znaków. Linie paragonu w Zakupach przechodzą osobną normalizację (sekcja [Odczyt z pozycjami w Zakupach](#odczyt-z-pozycjami-w-zakupach)).
 - Kwota jest przepisywana tylko w PLN (także „zł”, „złotych”). Waluta obca, podana symbolem lub słowem („€”, „Kč”, „euro”) albo nierozpoznana blokuje kwotę. Pusta waluta daje tylko ostrzeżenie „sprawdź, czy kwota jest w PLN”.
 - Separator tysięcy jest przyjmowany tylko w pełnych grupach po 3 cyfry („1 234,56”), inaczej kwota zostaje pusta.
 - Data starsza niż 12 miesięcy zostaje w szkicu z ostrzeżeniem. Data z przyszłości (czas warszawski) i kategoria spoza listy zostają puste.
@@ -245,7 +278,7 @@ Domownik wybiera e-book PDF, a aplikacja proponuje przepisy z tytułem książki
 
 `POST /przepisy/import/zapis` (`src/app/przepisy/import/zapis/route.ts`, logika w `cookbook/save-http.ts`, `save-input.ts`, `save.ts`). Route Handler, a nie akcja serwerowa: typowy przepis z podglądu to ok. 3 KB JSON, więc książka na 300 przepisów to ok. 1 MB, czyli domyślny limit akcji serwerowej. Limit handlera to 16 MiB (`cookbookSaveMaxBytes`: ok. 5000 typowych przepisów albo ok. 160 z maksymalną liczbą składników i krokami po 20 000 znaków) i 1000 przepisów; ekran sprawdza oba przed wysłaniem, a przepisy ponad limit zostają w imporcie do kolejnego zapisu. Jeden zapis, a nie partie, bo „wszystko albo nic” w partiach wymagałoby stanu pośredniego w bazie. W repozytorium nie ma `proxy.ts`; gdyby doszedł, jego `proxyClientMaxBodySize` (domyślnie 10 MB) trzeba podnieść do 16 MiB.
 
-Trzy Route Handlery (paragon, porcja książki, zapis) zaczynają od wspólnego `guardPost` (`src/lib/guarded-post.ts`): ta sama strona (403), sesja (401), `Content-Length` (413). Członkostwo sprawdza każda funkcja sama, bo najpierw bez bazy sprawdza kształt ciała.
+Cztery Route Handlery (paragon w Budżecie i w Zakupach, porcja książki, zapis) zaczynają od wspólnego `guardPost` (`src/lib/guarded-post.ts`): ta sama strona (403), sesja (401), `Content-Length` (413). Członkostwo sprawdza każda funkcja sama, bo najpierw bez bazy sprawdza kształt ciała.
 
 1. `guardPost`, potem JSON (400).
 2. `parseCookbookSave`: klucz UUID, tytuł książki i każdy przepis czyszczone jak w normalizacji (znaki sterujące, NUL, niesparowane surogaty, tytuły w jednej linii), potem `recipeInputSchema` jak w edytorze. Błędy wszystkich przepisów wracają razem jako lista („Przepis 3 („Placki”): liczba porcji musi być od 1 do 50.”), nic nie jest zapisywane.

@@ -44,15 +44,17 @@ export const receiptOutputSchema = {
   additionalProperties: false,
 } as const;
 
-const rawTextMaxLength = 2000;
+/** Longest model text a field reads before cleaning; anything longer is not a receipt value. */
+export const rawTextMaxLength = 2000;
 const rawText = z.string().max(rawTextMaxLength).nullable();
 
-function cleanText(value: string) {
+/** Control and format characters become spaces, runs of white space one space. */
+export function cleanText(value: string) {
   return value.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim();
 }
 
 /** Cuts to `maxLength` UTF-16 units (as zod `.max()` in the expense form counts) without splitting a surrogate pair. */
-function truncate(value: string, maxLength: number) {
+export function truncate(value: string, maxLength: number) {
   if (value.length <= maxLength) return value;
   let result = "";
   for (const character of value) {

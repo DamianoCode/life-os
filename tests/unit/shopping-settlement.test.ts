@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { expenseResultState, invalidExpenseState, parseExpenseForm } from "../../src/modules/budget/expense-input";
 import {
-  clearUnsettledNote, itemsAccusative, parseSettlementItems, parseShownBought, settlementChoiceValue, settlementConflict,
+  addedFieldNames, clearUnsettledNote, itemsAccusative, parseReceiptSelection, parseSettlementItems, parseShownBought,
+  settlementChoiceValue, settlementConflict, toBuyChoiceValue,
   settlementConflictMessage, settlementMaxItems, settlementTooManyMessage, shownBoughtValue, skippedOnOffer, unsettledItems, unsettledLabel,
 } from "../../src/modules/kitchen/settlement";
 
@@ -78,7 +79,7 @@ describe("a list that changed while the sheet was open", () => {
       [milk, bread, eggs, expenseId].map((id) => ({ id, checkedAt: at })),
       [row(bread, "chleb", false), row(eggs, "jajka", true, true), row(expenseId, "kawa", true, false, later)],
     );
-    expect(conflict).toEqual({ removed: 1, unchecked: ["chleb"], rebought: ["kawa"], settled: ["jajka"] });
+    expect(conflict).toEqual({ removed: 1, unchecked: ["chleb"], rebought: ["kawa"], settled: ["jajka"], ticked: [], changed: [] });
     expect(settlementConflictMessage(conflict!)).toBe(
       "Lista zmieniła się w międzyczasie: z listy zniknęła 1 pozycja; znów do kupienia: „chleb”; kupione ponownie: „kawa”; "
       + "już z wydatkiem: „jajka”. Nic nie zapisano. Sprawdź zaznaczone pozycje i zapisz jeszcze raz.",
@@ -86,7 +87,7 @@ describe("a list that changed while the sheet was open", () => {
   });
 
   it("counts removed items in Polish", () => {
-    const none = { removed: 0, unchecked: [], rebought: [], settled: [] };
+    const none = { removed: 0, unchecked: [], rebought: [], settled: [], ticked: [], changed: [] };
     expect(settlementConflictMessage({ ...none, removed: 2 })).toContain("z listy zniknęły 2 pozycje");
     expect(settlementConflictMessage({ ...none, removed: 5 })).toContain("z listy zniknęło 5 pozycji");
     expect(settlementConflictMessage({ ...none, unchecked: ["mleko", "chleb"] })).toContain("znów do kupienia: „mleko”, „chleb”");
@@ -148,5 +149,57 @@ describe("the expense part of the form", () => {
     expect(state).toMatchObject({ notice: "Zapisano wydatek i rozliczono 2 pozycje.", month: "2026-12" });
     expect(state.requestKey).not.toBe(milk);
     expect(expenseResultState("insufficient_pool_balance", milk, "2026-12").state).toMatchObject({ requestKey: milk, error: expect.any(String) });
+  });
+});
+
+describe("the receipt part of the Z paragonu form", () => {
+  function receiptForm(buy: string[], added: Record<number, { name?: string; quantity?: string; unit?: string }>, ticked = Object.keys(added)) {
+    const data = expenseForm({});
+    for (const value of buy) data.append("buy", value);
+    for (const index of ticked) data.append("add", index);
+    for (const [index, fields] of Object.entries(added)) {
+      const names = addedFieldNames(Number(index));
+      if (fields.name !== undefined) data.set(names.name, fields.name);
+      if (fields.quantity !== undefined) data.set(names.quantity, fields.quantity);
+      if (fields.unit !== undefined) data.set(names.unit, fields.unit);
+    }
+    return data;
+  }
+
+  it("reads the items to tick off with their version and the ticked lines to add", () => {
+    const parsed = parseReceiptSelection(receiptForm(
+      [toBuyChoiceValue({ id: milk, updatedAt: at }), toBuyChoiceValue({ id: milk, updatedAt: at })],
+      { 0: { name: "  Baton czekoladowy ", quantity: "2", unit: "szt" }, 3: { name: "Sok", quantity: "", unit: "" }, 5: { name: "Nie zaznaczony" } },
+      ["0", "3", "0"],
+    ));
+    expect(parsed).toEqual({
+      success: true,
+      toBuy: [{ id: milk, updatedAt: at }],
+      added: [{ name: "Baton czekoladowy", quantity: 2, unit: "szt" }, { name: "Sok", quantity: null, unit: null }],
+    });
+  });
+
+  it("refuses a ticked line without a name, with its own message", () => {
+    expect(parseReceiptSelection(receiptForm([], { 0: { name: "   " } }))).toMatchObject({ success: false, emptyName: true });
+  });
+
+  it("refuses malformed input as a whole: bad version, index, unit or a name over the list's limit", () => {
+    expect(parseReceiptSelection(receiptForm([`${milk}@wczoraj`], {}))).toMatchObject({ success: false, emptyName: false });
+    expect(parseReceiptSelection(receiptForm([], { 0: { name: "Sok" } }, ["-1"]))).toMatchObject({ success: false });
+    expect(parseReceiptSelection(receiptForm([], { 0: { name: "Sok", unit: "beczka" } }))).toMatchObject({ success: false });
+    expect(parseReceiptSelection(receiptForm([], { 0: { name: "x".repeat(121) } }))).toMatchObject({ success: false });
+    expect(parseReceiptSelection(receiptForm([], { 0: { name: "Sok", quantity: "-1" } }))).toMatchObject({ success: false });
+  });
+
+  it("counts an item to buy that someone deleted, ticked off or edited as a change", () => {
+    const toBuyRow = (id: string, name: string, checked = false, updatedAt = at) => ({ id, name, checked, updatedAt: new Date(updatedAt) });
+    expect(settlementConflict([], [], [{ id: milk, updatedAt: at }], [toBuyRow(milk, "mleko")])).toBeNull();
+    const conflict = settlementConflict([], [], [milk, bread, eggs].map((id) => ({ id, updatedAt: at })),
+      [toBuyRow(bread, "chleb", true), toBuyRow(eggs, "jajka", false, later)]);
+    expect(conflict).toEqual({ removed: 1, unchecked: [], rebought: [], settled: [], ticked: ["chleb"], changed: ["jajka"] });
+    expect(settlementConflictMessage(conflict!)).toBe(
+      "Lista zmieniła się w międzyczasie: z listy zniknęła 1 pozycja; już odhaczone przez kogoś: „chleb”; zmienione na liście: „jajka”. "
+      + "Nic nie zapisano. Sprawdź zaznaczone pozycje i zapisz jeszcze raz.",
+    );
   });
 });

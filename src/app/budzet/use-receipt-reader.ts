@@ -11,6 +11,8 @@ const genericFailure = "Nie udało się odczytać paragonu. Wpisz dane ręcznie.
 
 type Draft = Record<string, string>;
 type ReadBody = { ok: true; values: ReceiptFormValues; warnings: string[]; today: string } | { ok: false; error?: string };
+/** A successful answer of the read route, with whatever else that route sends (e.g. the shopping list's `lines`). */
+export type ReceiptReadBody = Extract<ReadBody, { ok: true }> & Record<string, unknown>;
 /** Changes what a read puts into the form, e.g. the shopping list's expense keeps its category. */
 export type ReceiptAdapter = (values: ReceiptFormValues, warnings: string[]) => { values: ReceiptFormValues; warnings: string[] };
 
@@ -18,13 +20,17 @@ export type ReceiptAdapter = (values: ReceiptFormValues, warnings: string[]) => 
  * Reading one receipt into a form draft: shrinking the photo, the request, the announcements and
  * where focus goes afterwards. The form decides what "the first field to fill" is (`focusFilled`).
  */
-export function useReceiptReader({ householdId, values, save, requestKey, focusFilled, adapt }: {
+export function useReceiptReader({ householdId, values, save, requestKey, focusFilled, adapt, path = receiptReadPath, onRead }: {
   householdId: string;
   values: Draft;
   save: (next: Draft) => void;
   requestKey: string;
   focusFilled: () => void;
   adapt?: ReceiptAdapter;
+  /** The read route; the budget's `/budzet/paragon` unless a form reads more, e.g. the shopping list's lines. */
+  path?: string;
+  /** Told about each successful answer after the form is filled; a returned text replaces the announcement. */
+  onRead?: (body: ReceiptReadBody) => string | void;
 }) {
   const pickerRef = useRef<HTMLButtonElement>(null);
   const [reading, setReading] = useState(false);
@@ -75,7 +81,7 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
       data.set("file", prepared.file);
       let response: Response;
       try {
-        response = await fetch(receiptReadPath, { method: "POST", body: data, signal: request.signal });
+        response = await fetch(path, { method: "POST", body: data, signal: request.signal });
       } catch {
         return current() ? fail(genericFailure) : undefined;
       }
@@ -90,9 +96,10 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
       if (!body?.ok) return fail(body?.error || genericFailure);
       const read = adapt ? adapt(body.values, body.warnings) : body;
       save(applyReceipt(values, read.values, read.warnings, requestKey, body.today));
-      setStatus(read.warnings.length > 0
+      const announced = onRead?.(body as ReceiptReadBody);
+      setStatus(announced || (read.warnings.length > 0
         ? "Wypełniono pola z paragonu. Sprawdź je i uwagi przed zapisem."
-        : "Wypełniono pola z paragonu. Sprawdź je przed zapisem.");
+        : "Wypełniono pola z paragonu. Sprawdź je przed zapisem."));
       setFocus(({ count }) => ({ count: count + 1, target: "fields" }));
     } finally {
       if (inFlight.current === request) {

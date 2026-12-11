@@ -352,7 +352,8 @@ test("odpowiedź odczytu po zniknięciu arkusza niczego nie wypełnia ani nie pr
   type Answer = "provider" | "expired";
   const held: ((answer: Answer) => Promise<void>)[] = [];
   let arrived = () => {};
-  await page.route("**/budzet/paragon", (route) => new Promise<void>((done) => {
+  // The shopping list reads receipts with their lines (`/zakupy/paragon`).
+  await page.route("**/zakupy/paragon", (route) => new Promise<void>((done) => {
     held.push(async (answer) => {
       const reply = answer === "provider"
         ? route.continue()
@@ -370,7 +371,7 @@ test("odpowiedź odczytu po zniknięciu arkusza niczego nie wypełnia ani nie pr
     await chooseReceipt(page, lastMonthReceipt);
     await waiting;
     await form.getByRole("button", { name: "Zamknij", exact: true }).click();
-    // Un-ticked, the only bought item is to buy again: the bar goes, and the sheet with its draft.
+    // Un-ticked, the only bought item is to buy again: the bar goes (only "Mam paragon" stays), and the sheet with its draft.
     await page.getByRole("heading", { name: "Kupione (1)" }).click();
     await page.getByRole("button", { name: new RegExp(`^${item}`) }).click();
     await expect(settleBar(page)).toHaveCount(0);

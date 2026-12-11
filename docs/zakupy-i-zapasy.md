@@ -27,6 +27,8 @@ Pozycje stoją w kolejności sklepu: Warzywa i owoce, Pieczywo, Nabiał, Mięso 
 
 ### Po zakupach
 
+Masz paragon? „Mam paragon” na pasku nad listą odhaczy kupione za Ciebie (opis niżej, „Paragon z listą”). Bez paragonu:
+
 1. Odhaczone pozycje trafiają do zwiniętej sekcji „Kupione”.
 2. Nad listą pojawia się pasek „3 kupione bez wydatku” z przyciskiem „Zapisz wydatek”. Pasek jest widoczny bez rozwijania „Kupione”.
 3. Opcjonalnie: „Przenieś do zapasów” (opis niżej). Działa niezależnie od wydatku.
@@ -68,7 +70,31 @@ Szkic wydatku należy tylko do tego arkusza:
 - Przeładowanie strony albo wyjście z listy gubi szkic, ale nie pozycje: czekają na wydatek. Samoczynne odświeżanie otwartej listy szkicu nie rusza.
 - Szkic nie trafia do „Dodaj wydatek” w Budżecie ani na Pulpicie i odwrotnie.
 
-Przycisk „Ze zdjęcia” działa tak jak w Budżecie (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)), także z tymi samymi limitami.
+Przycisk „Ze zdjęcia” wypełnia pola tak jak w Budżecie (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)), z tymi samymi limitami, a do tego dopasowuje pozycje paragonu do listy (opis niżej, „Paragon z listą”).
+
+### Paragon z listą
+
+Paragon sam podpowiada, co odhaczyć, co rozliczyć i co dopisać. Niczego nie zmienia, dopóki nie zapiszesz wydatku.
+
+1. Wybierz „Mam paragon” na pasku nad listą. Przycisk jest dostępny także wtedy, gdy w sklepie nic nie odhaczono. W otwartym arkuszu „Zapisz wydatek” to samo robi „Ze zdjęcia”.
+2. Zrób zdjęcie paragonu albo wybierz je z galerii. Arkusz otwiera się od razu, a odczyt trwa dłużej niż w Budżecie (zwykle kilka do kilkunastu sekund), bo aplikacja czyta każdą pozycję.
+3. Arkusz „Z paragonu” ma kwotę, datę i sklep z paragonu (z uwagami, jak w Budżecie) i pozycje w grupach:
+   - **Z listy, do odhaczenia:** pozycje do kupienia, które są na paragonie. Zaznaczone.
+   - **Już odhaczone, na paragonie:** kupione bez wydatku, które są na paragonie. Zaznaczone.
+   - **Odhaczone, ale nie ma ich na paragonie:** pewnie z innego sklepu. Odznaczone, więc zostają kupione i czekają na swój wydatek.
+   - **Spoza listy:** pozycje z paragonu, których nie ma na liście. Odznaczone. Zaznaczona trafia na listę jako kupiona z tym wydatkiem, np. żeby potem przenieść ją do zapasów. Nazwę możesz poprawić, a dział aplikacja zgaduje z nazwy.
+   - **Inne pozycje z listy** (zwinięte): pozycje do kupienia, których paragon nie dopasował. Odznaczone.
+4. Popraw, co trzeba. Pozycja dopasowana źle: odznacz ją i zaznacz właściwą w „Inne pozycje z listy”. Przy każdej dopasowanej pozycji widać, jak wygląda na paragonie, np. „na paragonie: MLEKO UHT3,2% 1L · 3,49 zł”.
+5. „Zapisz wydatek”.
+
+Jeden zapis robi wszystko naraz albo nic: odhacza wybrane pozycje do kupienia, dopisuje wybrane spoza listy jako kupione, zapisuje wydatek i łączy z nim wszystkie wybrane. Gdy ktoś w międzyczasie usunął, odhaczył albo zmienił pozycję do kupienia, aplikacja niczego nie zapisuje i mówi, co się zmieniło, np. „już odhaczone przez kogoś: „chleb””. Arkusz pokazuje wtedy grupy według aktualnej listy, bez ponownego odczytu: chleb przechodzi do „Już odhaczone, na paragonie”.
+
+- „Zamknij” i przeładowanie strony niczego nie zmieniają na liście. Pozycje z paragonu żyją tylko w otwartym arkuszu. Po przeładowaniu trzeba odczytać paragon jeszcze raz.
+- Zbyt długi paragon (ponad 150 pozycji) albo lista ponad 200 pozycji: arkusz mówi o tym i wypełnia tylko kwotę, datę i sklep, jak dziś. Pozycje zaznaczasz wtedy sam.
+- Paragon bez rozpoznanych pozycji: arkusz zostaje zwykłym „Zapisz wydatek” z uwagą „Na paragonie nie rozpoznano pozycji”.
+- Ceny pozycji widać tylko w arkuszu. Lista ich nie zapamiętuje.
+
+Prywatność i koszt: do dostawcy AI trafia zdjęcie paragonu i nazwy pozycji z listy (do kupienia i kupione bez wydatku, z ilościami), bez imion i innych danych. Ani zdjęcie, ani pozycje paragonu nie są przechowywane. Odczyt w Zakupach jest wolniejszy i droższy niż w Budżecie, bo model zwraca każdą pozycję. Liczy się do tych samych limitów odczytów co Budżet.
 
 ### Wyczyść kupione
 

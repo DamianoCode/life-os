@@ -17,6 +17,8 @@ export type ShoppingRowData = {
   checked: boolean;
   /** ISO timestamp; orders the bought items, latest first. */
   checkedAt: string | null;
+  /** ISO timestamp of the last change: the version a receipt's tick-off is checked against (`ToBuyChoice`). */
+  updatedAt: string;
   recipeTitle: string | null;
   /** Already moved into the pantry ("w zapasach"); not offered for a transfer again. */
   transferred: boolean;

@@ -10,7 +10,9 @@ const imageTypes = receiptMediaTypes.filter((type) => type !== "application/pdf"
  * "Ze zdjęcia": opens the system picker (camera or gallery on a phone, no `capture`) and hands the
  * file to the reader. Render it only after hydration: without JavaScript it could not work.
  */
-export function ReceiptPicker({ reader, pdf, disabled }: { reader: ReceiptReader; pdf: boolean; disabled: boolean }) {
+export function ReceiptPicker({ reader, pdf, disabled, hint = "Wypełni pola do sprawdzenia, nic nie zapisze." }: {
+  reader: ReceiptReader; pdf: boolean; disabled: boolean; hint?: string;
+}) {
   const fileRef = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const megabytes = receiptMaxBytes / 1024 / 1024;
@@ -21,7 +23,7 @@ export function ReceiptPicker({ reader, pdf, disabled }: { reader: ReceiptReader
         {reader.reading ? "Odczytuję paragon…" : "Ze zdjęcia"}
       </button>
       <span id={hintId} className="expense-hint">
-        {pdf ? `Zdjęcie paragonu albo PDF do ${megabytes} MB.` : `Zdjęcie paragonu do ${megabytes} MB.`} Wypełni pola do sprawdzenia, nic nie zapisze.
+        {pdf ? `Zdjęcie paragonu albo PDF do ${megabytes} MB.` : `Zdjęcie paragonu do ${megabytes} MB.`} {hint}
       </span>
       <input ref={fileRef} type="file" accept={(pdf ? receiptMediaTypes : imageTypes).join(",")} className="sr-only" tabIndex={-1}
         aria-hidden="true" onChange={(event) => {

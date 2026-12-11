@@ -7,6 +7,11 @@
 // on the page of the "[[strona N]]" marker above it; a title "BŁĄD" makes the provider fail. Below the
 // title, lines starting with a digit are ingredients ("10 dag masła = masło" gives the base name after
 // " = "), "PORCJE: N" the servings and "KROK: …" a step.
+// Receipts read in Zakupy (schema `shopping_receipt`) get the same five fields plus `lines`: the sizes below have
+// product lines whose `match` names a shopping list entry; the mock gives back that entry's number from the numbered
+// list in the prompt (or null). A list carrying anything like an id gets HTTP 400: the model sees names only.
+// 2000x1800 answers `finish_reason: "length"` with lines, so the app falls back to reading the total only.
+// Other sizes answer with their five fields and no lines.
 // Dates come from RECEIPT_MOCK_DAY (set once by playwright.config.ts), not from the clock, so a
 // test running over midnight gets the same answers. Requests must carry the synthetic test key.
 import { createServer } from "node:http";
@@ -49,6 +54,42 @@ const answers = {
   // A photo stored sideways with EXIF orientation 6: only an upright shrink gives this size.
   "400x2000": { seller: "Sklep Obrócony", purchaseDate: day, totalAmount: "7,00", currency: "PLN", category: "other" },
 };
+
+// The total-only fallback of a receipt too long to match (its lines answer is cut, see below).
+answers["2000x1800"] = { seller: "Market Długi", purchaseDate: day, totalAmount: "456,78", currency: "PLN", category: "food" };
+
+/** Receipts with product lines, read in Zakupy; `match` is the list entry the line is, by name, or null. */
+const lineAnswers = {
+  "2000x1400": {
+    seller: "Sklep Testowy", purchaseDate: day, totalAmount: "23,45", currency: "PLN", category: "food",
+    lines: [
+      { receiptName: "MLEKO UHT3,2% 1L", name: "Mleko UHT 3,2%", quantity: 1, unit: "l", amount: "3,49", match: "mleko" },
+      { receiptName: "CHLEB ZYTNI 500G", name: "Chleb żytni", quantity: null, unit: null, amount: "5,99", match: "chleb" },
+      { receiptName: "JAJKA L 10SZT", name: "Jajka", quantity: 10, unit: "szt", amount: "8,99", match: "jajka" },
+      { receiptName: "BATON CZEKOL. 50G", name: "Baton czekoladowy", quantity: 2, unit: "szt", amount: "4,98", match: null },
+    ],
+  },
+  "2000x1600": {
+    seller: "Piekarnia Testowa", purchaseDate: day, totalAmount: "7,50", currency: "PLN", category: "food",
+    lines: [{ receiptName: "KAJZERKA", name: "Kajzerka", quantity: 5, unit: "szt", amount: "7,50", match: "bułki" }],
+  },
+};
+
+/** The numbered shopping list between `<lista>` and `</lista>` in the prompt: name (without the amount) → number. */
+function shoppingList(text) {
+  const block = /<lista>\n([\s\S]*?)\n<\/lista>/.exec(text)?.[1] ?? "";
+  const numbers = new Map();
+  for (const line of block.split("\n")) {
+    const entry = /^(\d+)\. (.+?)(?: \([^)]*\))?$/.exec(line);
+    if (entry && !numbers.has(entry[2])) numbers.set(entry[2], Number(entry[1]));
+  }
+  return numbers;
+}
+
+function textOf(body) {
+  return (body.messages ?? []).flatMap((message) => Array.isArray(message.content) ? message.content : [])
+    .filter((part) => part?.type === "text").map((part) => part.text).join("\n");
+}
 
 /** Every image the request carries, wherever the prompt puts it. */
 function images(body) {
@@ -103,6 +144,22 @@ createServer((request, response) => {
       const match = /^data:image\/jpeg;base64,(.+)$/.exec(image);
       const size = match && jpegSize(Buffer.from(match[1], "base64"));
       const key = size && `${size.width}x${size.height}`;
+      if (body.response_format?.json_schema?.name === "shopping_receipt") {
+        const text = textOf(body);
+        if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text)) return send(response, 400, { error: "the list must carry names only" });
+        if (key === "2000x1800") {
+          return send(response, 200, { choices: [{ finish_reason: "length", message: { content: "{\"lines\": [" } }], usage: {} });
+        }
+        const list = shoppingList(text);
+        const answer = key && Object.hasOwn(lineAnswers, key) ? lineAnswers[key]
+          : key && answers[key] ? { ...answers[key], lines: [] } : null;
+        if (!answer) return send(response, key && Object.hasOwn(answers, key) ? 500 : 400, { error: `unexpected image ${key ?? "(none)"}` });
+        const lines = answer.lines.map(({ match: name, ...line }) => ({ ...line, item: name === null ? null : list.get(name) ?? null }));
+        return send(response, 200, {
+          choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ ...answer, lines }) } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        });
+      }
       if (!key || !Object.hasOwn(answers, key)) return send(response, 400, { error: `unexpected image ${key ?? "(none)"}` });
       const draft = answers[key];
       if (!draft) return send(response, 500, { error: "provider failure" });
