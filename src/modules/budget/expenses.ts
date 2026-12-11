@@ -62,6 +62,23 @@ export async function purchaseExpenseId(tx: AppTransaction, householdId: string,
   return rows[0]?.id ?? null;
 }
 
+export type ExpenseLabel = { title: string; amountMinor: bigint; cancelled: boolean };
+
+/**
+ * Description, purchase amount and whether the purchase was cancelled, for expenses other modules point at (e.g. the
+ * shopping list's settled items). Refunds do not change it: the amount is the purchase amount.
+ */
+export async function readExpenseLabels(tx: AppTransaction, householdId: string, expenseIds: readonly string[]) {
+  const labels = new Map<string, ExpenseLabel>();
+  if (expenseIds.length === 0) return labels;
+  const { rows } = await tx.execute<{ expense_id: string; title: string; amount_minor: string; cancelled: boolean }>(sql`
+    select expense_id, title, amount_minor, cancelled
+    from public.read_household_expense_labels(${householdId}, ${`{${[...new Set(expenseIds)].join(",")}}`}::uuid[])
+  `);
+  for (const row of rows) labels.set(row.expense_id, { title: row.title, amountMinor: BigInt(row.amount_minor), cancelled: row.cancelled });
+  return labels;
+}
+
 /** Who paid each private purchase, by user id; pool and goal purchases have no entry. */
 async function readPayerIds(tx: AppTransaction, householdId: string, expenseIds: string[]) {
   if (expenseIds.length === 0) return new Map<string, string>();

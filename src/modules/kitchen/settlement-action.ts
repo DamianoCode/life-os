@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { expenseResultState, invalidExpenseState, parseExpenseForm, type ExpenseState } from "../budget/expense-input";
 import { revalidateBudget } from "../budget/revalidate";
 import { KitchenAccessError } from "./access";
-import { parseSettlementItems, itemsAccusative, settlementConflictMessage } from "./settlement";
+import { itemsAccusative, parseSettlementItems, settlementConflictMessage, settlementTooManyMessage } from "./settlement";
 import { settleShoppingExpense } from "./shopping-settlement";
 
 /**
@@ -21,7 +21,10 @@ export async function settleShoppingExpenseAction(previous: ExpenseState, form: 
   const input = parseExpenseForm(form);
   if (!input.ok) return invalidExpenseState(input, previous.requestKey);
   const items = parseSettlementItems(form);
-  if (!items.success) return { error: "Otwórz ponownie listę zakupów i zaznacz pozycje.", requestKey: previous.requestKey };
+  if (!items.success) {
+    const error = items.tooMany ? settlementTooManyMessage : "Otwórz ponownie listę zakupów i zaznacz pozycje.";
+    return { error, requestKey: previous.requestKey };
+  }
   if (items.data.length === 0) return { error: "Zaznacz co najmniej jedną kupioną pozycję.", requestKey: previous.requestKey };
 
   try {

@@ -27,3 +27,23 @@ $$;
 REVOKE ALL ON FUNCTION public.household_purchase_expense_id(text, uuid) FROM PUBLIC;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.household_purchase_expense_id(text, uuid) TO life_app;
+--> statement-breakpoint
+-- What the shopping list shows for settled items: the purchase's description and amount, and whether the purchase was
+-- cancelled ("Anuluj błędny wpis"). A cancelled purchase settles nothing: its items go back to settling. Refunds do not
+-- change this; the amount is always the purchase amount.
+CREATE FUNCTION public.read_household_expense_labels(p_household text, p_expense_ids uuid[])
+RETURNS TABLE (expense_id uuid, title text, amount_minor bigint, cancelled boolean)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+  SELECT x.id, x.title, x.amount_minor, EXISTS (
+    SELECT 1 FROM public.journal_entries AS c
+    WHERE c.household_id = x.household_id AND c.expense_id = x.id AND c.kind = 'cancellation'
+  )
+  FROM public.expenses AS x
+  WHERE public.is_household_member(p_household) AND x.household_id = p_household AND x.id = ANY (p_expense_ids);
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.read_household_expense_labels(text, uuid[]) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.read_household_expense_labels(text, uuid[]) TO life_app;

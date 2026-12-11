@@ -25,8 +25,8 @@ const fieldLabels = {
 type ExpenseField = keyof typeof fieldLabels;
 
 export function ExpenseForm({
-  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, adaptReceipt, draftScope = "budget", onDraftChange,
-  action: saveAction = addExpenseAction, openLabel = "Dodaj wydatek", heading = "Nowy wydatek", blocked, onOpenChange, children,
+  householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, adaptReceipt, draftScope = "budget",
+  action: saveAction = addExpenseAction, actionState, onSaved, openLabel = "Dodaj wydatek", heading = "Nowy wydatek", blocked, onOpenChange, children,
 }: {
   householdId: string;
   month: string;
@@ -49,13 +49,19 @@ export function ExpenseForm({
    * never meets a receipt read in the budget.
    */
   draftScope?: "budget" | "shopping";
-  /** Told whether the form holds an unsaved draft. */
-  onDraftChange?: (hasDraft: boolean) => void;
   /**
    * The server action that saves the form; `addExpenseAction` unless the form saves more than the expense, e.g.
    * the shopping list's "Zapisz wydatek", which also settles the chosen items (`children`).
    */
   action?: (state: ExpenseState, form: FormData) => Promise<ExpenseState>;
+  /**
+   * The form's action state, when its owner needs the answers too, e.g. the shopping list shows a refused save above
+   * the list (also without JavaScript, when the sheet comes back closed). Replaces `action`. An answer that came before
+   * this form was mounted is not shown in it: a new sheet starts clean.
+   */
+  actionState?: readonly [ExpenseState, (form: FormData) => void, boolean];
+  /** Told after each saved expense, once the form is clean again. */
+  onSaved?: () => void;
   /** The button that opens the sheet, while there is no draft. */
   openLabel?: string;
   heading?: string;
@@ -70,8 +76,12 @@ export function ExpenseForm({
    */
   children?: ReactNode;
 }) {
-  const [state, action, pending] = useActionState(saveAction, { requestKey });
-  const [resetConflict, setResetConflict] = useState<typeof state>();
+  const ownState = useActionState(saveAction, { requestKey });
+  const [rawState, action, pending] = actionState ?? ownState;
+  const [mountState] = useState(rawState);
+  const fresh = rawState !== mountState;
+  const state: ExpenseState = fresh ? rawState : { requestKey: rawState.requestKey };
+  const [resetConflict, setResetConflict] = useState<ExpenseState>();
   const sheetRef = useRef<HTMLDetailsElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -80,7 +90,6 @@ export function ExpenseForm({
   const targetMonthId = useId();
   const warningsId = useId();
   const blockedId = useId();
-  const submitRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { values, save } = useFormDraft("expense", currentUserId, householdId, month, { persist: draftScope === "budget" });
   const [draftReady, setDraftReady] = useState(false);
@@ -117,8 +126,6 @@ export function ExpenseForm({
   // without JavaScript; tests wait for data-ready before typing, because restoring the draft would overwrite earlier input.
   useEffect(() => setDraftReady(true), []);
 
-  useEffect(() => onDraftChange?.(hasChanges), [hasChanges, onDraftChange]);
-
   useLayoutEffect(() => {
     // React resets a form after each of its actions, also one that answered with an error. A controlled select then
     // shows its first option (and a controlled checkbox its first state) while React still holds the chosen value,
@@ -129,15 +136,16 @@ export function ExpenseForm({
       if (field instanceof HTMLSelectElement) field.value = value;
       else if (field.type === "checkbox") field.checked = value === "true";
     }
-  }, [state, formRef]);
+  }, [rawState, formRef]);
 
   useEffect(() => {
-    if (!state.notice) return;
+    if (!fresh || !rawState.notice) return;
     save({});
     reader.clearError();
+    onSaved?.();
     // reader.clearError only sets state; the effect runs once per saved expense.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, save]);
+  }, [rawState, save]);
 
   function close() {
     const sheet = sheetRef.current;
@@ -307,7 +315,7 @@ export function ExpenseForm({
             </>
           )}
           {blocked && <p id={blockedId} className="expense-hint expense-blocked">{blocked}</p>}
-          <button ref={submitRef} className="primary" disabled={pending || reading || hasConflict || Boolean(blocked)}
+          <button className="primary" disabled={pending || reading || hasConflict || Boolean(blocked)}
             aria-describedby={[warnings.length > 0 && warningsId, blocked && blockedId].filter(Boolean).join(" ") || undefined}>
             {pending ? "Zapisywanie…" : "Zapisz wydatek"}
           </button>

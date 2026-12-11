@@ -224,7 +224,7 @@ test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, wydatek 
     await expense.getByRole("button", { name: "Zamknij", exact: true }).click();
     await expect(bar).toHaveCount(0);
     await page.getByRole("heading", { name: "Kupione (2)" }).click();
-    await expect(item(page, /^mleko/)).toContainText(/Zakupy spożywcze · 87,40\s*zł/);
+    await expect(item(page, /^mleko/)).toContainText(/Zakupy spożywcze · zakup 87,40\s*zł/);
 
     await page.getByText("Wyczyść kupione", { exact: true }).click();
     const confirm = page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" });

@@ -71,8 +71,8 @@ test("część kupionych w jednym wydatku, reszta w drugim, odhaczenie z powrote
     await page.reload();
     await expect(bar(page)).toContainText("1 kupiona bez wydatku");
     await page.getByRole("heading", { name: "Kupione (3)" }).click();
-    await expect(row(page, "mleko")).toContainText(/Biedronka · 45,20\s*zł/);
-    await expect(row(page, "chleb")).toContainText(/Biedronka · 45,20\s*zł/);
+    await expect(row(page, "mleko")).toContainText(/Biedronka · zakup 45,20\s*zł/);
+    await expect(row(page, "chleb")).toContainText(/Biedronka · zakup 45,20\s*zł/);
     await expect(row(page, "jajka")).not.toContainText("Biedronka");
     await expect(page.getByRole("button", { name: /^mleko, wydatek: Biedronka/ })).toBeVisible();
   });
@@ -86,11 +86,13 @@ test("część kupionych w jednym wydatku, reszta w drugim, odhaczenie z powrote
     await expect(form.getByText("Wszystkie kupione pozycje mają już wydatek.")).toBeVisible();
     await form.getByRole("button", { name: "Zamknij", exact: true }).click();
     await expect(bar(page)).toHaveCount(0);
-    await expect(row(page, "jajka")).toContainText(/Piekarnia · 7,50\s*zł/);
+    await expect(row(page, "jajka")).toContainText(/Piekarnia · zakup 7,50\s*zł/);
   });
 
   await test.step("Odhaczenie z powrotem zdejmuje rozliczenie, a wydatek zostaje w budżecie", async () => {
     await page.getByRole("button", { name: /^mleko/ }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Wydatek „Biedronka” zostaje w budżecie. Pozycja wróci do rozliczenia." }))
+      .toBeVisible();
     await expect(page.getByRole("region", { name: "Nabiał" }).getByRole("button", { name: "mleko", exact: true })).toBeVisible();
     await expect(bar(page)).toHaveCount(0);
     await page.getByRole("button", { name: "mleko", exact: true }).click();
@@ -105,6 +107,31 @@ test("część kupionych w jednym wydatku, reszta w drugim, odhaczenie z powrote
     await page.goto(expensesUrl(householdId));
     await expect(page.locator(".expense-row").filter({ hasText: "Biedronka" })).toContainText("45,20");
     await expect(page.locator(".expense-row").filter({ hasText: "Piekarnia" })).toContainText("7,50");
+  });
+
+  await test.step("Anulowany w Budżecie wydatek przestaje rozliczać pozycje", async () => {
+    const history = page.getByRole("region", { name: "Wydatki miesiąca", includeHidden: true });
+    const expense = history.locator("li", { has: page.getByText("Piekarnia", { exact: true }) });
+    await expense.getByText("Piekarnia", { exact: true }).click();
+    await expense.getByText("Anuluj błędny wpis", { exact: true }).click();
+    const cancel = expense.getByRole("form", { name: "Anulowanie wpisu: Piekarnia" });
+    await cancel.getByLabel("Powód anulowania").fill("Zła kwota");
+    await cancel.getByRole("button", { name: "Potwierdź anulowanie" }).click();
+    await expect(expense.getByRole("status")).toHaveText("Anulowano błędny wpis.");
+
+    await page.goto(listUrl(householdId));
+    await expect(bar(page)).toContainText("2 kupione bez wydatku");
+    await page.getByRole("heading", { name: "Kupione (3)" }).click();
+    await expect(row(page, "jajka")).toContainText("Piekarnia · wydatek anulowany");
+    const form = await openSettleSheet(page);
+    await expect(form.getByRole("checkbox", { name: "jajka" })).toBeChecked();
+    await form.getByRole("checkbox", { name: "mleko" }).uncheck();
+    await form.getByLabel("Opis wydatku").fill("Piekarnia poprawnie");
+    await form.getByLabel("Kwota w PLN").fill("8,50");
+    await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+    await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 1 pozycję.");
+    await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+    await expect(row(page, "jajka")).toContainText(/Piekarnia poprawnie · zakup 8,50\s*zł/);
   });
 });
 
@@ -189,6 +216,98 @@ test("pozycja usunięta przez kogoś w trakcie: zapis nic nie zapisuje i mówi d
   await expect(page.locator(".expense-row").filter({ hasText: "Sklep w trakcie" })).toHaveCount(1);
 });
 
+test("konflikt, gdy zniknie jedyna zaznaczona pozycja: nic nie zaznacza się samo", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  await buy(page, ["mleko", "jajka"]);
+  const form = await openSettleSheet(page);
+  // Eggs come from another shop: only the milk goes into this expense.
+  await form.getByRole("checkbox", { name: "jajka" }).uncheck();
+  await form.getByLabel("Kwota w PLN").fill("4,20");
+
+  const other = await page.context().newPage();
+  await other.goto(listUrl(householdId));
+  await other.getByRole("heading", { name: "Kupione (2)" }).click();
+  await other.getByRole("button", { name: "Edytuj: mleko" }).click();
+  await other.getByRole("button", { name: "Usuń z listy" }).click();
+  await expect(other.getByRole("heading", { name: "Kupione (1)" })).toBeVisible();
+  await other.close();
+
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("alert")).toContainText("z listy zniknęła 1 pozycja");
+  // The milk's amount must not go to the eggs.
+  await expect(form.getByRole("checkbox")).toHaveCount(1);
+  await expect(form.getByRole("checkbox", { name: "jajka" })).not.toBeChecked();
+  await expect(form.getByText("Zaznacz co najmniej jedną pozycję, której dotyczy wydatek.")).toBeVisible();
+  await expect(form.getByRole("button", { name: "Zapisz wydatek" })).toBeDisabled();
+  await page.goto(expensesUrl(householdId));
+  await expect(page.locator(".expense-row")).toHaveCount(0);
+});
+
+test("potwierdzenie czyszczenia po zmianie kupionych nic nie usuwa i pokazuje nowy stan", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  await buy(page, ["mleko"]);
+  const form = await openSettleSheet(page);
+  await form.getByLabel("Kwota w PLN").fill("4,20");
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 1 pozycję.");
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+  await page.getByLabel("Dodaj do listy", { exact: true }).fill("chleb");
+  await page.getByLabel("Dodaj do listy", { exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "chleb", exact: true })).toBeVisible();
+
+  await page.getByRole("heading", { name: "Kupione (1)" }).click();
+  await page.getByText("Wyczyść kupione", { exact: true }).click();
+  const confirm = page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" });
+  await expect(confirm).toContainText("(1 pozycja)");
+  await expect(confirm).not.toContainText("bez wydatku");
+
+  // Someone ticks the bread off before the confirmation is sent.
+  const other = await page.context().newPage();
+  await other.goto(listUrl(householdId));
+  await other.getByRole("button", { name: "chleb", exact: true }).click();
+  // The tick shows at once; reload until it is saved.
+  await expect(async () => {
+    await other.reload();
+    await expect(other.getByRole("heading", { name: "Kupione (2)" })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await other.close();
+
+  await confirm.getByRole("button", { name: "Tak, wyczyść" }).click();
+  await expect(confirm.getByRole("alert")).toHaveText("Kupione zmieniły się w międzyczasie, więc nic nie usunięto. Sprawdź listę i potwierdź jeszcze raz.");
+  await expect(confirm).toContainText("(2 pozycje)");
+  await expect(confirm).toContainText("1 z nich bez wydatku.");
+  await confirm.getByRole("button", { name: "Tak, wyczyść" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Usunięto z listy 2 pozycje." })).toBeFocused();
+});
+
+test("bez JavaScriptu odmowa zapisu jest widoczna nad listą, także gdy pasek zniknie", async ({ page, browser }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  await buy(page, ["herbata"]);
+  const noScript = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
+  try {
+    const plain = await noScript.newPage();
+    await plain.goto(listUrl(householdId));
+    await bar(plain).locator("summary").click();
+    const form = plain.getByRole("form", { name: "Dodaj wydatek" });
+    await form.getByLabel("Kwota w PLN").fill("6,40");
+
+    // Meanwhile the only bought item is removed in another tab.
+    await page.getByRole("heading", { name: "Kupione (1)" }).click();
+    await page.getByRole("button", { name: "Edytuj: herbata" }).click();
+    await page.getByRole("button", { name: "Usuń z listy" }).click();
+    await expect(page.getByRole("heading", { name: "Lista jest pusta" })).toBeVisible();
+
+    await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+    await expect(plain.getByRole("alert").filter({ hasText: "Wydatku nie zapisano." })).toContainText("z listy zniknęła 1 pozycja");
+    await expect(bar(plain)).toHaveCount(0);
+  } finally {
+    await noScript.close();
+  }
+});
+
 test("bez JavaScriptu pasek i arkusz też zapisują wydatek", async ({ page, browser }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
@@ -206,7 +325,7 @@ test("bez JavaScriptu pasek i arkusz też zapisują wydatek", async ({ page, bro
     await plain.waitForLoadState();
     await plain.goto(listUrl(householdId));
     await expect(bar(plain)).toHaveCount(0);
-    await expect(row(plain, "kawa")).toContainText(/Zakupy spożywcze · 19,90\s*zł/);
+    await expect(row(plain, "kawa")).toContainText(/Zakupy spożywcze · zakup 19,90\s*zł/);
   } finally {
     await noScript.close();
   }

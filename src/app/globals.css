@@ -1281,7 +1281,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
   justify-self: start; margin-top: .15rem; padding: .05rem .5rem; border-radius: 999px; background: var(--soft); color: var(--ink);
   font-size: .75rem; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere;
 }
-.shopping-clear-notice { margin: 0; }
+.shopping-clear-notice, .shopping-settle-answer { margin: 0; }
 .shopping-clear-notice:focus { outline: none; }
 /* The items an expense from the list settles, after the expense fields of the same sheet */
 .expense-extra { border: 0; min-width: 0; margin: 0; padding: 0; }

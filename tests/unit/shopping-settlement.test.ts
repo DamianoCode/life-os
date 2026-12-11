@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { expenseResultState, invalidExpenseState, parseExpenseForm } from "../../src/modules/budget/expense-input";
 import {
-  clearUnsettledNote, itemsAccusative, parseSettlementItems, settlementConflict, settlementConflictMessage, settlementMaxItems,
-  skippedOnOffer, unsettledItems, unsettledLabel,
+  clearUnsettledNote, itemsAccusative, parseSettlementItems, parseShownBought, settlementChoiceValue, settlementConflict,
+  settlementConflictMessage, settlementMaxItems, settlementTooManyMessage, shownBoughtValue, skippedOnOffer, unsettledItems, unsettledLabel,
 } from "../../src/modules/kitchen/settlement";
 
 const milk = "4e910675-59a0-4bdf-9740-fe3bd827ecd5";
@@ -20,19 +20,28 @@ function expenseForm(fields: Record<string, string>, items: string[] = []) {
   return data;
 }
 
+const at = "2026-12-10T09:15:30.123Z";
+const later = "2026-12-10T11:00:00.000Z";
+const choice = (id: string, checkedAt = at) => settlementChoiceValue({ id, checkedAt });
+
 describe("choosing the items an expense settles", () => {
-  it("reads the ticked items, without repeats", () => {
-    expect(parseSettlementItems(expenseForm({}, [milk, bread, milk]))).toMatchObject({ success: true, data: [milk, bread] });
+  it("reads the ticked items with their tick time, without repeats", () => {
+    expect(parseSettlementItems(expenseForm({}, [choice(milk), choice(bread), choice(milk)]))).toEqual({
+      success: true, data: [{ id: milk, checkedAt: at }, { id: bread, checkedAt: at }],
+    });
   });
 
   it("takes an empty selection as input and leaves the refusal to the action", () => {
-    expect(parseSettlementItems(expenseForm({}))).toMatchObject({ success: true, data: [] });
+    expect(parseSettlementItems(expenseForm({}))).toEqual({ success: true, data: [] });
   });
 
-  it("refuses ids that are not items and selections larger than any list", () => {
-    expect(parseSettlementItems(expenseForm({}, ["mleko"])).success).toBe(false);
-    const many = Array.from({ length: settlementMaxItems + 1 }, (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`);
-    expect(parseSettlementItems(expenseForm({}, many)).success).toBe(false);
+  it("refuses values that are not items, and says when there are too many", () => {
+    expect(parseSettlementItems(expenseForm({}, ["mleko"]))).toEqual({ success: false, tooMany: false });
+    expect(parseSettlementItems(expenseForm({}, [milk]))).toEqual({ success: false, tooMany: false });
+    expect(parseSettlementItems(expenseForm({}, [`${milk}@wczoraj`]))).toEqual({ success: false, tooMany: false });
+    const many = Array.from({ length: settlementMaxItems + 1 }, (_, index) => choice(`00000000-0000-4000-8000-${String(index).padStart(12, "0")}`));
+    expect(parseSettlementItems(expenseForm({}, many))).toEqual({ success: false, tooMany: true });
+    expect(settlementTooManyMessage).toContain(`najwyżej ${settlementMaxItems} pozycji`);
   });
 
   it("offers only bought items without an expense", () => {
@@ -50,33 +59,48 @@ describe("items left out of the expense", () => {
     expect([...skippedOnOffer(new Set([eggs, bread]), [milk, eggs])]).toEqual([eggs]);
   });
 
-  it("are all ticked again when nothing else is left, e.g. for the second expense", () => {
-    expect([...skippedOnOffer(new Set([eggs]), [eggs])]).toEqual([]);
+  it("stay out also when nothing is left ticked: a refused save ticks nothing on its own", () => {
+    expect([...skippedOnOffer(new Set([eggs]), [eggs])]).toEqual([eggs]);
     expect([...skippedOnOffer(new Set([eggs]), [])]).toEqual([]);
   });
 });
 
 describe("a list that changed while the sheet was open", () => {
-  const row = (id: string, name: string, checked = true, settled: string | null = null) => ({ id, name, checked, expenseId: settled });
+  const row = (id: string, name: string, checked = true, settled = false, checkedAt = at) =>
+    ({ id, name, checked, settled, checkedAt: checked ? new Date(checkedAt) : null });
 
-  it("lets the save go on when every chosen item is still bought and unsettled", () => {
-    expect(settlementConflict([milk, bread], [row(milk, "mleko"), row(bread, "chleb")])).toBeNull();
+  it("lets the save go on when every chosen item is still the same purchase and unsettled", () => {
+    expect(settlementConflict([{ id: milk, checkedAt: at }], [row(milk, "mleko")])).toBeNull();
   });
 
-  it("names what was deleted, un-ticked or settled by someone else", () => {
-    const conflict = settlementConflict([milk, bread, eggs], [row(bread, "chleb", false), row(eggs, "jajka", true, expenseId)]);
-    expect(conflict).toEqual({ removed: 1, unchecked: ["chleb"], settled: ["jajka"] });
+  it("names what was deleted, un-ticked, bought again or settled by someone else", () => {
+    const conflict = settlementConflict(
+      [milk, bread, eggs, expenseId].map((id) => ({ id, checkedAt: at })),
+      [row(bread, "chleb", false), row(eggs, "jajka", true, true), row(expenseId, "kawa", true, false, later)],
+    );
+    expect(conflict).toEqual({ removed: 1, unchecked: ["chleb"], rebought: ["kawa"], settled: ["jajka"] });
     expect(settlementConflictMessage(conflict!)).toBe(
-      "Lista zmieniła się w międzyczasie: z listy zniknęła 1 pozycja; znów do kupienia: „chleb”; już z wydatkiem: „jajka”. "
-      + "Nic nie zapisano. Sprawdź zaznaczone pozycje i zapisz jeszcze raz.",
+      "Lista zmieniła się w międzyczasie: z listy zniknęła 1 pozycja; znów do kupienia: „chleb”; kupione ponownie: „kawa”; "
+      + "już z wydatkiem: „jajka”. Nic nie zapisano. Sprawdź zaznaczone pozycje i zapisz jeszcze raz.",
     );
   });
 
   it("counts removed items in Polish", () => {
-    expect(settlementConflictMessage({ removed: 2, unchecked: [], settled: [] })).toContain("z listy zniknęły 2 pozycje");
-    expect(settlementConflictMessage({ removed: 5, unchecked: [], settled: [] })).toContain("z listy zniknęło 5 pozycji");
-    expect(settlementConflictMessage({ removed: 0, unchecked: ["mleko", "chleb"], settled: [] }))
-      .toContain("znów do kupienia: „mleko”, „chleb”");
+    const none = { removed: 0, unchecked: [], rebought: [], settled: [] };
+    expect(settlementConflictMessage({ ...none, removed: 2 })).toContain("z listy zniknęły 2 pozycje");
+    expect(settlementConflictMessage({ ...none, removed: 5 })).toContain("z listy zniknęło 5 pozycji");
+    expect(settlementConflictMessage({ ...none, unchecked: ["mleko", "chleb"] })).toContain("znów do kupienia: „mleko”, „chleb”");
+  });
+});
+
+describe("what a clear confirmation showed", () => {
+  it("round-trips the shown items with their settlement", () => {
+    const form = new FormData();
+    form.append("shown", shownBoughtValue({ id: milk, settled: true }));
+    form.append("shown", shownBoughtValue({ id: bread, settled: false }));
+    expect(parseShownBought(form)).toEqual({ success: true, data: [{ id: milk, settled: true }, { id: bread, settled: false }] });
+    form.append("shown", "mleko:1");
+    expect(parseShownBought(form).success).toBe(false);
   });
 });
 

@@ -22,14 +22,18 @@ export type ShoppingRowData = {
   transferred: boolean;
   /** Where the item would go in the pantry, guessed from its name. */
   pantryLocation: PantryLocation;
-  /** Settled with an expense ("Zapisz wydatek"); not offered for another one. */
+  /** Settled with an expense that was not cancelled ("Zapisz wydatek"); not offered for another one. */
   settled: boolean;
-  /** The expense it was settled with, as the row shows it ("Biedronka · 45,20 zł"). */
-  expense: { title: string; amountMinor: bigint } | null;
+  /** The expense it was linked to, as the row shows it; a cancelled one no longer settles the item. */
+  expense: { title: string; amountMinor: bigint; cancelled: boolean } | null;
 };
 
-/** "Biedronka · 45,20 zł". */
-export const settlementLabel = ({ title, amountMinor }: { title: string; amountMinor: bigint }) => `${title} · ${formatAmount(amountMinor)}`;
+/**
+ * "Biedronka · zakup 45,20 zł": the purchase amount as saved (refunds do not change it), or "Biedronka · wydatek
+ * anulowany" once the budget cancelled it and the item waits for a new expense.
+ */
+export const settlementLabel = ({ title, amountMinor, cancelled }: { title: string; amountMinor: bigint; cancelled: boolean }) =>
+  cancelled ? `${title} · wydatek anulowany` : `${title} · zakup ${formatAmount(amountMinor)}`;
 
 function CheckIcon() {
   return (

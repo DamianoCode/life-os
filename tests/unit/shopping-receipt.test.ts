@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shoppingReceipt } from "../../src/app/_shopping/receipt-suggestion";
+import { shoppingReceipt } from "../../src/app/_shopping/shopping-receipt";
 import { applyReceipt, receiptFilledFields, receiptWarnings } from "../../src/app/budzet/receipt-fill";
 import { normalizeReceipt } from "../../src/modules/budget/receipt/draft";
 import { receiptDraftToFormValues } from "../../src/modules/budget/receipt/form-fields";

@@ -39,7 +39,7 @@ Zapisany plan pokazuje sumę wpłat, sumę limitów i różnicę między nimi.
 
 Wydatek można zapisać także w miesiącu bez planu. Ponowienie tej samej operacji nie nalicza zakupu drugi raz.
 
-Wydatek za zakupy z listy zapisuje się tak samo (te same źródła płatności i zasady puli i celów), a dodatkowo oznacza wybrane kupione pozycje jako rozliczone ([opis](zakupy-i-zapasy.md#wydatek-za-zakupy)). Anulowanie albo zwrot takiego wydatku nie zmienia listy zakupów.
+Wydatek za zakupy z listy zapisuje się tak samo (te same źródła płatności i zasady puli i celów), a dodatkowo oznacza wybrane kupione pozycje jako rozliczone ([opis](zakupy-i-zapasy.md#wydatek-za-zakupy)). Zwrot takiego wydatku nie zmienia listy zakupów. Po anulowaniu jego pozycje wracają do rozliczenia z dopiskiem „wydatek anulowany” i można zapisać poprawny wydatek.
 
 ### Jak dodać wydatek ze zdjęcia
 

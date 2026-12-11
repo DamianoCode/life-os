@@ -42,16 +42,24 @@ Pozycje stoją w kolejności sklepu: Warzywa i owoce, Pieczywo, Nabiał, Mięso 
 
 Po zapisie:
 
-- Zaznaczone pozycje zostają w „Kupione” z dopiskiem wydatku, np. „Biedronka · 45,20 zł”. Domownicy widzą to samo, także po odświeżeniu strony.
-- Pozycje z wydatkiem nie wracają do kolejnego wydatku. Arkusz zostaje otwarty z resztą pozycji, więc od razu można zapisać drugi wydatek, np. z piekarni.
-- Odhaczenie pozycji z powrotem zdejmuje dopisek. Wydatek w budżecie zostaje bez zmian. Błędny wydatek anulujesz w Budżecie ([opis](budzet.md#anulowanie-błędnego-wpisu)).
+- Zaznaczone pozycje zostają w „Kupione” z dopiskiem wydatku, np. „Biedronka · zakup 45,20 zł”. Kwota to kwota zakupu z wydatku: zwrot jej nie zmienia. Domownicy widzą to samo, także po odświeżeniu strony.
+- Pozycje z wydatkiem nie wracają do kolejnego wydatku. Arkusz zostaje otwarty z resztą pozycji, wszystkie znów zaznaczone, więc od razu można zapisać drugi wydatek, np. z piekarni.
+- Odhaczenie pozycji z powrotem zdejmuje dopisek, a lista mówi: „Wydatek „Biedronka” zostaje w budżecie. Pozycja wróci do rozliczenia.”. Po ponownym odhaczeniu pozycja czeka na wydatek, więc uważaj, żeby nie zapisać jej drugi raz.
+
+Błędny wydatek:
+
+1. W Budżecie anuluj wpis („Anuluj błędny wpis”, [opis](budzet.md#anulowanie-błędnego-wpisu)).
+2. Jego pozycje dostają dopisek „Biedronka · wydatek anulowany” i wracają na pasek.
+3. Zapisz poprawny wydatek z paska. Zastąpi anulowany przy tych pozycjach.
+
+Zwrot, częściowy czy pełny, niczego na liście nie zmienia.
 
 Zasady zapisu:
 
-- Bez zaznaczonej pozycji zapis jest zablokowany.
-- Wydatek i dopiski zapisują się razem albo wcale. Gdy ktoś w międzyczasie usunął pozycję, odhaczył ją z powrotem albo zapisał jej wydatek, aplikacja niczego nie zapisuje i mówi, co się zmieniło. Arkusz pokazuje wtedy aktualną listę, a wpisane dane i odznaczone pozycje zostają.
+- Bez zaznaczonej pozycji zapis jest zablokowany. Jeden wydatek rozlicza najwyżej 500 pozycji.
+- Wydatek i dopiski zapisują się razem albo wcale. Gdy ktoś w międzyczasie usunął pozycję, odhaczył ją z powrotem, odhaczył ją na nowo (kolejny zakup tej samej pozycji) albo zapisał jej wydatek, aplikacja niczego nie zapisuje i mówi, co się zmieniło. Arkusz pokazuje wtedy aktualną listę, a wpisane dane i odznaczone pozycje zostają. Nic nie zaznacza się samo, nawet gdy zniknęła jedyna zaznaczona pozycja.
 - Ponowione wysłanie tego samego formularza nie zapisuje drugiego wydatku.
-- Zapis działa bez JavaScriptu (bez „Ze zdjęcia”).
+- Zapis działa bez JavaScriptu, ale bez „Ze zdjęcia” i bez zachowania wpisanych pól po odmowie. Odpowiedź (zapis albo powód odmowy) pojawia się wtedy nad listą, a formularz trzeba wypełnić od nowa.
 - Bez dostępu do budżetu gospodarstwa pasek się nie pojawia.
 
 Szkic wydatku należy tylko do tego arkusza:
@@ -67,6 +75,8 @@ Przycisk „Ze zdjęcia” działa tak jak w Budżecie (opis w [budzet.md](budze
 1. W sekcji „Kupione” wybierz „Wyczyść kupione”.
 2. Potwierdzenie mówi, ile pozycji zniknie. Gdy część z nich nie ma wydatku, mówi też o tym („2 z nich bez wydatku”) i daje przycisk „Najpierw zapisz wydatek”, który otwiera arkusz wydatku.
 3. „Tak, wyczyść” usuwa wszystkie kupione pozycje, także te bez wydatku. Budżet się nie zmienia.
+
+Gdy ktoś w międzyczasie odhaczył inną pozycję albo zmienił rozliczenie, aplikacja nic nie usuwa i pokazuje potwierdzenie od nowa, z aktualną liczbą pozycji. Działa też bez JavaScriptu.
 
 Lista nie zna cen. Skrót listy z szybkim dopisywaniem jest domyślnie widoczny na Pulpicie. Można go ukryć w „Dostosuj”.
 

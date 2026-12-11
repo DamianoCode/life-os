@@ -5,9 +5,9 @@ import { ExpenseForm } from "@/app/budzet/expense-form";
 import { CategoryChip } from "@/app/icons";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
-import { skippedOnOffer, unsettledLabel } from "@/modules/kitchen/settlement";
-import { settleShoppingExpenseAction } from "@/modules/kitchen/settlement-action";
-import { shoppingCategory, shoppingReceipt } from "./receipt-suggestion";
+import type { ExpenseState } from "@/modules/budget/expense-input";
+import { settlementChoiceValue, settlementMaxItems, skippedOnOffer, unsettledLabel } from "@/modules/kitchen/settlement";
+import { shoppingCategory, shoppingReceipt } from "./shopping-receipt";
 import type { ShoppingRowData } from "./shopping-row";
 
 export type ExpenseContext = {
@@ -33,32 +33,35 @@ export const settleBarId = "shopping-settle";
  * (`settleShoppingExpenseAction`); the rest stays for the next expense. The draft lives only in this sheet.
  *
  * `items` may be empty while the sheet is open (all settled just now): the list keeps it mounted until it closes,
- * so the saved notice stays in view.
+ * so the saved notice stays in view. The action state belongs to the list, which also shows the answer when the sheet
+ * is closed (`settleShoppingExpenseAction`).
  */
-export function SettleBar({ items, expense, onOpenChange }: {
+export function SettleBar({ items, expense, actionState, onOpenChange }: {
   /** Bought and without an expense. */
   items: readonly ShoppingRowData[];
   expense: ExpenseContext;
+  actionState: readonly [ExpenseState, (form: FormData) => void, boolean];
   onOpenChange: (open: boolean) => void;
 }) {
-  // Items left out of this expense, for the offer they were chosen from; a changed offer keeps them out where it can
-  // (`skippedOnOffer`).
-  const offered = items.map(({ id }) => id);
-  const offerKey = offered.join(",");
-  const [skipped, setSkipped] = useState<{ offer: string; ids: ReadonlySet<string> }>({ offer: offerKey, ids: new Set() });
-  const skippedIds = skipped.offer === offerKey ? skipped.ids : skippedOnOffer(skipped.ids, offered);
+  // Items left out of this expense (`skippedOnOffer`): they stay out when a refused save changes the offer, and
+  // everything starts ticked again only when the sheet opens or after a save.
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const skippedIds = skippedOnOffer(skipped, items.map(({ id }) => id));
   const chosen = items.filter(({ id }) => !skippedIds.has(id));
 
   function choose(id: string, include: boolean) {
     const ids = new Set(skippedIds);
     if (include) ids.delete(id);
     else ids.add(id);
-    setSkipped({ offer: offerKey, ids });
+    setSkipped(ids);
   }
 
   const blocked = items.length === 0
     ? "Wszystkie kupione pozycje mają już wydatek."
-    : chosen.length === 0 ? "Zaznacz co najmniej jedną pozycję, której dotyczy wydatek." : undefined;
+    : chosen.length === 0 ? "Zaznacz co najmniej jedną pozycję, której dotyczy wydatek."
+    : chosen.length > settlementMaxItems
+      ? `Zaznaczono ${chosen.length} pozycji, a jeden wydatek rozlicza najwyżej ${settlementMaxItems}. Odznacz część i zapisz resztę osobnym wydatkiem.`
+      : undefined;
 
   return (
     <section id={settleBarId} className="panel shopping-settle" aria-label="Kupione bez wydatku">
@@ -68,10 +71,11 @@ export function SettleBar({ items, expense, onOpenChange }: {
         payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals} availableMinor={expense.availableMinor}
         defaultCategory={shoppingCategory} defaultTitle="Zakupy spożywcze" draftScope="shopping"
         receipt={expense.receipt} adaptReceipt={shoppingReceipt}
-        action={settleShoppingExpenseAction} openLabel="Zapisz wydatek" heading="Wydatek za zakupy" blocked={blocked}
+        actionState={actionState} onSaved={() => setSkipped(new Set())}
+        openLabel="Zapisz wydatek" heading="Wydatek za zakupy" blocked={blocked}
         onOpenChange={(open) => {
           // Each opening starts from what the list says now.
-          if (open) setSkipped({ offer: offerKey, ids: new Set() });
+          if (open) setSkipped(new Set());
           onOpenChange(open);
         }}>
         <legend>Pozycje w tym wydatku</legend>
@@ -82,7 +86,7 @@ export function SettleBar({ items, expense, onOpenChange }: {
               return (
                 <li key={item.id}>
                   <label className="settle-item">
-                    <input type="checkbox" name="item" value={item.id} checked={!skippedIds.has(item.id)}
+                    <input type="checkbox" name="item" value={settlementChoiceValue({ id: item.id, checkedAt: item.checkedAt ?? "" })} checked={!skippedIds.has(item.id)}
                       data-controlled={String(!skippedIds.has(item.id))}
                       onChange={(event) => choose(item.id, event.target.checked)} />
                     <span className="settle-item-name">{item.name}</span>
