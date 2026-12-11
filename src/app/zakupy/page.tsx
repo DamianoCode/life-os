@@ -52,9 +52,13 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
             <QuickAdd householdId={household.id} />
             <ShoppingList householdId={household.id} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
               transferKey={randomUUID()}
-              items={items.map(({ id, name, quantity, unit, aisle, checked, checkedAt, recipeTitle, transferredAt }) => ({
+              items={items.map(({
+                id, name, quantity, unit, aisle, checked, checkedAt, recipeTitle, transferredAt, expenseId, expenseTitle, expenseAmountMinor,
+              }) => ({
                 id, name, quantity, unit, aisle, checked, checkedAt: checkedAt?.toISOString() ?? null, recipeTitle,
                 transferred: transferredAt !== null, pantryLocation: guessLocation(name),
+                settled: expenseId !== null,
+                expense: expenseTitle !== null && expenseAmountMinor !== null ? { title: expenseTitle, amountMinor: expenseAmountMinor } : null,
               }))}
               expense={budget && {
                 householdId: household.id, month, today, requestKey: randomUUID(), currentUserId: user.id,

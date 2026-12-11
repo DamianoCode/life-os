@@ -1,5 +1,6 @@
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
+import { expenses } from "../../db/expense-schema";
 import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
 import { guessAisle } from "./aisles";
@@ -14,8 +15,15 @@ export { KitchenAccessError } from "./access";
 export function listShoppingItems(userId: string, householdId: string) {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
-    return tx.select({ ...getTableColumns(shoppingListItems), recipeTitle: recipes.title }).from(shoppingListItems)
+    // A settled item shows its expense ("Biedronka · 45,20 zł"); expenses are readable to the same members.
+    return tx.select({
+      ...getTableColumns(shoppingListItems),
+      recipeTitle: recipes.title,
+      expenseTitle: expenses.title,
+      expenseAmountMinor: expenses.amountMinor,
+    }).from(shoppingListItems)
       .leftJoin(recipes, and(eq(recipes.id, shoppingListItems.recipeId), eq(recipes.householdId, shoppingListItems.householdId)))
+      .leftJoin(expenses, and(eq(expenses.id, shoppingListItems.expenseId), eq(expenses.householdId, shoppingListItems.householdId)))
       .where(eq(shoppingListItems.householdId, householdId))
       .orderBy(asc(shoppingListItems.checked), asc(shoppingListItems.aisle), asc(shoppingListItems.createdAt), asc(shoppingListItems.id));
   });
@@ -118,8 +126,9 @@ export function setShoppingItemChecked(userId: string, itemId: string, checked: 
     const [updated] = await tx.update(shoppingListItems).set({
       checked,
       checkedAt: checked ? sql`coalesce(${shoppingListItems.checkedAt}, now())` : null,
-      // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry once more.
-      ...(checked ? {} : { transferredAt: null }),
+      // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry and settled once
+      // more. The expense itself stays in the budget.
+      ...(checked ? {} : { transferredAt: null, expenseId: null }),
       updatedAt: sql`now()`,
     }).where(eq(shoppingListItems.id, itemId)).returning({ id: shoppingListItems.id });
     if (!updated) throw new KitchenAccessError();

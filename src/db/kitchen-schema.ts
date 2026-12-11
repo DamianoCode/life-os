@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, numeric, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, integer, numeric, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { aisleIds, ingredientUnits } from "../modules/kitchen/vocabulary";
 import { organization, user } from "./auth-schema";
+import { expenses } from "./expense-schema";
 
 const units = sql.raw(ingredientUnits.map((unit) => `'${unit}'`).join(", "));
 const aisles = sql.raw(aisleIds.map((aisle) => `'${aisle}'`).join(", "));
@@ -83,6 +84,11 @@ export const shoppingListItems = pgTable("shopping_list_items", {
   checked: boolean("checked").default(false).notNull(),
   checkedAt: timestamp("checked_at", { withTimezone: true }),
   transferredAt: timestamp("transferred_at", { withTimezone: true }),
+  /**
+   * The expense this bought item was settled with ("Zapisz wydatek"). Only on checked items: un-ticking clears it.
+   * The foreign key stays inside the household and sets only this column to null (migration 0023).
+   */
+  expenseId: uuid("expense_id"),
   addedByUserId: text("added_by_user_id").notNull().references(() => user.id),
   recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -94,4 +100,11 @@ export const shoppingListItems = pgTable("shopping_list_items", {
   check("shopping_item_unit", sql`${table.unit} IN (${units})`),
   check("shopping_item_aisle", sql`${table.aisle} IN (${aisles})`),
   check("shopping_item_checked_consistent", sql`${table.checked} = (${table.checkedAt} IS NOT NULL)`),
+  check("shopping_item_expense_checked", sql`${table.expenseId} IS NULL OR ${table.checked}`),
+  foreignKey({
+    name: "shopping_list_items_expense_fk",
+    columns: [table.householdId, table.expenseId],
+    foreignColumns: [expenses.householdId, expenses.id],
+  }).onDelete("set null"),
+  index("shopping_list_items_expense_idx").on(table.householdId, table.expenseId),
 ]);

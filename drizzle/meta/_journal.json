@@ -162,6 +162,13 @@
       "when": 1796837477247,
       "tag": "0022_cookbook_imports",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796977260700,
+      "tag": "0023_shopping_expense",
+      "breakpoints": true
     }
   ]
 }

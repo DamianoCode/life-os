@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
+import type { ExpenseState } from "@/modules/budget/expense-input";
 import { categoryCodes, categoryLabels, formatAmount, formatMonth, lastDayOfMonth, parseAmount, type CategoryCode } from "@/modules/budget/plan";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
@@ -25,6 +26,7 @@ type ExpenseField = keyof typeof fieldLabels;
 
 export function ExpenseForm({
   householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, adaptReceipt, draftScope = "budget", onDraftChange,
+  action: saveAction = addExpenseAction, openLabel = "Dodaj wydatek", heading = "Nowy wydatek", blocked, onOpenChange, children,
 }: {
   householdId: string;
   month: string;
@@ -47,10 +49,27 @@ export function ExpenseForm({
    * never meets a receipt read in the budget.
    */
   draftScope?: "budget" | "shopping";
-  /** Told whether the form holds an unsaved draft, e.g. so the suggestion can offer "Odrzuć szkic". */
+  /** Told whether the form holds an unsaved draft. */
   onDraftChange?: (hasDraft: boolean) => void;
+  /**
+   * The server action that saves the form; `addExpenseAction` unless the form saves more than the expense, e.g.
+   * the shopping list's "Zapisz wydatek", which also settles the chosen items (`children`).
+   */
+  action?: (state: ExpenseState, form: FormData) => Promise<ExpenseState>;
+  /** The button that opens the sheet, while there is no draft. */
+  openLabel?: string;
+  heading?: string;
+  /** Why the form cannot be saved yet, shown above the save button, which stays disabled. */
+  blocked?: string;
+  /** Told when the sheet opens or closes. */
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * More fields of the same form, after the expense fields, e.g. the shopping items the expense settles.
+   * Rendered in a fieldset that is disabled while saving; start them with a `<legend>`.
+   */
+  children?: ReactNode;
 }) {
-  const [state, action, pending] = useActionState(addExpenseAction, { requestKey });
+  const [state, action, pending] = useActionState(saveAction, { requestKey });
   const [resetConflict, setResetConflict] = useState<typeof state>();
   const sheetRef = useRef<HTMLDetailsElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -59,6 +78,7 @@ export function ExpenseForm({
   const poolHintId = useId();
   const targetMonthId = useId();
   const warningsId = useId();
+  const blockedId = useId();
   const submitRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { values, save } = useFormDraft("expense", currentUserId, householdId, month, { persist: draftScope === "budget" });
@@ -160,6 +180,7 @@ export function ExpenseForm({
 
   return (
     <details ref={sheetRef} className="expense-entry expense-sheet expense-modal-entry" onToggle={(event) => {
+      onOpenChange?.(event.currentTarget.open);
       const dialog = dialogRef.current;
       if (!event.currentTarget.open || !dialog || dialog.matches(":modal")) return;
       const focused = document.activeElement;
@@ -170,7 +191,7 @@ export function ExpenseForm({
       dialog.querySelector<HTMLInputElement>('input[name="amount"]')?.focus({ preventScroll: true });
     }}>
       <summary className="primary" onClick={(event) => event.currentTarget.focus({ preventScroll: true })}>
-        {hasChanges ? <><span className="expense-draft-closed">Wróć do szkicu wydatku</span><span className="expense-draft-open">Szkic wydatku</span></> : "Dodaj wydatek"}
+        {hasChanges ? <><span className="expense-draft-closed">Wróć do szkicu wydatku</span><span className="expense-draft-open">Szkic wydatku</span></> : openLabel}
       </summary>
       <dialog ref={dialogRef} open className="expense-dialog" aria-labelledby={headingId}
         onCancel={(event) => { event.preventDefault(); close(); }}
@@ -181,7 +202,7 @@ export function ExpenseForm({
           aria-busy={reading || undefined}>
           <div className="sheet-header">
             <span className="sheet-handle" aria-hidden="true" />
-            <h2 id={headingId} ref={titleRef} tabIndex={-1}>Nowy wydatek</h2>
+            <h2 id={headingId} ref={titleRef} tabIndex={-1}>{heading}</h2>
             <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>
           </div>
           <input type="hidden" name="householdId" value={householdId} />
@@ -245,6 +266,7 @@ export function ExpenseForm({
               </label>
             )}
           </fieldset>
+          {children && <fieldset className="field-stack expense-extra" disabled={pending || reading}>{children}</fieldset>}
           {warnings.length > 0 && (
             <div className="receipt-warnings" id={warningsId}>
               <p>Sprawdź przed zapisem:</p>
@@ -269,8 +291,11 @@ export function ExpenseForm({
               }}>Rozpocznij nowy wpis</button>
             </>
           )}
-          <button ref={submitRef} className="primary" disabled={pending || reading || hasConflict}
-            aria-describedby={warnings.length > 0 ? warningsId : undefined}>{pending ? "Zapisywanie…" : "Zapisz wydatek"}</button>
+          {blocked && <p id={blockedId} className="expense-hint expense-blocked">{blocked}</p>}
+          <button ref={submitRef} className="primary" disabled={pending || reading || hasConflict || Boolean(blocked)}
+            aria-describedby={[warnings.length > 0 && warningsId, blocked && blockedId].filter(Boolean).join(" ") || undefined}>
+            {pending ? "Zapisywanie…" : "Zapisz wydatek"}
+          </button>
         </form>
       </dialog>
     </details>

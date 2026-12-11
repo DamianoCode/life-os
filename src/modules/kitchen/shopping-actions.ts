@@ -9,6 +9,7 @@ import {
   addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, KitchenAccessError,
   setShoppingItemChecked, updateShoppingItem,
 } from "./shopping";
+import { itemsAccusative } from "./settlement";
 import {
   parseRecipeToListForm, parseShoppingCheckForm, parseShoppingEditForm, parseShoppingHouseholdId,
   parseShoppingItemId, parseShoppingTextForm,
@@ -107,6 +108,6 @@ export async function clearCheckedItemsAction(_: FormState, form: FormData): Pro
 
   return applyShoppingChange(async () => {
     const clearedCount = await clearCheckedItems(userId, input.data);
-    return { notice: `Usunięto ${clearedCount} kupionych pozycji.`, clearedCount };
+    return { notice: clearedCount > 0 ? `Usunięto z listy ${itemsAccusative(clearedCount)}.` : "Nie było kupionych pozycji do usunięcia.", clearedCount };
   }, householdUnavailable);
 }

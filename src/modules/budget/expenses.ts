@@ -3,7 +3,7 @@ import { asUser, type AppTransaction } from "../../db/database";
 import { expenses } from "../../db/expense-schema";
 import type { CategoryCode } from "./plan";
 
-type ExpenseCommand = {
+export type ExpenseCommand = {
   householdId: string;
   requestKey: string;
   title: string;
@@ -17,7 +17,7 @@ type ExpenseCommand = {
   | { source: "goal"; goalId: string; payerId?: never }
 );
 
-type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "insufficient_pool_balance" | "invalid"
+export type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "insufficient_pool_balance" | "invalid"
   | "insufficient_goal_reservation" | "goal_not_found";
 
 type ExpenseAdjustmentCommand = {
@@ -33,19 +33,33 @@ type ExpenseAdjustmentResult = "saved" | "conflict" | "forbidden" | "not_found" 
   | "already_cancelled" | "has_refunds" | "refund_limit";
 
 export async function recordExpense(userId: string, expense: ExpenseCommand) {
-  return asUser(userId, async (tx) => {
-    const { rows } = await tx.execute<{ result: ExpenseResult }>(sql`
-      select public.record_household_expense(
-        ${expense.householdId}, ${expense.requestKey}::uuid, ${expense.title},
-        ${expense.category}::public.budget_category, ${expense.amountMinor}::bigint,
-        ${expense.expenseDate}::date, ${expense.source ?? "private"}, ${expense.payerId ?? null},
-        ${expense.goalId ?? null}::uuid
-      ) as result
-    `);
-    const result = rows[0]?.result;
-    if (!result) throw new Error("Missing expense command result");
-    return result;
-  });
+  return asUser(userId, (tx) => recordExpenseInTx(tx, expense));
+}
+
+/**
+ * `record_household_expense` inside the caller's transaction (which set the user), e.g. together with settling
+ * shopping list items. All its rules apply unchanged: membership, pool and goal balances, payer, idempotency.
+ */
+export async function recordExpenseInTx(tx: AppTransaction, expense: ExpenseCommand): Promise<ExpenseResult> {
+  const { rows } = await tx.execute<{ result: ExpenseResult }>(sql`
+    select public.record_household_expense(
+      ${expense.householdId}, ${expense.requestKey}::uuid, ${expense.title},
+      ${expense.category}::public.budget_category, ${expense.amountMinor}::bigint,
+      ${expense.expenseDate}::date, ${expense.source ?? "private"}, ${expense.payerId ?? null},
+      ${expense.goalId ?? null}::uuid
+    ) as result
+  `);
+  const result = rows[0]?.result;
+  if (!result) throw new Error("Missing expense command result");
+  return result;
+}
+
+/** The expense the current user's purchase with this idempotency key created, or `null` before it exists. */
+export async function purchaseExpenseId(tx: AppTransaction, householdId: string, requestKey: string): Promise<string | null> {
+  const { rows } = await tx.execute<{ id: string | null }>(sql`
+    select public.household_purchase_expense_id(${householdId}, ${requestKey}::uuid) as id
+  `);
+  return rows[0]?.id ?? null;
 }
 
 /** Who paid each private purchase, by user id; pool and goal purchases have no entry. */

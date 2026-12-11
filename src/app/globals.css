@@ -1273,13 +1273,26 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .shopping-clear-confirm { display: grid; gap: .65rem; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); }
 .shopping-clear-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
-.shopping-suggestion { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .85rem; }
-.shopping-suggestion-actions { grid-column: 1 / -1; }
-.shopping-suggestion h2 { font-size: 1.05rem; margin-bottom: .2rem; scroll-margin-top: 5rem; }
-.shopping-suggestion h2:focus { outline: none; }
-.shopping-suggestion p { color: var(--muted); max-width: 60ch; }
-.shopping-suggestion-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; }
-.shopping-suggestion-actions > .expense-entry[open] { flex: none; }
+/* Above the list while bought items have no expense: "3 kupione bez wydatku · Zapisz wydatek" */
+.shopping-settle { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; padding-block: .75rem; }
+.shopping-settle-text { flex: 1; min-width: 10rem; font-weight: 650; }
+.shopping-settle > .expense-entry[open] { flex: none; }
+.shopping-row-expense {
+  justify-self: start; margin-top: .15rem; padding: .05rem .5rem; border-radius: 999px; background: var(--soft); color: var(--ink);
+  font-size: .75rem; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere;
+}
+.shopping-clear-notice { margin: 0; }
+.shopping-clear-notice:focus { outline: none; }
+/* The items an expense from the list settles, after the expense fields of the same sheet */
+.expense-extra { border: 0; min-width: 0; margin: 0; padding: 0; }
+.expense-extra > legend { padding: 0; margin-bottom: .35rem; font-weight: 650; }
+.settle-items { margin: 0; padding: 0; list-style: none; }
+.settle-items > li { border-top: 1px solid var(--line); }
+.field-stack .settle-item { display: flex; align-items: center; gap: .65rem; min-height: 44px; font-weight: 600; cursor: pointer; }
+.field-stack .settle-item input { width: 1.3rem; height: 1.3rem; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
+.settle-item-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.settle-item-amount { font-weight: 750; white-space: nowrap; }
+.expense-blocked { margin: 0; }
 .shopping-empty { max-width: none; }
 
 /* "Dodaj do listy zakupów" on a recipe: the drawer / bottom sheet with ingredients to pick */

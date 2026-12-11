@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { FormMessage } from "@/app/forms";
+import { formatAmount } from "@/modules/budget/plan";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { deleteShoppingItemAction, updateShoppingItemAction } from "@/modules/kitchen/shopping-actions";
 import { aisleIds, aisleLabels, ingredientUnits, unitLabels, type AisleId, type IngredientUnit } from "@/modules/kitchen/vocabulary";
@@ -21,7 +22,14 @@ export type ShoppingRowData = {
   transferred: boolean;
   /** Where the item would go in the pantry, guessed from its name. */
   pantryLocation: PantryLocation;
+  /** Settled with an expense ("Zapisz wydatek"); not offered for another one. */
+  settled: boolean;
+  /** The expense it was settled with, as the row shows it ("Biedronka · 45,20 zł"). */
+  expense: { title: string; amountMinor: bigint } | null;
 };
+
+/** "Biedronka · 45,20 zł". */
+export const settlementLabel = ({ title, amountMinor }: { title: string; amountMinor: bigint }) => `${title} · ${formatAmount(amountMinor)}`;
 
 function CheckIcon() {
   return (
@@ -45,17 +53,19 @@ export function ShoppingRow({ item, open, onOpenChange, onToggle }: {
   const amount = formatQuantity(item.quantity, item.unit);
   const panelId = `shopping-item-${item.id}`;
   const inPantry = item.checked && item.transferred;
+  const expense = item.checked && item.expense ? settlementLabel(item.expense) : null;
 
   return (
     <li className="shopping-row" data-checked={item.checked || undefined} data-open={open || undefined}>
       <form action={() => onToggle(item)} className="shopping-row-toggle-form">
         <button className="shopping-row-toggle" aria-pressed={item.checked}
-          aria-label={`${item.name}${amount ? `, ${amount}` : ""}${inPantry ? ", w zapasach" : ""}`}
+          aria-label={`${item.name}${amount ? `, ${amount}` : ""}${inPantry ? ", w zapasach" : ""}${expense ? `, wydatek: ${expense}` : ""}`}
           aria-describedby={item.recipeTitle ? `${panelId}-recipe` : undefined}>
           <span className="shopping-check" aria-hidden="true"><CheckIcon /></span>
           <span className="shopping-row-text">
             <span className="shopping-row-name">{item.name}</span>
             {inPantry && <span className="shopping-row-pantry">w zapasach</span>}
+            {expense && <span className="shopping-row-expense">{expense}</span>}
             {item.recipeTitle && <span id={`${panelId}-recipe`} className="shopping-row-recipe">z przepisu: {item.recipeTitle}</span>}
           </span>
           {amount && <span className="shopping-row-amount">{amount}</span>}
