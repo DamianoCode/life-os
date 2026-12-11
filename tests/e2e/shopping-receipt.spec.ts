@@ -6,8 +6,10 @@ import { syntheticPng } from "./synthetic-image";
 // their lines to the numbered list in the prompt by name. All receipts are made up:
 // 3000×2100 → "Sklep Testowy", 23,45 zł: mleko, chleb, jajka from the list and a chocolate bar that is not on it,
 // 3000×2400 → "Piekarnia Testowa", 7,50 zł: rolls ("bułki" on the list),
-// 3000×2700 → an answer cut at the output limit; the total-only read gives "Market Długi", 456,78 zł.
+// 3000×2700 → an answer cut at the output limit; the total-only read gives "Market Długi", 456,78 zł,
+// 3000×2850 → "Mleczarnia Testowa", 19,87 zł: 2 szt. of milk, 0,535 kg of cheese and 1,235 kg of bananas not on the list.
 const groceryReceipt = syntheticPng(3000, 2100);
+const dairyReceipt = syntheticPng(3000, 2850);
 const bakeryReceipt = syntheticPng(3000, 2400);
 const longReceipt = syntheticPng(3000, 2700);
 
@@ -49,6 +51,17 @@ async function tick(page: Page, items: string[]) {
     await page.getByRole("button", { name: item, exact: true }).click();
     await expect(page.getByRole("button", { name: item, exact: true })).toBeHidden();
   }
+}
+
+/**
+ * Clicks and waits for the server action's answer, not only the optimistic change: an action still queued is dropped
+ * when the page closes or reloads.
+ */
+async function clickAndSave(page: Page, name: string) {
+  const saved = page.waitForResponse((response) => response.request().method() === "POST" && "next-action" in response.request().headers());
+  await page.getByRole("button", { name, exact: true }).click();
+  await saved;
+  await expect(page.getByRole("button", { name, exact: true })).toBeHidden();
 }
 
 /** "Mam paragon" next to the list: picks the photo, which opens the sheet and reads it with its lines. */
@@ -158,10 +171,7 @@ test("pozycja odhaczona przez kogoś w trakcie: zapis nic nie zapisuje, arkusz p
   // Someone else (here: another tab) ticks the bread and the eggs off in the shop while the sheet is open.
   const other = await page.context().newPage();
   await other.goto(listUrl(householdId));
-  for (const name of ["chleb", "jajka"]) {
-    await other.getByRole("button", { name, exact: true }).click();
-    await expect(other.getByRole("button", { name, exact: true })).toBeHidden();
-  }
+  for (const name of ["chleb", "jajka"]) await clickAndSave(other, name);
   await other.close();
 
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
@@ -340,4 +350,83 @@ test("w arkuszu „Ze zdjęcia” czyta tylko sumę, a „Dopasuj z paragonu” 
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 2 pozycje.");
   expect(reads).toEqual(["/budzet/paragon", "/zakupy/paragon"]);
+});
+
+/** Adds "mleko" (as given) and "ser 1 kg", ticks the cheese off on the server and saves the dairy receipt. */
+async function saveDairyReceipt(page: Page, milk: string) {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
+  for (const line of [milk, "ser 1 kg"]) {
+    await quickAdd.fill(line);
+    await quickAdd.press("Enter");
+    await expect(quickAdd).toHaveValue("");
+  }
+  await clickAndSave(page, "ser, 1 kg");
+
+  const form = await haveReceipt(page, dairyReceipt);
+  await expect(group(page, "Z listy, do odhaczenia").getByRole("checkbox", { name: /^mleko/ })).toBeChecked();
+  const cheese = group(page, "Już odhaczone, na paragonie").getByRole("checkbox", { name: /^ser/ });
+  await expect(cheese).toBeChecked();
+  // What the save keeps is shown next to the receipt's line, to the gram.
+  await expect(cheese).toHaveAccessibleName(/na paragonie: SER GOUDA WAG\. · 8,99\s*zł · z paragonu 0,535 kg/);
+  const bananas = group(page, "Spoza listy").getByRole("checkbox", { name: /Dopisz: Banany/ });
+  await expect(bananas).toHaveAccessibleName(/1,235 kg$/);
+  await bananas.check();
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 3 pozycje.");
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+  await page.reload();
+  await page.getByRole("heading", { name: "Kupione (3)" }).click();
+  return householdId;
+}
+
+function transferSheet(page: Page) {
+  const sheet = page.getByRole("form", { name: "Przenieś do zapasów" });
+  const transferRow = (name: string) => sheet.locator(".transfer-row").filter({ has: page.getByRole("checkbox", { name: `Przenieś: ${name}`, exact: true }) });
+  return { sheet, transferRow };
+}
+
+test("ilość z paragonu trafia jako podpowiedź do „Przenieś do zapasów”", async ({ page }) => {
+  // Milk without an amount still to buy; cheese for 1 kg already ticked in the shop.
+  const householdId = await saveDairyReceipt(page, "mleko");
+
+  await test.step("Lista pokazuje dalej ilość z listy, dopisane spoza listy co do grama", async () => {
+    await expect(row(page, "ser")).toContainText("1 kg");
+    await expect(row(page, "Banany")).toContainText("1,235 kg");
+  });
+
+  await test.step("Przenieś do zapasów podpowiada ilość z paragonu, z dopiskiem", async () => {
+    await page.getByText("Przenieś do zapasów", { exact: true }).click();
+    const { sheet, transferRow } = transferSheet(page);
+    await expect(sheet.getByLabel("Ilość: mleko")).toHaveValue("2");
+    await expect(sheet.getByLabel("Jednostka: mleko")).toHaveValue("szt");
+    await expect(transferRow("mleko")).toContainText("z paragonu 2 szt.");
+    // Other amount than the list: both shown, the receipt's suggested, to the gram.
+    await expect(sheet.getByLabel("Ilość: ser")).toHaveValue("0,535");
+    await expect(sheet.getByLabel("Jednostka: ser")).toHaveValue("kg");
+    await expect(transferRow("ser")).toContainText("na liście 1 kg · z paragonu 0,535 kg");
+    // Added from the receipt: its amount, said once.
+    await expect(sheet.getByLabel("Ilość: Banany")).toHaveValue("1,235");
+    await expect(transferRow("Banany")).toContainText("z paragonu 1,235 kg");
+    await expect(transferRow("Banany")).not.toContainText("na liście");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await sheet.getByRole("button", { name: "Przenieś 3 pozycje" }).click();
+    await expect(page.getByText("Przeniesiono 3 pozycje do zapasów.")).toBeVisible();
+    await page.goto(`/zapasy?dom=${encodeURIComponent(householdId)}`);
+    const product = (name: string) => page.locator(".pantry-product").filter({ has: page.getByText(name, { exact: true }) });
+    await expect(product("mleko")).toContainText("2 szt.");
+    await expect(product("ser")).toContainText("0,535 kg");
+    await expect(product("Banany")).toContainText("1,235 kg");
+  });
+});
+
+test("mleko 1 l na liście, 2 szt. z paragonu: podpowiedź z paragonu i obie ilości w dopisku", async ({ page }) => {
+  await saveDairyReceipt(page, "mleko 1 l");
+  await page.getByText("Przenieś do zapasów", { exact: true }).click();
+  const { sheet, transferRow } = transferSheet(page);
+  await expect(sheet.getByLabel("Ilość: mleko")).toHaveValue("2");
+  await expect(sheet.getByLabel("Jednostka: mleko")).toHaveValue("szt");
+  await expect(transferRow("mleko")).toContainText("na liście 1 l · z paragonu 2 szt.");
 });

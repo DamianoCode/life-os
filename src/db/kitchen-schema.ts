@@ -89,6 +89,13 @@ export const shoppingListItems = pgTable("shopping_list_items", {
    * The foreign key stays inside the household and sets only this column to null (migration 0023).
    */
   expenseId: uuid("expense_id"),
+  /**
+   * What the receipt says was bought ("Z paragonu": 2 szt where the list said nothing), suggested by "Przenieś do
+   * zapasów" before the list's own quantity. Read by the model, so only kept within the list's limits; only on checked
+   * items, un-ticking clears it (migration 0024). The list's `quantity` stays as written.
+   */
+  boughtQuantity: numeric("bought_quantity", { precision: 10, scale: 3, mode: "number" }),
+  boughtUnit: text("bought_unit", { enum: ingredientUnits }),
   addedByUserId: text("added_by_user_id").notNull().references(() => user.id),
   recipeId: uuid("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -101,6 +108,10 @@ export const shoppingListItems = pgTable("shopping_list_items", {
   check("shopping_item_aisle", sql`${table.aisle} IN (${aisles})`),
   check("shopping_item_checked_consistent", sql`${table.checked} = (${table.checkedAt} IS NOT NULL)`),
   check("shopping_item_expense_checked", sql`${table.expenseId} IS NULL OR ${table.checked}`),
+  check("shopping_item_bought_quantity_positive", sql`${table.boughtQuantity} > 0 AND ${table.boughtQuantity} <> 'NaN'::numeric`),
+  check("shopping_item_bought_unit", sql`${table.boughtUnit} IN (${units})`),
+  check("shopping_item_bought_unit_quantity", sql`${table.boughtUnit} IS NULL OR ${table.boughtQuantity} IS NOT NULL`),
+  check("shopping_item_bought_checked", sql`${table.boughtQuantity} IS NULL OR ${table.checked}`),
   foreignKey({
     name: "shopping_list_items_expense_fk",
     columns: [table.householdId, table.expenseId],

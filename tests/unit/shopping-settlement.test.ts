@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expenseResultState, invalidExpenseState, parseExpenseForm } from "../../src/modules/budget/expense-input";
 import {
-  addedFieldNames, clearUnsettledNote, itemsAccusative, parseReceiptSelection, parseSettlementItems, parseShownBought,
+  addedFieldNames, boughtFieldNames, clearUnsettledNote, itemsAccusative, parseReceiptQuantities, parseReceiptSelection, parseSettlementItems, parseShownBought,
   settlementChoiceValue, settlementConflict, toBuyChoiceValue,
   settlementConflictMessage, settlementMaxItems, settlementTooManyMessage, shownBoughtValue, skippedOnOffer, unsettledItems, unsettledLabel,
 } from "../../src/modules/kitchen/settlement";
@@ -149,6 +149,66 @@ describe("the expense part of the form", () => {
     expect(state).toMatchObject({ notice: "Zapisano wydatek i rozliczono 2 pozycje.", month: "2026-12" });
     expect(state.requestKey).not.toBe(milk);
     expect(expenseResultState("insufficient_pool_balance", milk, "2026-12").state).toMatchObject({ requestKey: milk, error: expect.any(String) });
+  });
+});
+
+describe("the receipt's quantities of matched items", () => {
+  function quantityForm(fields: Record<string, { name?: string; quantity?: string; unit?: string }>) {
+    const data = expenseForm({});
+    for (const [id, { name = "mleko", quantity, unit }] of Object.entries(fields)) {
+      const names = boughtFieldNames(id);
+      if (quantity !== undefined || unit !== undefined) data.set(names.name, name);
+      if (quantity !== undefined) data.set(names.quantity, quantity);
+      if (unit !== undefined) data.set(names.unit, unit);
+    }
+    return data;
+  }
+
+  it("reads the amount and unit of the chosen items only, once each", () => {
+    const form = quantityForm({ [milk]: { quantity: "2", unit: "szt" }, [bread]: { quantity: "0,535", unit: "kg" }, [eggs]: { quantity: "10", unit: "szt" } });
+    expect(parseReceiptQuantities(form, [milk, bread, milk])).toEqual({
+      success: true,
+      bought: [{ id: milk, name: "mleko", quantity: 2, unit: "szt" }, { id: bread, name: "mleko", quantity: 0.535, unit: "kg" }],
+    });
+  });
+
+  it("keeps an amount without a unit and skips an item without fields", () => {
+    expect(parseReceiptQuantities(quantityForm({ [milk]: { quantity: "3" }, [bread]: { quantity: "", unit: "" } }), [milk, bread, eggs]))
+      .toEqual({ success: true, bought: [{ id: milk, name: "mleko", quantity: 3, unit: null }] });
+  });
+
+  it("refuses what the list would refuse, or a unit no receipt gives", () => {
+    const refused = (fields: { name?: string; quantity?: string; unit?: string }) => parseReceiptQuantities(quantityForm({ [milk]: fields }), [milk]).success;
+    expect(refused({ quantity: "0", unit: "szt" })).toBe(false);
+    expect(refused({ quantity: "-2", unit: "szt" })).toBe(false);
+    expect(refused({ quantity: "0,5355", unit: "kg" })).toBe(false);
+    expect(refused({ quantity: "10000000", unit: "g" })).toBe(false);
+    expect(refused({ quantity: "dwa", unit: "szt" })).toBe(false);
+    expect(refused({ quantity: "1", unit: "lyzka" })).toBe(false);
+    expect(refused({ quantity: "1", unit: "beczka" })).toBe(false);
+    expect(refused({ unit: "szt" })).toBe(false);
+    expect(refused({ quantity: "9999999,999", unit: "g" })).toBe(true);
+    // The name the sheet showed goes with the amount, within the list's limits.
+    expect(refused({ name: "", quantity: "2", unit: "szt" })).toBe(false);
+    expect(refused({ name: "x".repeat(121), quantity: "2", unit: "szt" })).toBe(false);
+    const withoutName = expenseForm({});
+    withoutName.set(boughtFieldNames(milk).quantity, "2");
+    expect(parseReceiptQuantities(withoutName, [milk]).success).toBe(false);
+  });
+
+  it("refuses the receipt's amount for an item renamed to another product since the sheet showed it", () => {
+    const row = (name: string) => ({ id: milk, name, checked: true, checkedAt: new Date(at), settled: false });
+    const chosen = [{ id: milk, checkedAt: at }];
+    // Same tick time, so without the amount the rename alone is no conflict (#51: a bought item may be renamed).
+    expect(settlementConflict(chosen, [row("jogurt")])).toBeNull();
+    expect(settlementConflict(chosen, [row("jogurt")], [], [], [{ id: milk, name: "mleko" }]))
+      .toEqual({ removed: 0, unchecked: [], rebought: [], settled: [], ticked: [], changed: ["jogurt"] });
+    // The same product written otherwise, or the sheet already showing the new name (manual confirmation): goes on.
+    expect(settlementConflict(chosen, [row("Mleko ")], [], [], [{ id: milk, name: "mleko" }])).toBeNull();
+    expect(settlementConflict(chosen, [row("jogurt")], [], [], [{ id: milk, name: "jogurt" }])).toBeNull();
+    // Already counted as another change: named once.
+    expect(settlementConflict([{ id: milk, checkedAt: later }], [row("jogurt")], [], [], [{ id: milk, name: "mleko" }]))
+      .toMatchObject({ rebought: ["jogurt"], changed: [] });
   });
 });
 

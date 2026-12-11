@@ -125,6 +125,7 @@ export function parsePantryTransferForm(form: FormData) {
       unit: blankToNull(form.get(`unit_${shoppingItemId}`)),
       expiresOn: blankToNull(form.get(`exp_${shoppingItemId}`)),
       location: blankToNull(form.get(`loc_${shoppingItemId}`)) ?? undefined,
+      version: blankToNull(form.get(`ver_${shoppingItemId}`)) ?? undefined,
     }];
   });
   return transferFormSchema.safeParse({

@@ -8,7 +8,7 @@ import { expenseResultState, invalidExpenseState, parseExpenseForm, type Expense
 import { revalidateBudget } from "../budget/revalidate";
 import { KitchenAccessError } from "./access";
 import {
-  itemsAccusative, parseReceiptSelection, parseSettlementItems, settlementConflictMessage, settlementMaxItems, settlementTooManyMessage,
+  itemsAccusative, parseReceiptQuantities, parseReceiptSelection, parseSettlementItems, settlementConflictMessage, settlementMaxItems, settlementTooManyMessage,
 } from "./settlement";
 import { settleShoppingExpense } from "./shopping-settlement";
 
@@ -35,12 +35,18 @@ export async function settleShoppingExpenseAction(previous: ExpenseState, form: 
       : "Otwórz ponownie listę zakupów i zaznacz pozycje.";
     return { error, requestKey: previous.requestKey };
   }
+  const quantities = parseReceiptQuantities(form, [...items.data.map(({ id }) => id), ...receipt.toBuy.map(({ id }) => id)]);
+  if (!quantities.success) {
+    return { error: "Ilość z paragonu jest nieprawidłowa. Odczytaj paragon jeszcze raz.", requestKey: previous.requestKey };
+  }
   const total = items.data.length + receipt.toBuy.length + receipt.added.length;
   if (total === 0) return { error: "Zaznacz co najmniej jedną pozycję.", requestKey: previous.requestKey };
   if (total > settlementMaxItems) return { error: settlementTooManyMessage, requestKey: previous.requestKey };
 
   try {
-    const outcome = await settleShoppingExpense(session.user.id, input.expense, items.data, receipt);
+    const outcome = await settleShoppingExpense(session.user.id, input.expense, items.data, {
+      toBuy: receipt.toBuy, added: receipt.added, bought: quantities.bought,
+    });
     revalidatePath("/zakupy");
     revalidatePath("/");
     switch (outcome.status) {

@@ -374,6 +374,117 @@ describe("settling bought shopping items with an expense", () => {
       expect(await expenseCount(list, "Zła nazwa U")).toBe(0);
     });
 
+    it("remembers what the receipt says was bought next to the list's amount; un-ticking clears it", async () => {
+      const list = await sharedList();
+      await addShoppingItems(owner.id, list, [{ name: "Mleko Q", quantity: 1, unit: "l" }, { name: "Chleb Q", quantity: null, unit: null }]);
+      const wanted = new Map((await listShoppingItems(owner.id, list)).map((entry) => [entry.name, { id: entry.id, updatedAt: entry.updatedAt.toISOString() }]));
+      const ticked = await bought(owner.id, list, ["Ser Q"]);
+      const command = expense(owner.id, { householdId: list, title: "Sklep Q" });
+      const receipt = {
+        toBuy: [wanted.get("Mleko Q")!, wanted.get("Chleb Q")!],
+        added: [{ name: "Baton Q", quantity: 2, unit: "szt" as const }, { name: "Gałka Q", quantity: 1, unit: "szczypta" as const }],
+        bought: [
+          { id: wanted.get("Mleko Q")!.id, name: "Mleko Q", quantity: 2, unit: "szt" as const },
+          { id: ticked.get("Ser Q")!.id, name: "Ser Q", quantity: 0.535, unit: "kg" as const },
+        ],
+      };
+      await expect(settleShoppingExpense(owner.id, command, [ticked.get("Ser Q")!], receipt))
+        .resolves.toEqual({ status: "saved", settledCount: 5, replayed: false });
+
+      const items = await listShoppingItems(member.id, list);
+      const find = (name: string) => items.find((entry) => entry.name === name)!;
+      // The list's own amount stays as written: "na liście 1 l · z paragonu 2 szt.".
+      expect(find("Mleko Q")).toMatchObject({ checked: true, quantity: 1, unit: "l", boughtQuantity: 2, boughtUnit: "szt" });
+      expect(find("Ser Q")).toMatchObject({ quantity: null, boughtQuantity: 0.535, boughtUnit: "kg" });
+      // Matched without an amount on the receipt: nothing remembered.
+      expect(find("Chleb Q")).toMatchObject({ checked: true, boughtQuantity: null, boughtUnit: null });
+      // A line added from the receipt: its amount is also what was bought. A unit no receipt gives is not.
+      expect(find("Baton Q")).toMatchObject({ quantity: 2, unit: "szt", boughtQuantity: 2, boughtUnit: "szt" });
+      expect(find("Gałka Q")).toMatchObject({ quantity: 1, unit: "szczypta", boughtQuantity: null, boughtUnit: null });
+
+      // A retry with other amounts changes nothing.
+      await expect(settleShoppingExpense(owner.id, command, [ticked.get("Ser Q")!], {
+        ...receipt, bought: [{ id: wanted.get("Mleko Q")!.id, name: "Mleko Q", quantity: 5, unit: "l" as const }],
+      })).resolves.toMatchObject({ status: "saved", replayed: true });
+      expect((await byName(list, "Mleko Q"))[0]).toMatchObject({ boughtQuantity: 2, boughtUnit: "szt" });
+
+      // Un-ticking: to buy again, so the amount of that purchase goes with its expense; ticked again it has none.
+      await setShoppingItemChecked(member.id, find("Mleko Q").id, false);
+      expect((await byName(list, "Mleko Q"))[0]).toMatchObject({ checked: false, expenseId: null, boughtQuantity: null, boughtUnit: null });
+      await setShoppingItemChecked(member.id, find("Mleko Q").id, true);
+      expect((await byName(list, "Mleko Q"))[0]).toMatchObject({ checked: true, quantity: 1, boughtQuantity: null });
+    });
+
+    it("renamed to another product before the save: the receipt's amount is refused and nothing is saved", async () => {
+      const list = await sharedList();
+      const ticked = await bought(owner.id, list, ["Mleko X", "Chleb X"]);
+      const milk = ticked.get("Mleko X")!;
+      // Someone renames the bought milk after the read: its tick time stays the same.
+      await updateShoppingItem(member.id, milk.id, { name: "Jogurt X", quantity: null, unit: null, aisle: "nabial" });
+      const command = expense(owner.id, { householdId: list, title: "Sklep X" });
+      const bought_ = [{ id: milk.id, name: "Mleko X", quantity: 2, unit: "szt" as const }];
+      await expect(settleShoppingExpense(owner.id, command, [milk, ticked.get("Chleb X")!], { toBuy: [], added: [], bought: bought_ }))
+        .resolves.toEqual({ status: "items_changed", removed: 0, unchecked: [], rebought: [], settled: [], ticked: [], changed: ["Jogurt X"] });
+      expect(await expenseCount(list, "Sklep X")).toBe(0);
+      expect((await byName(list, "Jogurt X"))[0]).toMatchObject({ expenseId: null, boughtQuantity: null });
+
+      // Confirmed by hand in the sheet, which now shows the new name: the save goes through.
+      await expect(settleShoppingExpense(owner.id, command, [milk], { toBuy: [], added: [], bought: [{ ...bought_[0], name: "Jogurt X" }] }))
+        .resolves.toMatchObject({ status: "saved", settledCount: 1 });
+      expect((await byName(list, "Jogurt X"))[0]).toMatchObject({ boughtQuantity: 2, boughtUnit: "szt" });
+    });
+
+    it("renamed to another product after the save: the receipt's amount goes; a new aisle, amount or spelling keeps it", async () => {
+      const list = await sharedList();
+      const ticked = await bought(owner.id, list, ["Mleko Y", "Ser Y"]);
+      const command = expense(owner.id, { householdId: list, title: "Sklep Y" });
+      await settleShoppingExpense(owner.id, command, [...ticked.values()], { toBuy: [], added: [], bought: [
+        { id: ticked.get("Mleko Y")!.id, name: "Mleko Y", quantity: 2, unit: "szt" },
+        { id: ticked.get("Ser Y")!.id, name: "Ser Y", quantity: 0.535, unit: "kg" },
+      ] });
+      const cheese = ticked.get("Ser Y")!.id;
+      await updateShoppingItem(member.id, cheese, { name: "ser  y", quantity: 1, unit: "kg", aisle: "inne" });
+      expect((await byName(list, "ser  y"))[0]).toMatchObject({ quantity: 1, aisle: "inne", boughtQuantity: 0.535, boughtUnit: "kg" });
+      await updateShoppingItem(member.id, ticked.get("Mleko Y")!.id, { name: "Jogurt Y", quantity: null, unit: null, aisle: "nabial" });
+      expect((await byName(list, "Jogurt Y"))[0]).toMatchObject({ checked: true, boughtQuantity: null, boughtUnit: null });
+    });
+
+    it("refuses a receipt amount out of the list's limits, a unit no receipt gives or one for an item not chosen", async () => {
+      const list = await sharedList();
+      const wanted = await toBuy(list, ["Mleko V", "Chleb V"]);
+      const milk = wanted.get("Mleko V")!;
+      const command = expense(owner.id, { householdId: list, title: "Zła ilość V" });
+      const save = (bought: { id: string; quantity: number; unit: string | null; name?: string }[]) =>
+        settleShoppingExpense(owner.id, command, [], { toBuy: [milk], added: [], bought: bought.map((entry) => ({ name: "Mleko V", ...entry })) } as never);
+      for (const bought of [
+        [{ id: milk.id, quantity: 0, unit: "szt" }],
+        [{ id: milk.id, quantity: -2, unit: "szt" }],
+        [{ id: milk.id, quantity: 0.5355, unit: "kg" }],
+        [{ id: milk.id, quantity: 10_000_000, unit: "g" }],
+        [{ id: milk.id, quantity: Number.NaN, unit: "szt" }],
+        [{ id: milk.id, quantity: 1, unit: "lyzka" }],
+        [{ id: milk.id, quantity: 1, unit: "beczka" }],
+        [{ id: wanted.get("Chleb V")!.id, quantity: 1, unit: "szt" }],
+        [{ id: milk.id, quantity: 1, unit: "szt" }, { id: milk.id, quantity: 2, unit: "szt" }],
+        [{ id: milk.id, quantity: 1, unit: "szt", name: "" }],
+      ]) await expect(save(bought)).rejects.toThrow();
+      expect(await expenseCount(list, "Zła ilość V")).toBe(0);
+      expect((await byName(list, "Mleko V"))[0]).toMatchObject({ checked: false, boughtQuantity: null });
+    });
+
+    it("the database keeps a bought amount only on a bought item, within limits and never a unit alone", async () => {
+      const list = await sharedList();
+      const wanted = await toBuy(list, ["Mleko W"]);
+      const id = wanted.get("Mleko W")!.id;
+      const update = (set: string, params: unknown[] = []) => asApp(owner.id, `update shopping_list_items set ${set} where id = $1`, [id, ...params]);
+      await expect(update("bought_quantity = 2")).rejects.toThrow(/shopping_item_bought_checked/);
+      await expect(update("checked = true, checked_at = now(), bought_unit = 'szt'")).rejects.toThrow(/shopping_item_bought_unit_quantity/);
+      await expect(update("checked = true, checked_at = now(), bought_quantity = 'NaN'")).rejects.toThrow(/shopping_item_bought_quantity_positive/);
+      await expect(update("checked = true, checked_at = now(), bought_quantity = 1, bought_unit = 'beczka'")).rejects.toThrow(/shopping_item_bought_unit/);
+      // The application role may write both columns of a bought item.
+      await expect(update("checked = true, checked_at = now(), bought_quantity = $2, bought_unit = 'kg'", ["0.535"])).resolves.toMatchObject({ rowCount: 1 });
+    });
+
     it("an item to buy someone ticks off, edits or deletes while the save waits: the save sees it and saves nothing", async () => {
       const list = await sharedList();
       const wanted = await toBuy(list, ["Mleko V", "Chleb V", "Ser V"]);

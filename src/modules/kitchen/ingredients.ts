@@ -245,15 +245,18 @@ export const unitAbbreviations: Record<IngredientUnit, string> = {
 const fractionUnits = new Set<IngredientUnit | null>([null, "szt", "lyzka", "lyzeczka", "szklanka", "opak", "szczypta"]);
 const fractionGlyphs: [number, string][] = [[1 / 4, "¼"], [1 / 3, "⅓"], [1 / 2, "½"], [2 / 3, "⅔"], [3 / 4, "¾"]];
 const decimalFormat = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2, useGrouping: false });
+/** Metric units to the gram or millilitre, as stored (`numeric(10,3)`): a weighed 0,535 kg is not 0,54, 0,001 kg not 0. */
+const metricFormat = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 3, useGrouping: false });
 
 /**
- * A quantity for display: "1,5 kg", "200 g", "1½ łyż.", "3". Without a quantity only the unit is shown
- * ("szczypta"), or nothing.
+ * A quantity for display: "1,5 kg", "0,535 kg", "200 g", "1½ łyż.", "3". Metric units (g, kg, ml, l) show up to three
+ * decimals, the rest up to two with fractions ("⅓ szkl."). Without a quantity only the unit is shown ("szczypta"),
+ * or nothing.
  */
 export function formatQuantity(quantity: number | null, unit: IngredientUnit | null): string {
   const unitText = unit ? unitAbbreviations[unit] : "";
   if (quantity === null) return unitText;
-  let number = decimalFormat.format(quantity);
+  let number = (fractionUnits.has(unit) ? decimalFormat : metricFormat).format(quantity);
   if (fractionUnits.has(unit)) {
     const whole = Math.floor(quantity);
     const glyph = fractionGlyphs.find(([value]) => Math.abs(quantity - whole - value) < 0.005);

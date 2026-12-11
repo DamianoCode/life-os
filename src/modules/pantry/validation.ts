@@ -25,6 +25,11 @@ export const pantryAddItemsSchema = z.array(pantryAddInputSchema);
 
 const shoppingTransferItemSchema = pantryAddInputSchema.omit({ name: true }).extend({
   shoppingItemId: z.uuid().transform((id) => id.toLowerCase()),
+  /**
+   * `updated_at` of the shopping row as the sheet showed it (ISO): the suggestion came from that version. Left out only
+   * by callers that show no suggestion; the sheet always sends it.
+   */
+  version: z.iso.datetime().optional(),
 });
 
 export const transferShoppingToPantrySchema = z.strictObject({

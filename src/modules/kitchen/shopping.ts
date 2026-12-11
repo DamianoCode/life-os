@@ -4,7 +4,7 @@ import { readExpenseLabels, type ExpenseLabel } from "../budget/expenses";
 import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
 import { guessAisle } from "./aisles";
-import { mergeIntoList } from "./merge";
+import { itemNameKey, mergeIntoList } from "./merge";
 import {
   recipeServingsSchema, recipeShoppingItemsSchema, shoppingItemInputSchema, updateShoppingItemSchema,
   type RecipeShoppingItemInput, type ShoppingItemInput, type ShoppingItemUpdate,
@@ -157,8 +157,8 @@ export function setShoppingItemChecked(userId: string, itemId: string, checked: 
       checked,
       checkedAt: checked ? sql`coalesce(${shoppingListItems.checkedAt}, now())` : null,
       // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry and settled once
-      // more. The expense itself stays in the budget.
-      ...(checked ? {} : { transferredAt: null, expenseId: null }),
+      // more. The expense itself stays in the budget, and what its receipt said was bought belongs to that purchase.
+      ...(checked ? {} : { transferredAt: null, expenseId: null, boughtQuantity: null, boughtUnit: null }),
       updatedAt: sql`now()`,
     }).where(eq(shoppingListItems.id, itemId)).returning({ id: shoppingListItems.id });
     if (!updated) throw new KitchenAccessError();
@@ -168,7 +168,14 @@ export function setShoppingItemChecked(userId: string, itemId: string, checked: 
 export function updateShoppingItem(userId: string, itemId: string, input: ShoppingItemUpdate): Promise<void> {
   return asKitchenUser(userId, async (tx) => {
     const values = updateShoppingItemSchema.parse(input);
-    const [updated] = await tx.update(shoppingListItems).set({ ...values, updatedAt: sql`now()` })
+    const [current] = await tx.select({ name: shoppingListItems.name }).from(shoppingListItems)
+      .where(eq(shoppingListItems.id, itemId)).for("update");
+    if (!current) throw new KitchenAccessError();
+    // Renamed to another product ("mleko" → "jogurt"): what the receipt said was bought belonged to the old one. A new
+    // aisle, a planned amount or "Mleko" for "mleko" keep it.
+    const otherProduct = itemNameKey(values.name) !== itemNameKey(current.name);
+    const [updated] = await tx.update(shoppingListItems)
+      .set({ ...values, ...(otherProduct ? { boughtQuantity: null, boughtUnit: null } : {}), updatedAt: sql`now()` })
       .where(eq(shoppingListItems.id, itemId)).returning({ id: shoppingListItems.id });
     if (!updated) throw new KitchenAccessError();
   });

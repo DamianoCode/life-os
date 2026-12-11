@@ -96,8 +96,11 @@ Jeden zapis robi wszystko naraz albo nic: odhacza wybrane pozycje do kupienia, d
 - Zbyt długi paragon (ponad 150 pozycji), za długa odpowiedź modelu, odczyt pozycji ponad ok. minutę albo lista ponad 200 pozycji: arkusz mówi o tym i wypełnia tylko kwotę, datę i sklep. Taki drugi odczyt liczy się do limitów osobno. Pozycje zaznaczasz wtedy sam: na start nic nie jest zaznaczone, bo kupione mogą być z kilku sklepów. Wybór zostaje po zamknięciu arkusza.
 - Paragon bez rozpoznanych pozycji: arkusz zostaje zwykłym „Zapisz wydatek” z uwagą „Na paragonie nie rozpoznano pozycji” i bez zaznaczeń.
 - Ceny pozycji widać tylko w arkuszu. Lista ich nie zapamiętuje.
+- Ilość z paragonu zapisuje się przy pozycji dopasowanej do linii paragonu, z której odczytano ilość, np. 2 szt. przy „mleko” bez ilości. Arkusz pokazuje ją przy linii: „na paragonie: SER GOUDA WAG. · 8,99 zł · z paragonu 0,535 kg”, a gdy paragon nie podał jednostki, „z paragonu 2 (bez jednostki)”. Lista dalej pokazuje własną ilość, a z paragonu korzysta „Przenieś do zapasów” (opis niżej).
+- Pozycja zaznaczona ręcznie (np. w „Inne pozycje z listy” po poprawce złego dopasowania) nie dostaje ilości z paragonu. Podpowiedź w „Przenieś do zapasów” bierze wtedy ilość z listy.
+- Gdy ktoś po odczycie zmienił nazwę pozycji na inny produkt („mleko” na „jogurt”), zapis nic nie zapisuje i mówi „zmienione na liście: „jogurt””. Po ponownym zaznaczeniu pozycji z nową nazwą zapis przejdzie. Późniejsza zmiana nazwy na inny produkt zapomina ilość z paragonu. Zmiana działu, ilości na liście albo samej pisowni („Mleko” zamiast „mleko”) jej nie zmienia.
 
-Prywatność i koszt: do dostawcy AI trafia zdjęcie paragonu i nazwy pozycji z listy (do kupienia i kupione bez wydatku, z ilościami), bez imion i innych danych. Ani zdjęcie, ani pozycje paragonu nie są przechowywane. Odczyt w Zakupach jest wolniejszy i droższy niż w Budżecie, bo model zwraca każdą pozycję. Liczy się do tych samych limitów odczytów co Budżet. Dlatego „Ze zdjęcia” w arkuszu czyta tylko sumę, a pozycje tylko „Mam paragon” i „Dopasuj z paragonu”.
+Prywatność i koszt: do dostawcy AI trafia zdjęcie paragonu i nazwy pozycji z listy (do kupienia i kupione bez wydatku, z ilościami), bez imion i innych danych. Zdjęcie nie jest przechowywane. Z paragonu lista zapamiętuje tylko to, co zapisujesz: kupioną ilość i jednostkę dopasowanych pozycji oraz nazwę, ilość i jednostkę pozycji dopisanych spoza listy (nazwę po polsku, którą możesz poprawić). Surowa etykieta z paragonu (np. „MLEKO UHT3,2% 1L”) i ceny pozycji nie są zapisywane. Odczyt w Zakupach jest wolniejszy i droższy niż w Budżecie, bo model zwraca każdą pozycję. Liczy się do tych samych limitów odczytów co Budżet. Dlatego „Ze zdjęcia” w arkuszu czyta tylko sumę, a pozycje tylko „Mam paragon” i „Dopasuj z paragonu”.
 
 ### Wyczyść kupione
 
@@ -113,8 +116,22 @@ Lista nie zna cen. Skrót listy z szybkim dopisywaniem jest domyślnie widoczny 
 
 1. W sekcji „Kupione” wybierz „Przenieś do zapasów”.
 2. Arkusz pokazuje odhaczone pozycje, których jeszcze nie ma w zapasach. Wszystkie są zaznaczone.
-3. Odznacz zbędne, popraw kupioną ilość i jednostkę (pozycja bez ilości startuje od 1), dopisz termin ważności, zmień miejsce (aplikacja zgaduje je z nazwy).
+3. Odznacz zbędne, popraw kupioną ilość i jednostkę, dopisz termin ważności, zmień miejsce (aplikacja zgaduje je z nazwy).
 4. Zatwierdź. Lista pokaże „Przeniesiono N pozycji do zapasów.” z linkiem „Zobacz zapasy”.
+
+Skąd arkusz bierze ilość:
+
+1. Z paragonu, gdy pozycja zapisała się z arkusza „Z paragonu” z ilością. Przy nazwie widać np. „z paragonu 2 szt.”. Dotyczy też pozycji dopisanych spoza listy. Wyjątek: paragon bez jednostki przy liście z jednostką (niżej).
+2. Z listy, z dopiskiem np. „na liście 1 l”.
+3. 1, gdy pozycja nie ma ilości.
+
+Gdy paragon mówi co innego niż lista, arkusz podpowiada ilość i jednostkę z paragonu i pokazuje obie, np. „na liście 1 l · z paragonu 2 szt.”. Jednostki nie są przeliczane: popraw ilość ręcznie, jeśli w zapasach chcesz litry. Odhaczenie pozycji z powrotem zapomina ilość z paragonu, tak jak wydatek.
+
+Paragon bez jednostki („2”) przy liście z jednostką („mleko 1 l”) nic nie mówi o jednostce. Arkusz podpowiada wtedy ilość i jednostkę z listy, żeby w zapasach nie powstało drugie „mleko” bez jednostki, i pokazuje obie: „na liście 1 l · z paragonu 2 (bez jednostki)”. Gdy lista też nie ma jednostki, podpowiada „2” z dopiskiem „z paragonu 2”. Aplikacja nie zgaduje „szt.”.
+
+Ilości w gramach, kilogramach, mililitrach i litrach widać wszędzie (lista, arkusze, Zapasy) z dokładnością do trzech miejsc po przecinku, bez końcowych zer: „0,535 kg”, „1,5 kg”. Sztuki, łyżki i szklanki zostają z ułamkami („½ szkl.”).
+
+Gdy ktoś w międzyczasie zmienił pozycję (np. zapisał paragon z inną ilością), przeniesienie nic nie zmienia i mówi „Ktoś zmienił w międzyczasie: „mleko”. Nic nie przeniesiono. Sprawdź podpowiedzi i przenieś jeszcze raz.”. Arkusz pokazuje wtedy aktualne podpowiedzi przy zmienionych pozycjach, a wpisane wartości przy pozostałych zostają.
 
 Przeniesione pozycje mają znacznik „w zapasach” i nie są proponowane ponownie. Nic nie trafia do zapasów samo. Ponowione wysłanie tego samego formularza nie zwiększa stanu drugi raz. Działa bez JavaScriptu.
 
