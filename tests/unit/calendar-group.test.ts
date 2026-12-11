@@ -8,7 +8,7 @@ const day = "2026-12-08";
 const base = (id: string, title = id, date = day) => ({ id, date, title, href: `/x/${id}`, private: false });
 
 const event = (id: string, time: string | null, extra: { title?: string; endTime?: string | null; date?: string } = {}): CalendarItem => ({
-  ...base(id, extra.title ?? id, extra.date), kind: "event", time, endTime: extra.endTime ?? null, location: null,
+  ...base(id, extra.title ?? id, extra.date), kind: "event", time, endTime: extra.endTime ?? null, location: null, occurrence: null,
 });
 const task = (id: string, done = false, date = day): CalendarItem => ({
   ...base(id, id, date), kind: "task", time: null, done, shared: false, assigneeName: null,

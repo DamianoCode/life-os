@@ -1,14 +1,27 @@
 import type { ZodError } from "zod";
-import { calendarEventIdSchema, createCalendarEventSchema, updateCalendarEventSchema } from "./event-validation";
+import {
+  calendarEventIdSchema, createCalendarEventSchema, deleteCalendarEventSchema, updateCalendarEventSchema,
+} from "./event-validation";
 
-const fields = ["title", "day", "startTime", "endTime", "location", "note"] as const;
-type EventField = (typeof fields)[number];
+const fields = [
+  "title", "day", "startTime", "endTime", "location", "note",
+  "repeat", "repeatInterval", "repeatWeekdays", "repeatMonthly", "repeatUntil", "repeatCount",
+] as const;
+export type EventField = (typeof fields)[number];
 
 export type CalendarEventFormState = {
   error?: string;
   notice?: string;
   fieldErrors?: Partial<Record<EventField, string>>;
   eventId?: string;
+  /** "Wszystkie wydarzenia" would drop this many changed occurrences: the form asks to confirm and save again. */
+  confirmDrop?: number;
+};
+
+/** Where an issue inside the repeat rule shows in the form. */
+const repeatFields: Record<string, EventField> = {
+  frequency: "repeat", interval: "repeatInterval", weekdays: "repeatWeekdays", monthlyMode: "repeatMonthly",
+  until: "repeatUntil", count: "repeatCount",
 };
 
 function isEventField(value: unknown): value is EventField {
@@ -19,6 +32,31 @@ function blankToNull(value: FormDataEntryValue | null) {
   return typeof value === "string" && value.trim() === "" ? null : value;
 }
 
+/** A number field: blank is absent, text that is not a whole number fails validation as NaN. */
+function numberField(value: FormDataEntryValue | null) {
+  const raw = blankToNull(value);
+  if (raw === null || typeof raw !== "string") return raw ?? undefined;
+  return /^\s*\d+\s*$/.test(raw) ? Number(raw) : Number.NaN;
+}
+
+/**
+ * The repeat rule from the form. Every repeat field is always in the form (CSS shows the ones for the chosen
+ * frequency, also without JavaScript), so only those of the chosen frequency and ending are read.
+ */
+function repeatInput(form: FormData) {
+  const frequency = blankToNull(form.get("repeat"));
+  if (frequency === null) return null;
+  const end = form.get("repeatEnd");
+  return {
+    frequency,
+    interval: numberField(form.get("repeatInterval")),
+    weekdays: frequency === "weekly" ? form.getAll("repeatWeekdays").map((value) => numberField(value)) : undefined,
+    monthlyMode: frequency === "monthly" ? blankToNull(form.get("repeatMonthly")) : undefined,
+    until: end === "until" ? blankToNull(form.get("repeatUntil")) ?? "" : undefined,
+    count: end === "count" ? numberField(form.get("repeatCount")) ?? Number.NaN : undefined,
+  };
+}
+
 function eventFields(form: FormData) {
   return {
     day: form.get("day"),
@@ -27,6 +65,7 @@ function eventFields(form: FormData) {
     title: form.get("title"),
     location: blankToNull(form.get("location")),
     note: blankToNull(form.get("note")),
+    repeat: repeatInput(form),
   };
 }
 
@@ -43,6 +82,9 @@ export function parseUpdateCalendarEventForm(form: FormData) {
     ...eventFields(form),
     id: form.get("id"),
     visibility: form.get("visibility"),
+    occurrence: blankToNull(form.get("occurrence")),
+    scope: blankToNull(form.get("scope")),
+    confirmDrop: form.get("confirmDrop") === "1",
   });
 }
 
@@ -50,17 +92,41 @@ export function parseCalendarEventId(form: FormData) {
   return calendarEventIdSchema.safeParse(form.get("id"));
 }
 
+export function parseDeleteCalendarEventForm(form: FormData) {
+  return deleteCalendarEventSchema.safeParse({
+    id: form.get("id"),
+    occurrence: blankToNull(form.get("occurrence")),
+    scope: blankToNull(form.get("scope")),
+  });
+}
+
+/** The form field an issue path points at, if any. */
+export function eventFieldOf(path: readonly PropertyKey[]): EventField | undefined {
+  const [first, second] = path;
+  if (first === "repeat") return typeof second === "string" ? repeatFields[second] ?? "repeat" : "repeat";
+  return isEventField(first) ? first : undefined;
+}
+
 export function calendarEventFormErrors(error: ZodError): CalendarEventFormState {
   const fieldErrors: NonNullable<CalendarEventFormState["fieldErrors"]> = {};
   let message: string | undefined;
   for (const issue of error.issues) {
-    const field = issue.path[0];
-    if (isEventField(field)) fieldErrors[field] ??= issue.message;
-    else if (field === "householdId") message ??= "Nieprawidłowe gospodarstwo.";
+    const field = eventFieldOf(issue.path);
+    if (field) fieldErrors[field] ??= issue.message;
+    else if (issue.path[0] === "householdId") message ??= "Nieprawidłowe gospodarstwo.";
     else message ??= issue.message;
   }
   return {
     error: message ?? "Sprawdź dane wydarzenia.",
     fieldErrors,
   };
+}
+
+/** The confirmation before "Wszystkie wydarzenia" drops changed occurrences that no longer fit the new rule. */
+export function dropNotice(count: number): string {
+  const units = count % 10;
+  const tens = count % 100;
+  const noun = count === 1 ? "zmienione wydarzenie"
+    : units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? "zmienione wydarzenia" : "zmienionych wydarzeń";
+  return `Ta zmiana usunie ${count} ${noun} z tej serii, bo nie pasują do nowego powtarzania. Zaznacz potwierdzenie i zapisz jeszcze raz.`;
 }

@@ -8,7 +8,7 @@ describe("calendar event validation", () => {
   it("trims text, normalizes absent values and defaults visibility from the household", () => {
     expect(createCalendarEventSchema.parse({ ...event, location: "  ", note: "  Zabierz dokumenty  " })).toEqual({
       day: event.day, title: "Wizyta", location: null, note: "Zabierz dokumenty",
-      startTime: null, endTime: null, householdId: undefined, visibility: "private",
+      startTime: null, endTime: null, householdId: undefined, visibility: "private", repeat: null,
     });
     expect(createCalendarEventSchema.parse({ ...event, householdId: "home" }).visibility).toBe("shared");
     expect(createCalendarEventSchema.parse({ ...event, householdId: "home", visibility: "private" }).visibility)

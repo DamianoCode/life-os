@@ -5,10 +5,12 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "../../lib/auth";
 import {
-  calendarEventFormErrors, parseCalendarEventId, parseCreateCalendarEventForm, parseUpdateCalendarEventForm,
+  calendarEventFormErrors, dropNotice, parseCreateCalendarEventForm, parseDeleteCalendarEventForm, parseUpdateCalendarEventForm,
   type CalendarEventFormState,
 } from "./event-form";
-import { CalendarEventAccessError, createCalendarEvent, deleteCalendarEvent, updateCalendarEvent } from "./events";
+import {
+  CalendarEventAccessError, CalendarEventInputError, createCalendarEvent, deleteCalendarEvent, updateCalendarEvent,
+} from "./events";
 
 export type { CalendarEventFormState } from "./event-form";
 
@@ -24,11 +26,18 @@ async function applyCalendarEventChange(
 ): Promise<CalendarEventFormState> {
   try {
     const state = await operation();
-    revalidatePath("/kalendarz");
-    revalidatePath("/");
+    if (state.confirmDrop === undefined) {
+      revalidatePath("/kalendarz");
+      revalidatePath("/");
+    }
     return state;
   } catch (error) {
     if (error instanceof CalendarEventAccessError) return { error: accessError ?? error.message };
+    if (error instanceof CalendarEventInputError) {
+      return error.field
+        ? { error: "Sprawdź dane wydarzenia.", fieldErrors: { [error.field]: error.message } }
+        : { error: error.message };
+    }
     throw error;
   }
 }
@@ -53,8 +62,12 @@ export async function updateCalendarEventAction(
   const input = parseUpdateCalendarEventForm(form);
   if (!input.success) return calendarEventFormErrors(input.error);
   return applyCalendarEventChange(async () => {
-    await updateCalendarEvent(userId, input.data);
-    return { eventId: input.data.id, notice: "Zapisano wydarzenie." };
+    const result = await updateCalendarEvent(userId, input.data);
+    if (result.status === "confirm") return { error: dropNotice(result.drop), confirmDrop: result.drop };
+    return {
+      eventId: input.data.id,
+      notice: result.dropped > 0 ? `Zapisano wydarzenie. Usunięto zmienione wydarzenia, które nie pasowały: ${result.dropped}.` : "Zapisano wydarzenie.",
+    };
   });
 }
 
@@ -62,10 +75,10 @@ export async function deleteCalendarEventAction(
   _: CalendarEventFormState, form: FormData,
 ): Promise<CalendarEventFormState> {
   const userId = await currentUserId();
-  const id = parseCalendarEventId(form);
-  if (!id.success) return calendarEventFormErrors(id.error);
+  const input = parseDeleteCalendarEventForm(form);
+  if (!input.success) return calendarEventFormErrors(input.error);
   return applyCalendarEventChange(async () => {
-    await deleteCalendarEvent(userId, id.data);
+    await deleteCalendarEvent(userId, input.data);
     return { notice: "Usunięto wydarzenie." };
   });
 }
