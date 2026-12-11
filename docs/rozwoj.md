@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-Uruchomienie aplikacji opisuje [Szybki start w README](../README.md#szybki-start).
+Uruchomienie aplikacji opisuje [Szybki start w README](../README.md#szybki-start), a wdrożenie na własnym serwerze [wdrozenie.md](wdrozenie.md).
 
 ## Sprawdzenie zmian przed pull requestem
 
@@ -141,6 +141,7 @@ Testy: `tests/unit/calendar-feed.test.ts` porównuje rozwinięcie kanału przez 
 - Proxy nie może cache'ować odpowiedzi między osobami (`Cache-Control: private, no-cache` to mówi; wyłącz ewentualny cache dla tej ścieżki).
 - **Limit na klienta:** ustaw `TRUST_PROXY` na nagłówek, w którym Twoje proxy podaje adres klienta, np. `x-real-ip` albo `x-forwarded-for`. Proxy musi nadpisywać ten nagłówek, a nie przepuszczać go od klienta. Przy kilku warstwach (np. CDN, potem nginx) ostatni wpis `x-forwarded-for` to adres CDN, więc wszyscy klienci dzieliliby jeden limit. Wtedy wskaż nagłówek z jedną wartością, który pierwsza warstwa ustawia z prawdziwego adresu klienta (np. `cf-connecting-ip` albo `x-real-ip` ustawiany na brzegu). Inaczej ustaw limit na proxy, np. `limit_req` dla `/kalendarz/ics/`. Bez żadnego z nich jeden klient może wyczerpać bezpiecznik instancji (6000 na minutę) i wstrzymać kanały wszystkich.
 - Limity są w pamięci jednego procesu. Przy kilku instancjach każda liczy osobno, więc wtedy limit na proxy jest właściwym miejscem.
+- Konfiguracja dla Dokploy (Traefik, `TRUST_PROXY=x-real-ip`, access log bez ścieżek): [wdrozenie.md](wdrozenie.md#limit-kanału-ics-i-trust_proxy).
 
 ## Wydatek za zakupy z listy
 
@@ -314,7 +315,7 @@ Kolejność po `checkReceiptUpload`:
 
 **Najgorszy przypadek kosztu.** Każde płatne wywołanie zajmuje miejsce w limitach, także odczyt samej sumy. Na dobę i instancję to najwyżej `RECEIPT_DAILY_LIMIT` wywołań (domyślnie 200), a na osobę 50. Najdroższe wywołanie to ucięta odpowiedź z liniami: ok. 3,4 tys. tokenów wejścia (lista 200 pozycji) i 8000 wyjścia. Odczyt sumy po nim to ok. 1,9 tys. wejścia i najwyżej 2048 (Chat Completions) albo 4096 (Anthropic) wyjścia, ale zużywa kolejne miejsce. Górna granica na dobę: limit × (8000 wyjścia + 3,4 tys. wejścia), czyli przy 200 ok. 1,6 mln tokenów wyjścia i 0,7 mln wejścia na instancję (na osobę ok. 0,4 mln wyjścia). Para „ucięte + suma” daje limit / 2 × (8000 + 4096 wyjścia), czyli mniej.
 
-**Najgorszy czas.** Jedno żądanie w Zakupach trwa najwyżej ok. 90 s (oba wywołania) plus wysłanie zdjęcia i odczyt listy z bazy, w praktyce kilka sekund. W Budżecie 30 s. Proxy przed aplikacją musi czekać na odpowiedź co najmniej ok. 100 s. Darmowy Cloudflare (100 s) jest na granicy, ale import książek i tak wymaga ok. 190 s (opis w [Import książek kucharskich](#import-książek-kucharskich)).
+**Najgorszy czas.** Jedno żądanie w Zakupach trwa najwyżej ok. 90 s (oba wywołania) plus wysłanie zdjęcia i odczyt listy z bazy, w praktyce kilka sekund. W Budżecie 30 s. Proxy przed aplikacją musi czekać na odpowiedź co najmniej ok. 100 s. Darmowy Cloudflare (125 s według dokumentacji Cloudflare z grudnia 2026) wystarcza, ale import książek i tak wymaga ok. 190 s (opis w [Import książek kucharskich](#import-książek-kucharskich)).
 
 **Prywatność.** Do dostawcy AI idzie zdjęcie paragonu i nazwy pozycji listy z ilościami. Zdjęcie nie jest przechowywane. Z linii paragonu zostaje tylko ilość i jednostka przy zapisanych pozycjach (`bought_quantity`, `bought_unit`, opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy)).
 
@@ -440,7 +441,7 @@ Sonda builda produkcyjnego (opis w PR #47): kod PDF.js trafia do osobnych porcji
 
 Odpowiedź ma `Cache-Control: no-store`. Route Handler przekazuje dostawcy `request.signal`. W Node Next przerywa ten sygnał, gdy klient zamknie połączenie (`signalFromNodeResponse`; sprawdzone w kodzie Next, bez testu). To zamyka połączenie z dostawcą, ale nie gwarantuje, że dostawca przerwie pracę i nie naliczy tokenów.
 
-**Wdrożenie.** Odczyt porcji może trwać do 180 s. Proxy przed aplikacją musi mieć czas odczytu odpowiedzi co najmniej ok. 190 s (np. darmowy Cloudflare ucina po 100 s). Inaczej porcja kończy się błędem proxy, choć dostawca ją policzył.
+**Wdrożenie.** Odczyt porcji może trwać do 180 s. Proxy przed aplikacją musi mieć czas odczytu odpowiedzi co najmniej ok. 190 s (np. darmowy Cloudflare ucina po 125 s). Inaczej porcja kończy się błędem proxy, choć dostawca ją policzył. Ustawienia dla Dokploy i Traefika: [wdrozenie.md](wdrozenie.md#traefik-limity-czasu).
 
 ### Parametry AI
 
@@ -496,3 +497,5 @@ Gdy coś się nie uda:
 - Artefakty `playwright-test-results-1` i `-2` mają trace nieudanych testów (7 dni). Otwórz je poleceniem `pnpm exec playwright show-trace <plik>.zip`.
 
 Gałąź `main` jest chroniona: scalenie wymaga zaliczonego checka, także dla administratorów.
+
+Osobny workflow **„Obraz Docker”** (`.github/workflows/obraz.yml`) buduje obraz produkcyjny w każdym pull requeście, a po wypchnięciu na `main` i dla tagów `v*` publikuje go w GHCR (`packages: write`, tylko `GITHUB_TOKEN`). Nie jest wymaganym checkiem. Opis obrazu i wdrożenia: [wdrozenie.md](wdrozenie.md).
