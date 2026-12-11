@@ -1,0 +1,21 @@
+# Tylko to, czego potrzebuje build obrazu. Bez sekretów, zależności z hosta i artefaktów.
+.env*
+!.env.example
+.git
+.github
+.next
+node_modules
+dist
+tests
+test-results
+playwright-report
+coverage
+*.tsbuildinfo
+next-env.d.ts
+deploy
+docs
+.impeccable
+*.md
+compose.yaml
+Dockerfile
+.dockerignore

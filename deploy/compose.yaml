@@ -1,0 +1,130 @@
+# Produkcyjny stos Life OS dla Dokploy (typ „Docker Compose”). Opis krok po kroku: docs/wdrozenie.md.
+# Wartości przychodzą ze zmiennych panelu (deploy/.env.example). Lokalny compose.yaml w katalogu głównym jest osobny.
+
+x-image: &image
+  image: ${LIFE_OS_IMAGE:?Ustaw LIFE_OS_IMAGE, np. ghcr.io/<konto>/life-os:latest}
+  # Każde wdrożenie sprawdza rejestr, więc `latest` wskazuje najnowszy obraz z main.
+  pull_policy: always
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: life_os
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ustaw POSTGRES_PASSWORD}
+      # Hasła ról Life OS. Czyta je tylko skrypt inicjalizacji poniżej.
+      LIFE_MIGRATION_PASSWORD: ${LIFE_MIGRATION_PASSWORD:?Ustaw LIFE_MIGRATION_PASSWORD}
+      LIFE_AUTH_PASSWORD: ${LIFE_AUTH_PASSWORD:?Ustaw LIFE_AUTH_PASSWORD}
+      LIFE_APP_PASSWORD: ${LIFE_APP_PASSWORD:?Ustaw LIFE_APP_PASSWORD}
+    # Ustawienia dla VPS z 8 GB RAM, na którym działają też panel, Traefik i aplikacja.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=50
+    shm_size: 256mb
+    volumes:
+      - life-os-pg:/var/lib/postgresql
+    configs:
+      - source: life-os-roles
+        target: /docker-entrypoint-initdb.d/10-life-os.sh
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d life_os"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    # Bez `ports`: baza jest dostępna tylko w sieci tego stosu, pod nazwą life-os-db.
+    networks:
+      default:
+        aliases: [life-os-db]
+
+  # Jednorazowo przy każdym wdrożeniu, przed startem aplikacji. Błąd migracji zatrzymuje wdrożenie.
+  migrate:
+    <<: *image
+    command: ["node", "migrate.cjs"]
+    restart: "no"
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://life_migration:${LIFE_MIGRATION_PASSWORD}@life-os-db:5432/life_os
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [default]
+
+  app:
+    <<: *image
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      BETTER_AUTH_URL: https://${APP_DOMAIN:?Ustaw APP_DOMAIN, np. life.example.com}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Ustaw BETTER_AUTH_SECRET}
+      AUTH_DATABASE_URL: postgresql://life_auth:${LIFE_AUTH_PASSWORD}@life-os-db:5432/life_os
+      APP_DATABASE_URL: postgresql://life_app:${LIFE_APP_PASSWORD}@life-os-db:5432/life_os
+      SMTP_URL: ${SMTP_URL:?Ustaw SMTP_URL}
+      MAIL_FROM: ${MAIL_FROM:?Ustaw MAIL_FROM}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      RECEIPT_DAILY_LIMIT: ${RECEIPT_DAILY_LIMIT:-}
+      COOKBOOK_DAILY_LIMIT: ${COOKBOOK_DAILY_LIMIT:-}
+      # Traefik nadpisuje X-Real-Ip adresem, z którego przyszło połączenie (docs/wdrozenie.md, „Limit kanału ICS”).
+      TRUST_PROXY: ${TRUST_PROXY:-x-real-ip}
+      # Dłużej niż Traefik trzyma bezczynne połączenie do aplikacji (90 s), żeby nie wysłał żądania na zamknięte.
+      KEEP_ALIVE_TIMEOUT: "95000"
+    networks: [default, dokploy-network]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.life-os.rule=Host(`${APP_DOMAIN}`)
+      - traefik.http.routers.life-os.entrypoints=websecure
+      - traefik.http.routers.life-os.tls.certresolver=letsencrypt
+      - traefik.http.routers.life-os.service=life-os
+      - traefik.http.routers.life-os-http.rule=Host(`${APP_DOMAIN}`)
+      - traefik.http.routers.life-os-http.entrypoints=web
+      - traefik.http.routers.life-os-http.middlewares=redirect-to-https@file
+      - traefik.http.routers.life-os-http.service=life-os
+      - traefik.http.services.life-os.loadbalancer.server.port=3000
+
+configs:
+  # Role bez haseł w repozytorium. Postgres uruchamia ten skrypt raz, przy pierwszym starcie z pustym wolumenem.
+  # Ręcznie (np. po zmianie hasła): w terminalu usługi db `sh /docker-entrypoint-initdb.d/10-life-os.sh`.
+  # `$$` to pojedynczy `$` po interpolacji Compose.
+  life-os-roles:
+    content: |
+      # Bez `set -eu`: entrypoint Postgresa wczytuje ten plik do własnej powłoki (ma już `set -e`).
+      : "$${LIFE_MIGRATION_PASSWORD:?}" "$${LIFE_AUTH_PASSWORD:?}" "$${LIFE_APP_PASSWORD:?}"
+      psql -v ON_ERROR_STOP=1 --username "$${POSTGRES_USER:-postgres}" --dbname "$${POSTGRES_DB:-life_os}" \
+        -v migration_password="$$LIFE_MIGRATION_PASSWORD" \
+        -v auth_password="$$LIFE_AUTH_PASSWORD" \
+        -v app_password="$$LIFE_APP_PASSWORD" <<'SQL'
+      SELECT format('CREATE ROLE %I LOGIN', name) FROM unnest(ARRAY['life_migration', 'life_auth', 'life_app']) AS name
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name) \gexec
+      ALTER ROLE life_migration LOGIN PASSWORD :'migration_password';
+      ALTER ROLE life_auth LOGIN PASSWORD :'auth_password';
+      ALTER ROLE life_app LOGIN PASSWORD :'app_password';
+      SELECT format('ALTER DATABASE %I OWNER TO life_migration', current_database()) \gexec
+      SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database()) \gexec
+      SELECT format('GRANT CONNECT ON DATABASE %I TO life_auth, life_app', current_database()) \gexec
+      REVOKE ALL ON SCHEMA public FROM PUBLIC;
+      GRANT USAGE ON SCHEMA public TO life_auth, life_app;
+      SQL
+
+volumes:
+  life-os-pg:
+
+networks:
+  dokploy-network:
+    external: true
