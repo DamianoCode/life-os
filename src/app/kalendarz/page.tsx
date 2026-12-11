@@ -5,9 +5,10 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { agendaRange, daysBetween, monthGrid, parseCalendarView, parseMonthParam, weekRangeOf, type CalendarView } from "@/modules/calendar/grid";
-import { groupByDay, parseKindsParam } from "@/modules/calendar/group";
+import { calendarItemKey, groupByDay, parseKindsParam } from "@/modules/calendar/group";
 import { getCalendarEvent } from "@/modules/calendar/events";
 import { getCalendarSnapshot } from "@/modules/calendar/snapshot";
+import { maxOccurrencesPerRange } from "@/modules/calendar/recurrence";
 import { calendarKinds, type CalendarItem, type CalendarKind } from "@/modules/calendar/types";
 import { entriesLabel, kindLabels, monthLabel, rangeLabel, dayLabel } from "../_calendar/calendar-text";
 import {
@@ -15,8 +16,9 @@ import {
   type CalendarLocation,
 } from "../_calendar/calendar-url";
 import {
-  AgendaList, Arrow, Entries, KindFilters, KindIcon, MonthGrid, WeekColumns, type EntryHref,
+  AgendaList, Arrow, Entries, KindFilters, KindIcon, MonthGrid, RepeatIcon, WeekColumns, type EntryHref,
 } from "../_calendar/calendar-views";
+import { repeatSummary } from "../_calendar/repeat-text";
 import { DaySheet } from "../_calendar/day-sheet";
 import { DropEventParam } from "../_calendar/drop-event-param";
 import { DeleteEvent, EventForm } from "../_calendar/event-form";
@@ -34,7 +36,7 @@ const first = (value: string | string[] | undefined) => Array.isArray(value) ? v
 const viewLabels: Record<CalendarView, string> = { miesiac: "Miesiąc", tydzien: "Tydzień", agenda: "Agenda" };
 
 export default async function CalendarPage({ searchParams }: {
-  searchParams: Promise<Record<"dom" | "widok" | "miesiac" | "dzien" | "rodzaje" | "panel" | "wydarzenie", string | string[] | undefined>>;
+  searchParams: Promise<Record<"dom" | "widok" | "miesiac" | "dzien" | "rodzaje" | "panel" | "wydarzenie" | "wystapienie", string | string[] | undefined>>;
 }) {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
@@ -75,17 +77,19 @@ export default async function CalendarPage({ searchParams }: {
   const snapshots = await Promise.all(ranges.map(({ from, to }) => getCalendarSnapshot(session.user.id, household?.id, from, to, kinds)));
   const seen = new Set<string>();
   const items: CalendarItem[] = snapshots.flatMap((snapshot) => snapshot.items).filter((item) => {
-    const key = `${item.kind}:${item.id}:${item.date}`;
+    const key = `${calendarItemKey(item)}:${item.date}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
   const householdAccessible = snapshots.every((snapshot) => snapshot.householdAccessible);
+  const truncated = snapshots.some((snapshot) => snapshot.truncated);
   const allDays = [...new Set([...shown.flatMap((layout) => daysBetween(rangeOf(layout))), ...(panel ? [panel] : [])])];
   const byDay = groupByDay(items, allDays);
   const dayHref = (day: string) => href({ panel: day });
   // Events open in their day's panel at this same address, so the view and filters stay as they are.
-  const entryHref: EntryHref = (item) => item.kind === "event" ? href({ panel: item.date, event: item.id }) : item.href;
+  const entryHref: EntryHref = (item) => item.kind === "event"
+    ? href({ panel: item.date, event: item.id, occurrence: item.occurrence ?? undefined }) : item.href;
   const calendarBase = href({ panel: undefined });
   const addEventHref = href({ panel: panel ?? today, event: newEventParam });
   const sharedHousehold = household && householdAccessible ? household : undefined;
@@ -151,6 +155,11 @@ export default async function CalendarPage({ searchParams }: {
           </Link>
         </header>
         {note}
+        {truncated && (
+          <p className="cal-note" role="note">
+            Pokazano pierwsze {maxOccurrencesPerRange} wpisów wydarzeń z tego okresu. Wybierz krótszy okres, żeby zobaczyć resztę.
+          </p>
+        )}
         {layout === "miesiac" && (
           <MonthGrid label={label} days={grid.days} byDay={byDay} today={today} dayHref={dayHref} />
         )}
@@ -169,10 +178,12 @@ export default async function CalendarPage({ searchParams }: {
     </Link>
   );
 
-  // The panel shows the day's list, the add form (`?wydarzenie=nowe`) or one event's edit form (`?wydarzenie=<id>`).
+  // The panel shows the day's list, the add form (`?wydarzenie=nowe`) or one event's edit form (`?wydarzenie=<id>`,
+  // for a repeating event with `&wystapienie=<rule date>` of the occurrence opened).
   const eventParam = panel ? first(query.wydarzenie) : undefined;
+  const occurrenceParam = parseDayParam(query.wystapienie) ?? undefined;
   const editedEvent = eventParam && eventParam !== newEventParam && eventIdPattern.test(eventParam)
-    ? await getCalendarEvent(session.user.id, eventParam) : null;
+    ? await getCalendarEvent(session.user.id, eventParam, occurrenceParam) : null;
   let sheet: { title: string; subtitle: string; body: ReactNode } = { title: "", subtitle: "", body: null };
   if (panel && eventParam === newEventParam) {
     sheet = {
@@ -190,23 +201,36 @@ export default async function CalendarPage({ searchParams }: {
   } else if (panel && eventParam && editedEvent) {
     // Only the author may switch between Wspólne and Prywatne, and only for an event kept in a household.
     const owner = editedEvent.ownerUserId === session.user.id;
+    // A repeating event shows the occurrence opened (it may have been changed on its own).
+    const shown = editedEvent.occurrence ?? editedEvent;
     sheet = {
-      title: editedEvent.title,
+      title: shown.title,
       subtitle: [
-        dayLabel(editedEvent.day), eventTimeLabel(editedEvent.startTime, editedEvent.endTime),
+        dayLabel(shown.day), eventTimeLabel(shown.startTime, shown.endTime),
         editedEvent.visibility === "private" ? "Prywatne" : "Wspólne",
       ].join(" · "),
       body: (
         <>
           {backToDay}
-          <EventForm key={`edit:${editedEvent.id}`} mode="edit" day={editedEvent.day} event={{
-            id: editedEvent.id, householdId: editedEvent.householdId, visibility: editedEvent.visibility, day: editedEvent.day,
-            startTime: editedEvent.startTime, endTime: editedEvent.endTime, title: editedEvent.title,
-            location: editedEvent.location, note: editedEvent.note,
+          {editedEvent.rule && (
+            <p className="cal-repeat-line">
+              <RepeatIcon size={16} />
+              <span><span className="sr-only">Powtarzanie: </span>{repeatSummary(editedEvent.day, editedEvent.rule)}</span>
+              {editedEvent.occurrence?.changed && <span className="cal-repeat-changed">Zmienione tylko to wydarzenie</span>}
+            </p>
+          )}
+          <EventForm key={`edit:${editedEvent.id}:${editedEvent.occurrence?.occurrence ?? ""}:${editedEvent.revision}`} mode="edit" day={shown.day} event={{
+            id: editedEvent.id, householdId: editedEvent.householdId, visibility: editedEvent.visibility, day: shown.day,
+            startTime: shown.startTime, endTime: shown.endTime, title: shown.title,
+            location: shown.location, note: shown.note, repeat: editedEvent.rule,
+            occurrence: editedEvent.occurrence?.occurrence ?? null, exceptionCount: editedEvent.exceptionCount,
+            seriesStart: editedEvent.day, revision: editedEvent.revision,
           }}
             canChooseVisibility={owner && editedEvent.householdId !== null}
-            defaultVisibility={editedEvent.visibility} calendarBase={calendarBase} />
-          <DeleteEvent id={editedEvent.id} title={editedEvent.title} />
+            defaultVisibility={editedEvent.visibility} calendarBase={calendarBase}
+            reopenHref={href({ panel, event: editedEvent.id, occurrence: editedEvent.occurrence?.occurrence })} />
+          <DeleteEvent key={`delete:${editedEvent.revision}`} id={editedEvent.id} title={shown.title}
+            occurrence={editedEvent.occurrence?.occurrence ?? null} revision={editedEvent.revision} />
         </>
       ),
     };

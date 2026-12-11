@@ -20,6 +20,11 @@ function dayRank(item: CalendarItem): number {
   }
 }
 
+/** A stable key for an item: a repeating event's occurrences share the id, so the occurrence date is added. */
+export function calendarItemKey(item: CalendarItem): string {
+  return item.kind === "event" && item.occurrence ? `event:${item.id}:${item.occurrence}` : `${item.kind}:${item.id}`;
+}
+
 const byTitle = (left: CalendarItem, right: CalendarItem) => left.title.localeCompare(right.title, "pl");
 
 /** Order between two items of the same rank; 0 keeps input order (the sort is stable). */

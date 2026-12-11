@@ -111,7 +111,7 @@ describe("calendar event access", () => {
       id, householdId: null, visibility: "private",
     });
     await expect(listEventCalendarItems(stranger.id, undefined, day, day)).resolves.toEqual([{
-      kind: "event", id, date: day, title: input.title, private: true, time: "08:15", endTime: null, location: null,
+      kind: "event", id, date: day, title: input.title, private: true, time: "08:15", endTime: null, location: null, occurrence: null,
       href: `/kalendarz?panel=${day}&wydarzenie=${id}`,
     }]);
     await expect(updateCalendarEvent(stranger.id, { ...input, id, visibility: "shared" }))

@@ -53,7 +53,6 @@ Do rozważenia zostaje:
 
 Kalendarz z własnymi wydarzeniami, zadaniami, jadłospisem, terminami i wydatkami jest gotowy (opis w [pulpit-i-kalendarz.md](pulpit-i-kalendarz.md#kalendarz)). Zostaje:
 
-- Kanał ICS albo integracja z Google Calendar: prostszy wariant to subskrybowany kanał ICS tylko do odczytu, pełna synchronizacja jest znacznie bardziej złożona.
-- Wydarzenia cykliczne (np. co tydzień, co miesiąc).
+- Kanał ICS albo integracja z Google Calendar: prostszy wariant to subskrybowany kanał ICS tylko do odczytu, pełna synchronizacja jest znacznie bardziej złożona. Wydarzenia cykliczne (gotowe) mają model zgodny z RRULE, EXDATE i RECURRENCE-ID z RFC 5545, więc kanał może je wysłać jako serie.
 - Przypomnienia o wydarzeniach.
 

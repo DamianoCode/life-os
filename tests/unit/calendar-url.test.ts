@@ -24,6 +24,14 @@ describe("calendar addresses", () => {
       .toBe(`/kalendarz?dom=dom-1&rodzaje=${allKindsParam}`);
   });
 
+  it("keeps the occurrence of a repeating event only together with the event", () => {
+    const event = "77777777-7777-4777-8777-777777777777";
+    expect(calendarHref({ ...base, panel: "2026-12-09", event, occurrence: "2026-12-08" }, today))
+      .toBe(`/kalendarz?dom=dom-1&panel=2026-12-09&wydarzenie=${event}&wystapienie=2026-12-08`);
+    expect(calendarHref({ ...base, panel: "2026-12-09", occurrence: "2026-12-08" }, today))
+      .toBe("/kalendarz?dom=dom-1&panel=2026-12-09");
+  });
+
   it("parses only real days in 2000–2100", () => {
     expect(parseDayParam("2026-12-08")).toBe("2026-12-08");
     expect(parseDayParam(["2026-12-08", "2026-12-09"])).toBe("2026-12-08");

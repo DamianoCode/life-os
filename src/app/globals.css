@@ -2115,12 +2115,51 @@ p.cal-private { gap: .35rem; }
 .cal-event-form .task-scope-toggle input { min-height: 0; margin: 0; padding: 0; }
 .cal-visibility { display: grid; justify-items: start; }
 .cal-visibility legend { margin-bottom: .35rem; }
-.cal-event-form :where(input, textarea)[aria-invalid="true"] { border-color: var(--error); }
+.cal-event-form :where(input, textarea, select)[aria-invalid="true"] { border-color: var(--error); }
 .cal-field { min-width: 0; }
 .cal-field-error { display: block; margin-top: .35rem; font-weight: 400; }
 .cal-hint { margin: 0; color: var(--muted); font-size: .85rem; }
 .cal-event-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .cal-event-delete { padding-top: .75rem; border-top: 1px solid var(--line); }
+
+/* Repeating events: the mark on entries, the rule fields (shown by CSS for the chosen frequency, also without JS). */
+.cal-chip-repeat, .cal-entry-repeat { display: inline-flex; flex: none; color: var(--muted); }
+.cal-entry-repeat { margin-left: .3rem; vertical-align: -.1rem; }
+.cal-repeat-line { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin: 0; color: var(--muted); font-size: .9rem; }
+.cal-repeat-line > .icon { flex: none; color: var(--kind, var(--accent)); }
+.cal-repeat-changed { padding: .1rem .5rem; border-radius: 999px; background: var(--soft); color: var(--accent); font-size: .75rem; font-weight: 700; }
+.cal-repeat { display: grid; gap: .75rem; }
+.cal-repeat-details { display: grid; gap: .75rem; padding: .75rem; border-radius: 12px; background: var(--canvas); }
+.cal-event-form:has(.cal-repeat-select option[value=""]:checked) .cal-repeat-details { display: none; }
+.cal-repeat-weekly, .cal-repeat-monthly, .cal-repeat-unit { display: none; }
+.cal-event-form:has(.cal-repeat-select option[value="weekly"]:checked) .cal-repeat-weekly { display: grid; gap: .35rem; }
+.cal-event-form:has(.cal-repeat-select option[value="monthly"]:checked) .cal-repeat-monthly { display: grid; gap: .1rem; }
+.cal-event-form:has(.cal-repeat-select option[value="daily"]:checked) .cal-repeat-unit[data-frequency="daily"],
+.cal-event-form:has(.cal-repeat-select option[value="weekly"]:checked) .cal-repeat-unit[data-frequency="weekly"],
+.cal-event-form:has(.cal-repeat-select option[value="monthly"]:checked) .cal-repeat-unit[data-frequency="monthly"],
+.cal-event-form:has(.cal-repeat-select option[value="yearly"]:checked) .cal-repeat-unit[data-frequency="yearly"] { display: inline; }
+.cal-event-form .cal-repeat-interval { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-weight: 600; }
+.cal-event-form .cal-repeat-interval input, .cal-event-form .cal-repeat-end-row input[type="number"] { width: 5rem; }
+.cal-event-form .cal-repeat-interval input, .cal-event-form .cal-repeat-end-row input { margin-top: 0; }
+.cal-weekdays-pick { display: flex; flex-wrap: wrap; gap: .25rem; }
+.cal-weekday { position: relative; }
+.cal-weekday input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.cal-weekday span {
+  display: grid; place-items: center; min-width: 2.55rem; min-height: 44px; padding: 0 .35rem; border: 1px solid var(--control-line);
+  border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .85rem; font-weight: 650;
+}
+.cal-weekday input:checked + span { border-color: var(--accent); background: var(--accent); color: #fff; }
+.cal-weekday input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cal-repeat-options { display: grid; }
+.cal-repeat-end-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.cal-repeat-end-row input[type="date"] { width: auto; min-width: 0; flex: 1 1 9rem; max-width: 12rem; }
+.cal-repeat-summary { margin: 0; font-weight: 650; }
+.cal-scope { display: grid; gap: .25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.cal-scope .cal-check { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; width: fit-content; cursor: pointer; }
+.cal-scope .cal-check input { width: 1.15rem; min-height: 0; height: 1.15rem; margin: 0; padding: 0; accent-color: var(--accent); }
+.cal-scope .cal-check:has(input:disabled) { color: var(--muted); cursor: not-allowed; }
+.cal-event-form fieldset[aria-invalid="true"] .cal-weekday span { border-color: var(--error); }
+.cal-confirm-drop { color: var(--error); font-weight: 650; }
 
 @media (width < 52rem) {
   .cal-auto-wide { display: none; }

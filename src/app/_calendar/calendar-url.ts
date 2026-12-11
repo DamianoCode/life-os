@@ -22,6 +22,8 @@ export type CalendarLocation = {
   panel?: string;
   /** Inside the open panel: `"nowe"` (the add form) or an event id (that event's edit form). Ignored without `panel`. */
   event?: string;
+  /** With `event` of a repeating event: the rule date of the occurrence opened. Ignored without `event`. */
+  occurrence?: string;
 };
 
 /** `?wydarzenie=` for the add form. */
@@ -67,7 +69,10 @@ export function calendarHref(location: CalendarLocation, today: string): string 
   if (location.kinds) params.set("rodzaje", kindsParam(location.kinds));
   if (location.panel) {
     params.set("panel", location.panel);
-    if (location.event) params.set("wydarzenie", location.event);
+    if (location.event) {
+      params.set("wydarzenie", location.event);
+      if (location.occurrence) params.set("wystapienie", location.occurrence);
+    }
   }
   const search = params.toString();
   return search ? `/kalendarz?${search}` : "/kalendarz";

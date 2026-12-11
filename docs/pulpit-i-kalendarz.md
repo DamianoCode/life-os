@@ -72,7 +72,7 @@ Adres: `/kalendarz`. W menu stoi zaraz po Pulpicie.
 
 1. Wybierz „Dodaj wydarzenie” w nagłówku (na dziś albo na otwarty dzień) albo w panelu dnia.
 2. Wpisz tytuł i dzień.
-3. Opcjonalnie: godzina początku, godzina końca (wymaga początku), miejsce, notatka.
+3. Opcjonalnie: godzina początku, godzina końca (wymaga początku), powtarzanie, miejsce, notatka.
 4. Wybierz „Wspólne” albo „Prywatne” i zapisz.
 
 Wydarzenie bez godzin trwa cały dzień. Godziny to czas lokalny, bez strefy.
@@ -82,7 +82,40 @@ Wydarzenie bez godzin trwa cały dzień. Godziny to czas lokalny, bez strefy.
 - **Wspólne** należy do gospodarstwa. Widzą je i edytują wszyscy aktywni domownicy. W gospodarstwie to opcja domyślna.
 - **Prywatne** widzi i zmienia tylko autor. Bez gospodarstwa to jedyna opcja.
 - Kliknięcie wydarzenia otwiera w panelu formularz edycji z przyciskiem usuwania (z potwierdzeniem).
-- Wydarzenia nie powtarzają się i nie mają przypomnień.
+- Wydarzenia nie mają przypomnień.
+
+### Wydarzenia cykliczne
+
+Pole „Powtarzaj” w formularzu wydarzenia: nie powtarzaj (domyślnie), codziennie, co tydzień, co miesiąc albo co rok. Po wyborze pojawiają się szczegóły (także bez JavaScriptu):
+
+- **Co ile**: co 1–99 dni, tygodni, miesięcy albo lat, np. co 2 tygodnie.
+- **Co tydzień**: dni tygodnia, domyślnie dzień wydarzenia. Można zaznaczyć kilka, np. pn, śr, pt. Dzień wydarzenia musi być jednym z nich.
+- **Co miesiąc**: tego samego dnia miesiąca („15. dnia”), w ten sam dzień tygodnia („2. wtorek”) albo w ostatni taki dzień („ostatni piątek”, tylko dla dnia z ostatniego tygodnia miesiąca).
+- **Co rok**: ten sam dzień i miesiąc.
+- **Koniec**: nigdy, do dnia (najpóźniej 31 grudnia 2100) albo po 1–999 razach.
+
+Pod polami i w panelu wydarzenia stoi podsumowanie, np. „Co 2 tygodnie: pn, śr · do 30 cze 2027”. Miesiąc bez danego dnia (31., 5. wtorek) i rok bez 29 lutego są pomijane, jak w Google Calendar, a podsumowanie o tym mówi: „pomija miesiące bez 31. dnia”. Pominięte daty nie liczą się do „po N razach”.
+
+Wystąpienia nie są zapisywane: kalendarz i karta „Najbliższe 7 dni” wyliczają je dla oglądanego zakresu. Wpis powtarzającego się wydarzenia ma ikonkę dwóch strzałek (czytnik mówi „powtarza się”).
+
+Kliknięcie wystąpienia otwiera je w panelu. Przy zapisie i usuwaniu wybierasz zakres:
+
+- **Tylko to wydarzenie**: zmienia albo usuwa jedną datę. Zmienione wystąpienie ma w panelu znacznik „Zmienione tylko to wydarzenie” i może trafić na inny dzień.
+- **To i następne**: dotychczasowa seria kończy się dzień wcześniej, a od tej daty zaczyna się nowa (z pozostałą liczbą powtórzeń, gdy seria ma „po N razach”). Na pierwszym wystąpieniu to samo co „Wszystkie”.
+- **Wszystkie wydarzenia**: zmienia całą serię. Przesunięcie otwartego wystąpienia o N dni przesuwa całą serię o N dni (seria co tydzień na jeden dzień tygodnia przesuwa przy tym swój dzień tygodnia).
+
+Przy „To i następne” i „Wszystkie” do serii trafiają tylko pola, które zmieniłeś w otwartym wystąpieniu. Jeśli otwarte wystąpienie było wcześniej zmienione osobno, po zapisie staje się zwykłym wystąpieniem serii z nowymi wartościami.
+
+Zasady:
+
+- Powtarzanie zmienisz dla „To i następne” albo „Wszystkie wydarzenia”, a widoczność (wspólne ↔ prywatne) tylko dla wszystkich. Prywatną serię widzi i zmienia tylko autor, także jej pojedyncze wystąpienia.
+- Gdy seria tylko się przesuwa (ta sama reguła, przesunięty dzień), zmienione i usunięte pojedyncze wystąpienia przesuwają się razem z nią.
+- Gdy zmiana powtarzania albo dnia sprawi, że zmienione lub usunięte pojedyncze wystąpienia przestaną pasować do serii, nic się nie zapisuje, a formularz pyta o potwierdzenie, np. „Ta zmiana cofnie zmiany 1 pojedynczego wydarzenia i przywróci 2 usunięte daty…”. Dopiero zapis z zaznaczonym „Tak, zapisz mimo to” je usuwa. Potwierdzenie dotyczy dokładnie tych dat: gdy zmienisz coś jeszcze, formularz zapyta znowu.
+- Zmienione wystąpienia, które dalej pasują, zachowują swoje zmiany, a pola, których w nich nie zmieniano, przejmują nowe wartości serii.
+- Nowa seria z „To i następne” należy do osoby, która ją zapisała (wspólna zostaje wspólna). Domownik, który podzieli cudzą wspólną serię, staje się właścicielem jej dalszej części i może zmienić jej widoczność. Każdy domownik i tak może usunąć wspólną serię.
+- Gdy ktoś inny zapisze serię (albo jedno jej wystąpienie), zanim zapiszesz swój formularz, zapis jest odrzucany z komunikatem „Seria zmieniła się w międzyczasie” i odnośnikiem „Otwórz wydarzenie ponownie”. Nic się wtedy nie zmienia.
+- Bez JavaScriptu formularz po odrzuconym zapisie (błąd pola, potwierdzenie) pokazuje to, co wpisałeś, z wybranym zakresem. Opisy zależne od dnia („2. wtorek”) są wtedy ogólne, a serwer sprawdza wybór względem podanego dnia.
+- Jeden widok pokazuje najwyżej 1000 wpisów wydarzeń. Przy większej liczbie widać pierwsze 1000 w kolejności kalendarza i notkę „Pokazano pierwsze 1000 wpisów wydarzeń z tego okresu”.
 
 ### Widoki
 
@@ -120,5 +153,6 @@ Cały stan ekranu jest w adresie, więc odnośnik, odświeżenie i „Wstecz” 
 | `rodzaje` | `task,meal` | filtr rodzajów |
 | `panel` | `2026-12-08` | otwarty dzień |
 | `wydarzenie` | `nowe` albo `<id>` | formularz wydarzenia w panelu |
+| `wystapienie` | `2026-12-15` | wystąpienie wydarzenia cyklicznego (data z reguły) |
 
 Wszystko działa także bez JavaScriptu.

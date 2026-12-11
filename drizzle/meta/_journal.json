@@ -176,6 +176,20 @@
       "when": 1796986330476,
       "tag": "0024_shopping_bought_quantity",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796990171944,
+      "tag": "0025_calendar_recurrence",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796992594135,
+      "tag": "0026_calendar_revision",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { expiryStatus } from "@/modules/pantry/expiry";
-import { formatExpenseTotal, visibleForCell } from "@/modules/calendar/group";
+import { calendarItemKey, formatExpenseTotal, visibleForCell } from "@/modules/calendar/group";
 import { calendarKinds, type CalendarItem, type CalendarKind } from "@/modules/calendar/types";
 import { slotLabels, dayNumber, shortWeekdayLabel } from "../_meal-plan/plan-text";
 import { expiryPhrase, expiryTone } from "../_pantry/pantry-text";
@@ -28,6 +28,16 @@ export function LockIcon({ size = 14 }: { size?: number }) {
   return <StrokeIcon size={size}><path d="M6.5 10.5h11v9h-11zM9 10.5V8a3 3 0 0 1 6 0v2.5" /></StrokeIcon>;
 }
 
+/** Two arrows in a circle: the mark of a repeating event. */
+export function RepeatIcon({ size = 14 }: { size?: number }) {
+  return <StrokeIcon size={size}><path d="M19 9.5A7.5 7.5 0 0 0 5.6 7.6M5 4.5v3.5h3.5M5 14.5a7.5 7.5 0 0 0 13.4 1.9M19 19.5V16h-3.5" /></StrokeIcon>;
+}
+
+/** Said after a repeating event's title, for screen readers. */
+export const repeatsText = " (powtarza się)";
+
+const repeats = (item: CalendarItem) => item.kind === "event" && item.occurrence !== null;
+
 /** Where an entry leads; the calendar passes its own for events, so the open view and filters are kept. */
 export type EntryHref = (item: CalendarItem) => string;
 const ownHref: EntryHref = (item) => item.href;
@@ -42,6 +52,7 @@ function Chip({ item, today }: { item: CalendarItem; today: string }) {
       data-tone={toneOf(item, today)}>
       <span className="cal-dot" aria-hidden="true" />
       <span className="cal-chip-text">{chipText(item)}</span>
+      {repeats(item) && <span className="cal-chip-repeat"><RepeatIcon size={12} /><span className="sr-only">{repeatsText}</span></span>}
       {item.kind === "event" && item.private && <span className="cal-chip-lock"><LockIcon size={12} /><span className="sr-only"> (prywatne)</span></span>}
       {item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}
     </span>
@@ -79,7 +90,10 @@ export function EntryLink({ item, today, href = ownHref }: { item: CalendarItem;
       data-done={(item.kind === "task" && item.done) || undefined} data-tone={toneOf(item, today)}>
       <span className="cal-entry-icon" aria-hidden="true"><KindIcon kind={item.kind} /></span>
       <span className="cal-entry-text">
-        <span className="cal-entry-title">{title}{item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}</span>
+        <span className="cal-entry-title">
+          {title}{item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}
+          {repeats(item) && <span className="cal-entry-repeat"><RepeatIcon size={13} /><span className="sr-only">{repeatsText}</span></span>}
+        </span>
         {(meta || locked) && (
           <span className="cal-entry-meta">
             {meta}
@@ -94,7 +108,7 @@ export function EntryLink({ item, today, href = ownHref }: { item: CalendarItem;
 export function Entries({ items, today, entryHref }: { items: readonly CalendarItem[]; today: string; entryHref?: EntryHref }) {
   return (
     <ul className="cal-entries">
-      {items.map((item) => <li key={`${item.kind}:${item.id}`}><EntryLink item={item} today={today} href={entryHref} /></li>)}
+      {items.map((item) => <li key={calendarItemKey(item)}><EntryLink item={item} today={today} href={entryHref} /></li>)}
     </ul>
   );
 }
@@ -133,7 +147,7 @@ export function MonthGrid({ label, days, byDay, today, dayHref }: {
               {items.length > 0 && (
                 <>
                   <ul className="cal-chips" aria-hidden="true">
-                    {shown.map((item) => <li key={`${item.kind}:${item.id}`}><Chip item={item} today={today} /></li>)}
+                    {shown.map((item) => <li key={calendarItemKey(item)}><Chip item={item} today={today} /></li>)}
                     {more > 0 && <li className="cal-more">+{more} więcej</li>}
                   </ul>
                   <span className="cal-dots" aria-hidden="true">
