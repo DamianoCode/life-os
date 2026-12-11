@@ -7,7 +7,7 @@ import { appPool, asUser } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
 import { requiredEnv } from "../../src/lib/env";
 import {
-  CalendarEventAccessError, CalendarEventInputError, createCalendarEvent, deleteCalendarEvent, getCalendarEvent,
+  CalendarEventAccessError, CalendarEventConflictError, CalendarEventInputError, createCalendarEvent, deleteCalendarEvent, getCalendarEvent,
   listEventCalendarItems, updateCalendarEvent,
 } from "../../src/modules/calendar/events";
 import { listCalendarItems } from "../../src/modules/calendar/service";
@@ -164,17 +164,22 @@ describe("repeating calendar events", () => {
     await deleteCalendarEvent(owner.id, { id, occurrence: "2027-03-16", scope: "only" });
     const everyOther = { ...weekly.repeat, interval: 2 };
     await expect(updateCalendarEvent(owner.id, edit(id, "2027-03-23", "all", { repeat: everyOther })))
-      .resolves.toEqual({ status: "confirm", drop: 1 });
+      .resolves.toEqual({ status: "confirm", dropped: 1, restored: 0, token: "z2027-03-09" });
     await expect(getCalendarEvent(owner.id, id)).resolves.toMatchObject({ rule: { interval: 1 }, exceptionCount: 2 });
-    await expect(updateCalendarEvent(owner.id, edit(id, "2027-03-23", "all", { repeat: everyOther, title: "Co dwa tygodnie", confirmDrop: true })))
-      .resolves.toEqual({ status: "saved", dropped: 1 });
+    // A confirmation given for other dates asks again.
+    await expect(updateCalendarEvent(owner.id, edit(id, "2027-03-23", "all", { repeat: everyOther, confirmDrop: "z2027-03-16" })))
+      .resolves.toMatchObject({ status: "confirm" });
+    await expect(updateCalendarEvent(owner.id, edit(id, "2027-03-23", "all", { repeat: everyOther, title: "Co dwa tygodnie", confirmDrop: "z2027-03-09" })))
+      .resolves.toEqual({ status: "saved", day: "2027-03-23", dropped: 1, restored: 0 });
     // The 9th no longer exists; the cancelled 16th still is cancelled; a changed title follows only where it was kept.
     await expect(shown(owner.id, home)).resolves.toEqual([
       ["2027-03-02", "Co dwa tygodnie", "09:00", "2027-03-02"], ["2027-03-30", "Co dwa tygodnie", "09:00", "2027-03-30"],
     ]);
-    // Moving the opened occurrence by a week moves the whole series by a week.
-    await updateCalendarEvent(owner.id, edit(id, "2027-03-30", "all", { day: "2027-04-06", repeat: everyOther, title: "Co dwa tygodnie", confirmDrop: true }));
-    await expect(getCalendarEvent(owner.id, id)).resolves.toMatchObject({ day: "2027-03-09" });
+    // Moving the opened occurrence by a week moves the whole series by a week, and the cancelled 16th moves along.
+    await expect(updateCalendarEvent(owner.id, edit(id, "2027-03-30", "all", { day: "2027-04-06", repeat: everyOther, title: "Co dwa tygodnie" })))
+      .resolves.toEqual({ status: "saved", day: "2027-04-06", dropped: 0, restored: 0 });
+    await expect(getCalendarEvent(owner.id, id)).resolves.toMatchObject({ day: "2027-03-09", exceptionCount: 1 });
+    await expect(shown(owner.id, home)).resolves.toEqual([["2027-03-09", "Co dwa tygodnie", "09:00", "2027-03-09"]]);
     // A rule that would not start on its own day is a field error.
     await expect(updateCalendarEvent(owner.id, edit(id, "2027-03-09", "all", { day: "2027-03-09", repeat: { ...everyOther, weekdays: [1] } })))
       .rejects.toMatchObject({ field: "repeatWeekdays" });
@@ -235,6 +240,108 @@ describe("repeating calendar events", () => {
       await expect(insert(columns), columns).rejects.toMatchObject({ cause: { code: "23514", constraint } });
     }
   });
+
+  it("refuses a form opened on an older revision: a split never comes back as duplicates", async () => {
+    const home = await household();
+    const daily = { day: "2027-01-05", title: "Leki", repeat: { frequency: "daily" as const, interval: 1, count: 6 } };
+    const { id } = await createCalendarEvent(owner.id, home, daily);
+    const seen = (await getCalendarEvent(owner.id, id))!.revision;
+    const form = (occurrence: string, overrides: Record<string, unknown> = {}) => ({
+      ...daily, id, occurrence, day: occurrence, scope: "following" as const, visibility: "shared" as const, revision: seen, ...overrides,
+    });
+
+    // A third transaction holds the series; A's save must wait for it (the lock is what orders the two saves).
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let locked!: () => void;
+    const lockTaken = new Promise<void>((resolve) => { locked = resolve; });
+    const holder = asUser(owner.id, async (tx) => {
+      await tx.execute(sql`select id from public.calendar_events where id = ${id} for update`);
+      locked();
+      await held;
+    });
+    await lockTaken;
+    const first = updateCalendarEvent(member.id, form("2027-01-09", { title: "Leki wieczorem" }));
+    try {
+      // A row lock waited for shows as an ungranted lock on the holder's transaction (pg_locks is visible to all roles).
+      await expect.poll(async () => (await inspection.query(
+        "select count(*)::int as waiting from pg_locks where not granted and locktype in ('transactionid', 'tuple')",
+      )).rows[0].waiting, { timeout: 5000 }).toBeGreaterThan(0);
+    } finally {
+      release();
+      await holder;
+    }
+    await expect(first).resolves.toMatchObject({ status: "saved", day: "2027-01-09" });
+
+    // B opened the same revision and saves "to i następne" from the 7th with the old COUNT=6.
+    await expect(updateCalendarEvent(owner.id, form("2027-01-07", { title: "Leki rano" })))
+      .rejects.toBeInstanceOf(CalendarEventConflictError);
+    await expect(deleteCalendarEvent(owner.id, { id, occurrence: "2027-01-07", scope: "only", revision: seen }))
+      .rejects.toThrow("Seria zmieniła się w międzyczasie.");
+    const january = (await listEventCalendarItems(owner.id, home, "2027-01-01", "2027-01-31")).map(({ date }) => date);
+    expect(january).toEqual(["2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"]);
+
+    // A confirmation is tied to the revision too: a save in between makes the confirmed form stale.
+    const fresh = (await getCalendarEvent(owner.id, id))!;
+    await updateCalendarEvent(owner.id, form("2027-01-06", { scope: "only", title: "Inna godzina", startTime: "07:00", revision: fresh.revision, repeat: fresh.rule }));
+    const asking = await updateCalendarEvent(owner.id, form("2027-01-05", {
+      scope: "all", revision: fresh.revision + 1, repeat: { frequency: "daily", interval: 2, until: "2027-01-08" },
+    }));
+    expect(asking).toMatchObject({ status: "confirm", dropped: 1, token: "z2027-01-06" });
+    await deleteCalendarEvent(member.id, { id, occurrence: "2027-01-07", scope: "only", revision: fresh.revision + 1 });
+    await expect(updateCalendarEvent(owner.id, form("2027-01-05", {
+      scope: "all", revision: fresh.revision + 1, repeat: { frequency: "daily", interval: 2, until: "2027-01-08" },
+      confirmDrop: asking.status === "confirm" ? asking.token : "",
+    }))).rejects.toBeInstanceOf(CalendarEventConflictError);
+    await expect(getCalendarEvent(owner.id, id)).resolves.toMatchObject({ rule: { interval: 1, until: "2027-01-08" }, exceptionCount: 2 });
+  }, 20_000);
+
+  it("edits an already changed occurrence for all or following: only the edited fields reach the series", async () => {
+    const home = await household();
+    const { id } = await createCalendarEvent(owner.id, home, weekly);
+    // The 9th is at 11:00 under its own title; the user opens it, changes only the title and saves for all.
+    await updateCalendarEvent(owner.id, edit(id, "2027-03-09", "only", { title: "Wyjątek", startTime: "11:00", endTime: null }));
+    await expect(updateCalendarEvent(owner.id, edit(id, "2027-03-09", "all", { title: "Nowy tytuł", startTime: "11:00", endTime: null })))
+      .resolves.toMatchObject({ status: "saved", day: "2027-03-09", dropped: 0 });
+    await expect(shown(owner.id, home, "2027-03-01", "2027-03-16")).resolves.toEqual([
+      ["2027-03-02", "Nowy tytuł", "09:00", "2027-03-02"], ["2027-03-09", "Nowy tytuł", "09:00", "2027-03-09"],
+      ["2027-03-16", "Nowy tytuł", "09:00", "2027-03-16"],
+    ]);
+    await expect(getCalendarEvent(owner.id, id)).resolves.toMatchObject({ exceptionCount: 0 });
+
+    // A moved occurrence (rule date 23rd, shown on the 24th) moved one more day for "to i następne": the new series
+    // starts on the 24th (its rule date + 1), and the service says where the opened occurrence is now.
+    await updateCalendarEvent(owner.id, edit(id, "2027-03-23", "only", { day: "2027-03-24", title: "Przeniesiony" }));
+    await expect(updateCalendarEvent(owner.id, edit(id, "2027-03-23", "following", {
+      day: "2027-03-25", title: "Przeniesiony", location: "Nowa pływalnia", repeat: { ...weekly.repeat, weekdays: [3] },
+    }))).resolves.toMatchObject({ status: "saved", day: "2027-03-24" });
+    await expect(shown(owner.id, home, "2027-03-15", "2027-04-04")).resolves.toEqual([
+      ["2027-03-16", "Nowy tytuł", "09:00", "2027-03-16"], ["2027-03-24", "Nowy tytuł", "09:00", "2027-03-24"],
+      ["2027-03-31", "Nowy tytuł", "09:00", "2027-03-31"],
+    ]);
+    const [tail] = await listEventCalendarItems(owner.id, home, "2027-03-24", "2027-03-24");
+    await expect(getCalendarEvent(owner.id, tail.id)).resolves.toMatchObject({ location: "Nowa pływalnia", day: "2027-03-24", exceptionCount: 0 });
+  });
+
+  it("returns a day field error when a moved series would start before 2000", async () => {
+    const home = await household();
+    const { id } = await createCalendarEvent(owner.id, home, { ...weekly, day: "2000-01-04", repeat: { ...weekly.repeat, count: 3 } });
+    await expect(updateCalendarEvent(owner.id, edit(id, "2000-01-11", "all", { day: "2000-01-04", repeat: { ...weekly.repeat, count: 3 } })))
+      .rejects.toMatchObject({ field: "day", message: "Data musi być w latach 2000–2100." });
+  });
+
+  it("cuts events past 1000 in calendar order and says so", async () => {
+    const home = await household();
+    for (let index = 0; index < 24; index += 1) {
+      await createCalendarEvent(owner.id, home, { day: "2027-05-01", title: `Seria ${String(index).padStart(2, "0")}`, repeat: { frequency: "daily", interval: 1 } });
+    }
+    const { items, truncated } = await listCalendarItems(owner.id, home, "2027-05-01", "2027-06-11", ["event"]);
+    expect(truncated).toBe(true);
+    expect(items).toHaveLength(1000);
+    expect(items[0]).toMatchObject({ date: "2027-05-01", title: "Seria 00" });
+    expect(items[999]).toMatchObject({ date: "2027-06-11", title: "Seria 15" });
+    await expect(listCalendarItems(owner.id, home, "2027-05-01", "2027-05-31", ["event"])).resolves.toMatchObject({ truncated: false });
+  }, 30_000);
 
   it("rolls back 'to i następne' completely when the new series cannot be saved", async () => {
     const home = await household();

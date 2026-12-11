@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { FormMessage } from "@/app/forms";
@@ -7,10 +8,9 @@ import {
   createCalendarEventAction, deleteCalendarEventAction, updateCalendarEventAction, type CalendarEventFormState,
 } from "@/modules/calendar/actions";
 import type { EventField } from "@/modules/calendar/event-form";
-import { sameRule, type RepeatRule } from "@/modules/calendar/recurrence";
-import { RepeatFields, useRepeatState } from "./repeat-fields";
-import { addDays } from "@/lib/iso-day";
-import { followDay, ruleOfState, validDay } from "./repeat-state";
+import { changedStart, sameRule, type RepeatRule } from "@/modules/calendar/recurrence";
+import { RepeatFields } from "./repeat-fields";
+import { followDay, initialRepeat, repeatFromValues, ruleOfState, validDay } from "./repeat-state";
 
 const dayDiff = (later: string, earlier: string) => (Date.parse(`${later}T00:00:00Z`) - Date.parse(`${earlier}T00:00:00Z`)) / 86_400_000;
 
@@ -30,6 +30,10 @@ export type EditedEvent = {
   occurrence: string | null;
   /** Changed or deleted single occurrences of the series. */
   exceptionCount: number;
+  /** The series' first day (DTSTART): "Wszystkie wydarzenia" counts the rule from it. */
+  seriesStart: string;
+  /** The series revision the form shows; a save against an older one is refused. */
+  revision: number;
 };
 
 type Scope = "only" | "following" | "all";
@@ -59,7 +63,7 @@ function changedLabel(count: number) {
  * JavaScript; there "Cały dzień" is simply leaving both times empty. With JavaScript the checkbox hides the times
  * and a successful save goes back to the day's list. An occurrence of a repeating event asks which ones to change.
  */
-export function EventForm({ mode, day, event, householdId, canChooseVisibility, defaultVisibility, calendarBase }: {
+export function EventForm({ mode, day, event, householdId, canChooseVisibility, defaultVisibility, calendarBase, reopenHref }: {
   mode: "create" | "edit";
   day: string;
   event?: EditedEvent;
@@ -70,6 +74,8 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
   defaultVisibility: "shared" | "private";
   /** The calendar address without `panel=`, for going back to a day after saving. */
   calendarBase: string;
+  /** This form's own address, to open the event again after a conflict. */
+  reopenHref?: string;
 }) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -77,22 +83,23 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
   const [state, action, pending] = useActionState<CalendarEventFormState, FormData>(
     mode === "create" ? createCalendarEventAction : updateCalendarEventAction, {},
   );
-  const [title, setTitle] = useState(event?.title ?? "");
-  const [date, setDate] = useState(event?.day ?? day);
-  const [allDay, setAllDay] = useState(event ? event.startTime === null : false);
-  const [startTime, setStartTime] = useState(hhmm(event?.startTime));
-  const [endTime, setEndTime] = useState(hhmm(event?.endTime));
-  const [location, setLocation] = useState(event?.location ?? "");
-  const [note, setNote] = useState(event?.note ?? "");
-  const [visibility, setVisibility] = useState(event?.visibility ?? defaultVisibility);
-  const [repeat, setRepeat] = useRepeatState(event?.repeat ?? null, event?.day ?? day);
-  const [scope, setScope] = useState<Scope>("only");
+  // After a refused save without JavaScript the page renders with what was sent: the form starts from it.
+  const sent = state.values;
+  const [title, setTitle] = useState(sent?.title ?? event?.title ?? "");
+  const [date, setDate] = useState(sent?.day ?? event?.day ?? day);
+  const [allDay, setAllDay] = useState(sent ? sent.startTime === "" : event ? event.startTime === null : false);
+  const [startTime, setStartTime] = useState(sent?.startTime ?? hhmm(event?.startTime));
+  const [endTime, setEndTime] = useState(sent?.endTime ?? hhmm(event?.endTime));
+  const [location, setLocation] = useState(sent?.location ?? event?.location ?? "");
+  const [note, setNote] = useState(sent?.note ?? event?.note ?? "");
+  const [visibility, setVisibility] = useState(
+    sent?.visibility === "shared" || sent?.visibility === "private" ? sent.visibility : event?.visibility ?? defaultVisibility,
+  );
+  const [repeat, setRepeat] = useState(() => sent ? repeatFromValues(sent) : initialRepeat(event?.repeat ?? null, event?.day ?? day));
+  const [scope, setScope] = useState<Scope>(() => sent?.scope === "following" || sent?.scope === "all" ? sent.scope : "only");
   const savedDay = useRef(date);
   const formRef = useRef<HTMLFormElement>(null);
   const recurring = event?.occurrence != null;
-  // The rule's own day for the opened occurrence (it may have been moved on its own), shifted as the date field moves.
-  const ruleDay = recurring && event?.occurrence && validDay(date) && validDay(event.day)
-    ? addDays(event.occurrence, dayDiff(date, event.day)) : date;
 
   // A saved event: back to its day's list, which now shows it.
   useEffect(() => {
@@ -122,6 +129,14 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
   const visibilityChanged = recurring && visibility !== event?.visibility;
   const allowed = (option: Scope) => !hydrated || (option === "all" || (!visibilityChanged && (option !== "only" || !ruleChanged)));
   const effectiveScope: Scope = allowed(scope) ? scope : allowed("following") ? "following" : "all";
+  // The day the rule is counted from, as the service will count it: "Wszystkie" moves the series start, the other
+  // scopes the opened occurrence's rule date (it may have been moved on its own), as far as the date field moved.
+  const anchorOf = (value: string) => {
+    if (!recurring || !event?.occurrence || !validDay(value) || !validDay(event.day)) return value;
+    const shift = dayDiff(value, event.day);
+    return changedStart(effectiveScope === "all" ? "all" : "following", event.seriesStart, event.occurrence, shift);
+  };
+  const ruleDay = anchorOf(date);
 
   return (
     <form ref={formRef} action={action} className="cal-event-form field-stack" aria-label={label} noValidate={hydrated}
@@ -136,7 +151,8 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
       }}>
       {event && <input type="hidden" name="id" value={event.id} />}
       {event?.occurrence && <input type="hidden" name="occurrence" value={event.occurrence} />}
-      {event?.occurrence && <input type="hidden" name="calendarBase" value={calendarBase} />}
+      {event && <input type="hidden" name="calendarBase" value={calendarBase} />}
+      {event && <input type="hidden" name="revision" value={event.revision} />}
       {mode === "create" && <input type="hidden" name="householdId" value={householdId ?? ""} />}
       <div className="cal-field">
         <label>Tytuł
@@ -149,8 +165,9 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
         <label>Dzień
           <input name="day" type="date" value={date} required min="2000-01-01" max="2100-12-31" {...invalid("day")}
             onChange={(change) => {
-              // A new or single event's weekly rule follows the day; a series keeps its rule unless changed by hand.
+              // A weekly rule on one weekday follows the day, as in Google Calendar; for one occurrence the rule stays.
               if (!recurring) setRepeat(followDay(repeat, date, change.target.value));
+              else if (effectiveScope !== "only") setRepeat(followDay(repeat, anchorOf(date), anchorOf(change.target.value)));
               setDate(change.target.value);
             }} />
         </label>
@@ -190,7 +207,7 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
           </>
         )}
       </fieldset>
-      <RepeatFields day={ruleDay} state={repeat} onChange={setRepeat} error={error} invalid={invalid} />
+      <RepeatFields day={ruleDay} hydrated={hydrated} state={repeat} onChange={setRepeat} error={error} invalid={invalid} />
       <div className="cal-field">
         <label>Miejsce <span className="optional">(opcjonalnie)</span>
           <input name="location" value={location} onChange={(change) => setLocation(change.target.value)} maxLength={120}
@@ -248,11 +265,14 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
           )}
         </fieldset>
       )}
-      {state.confirmDrop !== undefined && (
+      {state.confirm && (
         <label className="cal-check cal-confirm-drop">
-          <input type="checkbox" name="confirmDrop" value="1" />
-          <span>Tak, usuń zmienione wydarzenia, które nie pasują ({state.confirmDrop})</span>
+          <input type="checkbox" name="confirmDrop" value={state.confirm.token} />
+          <span>Tak, zapisz mimo to</span>
         </label>
+      )}
+      {state.conflict && reopenHref && (
+        <p className="cal-hint"><Link href={reopenHref} scroll={false}>Otwórz wydarzenie ponownie</Link></p>
       )}
       <FormMessage state={state.fieldErrors ? { error: state.error } : state} />
       <div className="cal-event-actions">
@@ -269,12 +289,21 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
  * For an occurrence of a repeating event the confirmation asks which ones: only it, it and the following, or all.
  * After a delete the page re-renders without the event, so the panel itself falls back to the day (see the page).
  */
-export function DeleteEvent({ id, title, occurrence }: { id: string; title: string; occurrence: string | null }) {
+export function DeleteEvent({ id, title, occurrence, revision }: {
+  id: string; title: string; occurrence: string | null; revision: number;
+}) {
   const [state, action, pending] = useActionState<CalendarEventFormState, FormData>(deleteCalendarEventAction, {});
   const confirmRef = useRef<HTMLDetailsElement>(null);
 
   return (
-    <details ref={confirmRef} className="recipe-delete cal-event-delete">
+    <details ref={confirmRef} className="recipe-delete cal-event-delete" onKeyDown={(key) => {
+      // Escape closes the confirmation and gives focus back to "Usuń wydarzenie", like "Anuluj".
+      if (key.key !== "Escape" || !confirmRef.current?.open) return;
+      key.preventDefault();
+      key.stopPropagation();
+      confirmRef.current.open = false;
+      confirmRef.current.querySelector("summary")?.focus();
+    }}>
       <summary className="quiet recipe-delete-start">
         <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none"
           stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -284,6 +313,7 @@ export function DeleteEvent({ id, title, occurrence }: { id: string; title: stri
       </summary>
       <form action={action} className="recipe-delete-confirm" aria-label={`Potwierdź usunięcie wydarzenia ${title}`}>
         <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="revision" value={revision} />
         {occurrence && <input type="hidden" name="occurrence" value={occurrence} />}
         <p>Usunąć wydarzenie „{title}”? Tego nie można cofnąć.</p>
         {occurrence && (

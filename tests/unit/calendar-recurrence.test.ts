@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  carryExceptions, expandSeries, isOccurrence, occurrenceOf, occurrencesBefore, occurrencesBetween, ruleProblem,
+  applyChanges, carryExceptions, changedStart, dropToken, expandSeries, shiftExceptions, shiftRule, isOccurrence, occurrenceOf, occurrencesBefore, occurrencesBetween, ruleProblem,
   sameRule, splitRule, maskToWeekdays, weekdaysToMask, type OccurrenceException, type OccurrenceFields, type RepeatRule,
 } from "../../src/modules/calendar/recurrence";
 
@@ -171,7 +171,7 @@ describe("expandSeries and exceptions", () => {
     const moved = [changed("2026-12-29", { day: "2027-01-02" }), changed("2027-01-05", { day: "2026-12-30" })];
     const january = expandSeries(series, moved, "2027-01-01", "2027-01-31").map(({ day, occurrence }) => [day, occurrence]);
     expect(january).toEqual([
-      ["2027-01-12", "2027-01-12"], ["2027-01-19", "2027-01-19"], ["2027-01-26", "2027-01-26"], ["2027-01-02", "2026-12-29"],
+      ["2027-01-02", "2026-12-29"], ["2027-01-12", "2027-01-12"], ["2027-01-19", "2027-01-19"], ["2027-01-26", "2027-01-26"],
     ]);
     const december = expandSeries(series, moved, "2026-12-22", "2026-12-31").map(({ day }) => day);
     expect(december).toEqual(["2026-12-22", "2026-12-30"]);
@@ -197,14 +197,65 @@ describe("expandSeries and exceptions", () => {
     ];
     const after = { ...series, title: "Pływanie", startTime: "07:00", endTime: "08:00" };
     const kept = carryExceptions(series, after, exceptions);
-    expect(kept.dropped).toBe(0);
+    expect(kept.dropped).toEqual([]);
     expect(kept.kept).toEqual([
       { occurrenceDay: "2026-12-08", cancelled: true },
       changed("2026-12-15", { title: "Basen z Olą", startTime: "07:00", endTime: "08:00" }),
       changed("2026-12-22", { title: "Pływanie", startTime: "18:00", endTime: null }),
     ]);
     const thursdays = carryExceptions(series, { ...after, day: "2026-12-03", rule: rule({ frequency: "weekly", weekdays: [4] }) }, exceptions);
-    expect(thursdays).toEqual({ kept: [], dropped: 3 });
-    expect(carryExceptions(series, { ...after, rule: null }, exceptions).dropped).toBe(3);
+    expect(thursdays).toEqual({ kept: [], dropped: ["2026-12-15", "2026-12-22"], restored: ["2026-12-08"] });
+    expect(dropToken(thursdays)).toBe("z2026-12-15,z2026-12-22,u2026-12-08");
+    expect(dropToken(kept)).toBe("");
+    expect(carryExceptions(series, { ...after, rule: null }, exceptions).dropped).toHaveLength(2);
+  });
+
+  it("shows two occurrences on one day when one was moved onto another", () => {
+    const shown = expandSeries(series, [changed("2026-12-08", { day: "2026-12-15", title: "Przeniesiony" })], "2026-12-14", "2026-12-20");
+    expect(shown.map(({ day, occurrence, title }) => [day, occurrence, title])).toEqual([
+      ["2026-12-15", "2026-12-08", "Przeniesiony"], ["2026-12-15", "2026-12-15", "Basen"],
+    ]);
+  });
+
+  it("applies the limit after cancelled occurrences are taken away", () => {
+    const cancelledFirst = [{ occurrenceDay: "2026-12-01", cancelled: true as const }];
+    expect(expandSeries(series, cancelledFirst, "2026-12-01", "2026-12-31", 1).map(({ day }) => day)).toEqual(["2026-12-08"]);
+    expect(expandSeries(series, [], "2026-12-01", "2026-12-31", 2).map(({ day }) => day)).toEqual(["2026-12-01", "2026-12-08"]);
+  });
+
+  it("takes only the fields changed against the opened occurrence", () => {
+    const opened = changed("2026-12-15", { title: "Wyjątek", startTime: "11:00", endTime: null });
+    if (opened.cancelled) throw new Error();
+    expect(applyChanges(series, opened, { ...opened, title: "Nowy tytuł" })).toEqual({
+      title: "Nowy tytuł", startTime: "09:00", endTime: "10:00", location: "Pływalnia", note: null,
+    });
+    expect(applyChanges(series, opened, { ...opened, endTime: "12:00" })).toMatchObject({ title: "Basen", startTime: "11:00", endTime: "12:00" });
+  });
+
+  it("moves exceptions along with a series moved without changing its rule", () => {
+    const exceptions: OccurrenceException[] = [
+      { occurrenceDay: "2026-12-08", cancelled: true },
+      changed("2026-12-15", { title: "Inny" }),
+      changed("2026-12-22", { day: "2026-12-23" }),
+    ];
+    const weekly = series.rule;
+    expect(shiftRule(weekly, 1)).toEqual({ ...weekly, weekdays: [3] });
+    expect(shiftRule(rule({ frequency: "weekly", weekdays: [7, 1] }), 1)).toMatchObject({ weekdays: [1, 2] });
+    expect(shiftExceptions(weekly, shiftRule(weekly, 1), 1, exceptions)).toEqual([
+      { occurrenceDay: "2026-12-09", cancelled: true },
+      changed("2026-12-16", { title: "Inny" }),
+      changed("2026-12-23", { day: "2026-12-23" }),
+    ]);
+    // A really changed rule keeps the dates (and the confirmation tells what is lost).
+    expect(shiftExceptions(weekly, { ...weekly, interval: 2 }, 1, exceptions)).toEqual(exceptions);
+    const monthly = rule({ frequency: "monthly", monthlyMode: "day" });
+    const moved = shiftExceptions(monthly, monthly, 1, [{ occurrenceDay: "2027-03-04", cancelled: true }]);
+    expect(carryExceptions(series, { ...series, day: "2027-01-05", rule: monthly }, moved)).toMatchObject({ restored: [], dropped: [] });
+  });
+
+  it("counts a changed series from the same day as the form", () => {
+    expect(changedStart("all", "2027-01-05", "2027-01-12", 0)).toBe("2027-01-05");
+    expect(changedStart("all", "2027-01-05", "2027-01-12", 1)).toBe("2027-01-06");
+    expect(changedStart("following", "2027-01-05", "2027-01-12", -1)).toBe("2027-01-11");
   });
 });

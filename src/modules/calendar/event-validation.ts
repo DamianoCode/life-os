@@ -19,6 +19,7 @@ const visibilitySchema = z.enum(calendarEventVisibilities, "Wybierz widoczność
 /** Which occurrences a change of a repeating event touches ("Tylko to wydarzenie", "To i następne", "Wszystkie"). */
 export const calendarEventScopes = ["only", "following", "all"] as const;
 export type CalendarEventScope = (typeof calendarEventScopes)[number];
+const revisionSchema = z.number().int().min(1).optional();
 const scopeSchema = z.enum(calendarEventScopes, "Wybierz, które wydarzenia zmienić.");
 
 export const repeatMessages = {
@@ -79,7 +80,8 @@ const timeOrderIssue = { path: ["endTime"], message: "Koniec musi być po począ
 
 /** The rule must start on its own first occurrence: see `ruleProblem`. */
 function checkRuleStart({ day, repeat }: { day: string; repeat: RepeatRule | null }, context: z.RefinementCtx) {
-  if (!repeat) return;
+  // Rules about the day only once the day itself is valid (its own issue is already reported).
+  if (!repeat || !daySchema.safeParse(day).success) return;
   const problem = ruleProblem(day, repeat);
   if (problem === "weekday") context.addIssue({ code: "custom", path: ["repeat", "weekdays"], message: repeatMessages.startWeekday });
   if (problem === "last_weekday") context.addIssue({ code: "custom", path: ["repeat", "monthlyMode"], message: repeatMessages.lastWeekday });
@@ -113,12 +115,15 @@ export const updateCalendarEventSchema = z.strictObject({
   visibility: visibilitySchema,
   occurrence: daySchema.nullish().transform((value) => value ?? null),
   scope: scopeSchema.nullish().transform((value) => value ?? "all"),
-  /** "Wszystkie wydarzenia" may drop changed occurrences that no longer fit; the second save confirms it. */
-  confirmDrop: z.boolean().optional().transform((value) => value === true),
+  /** The series revision the form was opened on; a newer one means someone saved in between. */
+  revision: revisionSchema,
+  /** The exact dates a confirmation was given for (see `dropToken`); a changed set asks again. */
+  confirmDrop: z.string().max(20_000).optional(),
 }).refine(isTimeOrderValid, timeOrderIssue);
 
 export const deleteCalendarEventSchema = z.strictObject({
   id: calendarEventIdSchema,
+  revision: revisionSchema,
   occurrence: daySchema.nullish().transform((value) => value ?? null),
   scope: scopeSchema.nullish().transform((value) => value ?? "all"),
 });

@@ -190,7 +190,7 @@ describe("calendar data and household access", () => {
         householdAccessible: false, items: [{ kind: "task", title, private: true, href: `/zadania?dom=${home}` }],
       });
       await expect(listCalendarItems(user.id, home, from, to, ["meal"])).resolves.toEqual({
-        householdAccessible: false, items: [],
+        householdAccessible: false, items: [], truncated: false,
       });
       await expect(listMealPlanCalendarItems(user.id, home, from, to)).rejects.toBeInstanceOf(MealPlanAccessError);
       await expect(listPantryCalendarItems(user.id, home, from, to)).rejects.toBeInstanceOf(PantryAccessError);
@@ -204,7 +204,7 @@ describe("calendar data and household access", () => {
     expect(result.items.map(({ kind }) => kind).sort()).toEqual(["expenses", "expenses", "meal", "meal"]);
     for (const kinds of [[], ["event"] as const]) {
       await expect(listCalendarItems(member.id, home, from, to, [...kinds])).resolves.toEqual({
-        householdAccessible: true, items: [],
+        householdAccessible: true, items: [], truncated: false,
       });
     }
   });

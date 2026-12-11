@@ -8,6 +8,7 @@ import { agendaRange, daysBetween, monthGrid, parseCalendarView, parseMonthParam
 import { calendarItemKey, groupByDay, parseKindsParam } from "@/modules/calendar/group";
 import { getCalendarEvent } from "@/modules/calendar/events";
 import { getCalendarSnapshot } from "@/modules/calendar/snapshot";
+import { maxOccurrencesPerRange } from "@/modules/calendar/recurrence";
 import { calendarKinds, type CalendarItem, type CalendarKind } from "@/modules/calendar/types";
 import { entriesLabel, kindLabels, monthLabel, rangeLabel, dayLabel } from "../_calendar/calendar-text";
 import {
@@ -82,6 +83,7 @@ export default async function CalendarPage({ searchParams }: {
     return true;
   });
   const householdAccessible = snapshots.every((snapshot) => snapshot.householdAccessible);
+  const truncated = snapshots.some((snapshot) => snapshot.truncated);
   const allDays = [...new Set([...shown.flatMap((layout) => daysBetween(rangeOf(layout))), ...(panel ? [panel] : [])])];
   const byDay = groupByDay(items, allDays);
   const dayHref = (day: string) => href({ panel: day });
@@ -153,6 +155,11 @@ export default async function CalendarPage({ searchParams }: {
           </Link>
         </header>
         {note}
+        {truncated && (
+          <p className="cal-note" role="note">
+            Pokazano pierwsze {maxOccurrencesPerRange} wpisów wydarzeń z tego okresu. Wybierz krótszy okres, żeby zobaczyć resztę.
+          </p>
+        )}
         {layout === "miesiac" && (
           <MonthGrid label={label} days={grid.days} byDay={byDay} today={today} dayHref={dayHref} />
         )}
@@ -212,15 +219,18 @@ export default async function CalendarPage({ searchParams }: {
               {editedEvent.occurrence?.changed && <span className="cal-repeat-changed">Zmienione tylko to wydarzenie</span>}
             </p>
           )}
-          <EventForm key={`edit:${editedEvent.id}:${editedEvent.occurrence?.occurrence ?? ""}`} mode="edit" day={shown.day} event={{
+          <EventForm key={`edit:${editedEvent.id}:${editedEvent.occurrence?.occurrence ?? ""}:${editedEvent.revision}`} mode="edit" day={shown.day} event={{
             id: editedEvent.id, householdId: editedEvent.householdId, visibility: editedEvent.visibility, day: shown.day,
             startTime: shown.startTime, endTime: shown.endTime, title: shown.title,
             location: shown.location, note: shown.note, repeat: editedEvent.rule,
             occurrence: editedEvent.occurrence?.occurrence ?? null, exceptionCount: editedEvent.exceptionCount,
+            seriesStart: editedEvent.day, revision: editedEvent.revision,
           }}
             canChooseVisibility={owner && editedEvent.householdId !== null}
-            defaultVisibility={editedEvent.visibility} calendarBase={calendarBase} />
-          <DeleteEvent id={editedEvent.id} title={shown.title} occurrence={editedEvent.occurrence?.occurrence ?? null} />
+            defaultVisibility={editedEvent.visibility} calendarBase={calendarBase}
+            reopenHref={href({ panel, event: editedEvent.id, occurrence: editedEvent.occurrence?.occurrence })} />
+          <DeleteEvent key={`delete:${editedEvent.revision}`} id={editedEvent.id} title={shown.title}
+            occurrence={editedEvent.occurrence?.occurrence ?? null} revision={editedEvent.revision} />
         </>
       ),
     };

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, check, date, index, pgTable, primaryKey, smallint, text, time, timestamp, uuid,
+  boolean, check, date, index, integer, pgTable, primaryKey, smallint, text, time, timestamp, uuid,
 } from "drizzle-orm/pg-core";
 import { calendarEventVisibilities } from "../modules/calendar/types";
 import { monthlyModes, repeatFrequencies } from "../modules/calendar/recurrence";
@@ -27,6 +27,8 @@ export const calendarEvents = pgTable("calendar_events", {
   repeatMonthly: text("repeat_monthly", { enum: monthlyModes }),
   repeatUntil: date("repeat_until", { mode: "string" }),
   repeatCount: smallint("repeat_count"),
+  /** Grows with every change of the series or of one of its occurrences; a form saved against an older one is refused. */
+  revision: integer("revision").default(1).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [

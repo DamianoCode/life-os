@@ -12,7 +12,8 @@ import {
 import { sortCalendarItems } from "./group";
 import { validateCalendarRange } from "./range";
 import {
-  carryExceptions, expandSeries, maskToWeekdays, maxOccurrencesPerRange, occurrenceOf, ruleProblem, sameRule, splitRule,
+  applyChanges, carryExceptions, changedStart, dropToken, expandSeries, maskToWeekdays, maxOccurrencesPerRange, occurrenceOf,
+  repeatLimits, ruleProblem, sameRule, shiftExceptions, splitRule,
   weekdaysToMask, type Occurrence, type OccurrenceException, type OccurrenceFields, type RepeatRule,
 } from "./recurrence";
 import type { CalendarItem } from "./types";
@@ -20,6 +21,15 @@ import type { CalendarItem } from "./types";
 export class CalendarEventAccessError extends Error {
   constructor(message = "To wydarzenie jest już niedostępne.") {
     super(message);
+  }
+}
+
+export const seriesChanged = "Seria zmieniła się w międzyczasie. Otwórz wydarzenie ponownie, żeby zobaczyć zmiany, i zapisz jeszcze raz.";
+
+/** The form was opened on an older revision: someone saved the event (or one of its occurrences) meanwhile. */
+export class CalendarEventConflictError extends Error {
+  constructor() {
+    super(seriesChanged);
   }
 }
 
@@ -126,37 +136,52 @@ export async function createCalendarEvent(
   }).catch(rethrowWriteError);
 }
 
-async function lockSeries(tx: AppTransaction, id: string) {
+/** Locks the series (every change of it or its exceptions goes through here) and checks the form's revision. */
+async function lockSeries(tx: AppTransaction, id: string, revision?: number) {
   const [series] = await tx.select().from(calendarEvents).where(eq(calendarEvents.id, id)).for("update");
   if (!series) throw new CalendarEventAccessError();
+  if (revision !== undefined && revision !== series.revision) throw new CalendarEventConflictError();
   const exceptions = series.repeatFrequency === null ? [] : (await tx.select().from(calendarEventExceptions)
     .where(eq(calendarEventExceptions.eventId, id))).map(exceptionOf);
   return { series, rule: ruleOf(series), exceptions };
 }
 
-export type UpdateCalendarEventResult = { status: "saved"; dropped: number } | { status: "confirm"; drop: number };
+export type UpdateCalendarEventResult =
+  /** `day`: where the opened occurrence is now (the day to go back to). */
+  | { status: "saved"; day: string; dropped: number; restored: number }
+  /** Nothing written: these changed occurrences would lose their change and these deleted dates would come back. */
+  | { status: "confirm"; dropped: number; restored: number; token: string };
+
+const bump = { revision: sql`${calendarEvents.revision} + 1` };
+
+function checkDayRange(day: string) {
+  if (day < "2000-01-01" || day > repeatLimits.lastDay) throw new CalendarEventInputError("Data musi być w latach 2000–2100.", "day");
+}
 
 /**
  * Saves an edit. A single event is simply updated. For an occurrence of a repeating event `scope` decides:
  * - `only`: an exception for that date (the rule and visibility cannot change here),
- * - `following`: the series ends the day before and a new one starts with the edited fields (the first occurrence
+ * - `following`: the series ends the day before and a new one starts from the opened occurrence (the first occurrence
  *   means the whole series); a COUNT rule left as it was keeps only the remaining occurrences,
- * - `all`: the series changes; a moved day moves its start by as many days.
- * Changed occurrences that no longer fit a changed rule are dropped, but only once `confirmDrop` says so: until then
- * nothing is written and the result asks for confirmation. Everything happens in one transaction, with the series locked.
+ * - `all`: the series changes; moving the opened occurrence by N days moves the series by N days.
+ * For `following` and `all` only the fields changed against the opened occurrence reach the series, and the opened
+ * occurrence becomes a plain one again (its own exception goes). With the rule only moved along, exceptions move too.
+ * Exceptions that no longer fit are dropped only with `confirmDrop` naming exactly those dates; otherwise nothing is
+ * written and the result asks. A `revision` other than the series' current one (another save came in between) is
+ * refused. Everything happens in one transaction, with the series locked.
  */
 export async function updateCalendarEvent(userId: string, input: UpdateCalendarEventInput): Promise<UpdateCalendarEventResult> {
-  const { id, occurrence, scope, confirmDrop, visibility, repeat, ...fields } = updateCalendarEventSchema.parse(input);
+  const { id, occurrence, scope, confirmDrop, revision, visibility, repeat, ...fields } = updateCalendarEventSchema.parse(input);
   return asUser(userId, async (tx): Promise<UpdateCalendarEventResult> => {
-    const { series, rule, exceptions } = await lockSeries(tx, id);
+    const { series, rule, exceptions } = await lockSeries(tx, id, revision);
     if (visibility === "shared" && series.householdId === null) throw new CalendarEventAccessError(sharedEventRequiresHousehold);
     const now = new Date();
 
     if (!rule) {
       checkRuleStart(fields.day, repeat);
-      await tx.update(calendarEvents).set({ ...fields, visibility, ...ruleColumns(repeat), updatedAt: now })
+      await tx.update(calendarEvents).set({ ...fields, visibility, ...ruleColumns(repeat), ...bump, updatedAt: now })
         .where(eq(calendarEvents.id, id));
-      return { status: "saved", dropped: 0 };
+      return { status: "saved", day: fields.day, dropped: 0, restored: 0 };
     }
 
     const base = seriesOf(series);
@@ -180,40 +205,47 @@ export async function updateCalendarEvent(userId: string, input: UpdateCalendarE
           set: { ...overridable(values), updatedAt: now },
         });
       }
-      return { status: "saved", dropped: 0 };
+      await tx.update(calendarEvents).set({ ...bump, updatedAt: now }).where(eq(calendarEvents.id, id));
+      return { status: "saved", day: fields.day, dropped: 0, restored: 0 };
     }
 
-    // Moving the opened occurrence by N days moves the series (or the new one) by N days.
+    // Moving the opened occurrence by N days moves the series (or the new one) by N days, counted from its rule date.
     const shift = dayNumber(fields.day) - dayNumber(current.day);
+    const start = changedStart(effective, series.day, at, shift);
+    checkDayRange(start);
+    checkRuleStart(start, repeat);
+    const changed = { ...applyChanges(base, current, fields), day: start };
+    const savedDay = addDays(at, shift);
+    // The opened occurrence takes the new values: its own exception does not carry over.
+    const others = exceptions.filter((exception) => exception.occurrenceDay !== at);
+
     if (effective === "all") {
-      const start = addDays(series.day, shift);
-      const after = { ...fields, day: start, rule: repeat };
-      checkRuleStart(start, repeat);
-      const { kept, dropped } = carryExceptions(base, after, exceptions);
-      if (dropped > 0 && !confirmDrop) return { status: "confirm", drop: dropped };
-      await tx.update(calendarEvents).set({ ...fields, day: start, visibility, ...ruleColumns(repeat), updatedAt: now })
+      const moved = shiftExceptions(rule, repeat, shift, others);
+      const carried = carryExceptions(base, { ...changed, rule: repeat }, moved);
+      const token = dropToken(carried);
+      if (token !== "" && confirmDrop !== token) return { status: "confirm", dropped: carried.dropped.length, restored: carried.restored.length, token };
+      await tx.update(calendarEvents).set({ ...changed, visibility, ...ruleColumns(repeat), ...bump, updatedAt: now })
         .where(eq(calendarEvents.id, id));
-      await replaceExceptions(tx, id, kept);
-      return { status: "saved", dropped };
+      await replaceExceptions(tx, id, carried.kept);
+      return { status: "saved", day: savedDay, dropped: carried.dropped.length, restored: carried.restored.length };
     }
 
     // "To i następne": the old series keeps the days before `at`, a new series takes over from there.
-    const start = addDays(at, shift);
-    checkRuleStart(start, repeat);
-    const later = exceptions.filter((exception) => exception.occurrenceDay >= at);
     const { tail } = splitRule(series.day, rule, at);
     const nextRule = repeat && rule.count !== null && repeat.count === rule.count ? { ...repeat, count: tail.count } : repeat;
-    const { kept, dropped } = carryExceptions(base, { ...fields, day: start, rule: nextRule }, later);
-    if (dropped > 0 && !confirmDrop) return { status: "confirm", drop: dropped };
-    await tx.update(calendarEvents).set({ ...headColumns(series.day, rule, at), updatedAt: now })
+    const moved = shiftExceptions(tail, nextRule, shift, others.filter((exception) => exception.occurrenceDay >= at));
+    const carried = carryExceptions(base, { ...changed, rule: nextRule }, moved);
+    const token = dropToken(carried);
+    if (token !== "" && confirmDrop !== token) return { status: "confirm", dropped: carried.dropped.length, restored: carried.restored.length, token };
+    await tx.update(calendarEvents).set({ ...headColumns(series.day, rule, at), ...bump, updatedAt: now })
       .where(eq(calendarEvents.id, id));
     await tx.delete(calendarEventExceptions).where(and(
       eq(calendarEventExceptions.eventId, id), gte(calendarEventExceptions.occurrenceDay, at)));
     const [created] = await tx.insert(calendarEvents).values({
-      ...fields, day: start, ...ruleColumns(nextRule), householdId: series.householdId, ownerUserId: userId, visibility: series.visibility,
+      ...changed, ...ruleColumns(nextRule), householdId: series.householdId, ownerUserId: userId, visibility: series.visibility,
     }).returning({ id: calendarEvents.id });
-    await replaceExceptions(tx, created.id, kept);
-    return { status: "saved", dropped };
+    await replaceExceptions(tx, created.id, carried.kept);
+    return { status: "saved", day: savedDay, dropped: carried.dropped.length, restored: carried.restored.length };
   }).catch(rethrowWriteError);
 }
 
@@ -237,9 +269,9 @@ async function replaceExceptions(tx: AppTransaction, eventId: string, exceptions
  * or the whole series. Accepts a bare id for "the whole event".
  */
 export async function deleteCalendarEvent(userId: string, input: string | DeleteCalendarEventInput): Promise<void> {
-  const { id, occurrence, scope } = deleteCalendarEventSchema.parse(typeof input === "string" ? { id: input } : input);
+  const { id, occurrence, scope, revision } = deleteCalendarEventSchema.parse(typeof input === "string" ? { id: input } : input);
   await asUser(userId, async (tx) => {
-    const { series, rule, exceptions } = await lockSeries(tx, id);
+    const { series, rule, exceptions } = await lockSeries(tx, id, revision);
     const at = occurrence ?? series.day;
     if (rule && scope !== "all" && !occurrenceOf(seriesOf(series), exceptions, at)) throw new CalendarEventAccessError();
     if (!rule || scope === "all" || (scope === "following" && at === series.day)) {
@@ -253,9 +285,10 @@ export async function deleteCalendarEvent(userId: string, input: string | Delete
         target: [calendarEventExceptions.eventId, calendarEventExceptions.occurrenceDay],
         set: { ...overridable(values), updatedAt: new Date() },
       });
+      await tx.update(calendarEvents).set({ ...bump, updatedAt: new Date() }).where(eq(calendarEvents.id, id));
       return;
     }
-    await tx.update(calendarEvents).set({ ...headColumns(series.day, rule, at), updatedAt: new Date() })
+    await tx.update(calendarEvents).set({ ...headColumns(series.day, rule, at), ...bump, updatedAt: new Date() })
       .where(eq(calendarEvents.id, id));
     await tx.delete(calendarEventExceptions).where(and(
       eq(calendarEventExceptions.eventId, id), gte(calendarEventExceptions.occurrenceDay, at)));
@@ -280,13 +313,26 @@ export async function getCalendarEvent(userId: string, id: string, occurrence?: 
       .where(eq(calendarEventExceptions.eventId, row.id))).map(exceptionOf);
     const shown = occurrenceOf(seriesOf(row), exceptions, occurrence ?? row.day);
     return shown ? { ...event, rule, occurrence: shown, exceptionCount: exceptions.length } : null;
-  });
+  }, snapshot);
 }
+
+/** The series and its exceptions are read in one snapshot, so a save in between never mixes old and new rows. */
+const snapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 
 /** Events shown from `from` to `to`: single events and the occurrences of repeating ones, expanded here. */
 export async function listEventCalendarItems(
   userId: string, householdId: string | undefined, from: string, to: string,
 ): Promise<EventCalendarItem[]> {
+  return (await loadEventCalendarItems(userId, householdId, from, to)).items;
+}
+
+/**
+ * Like `listEventCalendarItems`, and whether the range had more than `maxOccurrencesPerRange` entries: everything is
+ * expanded and sorted in calendar order first, so the cut keeps the earliest ones.
+ */
+export async function loadEventCalendarItems(
+  userId: string, householdId: string | undefined, from: string, to: string,
+): Promise<{ items: EventCalendarItem[]; truncated: boolean }> {
   validateCalendarRange(from, to);
   const personal = and(eq(calendarEvents.visibility, "private"), eq(calendarEvents.ownerUserId, userId));
   const shared = householdId
@@ -302,27 +348,27 @@ export async function listEventCalendarItems(
   );
 
   const { rows, exceptions } = await asUser(userId, async (tx) => {
-    const rows = await tx.select().from(calendarEvents).where(and(or(personal, shared), inRange));
+    const rows = await tx.select().from(calendarEvents).where(and(or(personal, shared), inRange)).orderBy(calendarEvents.id);
     const repeating = rows.filter((row) => row.repeatFrequency !== null).map((row) => row.id);
     const exceptions = repeating.length === 0 ? [] : await tx.select().from(calendarEventExceptions).where(and(
       inArray(calendarEventExceptions.eventId, repeating),
       or(between(calendarEventExceptions.occurrenceDay, from, to), between(calendarEventExceptions.day, from, to)),
     ));
     return { rows, exceptions };
-  });
+  }, snapshot);
 
+  const byEvent = new Map<string, OccurrenceException[]>();
+  for (const exception of exceptions) byEvent.set(exception.eventId, [...byEvent.get(exception.eventId) ?? [], exceptionOf(exception)]);
   const items: EventCalendarItem[] = [];
   for (const row of rows) {
-    const left = maxOccurrencesPerRange - items.length;
-    if (left <= 0) break;
     const rule = ruleOf(row);
-    const own = exceptions.filter((exception) => exception.eventId === row.id).map(exceptionOf);
     const occurrences = rule
-      ? expandSeries(seriesOf(row), own, from, to, left)
+      ? expandSeries(seriesOf(row), byEvent.get(row.id) ?? [], from, to, maxOccurrencesPerRange + 1)
       : [{ ...fieldsOf(row), occurrence: row.day, changed: false }];
     for (const shown of occurrences) items.push(eventItem(row, shown, rule ? shown.occurrence : null, householdId));
   }
-  return sortCalendarItems(items);
+  const sorted = sortCalendarItems(items);
+  return { items: sorted.slice(0, maxOccurrencesPerRange), truncated: sorted.length > maxOccurrencesPerRange };
 }
 
 function eventItem(row: EventRow, shown: OccurrenceFields, occurrence: string | null, householdId: string | undefined): EventCalendarItem {

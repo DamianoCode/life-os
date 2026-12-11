@@ -183,6 +183,13 @@
       "when": 1796990171944,
       "tag": "0025_calendar_recurrence",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796992594135,
+      "tag": "0026_calendar_revision",
+      "breakpoints": true
     }
   ]
 }

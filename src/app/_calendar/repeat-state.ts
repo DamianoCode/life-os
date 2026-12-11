@@ -25,6 +25,25 @@ export function validDay(day: string): boolean {
   }
 }
 
+/** The fields as a refused save sent them (see `submittedValues`), to fill the form again. */
+export function repeatFromValues(values: {
+  repeat: string; repeatInterval: string; repeatWeekdays: string[]; repeatMonthly: string; repeatEnd: string;
+  repeatUntil: string; repeatCount: string;
+}): RepeatState {
+  const frequencies: RepeatState["frequency"][] = ["", "daily", "weekly", "monthly", "yearly"];
+  const modes: MonthlyMode[] = ["day", "weekday", "last_weekday"];
+  const ends: RepeatEnd[] = ["never", "until", "count"];
+  return {
+    frequency: frequencies.find((value) => value === values.repeat) ?? "",
+    interval: values.repeatInterval,
+    weekdays: values.repeatWeekdays.map(Number).filter((weekday) => Number.isInteger(weekday) && weekday >= 1 && weekday <= 7),
+    monthlyMode: modes.find((value) => value === values.repeatMonthly) ?? "day",
+    end: ends.find((value) => value === values.repeatEnd) ?? "never",
+    until: values.repeatUntil,
+    count: values.repeatCount,
+  };
+}
+
 /** The form's starting values: the saved rule, or "Nie powtarzaj" with sensible defaults for `day`. */
 export function initialRepeat(rule: RepeatRule | null, day: string): RepeatState {
   return {

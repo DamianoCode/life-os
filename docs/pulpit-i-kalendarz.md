@@ -102,13 +102,20 @@ Kliknięcie wystąpienia otwiera je w panelu. Przy zapisie i usuwaniu wybierasz 
 
 - **Tylko to wydarzenie**: zmienia albo usuwa jedną datę. Zmienione wystąpienie ma w panelu znacznik „Zmienione tylko to wydarzenie” i może trafić na inny dzień.
 - **To i następne**: dotychczasowa seria kończy się dzień wcześniej, a od tej daty zaczyna się nowa (z pozostałą liczbą powtórzeń, gdy seria ma „po N razach”). Na pierwszym wystąpieniu to samo co „Wszystkie”.
-- **Wszystkie wydarzenia**: zmienia całą serię. Przesunięcie otwartego wystąpienia o N dni przesuwa całą serię o N dni.
+- **Wszystkie wydarzenia**: zmienia całą serię. Przesunięcie otwartego wystąpienia o N dni przesuwa całą serię o N dni (seria co tydzień na jeden dzień tygodnia przesuwa przy tym swój dzień tygodnia).
+
+Przy „To i następne” i „Wszystkie” do serii trafiają tylko pola, które zmieniłeś w otwartym wystąpieniu. Jeśli otwarte wystąpienie było wcześniej zmienione osobno, po zapisie staje się zwykłym wystąpieniem serii z nowymi wartościami.
 
 Zasady:
 
 - Powtarzanie zmienisz dla „To i następne” albo „Wszystkie wydarzenia”, a widoczność (wspólne ↔ prywatne) tylko dla wszystkich. Prywatną serię widzi i zmienia tylko autor, także jej pojedyncze wystąpienia.
-- Gdy zmiana powtarzania albo dnia sprawi, że zmienione lub usunięte pojedyncze wystąpienia przestaną pasować, formularz najpierw pyta o potwierdzenie, a dopiero potem je usuwa. Pozostałe zmienione wystąpienia zachowują swoje zmiany, a pola, których nie zmieniano, przejmują nowe wartości serii.
-- Nowa seria z „To i następne” należy do osoby, która ją zapisała (wspólna zostaje wspólna).
+- Gdy seria tylko się przesuwa (ta sama reguła, przesunięty dzień), zmienione i usunięte pojedyncze wystąpienia przesuwają się razem z nią.
+- Gdy zmiana powtarzania albo dnia sprawi, że zmienione lub usunięte pojedyncze wystąpienia przestaną pasować do serii, nic się nie zapisuje, a formularz pyta o potwierdzenie, np. „Ta zmiana cofnie zmiany 1 pojedynczego wydarzenia i przywróci 2 usunięte daty…”. Dopiero zapis z zaznaczonym „Tak, zapisz mimo to” je usuwa. Potwierdzenie dotyczy dokładnie tych dat: gdy zmienisz coś jeszcze, formularz zapyta znowu.
+- Zmienione wystąpienia, które dalej pasują, zachowują swoje zmiany, a pola, których w nich nie zmieniano, przejmują nowe wartości serii.
+- Nowa seria z „To i następne” należy do osoby, która ją zapisała (wspólna zostaje wspólna). Domownik, który podzieli cudzą wspólną serię, staje się właścicielem jej dalszej części i może zmienić jej widoczność. Każdy domownik i tak może usunąć wspólną serię.
+- Gdy ktoś inny zapisze serię (albo jedno jej wystąpienie), zanim zapiszesz swój formularz, zapis jest odrzucany z komunikatem „Seria zmieniła się w międzyczasie” i odnośnikiem „Otwórz wydarzenie ponownie”. Nic się wtedy nie zmienia.
+- Bez JavaScriptu formularz po odrzuconym zapisie (błąd pola, potwierdzenie) pokazuje to, co wpisałeś, z wybranym zakresem. Opisy zależne od dnia („2. wtorek”) są wtedy ogólne, a serwer sprawdza wybór względem podanego dnia.
+- Jeden widok pokazuje najwyżej 1000 wpisów wydarzeń. Przy większej liczbie widać pierwsze 1000 w kolejności kalendarza i notkę „Pokazano pierwsze 1000 wpisów wydarzeń z tego okresu”.
 
 ### Widoki
 

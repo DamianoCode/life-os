@@ -224,12 +224,13 @@ export type Occurrence = OccurrenceFields & {
 /**
  * The occurrences of one series shown from `from` to `to`: the rule's days with cancelled ones taken away,
  * changed ones replaced (a moved occurrence shows on its new day, also when its rule day is outside the range).
- * Exceptions on days the rule no longer has are ignored.
+ * Exceptions on days the rule no longer has are ignored. Sorted by day (then rule date); `limit` cuts only after
+ * exceptions were applied, so a cancelled first occurrence never hides the ones after it.
  */
 export function expandSeries(
   series: OccurrenceFields & { rule: RepeatRule | null },
   exceptions: readonly OccurrenceException[],
-  from: string, to: string, limit = maxOccurrencesPerRange,
+  from: string, to: string, limit = Number.POSITIVE_INFINITY,
 ): Occurrence[] {
   const { rule, ...fields } = series;
   const byDay = new Map(exceptions.map((exception) => [exception.occurrenceDay, exception]));
@@ -241,12 +242,13 @@ export function expandSeries(
       : { ...fields, day: occurrence, occurrence, changed: false };
     if (shown.day >= from && shown.day <= to) result.push(shown);
   };
-  for (const day of occurrencesBetween(fields.day, rule, from, to, limit)) add(day, byDay.get(day));
+  for (const day of occurrencesBetween(fields.day, rule, from, to)) add(day, byDay.get(day));
   for (const exception of exceptions) {
     if (exception.cancelled || exception.day < from || exception.day > to) continue;
     if (exception.occurrenceDay >= from && exception.occurrenceDay <= to) continue;
     if (isOccurrence(fields.day, rule, exception.occurrenceDay)) add(exception.occurrenceDay, exception);
   }
+  result.sort((left, right) => left.day.localeCompare(right.day) || left.occurrence.localeCompare(right.occurrence));
   return result.slice(0, limit);
 }
 
@@ -268,20 +270,66 @@ export function occurrenceOf(
   return { ...fields, day: occurrence, occurrence, changed: false };
 }
 
+/** The fields the form changed against the occurrence it showed, put on the series' own values. */
+export function applyChanges(base: OccurrenceFields, shown: OccurrenceFields, edited: OccurrenceFields): Omit<OccurrenceFields, "day"> {
+  const timesChanged = edited.startTime !== shown.startTime || edited.endTime !== shown.endTime;
+  return {
+    startTime: timesChanged ? edited.startTime : base.startTime,
+    endTime: timesChanged ? edited.endTime : base.endTime,
+    title: edited.title !== shown.title ? edited.title : base.title,
+    location: edited.location !== shown.location ? edited.location : base.location,
+    note: edited.note !== shown.note ? edited.note : base.note,
+  };
+}
+
+/** The rule moved by `shift` days: a weekly rule's weekdays move along; other rules take their day from the start. */
+export function shiftRule(rule: RepeatRule, shift: number): RepeatRule {
+  if (rule.frequency !== "weekly" || !rule.weekdays) return rule;
+  const moved = rule.weekdays.map((weekday) => ((((weekday - 1 + shift) % 7) + 7) % 7) + 1);
+  return { ...rule, weekdays: [...new Set(moved)].sort((left, right) => left - right) };
+}
+
+/**
+ * Exceptions of a series moved by `shift` days with its rule (only the weekdays following the day): they move along,
+ * a changed occurrence on its own rule day moves too, one moved to another day stays there. Otherwise unchanged.
+ */
+export function shiftExceptions(
+  before: RepeatRule | null, after: RepeatRule | null, shift: number, exceptions: readonly OccurrenceException[],
+): OccurrenceException[] {
+  if (shift === 0 || !before || !after || !sameRule(shiftRule(before, shift), after)) return [...exceptions];
+  return exceptions.map((exception) => {
+    const occurrenceDay = addDays(exception.occurrenceDay, shift);
+    if (exception.cancelled) return { ...exception, occurrenceDay };
+    return { ...exception, occurrenceDay, day: exception.day === exception.occurrenceDay ? occurrenceDay : exception.day };
+  });
+}
+
+/**
+ * Where a changed series starts. "Wszystkie": the series start, moved as far as the opened occurrence moved;
+ * "To i następne": the opened occurrence's rule date, moved the same way. The form uses it for its hints too.
+ */
+export function changedStart(scope: "following" | "all", seriesStart: string, ruleDay: string, shift: number): string {
+  return addDays(scope === "all" ? seriesStart : ruleDay, shift);
+}
+
 /**
  * Exceptions carried to a changed series: those still on one of its days stay (cancelled ones stay cancelled), and
  * fields a changed occurrence kept from the old series follow the new values (times as a pair, so they stay ordered).
- * Exceptions on days the new rule no longer has are dropped.
+ * Exceptions on days the new rule no longer has are dropped: changed ones lose their change, cancelled ones come back.
  */
 export function carryExceptions(
   before: OccurrenceFields, after: OccurrenceFields & { rule: RepeatRule | null },
   exceptions: readonly OccurrenceException[],
-): { kept: OccurrenceException[]; dropped: number } {
+): { kept: OccurrenceException[]; dropped: string[]; restored: string[] } {
   const kept: OccurrenceException[] = [];
-  let dropped = 0;
+  const dropped: string[] = [];
+  const restored: string[] = [];
+  const days = exceptions.map((exception) => exception.occurrenceDay).sort();
+  // One expansion over the exceptions' span instead of one per exception (COUNT rules walk from the start).
+  const valid = new Set(after.rule && days.length > 0 ? occurrencesBetween(after.day, after.rule, days[0], days[days.length - 1]) : []);
   for (const exception of exceptions) {
-    if (!after.rule || occurrenceOf({ ...after, rule: after.rule }, [], exception.occurrenceDay) === null) {
-      dropped += 1;
+    if (!valid.has(exception.occurrenceDay)) {
+      (exception.cancelled ? restored : dropped).push(exception.occurrenceDay);
       continue;
     }
     if (exception.cancelled) {
@@ -298,7 +346,12 @@ export function carryExceptions(
       note: exception.note === before.note ? after.note : exception.note,
     });
   }
-  return { kept, dropped };
+  return { kept, dropped: dropped.sort(), restored: restored.sort() };
+}
+
+/** What a confirmation was given for: the exact dates lost, so a different set needs a new confirmation. */
+export function dropToken({ dropped, restored }: { dropped: readonly string[]; restored: readonly string[] }): string {
+  return [...dropped.map((day) => `z${day}`), ...restored.map((day) => `u${day}`)].join(",");
 }
 
 /**

@@ -7,22 +7,29 @@ import { MealPlanAccessError } from "../meal-plan/service";
 import { PantryAccessError } from "../pantry/access";
 import { listPantryCalendarItems } from "../pantry/calendar";
 import { listTaskCalendarItems } from "../tasks/calendar";
-import { listEventCalendarItems } from "./events";
+import { loadEventCalendarItems } from "./events";
 import { sortCalendarItems } from "./group";
 import { validateCalendarRange } from "./range";
 import { calendarKinds, type CalendarItem, type CalendarKind } from "./types";
 
 export async function listCalendarItems(
   userId: string, householdId: string | undefined, from: string, to: string, kinds?: CalendarKind[],
-): Promise<{ items: CalendarItem[]; householdAccessible: boolean }> {
+): Promise<{ items: CalendarItem[]; householdAccessible: boolean; truncated: boolean }> {
   validateCalendarRange(from, to);
+  // Events past `maxOccurrencesPerRange` are cut (in calendar order); the screen says so.
+  let truncated = false;
+  const events = async () => {
+    const result = await loadEventCalendarItems(userId, householdId, from, to);
+    truncated = result.truncated;
+    return result.items;
+  };
   const selected = new Set(kinds ?? calendarKinds);
   const personalOnly = async (householdAccessible: boolean) => {
     const items = await Promise.all([
-      selected.has("event") ? listEventCalendarItems(userId, householdId, from, to) : [],
+      selected.has("event") ? events() : [],
       selected.has("task") ? listTaskCalendarItems(userId, householdId, from, to) : [],
     ]);
-    return { items: sortCalendarItems(items.flat().filter((item) => item.private)), householdAccessible };
+    return { items: sortCalendarItems(items.flat().filter((item) => item.private)), householdAccessible, truncated };
   };
   if (!householdId) return personalOnly(true);
 
@@ -34,13 +41,13 @@ export async function listCalendarItems(
 
   try {
     const items = await Promise.all([
-      selected.has("event") ? listEventCalendarItems(userId, householdId, from, to) : [],
+      selected.has("event") ? events() : [],
       selected.has("task") ? listTaskCalendarItems(userId, householdId, from, to) : [],
       selected.has("meal") ? listMealPlanCalendarItems(userId, householdId, from, to) : [],
       selected.has("expiry") ? listPantryCalendarItems(userId, householdId, from, to) : [],
       selected.has("expenses") ? listExpenseCalendarItems(userId, householdId, from, to) : [],
     ]);
-    return { items: sortCalendarItems(items.flat()), householdAccessible: true };
+    return { items: sortCalendarItems(items.flat()), householdAccessible: true, truncated };
   } catch (error) {
     // A membership may be removed between the initial check and a source's own check.
     if (error instanceof MealPlanAccessError || error instanceof PantryAccessError || error instanceof BudgetAccessError) {

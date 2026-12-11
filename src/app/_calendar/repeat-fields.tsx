@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { repeatLimits, type RepeatFrequency, type RepeatRule } from "@/modules/calendar/recurrence";
-import { initialRepeat, ruleOfState, validDay, type RepeatState } from "./repeat-state";
+import { ruleOfState, validDay, type RepeatState } from "./repeat-state";
 import {
   canRepeatOnLast, fullWeekdays, intervalUnit, monthlyDayLabel, monthlyLastLabel, monthlyWeekdayLabel, repeatSummary,
   shortWeekdays,
@@ -12,17 +12,15 @@ const frequencyLabels: Record<RepeatFrequency | "", string> = {
   "": "Nie powtarzaj", daily: "Codziennie", weekly: "Co tydzień", monthly: "Co miesiąc", yearly: "Co rok",
 };
 
-export function useRepeatState(rule: RepeatRule | null, day: string) {
-  return useState(() => initialRepeat(rule, day));
-}
-
 /**
  * "Powtarzaj" and, once a repeat is chosen, its details: every N, weekdays (weekly), which day (monthly) and the end.
  * All fields are always in the form; CSS (`:has`) shows those of the chosen frequency, so the form stays short and
  * works the same without JavaScript. The server reads only the fields of the chosen frequency and end.
  */
-export function RepeatFields({ day, state, onChange, error, invalid }: {
+export function RepeatFields({ day, hydrated, state, onChange, error, invalid }: {
   day: string;
+  /** False on the server and without JavaScript. */
+  hydrated: boolean;
   state: RepeatState;
   onChange: (next: RepeatState) => void;
   error: (field: "repeat" | "repeatInterval" | "repeatWeekdays" | "repeatMonthly" | "repeatUntil" | "repeatCount") => ReactNode;
@@ -31,7 +29,9 @@ export function RepeatFields({ day, state, onChange, error, invalid }: {
   const set = (change: Partial<RepeatState>) => onChange({ ...state, ...change });
   const interval = Number(state.interval) || 1;
   const rule = ruleOfState(state);
-  const dayValid = validDay(day);
+  // Without JavaScript the date field may change after rendering: labels that depend on the day stay neutral then,
+  // every monthly choice is offered, and the server checks the choice against the day sent.
+  const dayValid = hydrated && validDay(day);
 
   return (
     <div className="cal-repeat">
@@ -81,12 +81,12 @@ export function RepeatFields({ day, state, onChange, error, invalid }: {
           <legend>Którego dnia</legend>
           <div className="cal-repeat-options">
             <label className="cal-check"><input type="radio" name="repeatMonthly" value="day" checked={state.monthlyMode === "day"}
-              onChange={() => set({ monthlyMode: "day" })} /><span>{dayValid ? `${monthlyDayLabel(day)} miesiąca` : "Tego samego dnia miesiąca"}</span></label>
+              onChange={() => set({ monthlyMode: "day" })} /><span>{dayValid ? `${monthlyDayLabel(day)} miesiąca` : "Tego samego dnia miesiąca (np. 15.)"}</span></label>
             <label className="cal-check"><input type="radio" name="repeatMonthly" value="weekday" checked={state.monthlyMode === "weekday"}
-              onChange={() => set({ monthlyMode: "weekday" })} /><span>{dayValid ? `${monthlyWeekdayLabel(day)} miesiąca` : "Ten sam dzień tygodnia"}</span></label>
+              onChange={() => set({ monthlyMode: "weekday" })} /><span>{dayValid ? `${monthlyWeekdayLabel(day)} miesiąca` : "W ten sam dzień tygodnia (np. 2. wtorek)"}</span></label>
             {(!dayValid || canRepeatOnLast(day) || state.monthlyMode === "last_weekday") && (
               <label className="cal-check"><input type="radio" name="repeatMonthly" value="last_weekday" checked={state.monthlyMode === "last_weekday"}
-                onChange={() => set({ monthlyMode: "last_weekday" })} /><span>{dayValid ? `${monthlyLastLabel(day)} miesiąca` : "Ostatni taki dzień tygodnia"}</span></label>
+                onChange={() => set({ monthlyMode: "last_weekday" })} /><span>{dayValid ? `${monthlyLastLabel(day)} miesiąca` : "W ostatni taki dzień tygodnia (np. ostatni piątek)"}</span></label>
             )}
           </div>
           {error("repeatMonthly")}

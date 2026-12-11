@@ -1,6 +1,6 @@
 import type { ZodError } from "zod";
 import {
-  calendarEventIdSchema, createCalendarEventSchema, deleteCalendarEventSchema, updateCalendarEventSchema,
+  createCalendarEventSchema, deleteCalendarEventSchema, updateCalendarEventSchema,
 } from "./event-validation";
 
 const fields = [
@@ -14,9 +14,37 @@ export type CalendarEventFormState = {
   notice?: string;
   fieldErrors?: Partial<Record<EventField, string>>;
   eventId?: string;
-  /** "Wszystkie wydarzenia" would drop this many changed occurrences: the form asks to confirm and save again. */
-  confirmDrop?: number;
+  /**
+   * The save would drop changed occurrences or bring deleted dates back: nothing was written, the form asks to confirm
+   * and sends `token` with the next save (a different set of dates asks again).
+   */
+  confirm?: { dropped: number; restored: number; token: string };
+  /** The series changed since the form was opened: nothing was written. */
+  conflict?: boolean;
+  /** What was sent, when the save did not go through: a page rendered without JavaScript shows it again. */
+  values?: SubmittedEventValues;
 };
+
+/** The form's fields as sent (text as typed), to fill the form again after a refused save. */
+export type SubmittedEventValues = {
+  title: string; day: string; startTime: string; endTime: string; location: string; note: string; visibility: string;
+  scope: string; repeat: string; repeatInterval: string; repeatWeekdays: string[]; repeatMonthly: string;
+  repeatEnd: string; repeatUntil: string; repeatCount: string;
+};
+
+export function submittedValues(form: FormData): SubmittedEventValues {
+  const text = (name: string) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value.slice(0, 1000) : "";
+  };
+  return {
+    title: text("title"), day: text("day"), startTime: text("startTime"), endTime: text("endTime"), location: text("location"),
+    note: text("note"), visibility: text("visibility"), scope: text("scope"), repeat: text("repeat"),
+    repeatInterval: text("repeatInterval"),
+    repeatWeekdays: form.getAll("repeatWeekdays").filter((value): value is string => typeof value === "string").slice(0, 7),
+    repeatMonthly: text("repeatMonthly"), repeatEnd: text("repeatEnd"), repeatUntil: text("repeatUntil"), repeatCount: text("repeatCount"),
+  };
+}
 
 /** Where an issue inside the repeat rule shows in the form. */
 const repeatFields: Record<string, EventField> = {
@@ -84,12 +112,9 @@ export function parseUpdateCalendarEventForm(form: FormData) {
     visibility: form.get("visibility"),
     occurrence: blankToNull(form.get("occurrence")),
     scope: blankToNull(form.get("scope")),
-    confirmDrop: form.get("confirmDrop") === "1",
+    revision: numberField(form.get("revision")),
+    confirmDrop: typeof form.get("confirmDrop") === "string" ? form.get("confirmDrop") : undefined,
   });
-}
-
-export function parseCalendarEventId(form: FormData) {
-  return calendarEventIdSchema.safeParse(form.get("id"));
 }
 
 export function parseDeleteCalendarEventForm(form: FormData) {
@@ -97,6 +122,7 @@ export function parseDeleteCalendarEventForm(form: FormData) {
     id: form.get("id"),
     occurrence: blankToNull(form.get("occurrence")),
     scope: blankToNull(form.get("scope")),
+    revision: numberField(form.get("revision")),
   });
 }
 
@@ -148,11 +174,17 @@ export function savedDayHref(calendarBase: FormDataEntryValue | null, day: strin
   return `/kalendarz?${params}`;
 }
 
-/** The confirmation before "Wszystkie wydarzenia" drops changed occurrences that no longer fit the new rule. */
-export function dropNotice(count: number): string {
+function plural(count: number, one: string, few: string, many: string) {
   const units = count % 10;
   const tens = count % 100;
-  const noun = count === 1 ? "zmienione wydarzenie"
-    : units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? "zmienione wydarzenia" : "zmienionych wydarzeń";
-  return `Ta zmiana usunie ${count} ${noun} z tej serii, bo nie pasują do nowego powtarzania. Zaznacz potwierdzenie i zapisz jeszcze raz.`;
+  return count === 1 ? one : units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? few : many;
+}
+
+/** The confirmation before a save drops changed occurrences or brings deleted dates back. */
+export function dropNotice(dropped: number, restored = 0): string {
+  const parts = [
+    dropped > 0 && `cofnie zmiany ${dropped} ${plural(dropped, "pojedynczego wydarzenia", "pojedynczych wydarzeń", "pojedynczych wydarzeń")}`,
+    restored > 0 && `przywróci ${restored} ${plural(restored, "usuniętą datę", "usunięte daty", "usuniętych dat")}`,
+  ].filter(Boolean);
+  return `Ta zmiana ${parts.join(" i ")} z tej serii, bo nie pasują do nowego powtarzania albo dnia. Zaznacz potwierdzenie i zapisz jeszcze raz.`;
 }

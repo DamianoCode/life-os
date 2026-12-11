@@ -42,7 +42,10 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
   const householdId = new URL(page.url()).searchParams.get("dom")!;
   // Two agenda windows: from the start (a week ago) and from today (today and next week).
   const startAgenda = `/kalendarz?dom=${householdId}&widok=agenda&dzien=${start}`;
-  const agendaUrl = `/kalendarz?dom=${householdId}&widok=agenda`;
+  // Every address names its days, so nothing depends on the server's "today" (a run across midnight stays correct).
+  // The calendar leaves `dzien=` out when it equals the server's today, so addresses are matched with it optional.
+  const agendaUrl = `/kalendarz?dom=${householdId}&widok=agenda&dzien=${today}`;
+  const panelUrl = (day: string) => new RegExp(`/kalendarz\\?dom=${householdId}&widok=agenda(&dzien=${today})?&panel=${day}$`);
 
   await test.step("Nowe wydarzenie co tydzień: pola powtarzania dopiero po wyborze, podsumowanie po polsku", async () => {
     await page.goto(`/kalendarz?dom=${householdId}&widok=agenda&panel=${start}&wydarzenie=nowe`);
@@ -70,10 +73,26 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
     await page.goto(agendaUrl);
     for (const day of [today, nextWeek]) await expect(agendaTitles(page, day)).toHaveText(["Basen (powtarza się)"]);
     await expect(agendaDay(page, addDays(today, 1))).toHaveCount(0);
-    await page.goto(`/kalendarz?dom=${householdId}&widok=miesiac`);
+    await page.goto(`/kalendarz?dom=${householdId}&widok=miesiac&miesiac=${today.slice(0, 7)}`);
     const cell = page.locator(`.cal-cell[data-date="${today}"]`);
     await expect(cell.locator(".cal-chip-text")).toHaveText(["09:00 Basen"]);
     await expect(cell.locator(".cal-chip-repeat")).toHaveCount(1);
+  });
+
+  await test.step("Pulpit: karta „Najbliższe 7 dni” pokazuje jedno wystąpienie z tygodnia", async () => {
+    await page.goto(`/?dom=${householdId}`);
+    const main = page.getByRole("main");
+    await main.getByText("Dostosuj", { exact: true }).click();
+    const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
+    await editor.getByRole("checkbox", { name: "Najbliższe 7 dni" }).check();
+    await editor.getByRole("button", { name: "Zapisz układ" }).click();
+    await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
+    await editor.getByRole("button", { name: "Zamknij" }).click();
+    const widget = page.getByRole("region", { name: "Najbliższe 7 dni" });
+    // The card counts from the server's today: one weekly occurrence falls into any seven days.
+    await expect(widget.locator(".cal-entry-title")).toHaveText(["Basen (powtarza się)"]);
+    await expect(widget.getByRole("link", { name: /^Basen/ }))
+      .toHaveAttribute("href", new RegExp(`panel=(${today}|${nextWeek})&wydarzenie=[0-9a-f-]{36}&wystapienie=(${today}|${nextWeek})$`));
   });
 
   await test.step("Edycja „Tylko to wydarzenie”: zmienia dzisiejsze, następne zostaje", async () => {
@@ -99,6 +118,12 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
     await panel(page).getByText("Usuń wydarzenie").click();
     const confirm = panel(page).getByRole("form", { name: "Potwierdź usunięcie wydarzenia Basen" });
     await expect(confirm.getByRole("radio", { name: "Tylko to wydarzenie" })).toBeChecked();
+    // Escape closes the choice and gives focus back to "Usuń wydarzenie"; the panel stays open.
+    await confirm.getByRole("radio", { name: "Tylko to wydarzenie" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(confirm).toBeHidden();
+    await expect(panel(page).getByText("Usuń wydarzenie")).toBeFocused();
+    await panel(page).getByText("Usuń wydarzenie").click();
     await confirm.getByRole("radio", { name: "To i następne" }).check();
     await confirm.getByRole("button", { name: "Tak, usuń" }).click();
     await expect(panel(page).getByRole("status")).toHaveText("Tego wydarzenia nie ma już w kalendarzu.");
@@ -109,21 +134,6 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
     await expect(agendaDay(page, nextWeek)).toHaveCount(0);
     await page.goto(`/kalendarz?dom=${householdId}&widok=agenda&dzien=${nextWeek}`);
     await expect(page.locator(".cal-agenda-day")).toHaveCount(0);
-  });
-
-  await test.step("Pulpit: karta „Najbliższe 7 dni” pokazuje dzisiejsze wystąpienie", async () => {
-    await page.goto(`/?dom=${householdId}`);
-    const main = page.getByRole("main");
-    await main.getByText("Dostosuj", { exact: true }).click();
-    const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
-    await editor.getByRole("checkbox", { name: "Najbliższe 7 dni" }).check();
-    await editor.getByRole("button", { name: "Zapisz układ" }).click();
-    await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
-    await editor.getByRole("button", { name: "Zamknij" }).click();
-    const widget = page.getByRole("region", { name: "Najbliższe 7 dni" });
-    await expect(widget.locator(".cal-entry-title")).toHaveText(["Basen z trenerem (powtarza się)"]);
-    await expect(widget.getByRole("link", { name: /^Basen z trenerem/ }))
-      .toHaveAttribute("href", new RegExp(`panel=${today}&wydarzenie=[0-9a-f-]{36}&wystapienie=${today}$`));
   });
 
   await test.step("Bez JavaScriptu: codziennie, 3 razy", async () => {
@@ -143,7 +153,7 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
       await form.getByLabel("Liczba powtórzeń").fill("3");
       await form.getByRole("button", { name: "Dodaj wydarzenie" }).click();
       await expect(panel(plain).getByRole("form", { name: "Nowe wydarzenie" }).getByRole("status")).toHaveText("Dodano wydarzenie.");
-      await plain.goto(`/kalendarz?dom=${householdId}&widok=agenda`);
+      await plain.goto(agendaUrl);
       for (const day of [today, addDays(today, 1), addDays(today, 2)]) {
         await expect(agendaDay(plain, day).getByRole("link", { name: /^Leki \(powtarza się\)/ })).toBeVisible();
       }
@@ -155,8 +165,41 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
       await edit.getByLabel("Tytuł").fill("Leki na noc");
       await edit.getByRole("radio", { name: "To i następne" }).check();
       await edit.getByRole("button", { name: "Zapisz zmiany" }).click();
-      await expect(plain).toHaveURL(`/kalendarz?dom=${householdId}&widok=agenda&panel=${addDays(today, 2)}`);
+      await expect(plain).toHaveURL(panelUrl(addDays(today, 2)));
       await expect(panel(plain).getByRole("link", { name: /^Leki na noc \(powtarza się\)/ })).toBeVisible();
+
+      // Two steps without JavaScript: the refused save keeps what was typed, the confirmation saves exactly that.
+      await plain.goto(`/kalendarz?dom=${householdId}&widok=agenda&dzien=${today}&panel=${today}&wydarzenie=nowe`);
+      const joga = panel(plain).getByRole("form", { name: "Nowe wydarzenie" });
+      await joga.getByLabel("Tytuł").fill("Joga");
+      await joga.getByLabel("Powtarzaj").selectOption("weekly");
+      await joga.getByRole("button", { name: "Dodaj wydarzenie" }).click();
+      await expect(panel(plain).getByRole("form", { name: "Nowe wydarzenie" }).getByRole("status")).toHaveText("Dodano wydarzenie.");
+      await plain.goto(agendaUrl);
+      await agendaDay(plain, nextWeek).getByRole("link", { name: /^Joga/ }).click();
+      await panel(plain).getByText("Usuń wydarzenie").click();
+      await panel(plain).getByRole("button", { name: "Tak, usuń" }).click();
+      await expect(panel(plain).getByRole("status")).toHaveText("Tego wydarzenia nie ma już w kalendarzu.");
+      await plain.goto(agendaUrl);
+      await agendaDay(plain, today).getByRole("link", { name: /^Joga/ }).click();
+      let series = panel(plain).getByRole("form", { name: "Edytuj wydarzenie" });
+      await series.getByLabel("Tytuł").fill("Joga co dwa tygodnie");
+      await series.getByRole("spinbutton", { name: /^Co / }).fill("2");
+      await series.getByRole("radio", { name: "Wszystkie wydarzenia" }).check();
+      await series.getByRole("button", { name: "Zapisz zmiany" }).click();
+      series = panel(plain).getByRole("form", { name: "Edytuj wydarzenie" });
+      await expect(series.getByRole("alert")).toContainText("Ta zmiana przywróci 1 usuniętą datę z tej serii");
+      await expect(series.getByLabel("Tytuł")).toHaveValue("Joga co dwa tygodnie");
+      await expect(series.getByRole("spinbutton", { name: /^Co / })).toHaveValue("2");
+      await expect(series.getByRole("radio", { name: "Wszystkie wydarzenia" })).toBeChecked();
+      await series.getByRole("checkbox", { name: "Tak, zapisz mimo to" }).check();
+      await series.getByRole("button", { name: "Zapisz zmiany" }).click();
+      await expect(plain).toHaveURL(panelUrl(today));
+      await expect(panel(plain).getByRole("link", { name: /^Joga co dwa tygodnie \(powtarza się\)/ })).toBeVisible();
+      await plain.goto(agendaUrl);
+      await expect(agendaDay(plain, nextWeek).getByText(/Joga/)).toHaveCount(0);
+      await plain.goto(`/kalendarz?dom=${householdId}&widok=agenda&dzien=${nextWeek}`);
+      await expect(agendaDay(plain, addDays(today, 14)).getByRole("link", { name: /^Joga co dwa tygodnie/ })).toBeVisible();
     } finally {
       await noScript.close();
     }
@@ -170,7 +213,7 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
     await form.getByLabel("Tytuł").fill("Leki po posiłku");
     await form.getByRole("radio", { name: "To i następne" }).check();
     await form.getByRole("button", { name: "Zapisz zmiany" }).click();
-    await expect(page).toHaveURL(`/kalendarz?dom=${householdId}&widok=agenda&panel=${tomorrow}`);
+    await expect(page).toHaveURL(panelUrl(tomorrow));
     await expect(panel(page).getByRole("link", { name: /^Leki po posiłku \(powtarza się\)/ })).toBeVisible();
     await expect(panel(page).getByText("Tego wydarzenia nie ma już w kalendarzu.")).toHaveCount(0);
     await page.goto(agendaUrl);
@@ -190,8 +233,8 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
     await expect(form.getByRole("radio", { name: "Tylko to wydarzenie" })).toBeDisabled();
     await form.getByRole("radio", { name: "Wszystkie wydarzenia" }).check();
     await form.getByRole("button", { name: "Zapisz zmiany" }).click();
-    await expect(form.getByRole("alert")).toContainText("Ta zmiana usunie 1 zmienione wydarzenie z tej serii");
-    await form.getByRole("checkbox", { name: /Tak, usuń zmienione wydarzenia, które nie pasują \(1\)/ }).check();
+    await expect(form.getByRole("alert")).toContainText("Ta zmiana cofnie zmiany 1 pojedynczego wydarzenia z tej serii");
+    await form.getByRole("checkbox", { name: "Tak, zapisz mimo to" }).check();
     await form.getByRole("button", { name: "Zapisz zmiany" }).click();
     await expect(page).toHaveURL(`/kalendarz?dom=${householdId}&widok=agenda&dzien=${start}&panel=${start}`);
     await expect(panel(page).getByRole("link", { name: /^Basen \(powtarza się\)/ })).toBeVisible();

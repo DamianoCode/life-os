@@ -60,11 +60,24 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 
 - `0024_shopping_bought_quantity`: ilość z paragonu (`shopping_list_items.bought_quantity`, `bought_unit`), opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy). CHECK jak dla `quantity` i `unit`, do tego jednostka tylko z ilością i ilość tylko na kupionej pozycji. Uprawnienie `UPDATE` obu kolumn dla roli aplikacji.
 - `0025_calendar_recurrence`: wydarzenia cykliczne. Reguła w kolumnach `calendar_events.repeat_*` (częstotliwość, odstęp, dni tygodnia jako maska bitowa, tryb miesięczny, `repeat_until` albo `repeat_count`), CHECK pilnują, że reguła zaczyna się w dniu wydarzenia. Tabela `calendar_event_exceptions` (seria, data wystąpienia, usunięte albo pełna kopia zmienionych pól), `ON DELETE CASCADE`. RLS wyjątków: wiersz jest widoczny i zapisywalny tylko wtedy, gdy rola widzi jego serię (polityka serii robi resztę). Rozwijanie reguły w `src/modules/calendar/recurrence.ts` (własny podzbiór RFC 5545, bez biblioteki).
+- `0026_calendar_revision`: `calendar_events.revision`, rośnie przy każdej zmianie serii i jej wyjątków. Formularz wysyła rewizję, którą widział, a serwis porównuje ją po `SELECT … FOR UPDATE`. Inna rewizja oznacza konflikt i nic nie zapisuje. Odczyt serii z wyjątkami odbywa się w jednym snapshocie (`repeatable read`). Uprawnienie `UPDATE (revision)` dla roli aplikacji.
 - `0023_shopping_expense`: rozliczenie kupionych pozycji (`shopping_list_items.expense_id`, opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy)). Funkcje `household_purchase_expense_id` i `read_household_expense_labels`. Klucz obcy `(household_id, expense_id)` → `expenses` w obrębie gospodarstwa, `ON DELETE SET NULL (expense_id)` (zeruje tylko powiązanie, nie gospodarstwo), CHECK: powiązanie tylko na kupionej pozycji. Uprawnienie `UPDATE (expense_id)` dla roli aplikacji i funkcja `household_purchase_expense_id`.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
 Nową migrację generuje `pnpm run db:generate`.
+
+## Wydarzenia cykliczne w kanale ICS (krok 2)
+
+Model mapuje się na RFC 5545 bez strat, ale eksport musi pilnować kilku reguł:
+
+- `RRULE`: `FREQ`, `INTERVAL`, `BYDAY` z maski, `BYMONTHDAY=<dzień>` albo `BYDAY=2TU` / `BYDAY=-1FR` dla trybu miesięcznego, `COUNT` albo `UNTIL`, zawsze jawnie `WKST=MO` (zmienia wynik dla „co 2 tygodnie” z kilkoma dniami).
+- Wydarzenie całodniowe ma `DTSTART;VALUE=DATE`. Wydarzenie z godziną ma floating DATE-TIME (bez `Z` i bez `TZID`), bo godziny są lokalne, bez strefy.
+- `UNTIL` ma ten sam typ co `DTSTART`: DATE dla całodniowych, DATE-TIME (np. `20270630T235959`) dla wydarzeń z godziną.
+- Seria bez końca dostaje efektywne `UNTIL` na 31.12.2100, bo dalej aplikacja nie rozwija.
+- `EXDATE` i `RECURRENCE-ID` buduje się z daty z reguły (`occurrence_day`) i godziny serii (oryginalnego `DTSTART`), nie z godziny wyjątku. Zmienione wystąpienie to osobny `VEVENT` z tym samym `UID`, swoim dniem i godzinami.
+- Seria, której wszystkie wystąpienia usunięto (np. stara część po „To i następne”), ma zero wystąpień: pomiń ją.
+- Pomiń osierocone wyjątki: z datą spoza reguły albo pod wydarzeniem jednorazowym. Aplikacja ich nie tworzy, ale rola SQL mogłaby je zapisać.
 
 ## Wydatek za zakupy z listy
 
