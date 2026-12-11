@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
 import type { ExpenseState } from "@/modules/budget/expense-input";
@@ -41,11 +41,11 @@ export function ExpenseForm({
   defaultTitle?: string;
   /** Offers "Ze zdjęcia" when the server has a receipt reader (`receiptFormOptions()`); `pdf` when it reads PDF files. */
   receipt?: { pdf: boolean } | null;
-  /** Changes what a receipt fills in, e.g. the shopping list's suggestion keeps its category and description. */
+  /** Changes what a receipt fills in, e.g. the shopping list's expense keeps its category and description. */
   adaptReceipt?: ReceiptAdapter;
   /**
    * Where the draft lives. Budget and Pulpit share one draft per month in `sessionStorage`; the shopping
-   * list's suggestion keeps its own only in memory, so it lives and dies with that one suggestion and
+   * list's "Zapisz wydatek" keeps its own only in memory, so it lives and dies with that sheet and
    * never meets a receipt read in the budget.
    */
   draftScope?: "budget" | "shopping";
@@ -65,7 +65,8 @@ export function ExpenseForm({
   onOpenChange?: (open: boolean) => void;
   /**
    * More fields of the same form, after the expense fields, e.g. the shopping items the expense settles.
-   * Rendered in a fieldset that is disabled while saving; start them with a `<legend>`.
+   * Rendered in a fieldset that is disabled while saving; start them with a `<legend>`. A controlled checkbox should
+   * carry `data-controlled={String(checked)}`, so it survives React's form reset after an answer.
    */
   children?: ReactNode;
 }) {
@@ -118,6 +119,18 @@ export function ExpenseForm({
 
   useEffect(() => onDraftChange?.(hasChanges), [hasChanges, onDraftChange]);
 
+  useLayoutEffect(() => {
+    // React resets a form after each of its actions, also one that answered with an error. A controlled select then
+    // shows its first option (and a controlled checkbox its first state) while React still holds the chosen value,
+    // so a retry would send something else or be stopped by the browser as an empty required field. Put them back.
+    const fields = formRef.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-controlled]") ?? [];
+    for (const field of fields) {
+      const value = field.dataset.controlled ?? "";
+      if (field instanceof HTMLSelectElement) field.value = value;
+      else if (field.type === "checkbox") field.checked = value === "true";
+    }
+  }, [state, formRef]);
+
   useEffect(() => {
     if (!state.notice) return;
     save({});
@@ -161,6 +174,8 @@ export function ExpenseForm({
     return {
       name: field,
       value,
+      // Restored after React's form reset (above); only selects need it among these fields.
+      "data-controlled": value,
       required: true,
       "aria-label": fieldLabels[field],
       "aria-invalid": message ? true as const : undefined,

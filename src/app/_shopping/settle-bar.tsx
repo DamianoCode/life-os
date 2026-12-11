@@ -82,6 +82,7 @@ export function SettleBar({ items, expense, onOpenChange }: {
                 <li key={item.id}>
                   <label className="settle-item">
                     <input type="checkbox" name="item" value={item.id} checked={!skippedIds.has(item.id)}
+                      data-controlled={String(!skippedIds.has(item.id))}
                       onChange={(event) => choose(item.id, event.target.checked)} />
                     <span className="settle-item-name">{item.name}</span>
                     {amount && <>{" "}<span className="settle-item-amount">{amount}</span></>}

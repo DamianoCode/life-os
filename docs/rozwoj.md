@@ -58,9 +58,28 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0021_recipe_source_book`: źródło przepisu z książki (`recipes.source_book`, `recipes.source_page`). Te same wiersze, więc te same polityki RLS. Nowe jest tylko uprawnienie `UPDATE` do dwóch kolumn dla roli aplikacji (bez niego edycja przepisu kończy się błędem uprawnień).
 - `0022_cookbook_imports`: klucze idempotencji zapisu importu książki (`cookbook_imports`: klucz, gospodarstwo, autor, tytuł książki, liczba przepisów, SHA-256 zapisanej treści), jak `meal_plan_imports`. RLS: członkowie gospodarstwa widzą jego wiersze, wstawić może tylko autor (polityka restrykcyjna), bez `UPDATE` i `DELETE` dla roli aplikacji. Do tego `recipes.source_page_in_file` („s. N pliku”: numer strony pliku PDF, nie drukowany) z uprawnieniem `UPDATE` tej kolumny dla roli aplikacji.
 
+- `0023_shopping_expense`: rozliczenie kupionych pozycji (`shopping_list_items.expense_id`, opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy)). Klucz obcy `(household_id, expense_id)` → `expenses` w obrębie gospodarstwa, `ON DELETE SET NULL (expense_id)` (zeruje tylko powiązanie, nie gospodarstwo), CHECK: powiązanie tylko na kupionej pozycji. Uprawnienie `UPDATE (expense_id)` dla roli aplikacji i funkcja `household_purchase_expense_id`.
+
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
 Nową migrację generuje `pnpm run db:generate`.
+
+## Wydatek za zakupy z listy
+
+„Zapisz wydatek” na liście zakupów (`settleShoppingExpenseAction` w `src/modules/kitchen/settlement-action.ts`, serwis `shopping-settlement.ts`, czysta logika `settlement.ts`) w jednej transakcji zapisuje wydatek i łączy z nim wybrane kupione pozycje (`shopping_list_items.expense_id`). Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy).
+
+1. Formularz to `ExpenseForm` z innymi propsami (`action`, `children` z polami `item`, `blocked`). Pola wydatku sprawdza to samo `parseExpenseForm` co „Dodaj wydatek” (`src/modules/budget/expense-input.ts`).
+2. Członkostwo i blokada listy (`lockShoppingList`), więc równoległy zapis, czyszczenie i ponowienie czekają.
+3. Ponowienie: `household_purchase_expense_id(gospodarstwo, klucz)` szuka wydatku, który ten sam domownik zapisał z tym kluczem (`journal_entries`, do których rola aplikacji nie ma dostępu, stąd `SECURITY DEFINER`). Jest: odpowiedź `record_household_expense` (`saved` albo `conflict` przy innej treści) i nic więcej się nie zmienia, także gdy ponowienie wybrało inne pozycje.
+4. Wybrane pozycje (`FOR UPDATE`): każda musi być na liście tego gospodarstwa, kupiona i bez wydatku. Inaczej `items_changed` z listą zmian i nic nie jest zapisywane.
+5. `record_household_expense` bez zmian: pula, cele, płatnik i idempotencja jak w Budżecie. Odpowiedź inna niż `saved` zostawia pozycje bez zmian.
+6. Identyfikator wydatku z tej samej funkcji co w kroku 3 i `UPDATE ... RETURNING` pozycji. Liczba się nie zgadza (błąd programu): wyjątek wycofuje też wydatek.
+
+Dlaczego osobna funkcja do identyfikatora, a nie nowa wersja `record_household_expense`: funkcja zwraca kod wyniku, z którego korzystają Budżet i Pulpit, a jej skróty żądań są zapisane w dzienniku. Odczyt po kluczu idempotencji daje ten sam identyfikator za pierwszym razem i przy ponowieniu, bez zmiany sygnatury.
+
+Odhaczenie z powrotem (`setShoppingItemChecked(false)`) zeruje `expense_id` razem z `transferred_at`. Wydatek zostaje w budżecie.
+
+**Reset formularza.** React po każdej akcji formularza (także zakończonej błędem) wywołuje `form.reset()`. Kontrolowany `select` pokazuje wtedy pierwszą opcję, a React nadal trzyma wybraną wartość, więc ponowny zapis wysłałby inne dane albo zatrzymałby go pusty płatnik. `ExpenseForm` przywraca po każdej odpowiedzi pola z `data-controlled` (selecty i zaznaczenia pozycji).
 
 ## Dostawca AI
 
@@ -113,7 +132,7 @@ Niepełna konfiguracja wyłącza funkcje AI i zostawia w logu serwera jeden wpis
 
 ## Odczyt paragonów
 
-Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” w Budżecie, na Pulpicie i w propozycji wydatku po zakupach (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
+Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” w Budżecie, na Pulpicie i w „Zapisz wydatek” na liście zakupów (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
 
 Funkcja działa, gdy skonfigurowany jest [dostawca AI](#dostawca-ai) (`receiptExtractionEnabled()` = `aiEnabled()`). Moduł paragonów ma prompt, schemat odpowiedzi, normalizację szkicu, limity pliku, limiter i serwis, a model woła przez `src/modules/ai/` (`receipt/extractor.ts`).
 
@@ -158,9 +177,9 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 **Limiter w pamięci.** `receipt/rate-limit.ts` liczy próby w przesuwnym oknie w pamięci procesu. Wystarcza, bo aplikacja działa w jednym procesie. Ograniczenia: restart serwera zeruje liczniki, a kilka procesów lub instancji liczyłoby każda osobno. Przy skalowaniu trzeba przenieść licznik do bazy albo Redis.
 
-**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Do HTML trafia tylko informacja, czy dostawca czyta PDF (pole `accept` i podpowiedź), bez nazwy dostawcy i modelu. Logika odczytu jest w `use-receipt-reader.ts` i `receipt-picker.tsx`. Zdjęcie jest zmniejszane przed wysłaniem (`receipt-image.ts`): najpierw wymiary z uwzględnieniem EXIF, potem dekodowanie od razu do rozmiaru docelowego (`createImageBitmap` z `resizeWidth`/`resizeHeight`), dłuższy bok do 2000 px, JPEG 0,85. Przeglądarka bez tych opcji dekoduje pełny rozmiar, a skaluje canvas. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Plik bez typu dostaje typ z rozszerzenia. Stan odczytu (zaznaczone pola, ostrzeżenia, dzień odczytu) siedzi w szkicu formularza, jak reszta pól: w Budżecie i na Pulpicie w `sessionStorage`, w propozycji w Zakupach tylko w pamięci (`useFormDraft(..., { persist: false })`). Kolejny odczyt najpierw usuwa wartości poprzedniego, których domownik nie zmienił. Odczyt w toku jest przerywany (`AbortController`), gdy formularz znika. Spóźniona odpowiedź nie wypełnia wtedy szkicu ani nie przekierowuje po 401.
+**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Do HTML trafia tylko informacja, czy dostawca czyta PDF (pole `accept` i podpowiedź), bez nazwy dostawcy i modelu. Logika odczytu jest w `use-receipt-reader.ts` i `receipt-picker.tsx`. Zdjęcie jest zmniejszane przed wysłaniem (`receipt-image.ts`): najpierw wymiary z uwzględnieniem EXIF, potem dekodowanie od razu do rozmiaru docelowego (`createImageBitmap` z `resizeWidth`/`resizeHeight`), dłuższy bok do 2000 px, JPEG 0,85. Przeglądarka bez tych opcji dekoduje pełny rozmiar, a skaluje canvas. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Plik bez typu dostaje typ z rozszerzenia. Stan odczytu (zaznaczone pola, ostrzeżenia, dzień odczytu) siedzi w szkicu formularza, jak reszta pól: w Budżecie i na Pulpicie w `sessionStorage`, w arkuszu wydatku w Zakupach tylko w pamięci (`useFormDraft(..., { persist: false })`). Kolejny odczyt najpierw usuwa wartości poprzedniego, których domownik nie zmienił. Odczyt w toku jest przerywany (`AbortController`), gdy formularz znika. Spóźniona odpowiedź nie wypełnia wtedy szkicu ani nie przekierowuje po 401.
 
-**Propozycja po zakupach.** `ShoppingList` przekazuje do `ExpenseForm` funkcję `shoppingReceipt` (`src/app/_shopping/receipt-suggestion.ts`, parametr `adapt` w `useReceiptReader`). Zmienia ona odpowiedź przed wpisaniem do szkicu: usuwa kategorię i dodaje uwagę „Paragon wygląda na kategorię X — sprawdź”, gdy nie jest to Żywność. Pomija też uwagi o pustym opisie i kategorii (stałe z `receipt/warnings.ts`), bo propozycja ma je wypełnione. Bez sprzedawcy opis wraca do „Zakupy spożywcze”. Sekcja propozycji ma `key` z licznikiem udanych „Wyczyść kupione”, więc każda propozycja montuje formularz od nowa: bez szkicu, odczytu i komunikatu poprzedniej. „Odrzuć szkic”/„Nie teraz” odmontowuje formularz, a szkic znika razem z nim.
+**Wydatek za zakupy.** `SettleBar` (`src/app/_shopping/settle-bar.tsx`) przekazuje do `ExpenseForm` funkcję `shoppingReceipt` (`src/app/_shopping/receipt-suggestion.ts`, parametr `adapt` w `useReceiptReader`). Zmienia ona odpowiedź przed wpisaniem do szkicu: usuwa kategorię i dodaje uwagę „Paragon wygląda na kategorię X — sprawdź”, gdy nie jest to Żywność. Pomija też uwagi o pustym opisie i kategorii (stałe z `receipt/warnings.ts`), bo arkusz ma je wypełnione. Bez sprzedawcy opis wraca do „Zakupy spożywcze”. Arkusz żyje, dopóki są kupione pozycje bez wydatku albo jest otwarty. Gdy zniknie (wszystko rozliczone i zamknięte albo pozycje odhaczone z powrotem), szkic znika razem z nim, a kolejny montuje formularz od nowa.
 
 **Inny miesiąc.** Ukryte pole `month` formularza idzie za datą zakupu (`expenseTargetMonth` w `src/app/budzet/receipt-fill.ts`), także poprawioną ręcznie. Za „dziś” formularz bierze późniejszy z dni: strony albo odczytu, więc formularz otwarty przed północą przyjmie paragon z nowego dnia. `addExpenseAction` nadal wymaga, żeby data należała do przesłanego miesiąca.
 

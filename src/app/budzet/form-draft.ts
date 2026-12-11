@@ -7,7 +7,7 @@ type DraftKind = "plan" | "expense" | "pool-contribution";
 /**
  * A form's unsaved values. With `persist` (the default) they live in `sessionStorage`, so they survive
  * closing the sheet and reloading the page. Without it they live only as long as the form is mounted,
- * e.g. the shopping list's expense suggestion, which is gone after a reload anyway.
+ * e.g. the shopping list's expense sheet, which is gone after a reload anyway.
  */
 export function useFormDraft(kind: DraftKind, userId: string, householdId: string, month: string, { persist = true } = {}) {
   const key = persist ? "life-os:budget-draft:" + JSON.stringify([kind, userId, householdId, month]) : null;

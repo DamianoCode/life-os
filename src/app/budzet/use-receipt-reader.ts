@@ -11,7 +11,7 @@ const genericFailure = "Nie udało się odczytać paragonu. Wpisz dane ręcznie.
 
 type Draft = Record<string, string>;
 type ReadBody = { ok: true; values: ReceiptFormValues; warnings: string[]; today: string } | { ok: false; error?: string };
-/** Changes what a read puts into the form, e.g. the shopping list's suggestion keeps its category. */
+/** Changes what a read puts into the form, e.g. the shopping list's expense keeps its category. */
 export type ReceiptAdapter = (values: ReceiptFormValues, warnings: string[]) => { values: ReceiptFormValues; warnings: string[] };
 
 /**
@@ -33,7 +33,7 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
   const [focus, setFocus] = useState<{ count: number; target: "fields" | "picker" }>({ count: 0, target: "fields" });
   const focusHandled = useRef(0);
   const focusFilledRef = useRef(focusFilled);
-  // The read in flight; aborted when the form goes away (e.g. the shopping suggestion is dismissed),
+  // The read in flight; aborted when the form goes away (e.g. the shopping list's expense sheet, once no bought item is left),
   // so a late answer neither fills a draft nobody sees nor redirects the page.
   const inFlight = useRef<AbortController | null>(null);
 

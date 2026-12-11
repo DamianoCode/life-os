@@ -8,13 +8,23 @@ Notatki o tym, co może pojawić się w kolejnych wersjach. Nic z tej listy nie 
 
 Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy. Import książek kucharskich trzyma żądanie do 180 s, więc proxy musi mieć czas odczytu co najmniej ok. 190 s (opis w [rozwoj.md](rozwoj.md#route-handler)).
 
+## Pozycje z paragonu na liście zakupów
+
+Następny krok po rozliczaniu zakupów (opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy)). Dziś wydatek łączy się z kupionymi pozycjami, które domownik zaznaczy sam. Do zrobienia:
+
+- odczyt pozycji z paragonu (nazwa, ilość, cena) przez tego samego dostawcę AI,
+- dopasowanie ich do kupionych pozycji listy i podpowiedź, które zaznaczyć,
+- pozycje z paragonu spoza listy jako propozycja do zapasów.
+
+Poza tym krokiem zostają: kto odhaczył pozycję, ceny pojedynczych produktów na liście i dzielenie jednego paragonu na kilka kategorii.
+
 ## PDF z piątkowego jadłospisu
 
 Import JSON jest gotowy (opis w [kuchnia.md](kuchnia.md#import-z-pliku)). Piątkowe zadanie w ChatGPT nadal tworzy też jadłospis w PDF. Do rozważenia zostaje przechowanie tego PDF przy zaimportowanym tygodniu, żeby był dostępny do pobrania lub wydruku z Life OS.
 
 ## Dostawca odczytu paragonów
 
-Wydatek ze zdjęcia paragonu działa w „Dodaj wydatek” (Budżet, Pulpit) i w propozycji po „Wyczyść kupione” (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Do zrobienia zostaje porównanie dostawców z [rozwoj.md](rozwoj.md#porównanie-dostawców) na prawdziwych polskich paragonach i fakturach: poprawność kwoty i daty, trafność kategorii oraz koszt jednego odczytu.
+Wydatek ze zdjęcia paragonu działa w „Dodaj wydatek” (Budżet, Pulpit) i w „Zapisz wydatek” na liście zakupów (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Do zrobienia zostaje porównanie dostawców z [rozwoj.md](rozwoj.md#porównanie-dostawców) na prawdziwych polskich paragonach i fakturach: poprawność kwoty i daty, trafność kategorii oraz koszt jednego odczytu.
 
 ## Import książek kucharskich
 

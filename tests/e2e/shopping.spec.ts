@@ -21,7 +21,7 @@ async function noHorizontalScroll(page: Page, width: number) {
 const aisle = (page: Page, name: string) => page.getByRole("region", { name });
 const item = (page: Page, name: RegExp) => page.locator(".shopping-row").filter({ has: page.getByRole("button", { name }) });
 
-test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, czyszczenie i wydatek", async ({ page, browser, request }) => {
+test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, wydatek i czyszczenie", async ({ page, browser, request }) => {
   test.setTimeout(150_000);
   const ownerEmail = `shopping-${randomUUID()}@example.test`;
   const memberEmail = `shopping-member-${randomUUID()}@example.test`;
@@ -208,27 +208,33 @@ test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, czyszcze
     await memberContext.close();
   }
 
-  await test.step("Wyczyść kupione, potem propozycja wydatku", async () => {
-    await page.getByRole("heading", { name: "Kupione (2)" }).click();
-    await page.getByText("Wyczyść kupione", { exact: true }).click();
-    const confirm = page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" });
-    await expect(confirm).toContainText("wszystko, co kupione (2 pozycje)");
-    await confirm.getByRole("button", { name: "Tak, wyczyść" }).click();
-    const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
-    await expect(suggestion).toBeVisible();
-    await expect(suggestion.getByRole("heading")).toBeFocused();
-    await expect(page.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^mleko/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "bulion warzywny, 1,5 l" })).toBeVisible();
-
-    const expense = await openExpenseSheet(suggestion.getByText("Dodaj wydatek", { exact: true }));
-    // The e2e app has a (fake) receipt reader, so the suggestion offers it too (tests/e2e/receipt.spec.ts).
+  await test.step("Wydatek za kupione z paska nad listą, potem czyszczenie", async () => {
+    const bar = page.getByRole("region", { name: "Kupione bez wydatku" });
+    await expect(bar).toContainText("2 kupione bez wydatku");
+    const expense = await openExpenseSheet(bar.locator("summary").filter({ hasText: "Zapisz wydatek" }));
+    // The e2e app has a (fake) receipt reader, so the sheet offers it too (tests/e2e/receipt.spec.ts).
     await expect(expense.getByRole("button", { name: "Ze zdjęcia" })).toBeVisible();
     await expect(expense.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
     await expect(expense.getByLabel("Kategoria", { exact: true })).toHaveValue("food");
+    await expect(expense.getByRole("checkbox", { name: "mleko 2 l" })).toBeChecked();
+    await expect(expense.getByRole("checkbox", { name: "dynia 2,5 kg" })).toBeChecked();
     await expense.getByLabel("Kwota w PLN").fill("87,40");
     await expense.getByRole("button", { name: "Zapisz wydatek" }).click();
-    await expect(expense.getByRole("status")).toHaveText("Zapisano wydatek.");
+    await expect(expense.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 2 pozycje.");
+    await expense.getByRole("button", { name: "Zamknij", exact: true }).click();
+    await expect(bar).toHaveCount(0);
+    await page.getByRole("heading", { name: "Kupione (2)" }).click();
+    await expect(item(page, /^mleko/)).toContainText(/Zakupy spożywcze · 87,40\s*zł/);
+
+    await page.getByText("Wyczyść kupione", { exact: true }).click();
+    const confirm = page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" });
+    await expect(confirm).toContainText("wszystko, co kupione (2 pozycje)");
+    await expect(confirm).not.toContainText("bez wydatku");
+    await confirm.getByRole("button", { name: "Tak, wyczyść" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Usunięto z listy 2 pozycje." })).toBeFocused();
+    await expect(page.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^mleko/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "bulion warzywny, 1,5 l" })).toBeVisible();
 
     await page.goto(`/budzet?dom=${householdId}&widok=wydatki`);
     const row = page.locator(".expense-row").filter({ hasText: "Zakupy spożywcze" });

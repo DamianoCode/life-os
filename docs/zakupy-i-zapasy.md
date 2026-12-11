@@ -28,20 +28,45 @@ Pozycje stoją w kolejności sklepu: Warzywa i owoce, Pieczywo, Nabiał, Mięso 
 ### Po zakupach
 
 1. Odhaczone pozycje trafiają do zwiniętej sekcji „Kupione”.
-2. Opcjonalnie: „Przenieś do zapasów” (opis niżej).
-3. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu.
-4. Aplikacja proponuje zapisanie wydatku: kategoria Żywność, dzisiejsza data, opis „Zakupy spożywcze”. Pole kwoty jest puste: wpisz kwotę z paragonu. Bez „Zapisz wydatek” budżet się nie zmienia.
-5. Opcjonalnie: w „Dodaj wydatek” wybierz „Ze zdjęcia” i zrób zdjęcie paragonu. Kwota i data przychodzą z paragonu, a opis zmienia się na sprzedawcę („Biedronka”), jeśli dało się go odczytać. Kategoria zostaje Żywność. Gdy paragon wygląda na inną, uwaga nad przyciskiem zapisu mówi „Paragon wygląda na kategorię Transport — sprawdź”. Sprawdź pola oznaczone „z paragonu — sprawdź” i zapisz.
+2. Nad listą pojawia się pasek „3 kupione bez wydatku” z przyciskiem „Zapisz wydatek”. Pasek jest widoczny bez rozwijania „Kupione”.
+3. Opcjonalnie: „Przenieś do zapasów” (opis niżej). Działa niezależnie od wydatku.
+4. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu. Nie zapisuje wydatku.
 
-Szkic propozycji należy tylko do niej:
+### Wydatek za zakupy
 
-- „Zamknij” w arkuszu go zachowuje, a „Wróć do szkicu wydatku” otwiera go ponownie.
-- „Odrzuć szkic” (tak brzmi „Nie teraz”, gdy coś już wpisano albo odczytano) zamyka propozycję razem ze szkicem.
-- Każde kolejne „Wyczyść kupione” daje nową propozycję z czystym formularzem, także gdy poprzednia jeszcze wisi na ekranie.
-- Przeładowanie strony albo wyjście z listy gubi propozycję i jej szkic. Samoczynne odświeżanie otwartej listy ich nie rusza.
-- Szkic nie trafia do „Dodaj wydatek” w Budżecie ani na Pulpicie i odwrotnie. Odczyt, który przyjdzie po odrzuceniu propozycji, niczego nie wypełnia.
+1. Na pasku nad listą wybierz „Zapisz wydatek”.
+2. Arkusz pokazuje kupione pozycje bez wydatku. Wszystkie są zaznaczone. Odznacz te, które kupiono gdzie indziej, np. w drugim sklepie.
+3. Wpisz kwotę z paragonu. Kategoria to Żywność, opis „Zakupy spożywcze”, data dzisiejsza. Opis możesz zmienić, np. na „Biedronka”.
+4. Opcjonalnie: wybierz „Ze zdjęcia” i zrób zdjęcie paragonu. Kwota i data przychodzą z paragonu, a opis zmienia się na sprzedawcę, jeśli dało się go odczytać. Kategoria zostaje Żywność. Gdy paragon wygląda na inną, uwaga nad przyciskiem zapisu mówi „Paragon wygląda na kategorię Transport — sprawdź”.
+5. Wybierz źródło płatności i „Zapisz wydatek”.
 
- Przycisk „Ze zdjęcia” działa tak jak w Budżecie (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)), także z tymi samymi limitami.
+Po zapisie:
+
+- Zaznaczone pozycje zostają w „Kupione” z dopiskiem wydatku, np. „Biedronka · 45,20 zł”. Domownicy widzą to samo, także po odświeżeniu strony.
+- Pozycje z wydatkiem nie wracają do kolejnego wydatku. Arkusz zostaje otwarty z resztą pozycji, więc od razu można zapisać drugi wydatek, np. z piekarni.
+- Odhaczenie pozycji z powrotem zdejmuje dopisek. Wydatek w budżecie zostaje bez zmian. Błędny wydatek anulujesz w Budżecie ([opis](budzet.md#anulowanie-błędnego-wpisu)).
+
+Zasady zapisu:
+
+- Bez zaznaczonej pozycji zapis jest zablokowany.
+- Wydatek i dopiski zapisują się razem albo wcale. Gdy ktoś w międzyczasie usunął pozycję, odhaczył ją z powrotem albo zapisał jej wydatek, aplikacja niczego nie zapisuje i mówi, co się zmieniło. Arkusz pokazuje wtedy aktualną listę, a wpisane dane zostają.
+- Ponowione wysłanie tego samego formularza nie zapisuje drugiego wydatku.
+- Zapis działa bez JavaScriptu (bez „Ze zdjęcia”).
+- Bez dostępu do budżetu gospodarstwa pasek się nie pojawia.
+
+Szkic wydatku należy tylko do tego arkusza:
+
+- „Zamknij” go zachowuje, a „Wróć do szkicu wydatku” na pasku otwiera go ponownie.
+- Przeładowanie strony albo wyjście z listy gubi szkic, ale nie pozycje: czekają na wydatek. Samoczynne odświeżanie otwartej listy szkicu nie rusza.
+- Szkic nie trafia do „Dodaj wydatek” w Budżecie ani na Pulpicie i odwrotnie.
+
+Przycisk „Ze zdjęcia” działa tak jak w Budżecie (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)), także z tymi samymi limitami.
+
+### Wyczyść kupione
+
+1. W sekcji „Kupione” wybierz „Wyczyść kupione”.
+2. Potwierdzenie mówi, ile pozycji zniknie. Gdy część z nich nie ma wydatku, mówi też o tym („2 z nich bez wydatku”) i daje przycisk „Najpierw zapisz wydatek”, który otwiera arkusz wydatku.
+3. „Tak, wyczyść” usuwa wszystkie kupione pozycje, także te bez wydatku. Budżet się nie zmienia.
 
 Lista nie zna cen. Skrót listy z szybkim dopisywaniem jest domyślnie widoczny na Pulpicie. Można go ukryć w „Dostosuj”.
 
