@@ -5,11 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appPool, asUser } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
-import { createCalendarEvent, deleteCalendarEvent } from "../../src/modules/calendar/events";
+import { calendarEvents } from "../../src/db/calendar-schema";
+import { createCalendarEvent, deleteCalendarEvent, updateCalendarEvent } from "../../src/modules/calendar/events";
+import { ruleEndDay } from "../../src/modules/calendar/recurrence";
+import { eq } from "drizzle-orm";
 import { createFeedLimits, handleFeedGet, type FeedDeps } from "../../src/modules/calendar/feed/http";
 import { feedCutoff } from "../../src/modules/calendar/feed/ics";
 import {
-  createCalendarFeed, disableCalendarFeed, findCalendarFeedUser, getCalendarFeedStatus, loadCalendarFeed, touchCalendarFeed,
+  calendarFeedContent, createCalendarFeed, disableCalendarFeed, feedVersion, findCalendarFeedUser, getCalendarFeedStatus,
+  loadCalendarFeed, touchCalendarFeed,
 } from "../../src/modules/calendar/feed/service";
 import { hashFeedToken } from "../../src/modules/calendar/feed/token";
 import { addDays } from "../../src/lib/iso-day";
@@ -29,8 +33,15 @@ const soon = addDays(today, 3);
 
 const deps = (): FeedDeps => ({
   findUser: findCalendarFeedUser, load: loadCalendarFeed, touch: touchCalendarFeed,
-  limits: createFeedLimits(), cutoff: () => cutoff,
+  limits: createFeedLimits(), today: () => today,
 });
+
+/** A new link, made without a form's version check. */
+async function newLink(userId: string) {
+  const token = await createCalendarFeed(userId);
+  if (!token) throw new Error("No link");
+  return token;
+}
 
 async function fetchFeed(token: string, init: RequestInit = {}) {
   const request = new Request(`http://localhost/kalendarz/ics/${token}.ics`, init);
@@ -62,7 +73,7 @@ describe("calendar ICS feed", () => {
   });
 
   it("keeps each link to its owner (RLS) and finds the owner only by the token's hash", async () => {
-    const token = await createCalendarFeed(owner.id);
+    const token = await newLink(owner.id);
     expect(await findCalendarFeedUser(hashFeedToken(token))).toBe(owner.id);
     expect(await findCalendarFeedUser(hashFeedToken(`${token}x`))).toBeNull();
 
@@ -100,11 +111,11 @@ describe("calendar ICS feed", () => {
     await createCalendarEvent(member.id, home.id, { day: addDays(cutoff, -1), title: "Za stare", visibility: "private" });
     await createCalendarEvent(stranger.id, undefined, { day: soon, title: "Cudze", visibility: "private" });
 
-    const token = await createCalendarFeed(member.id);
+    const token = await newLink(member.id);
     const response = await fetchFeed(token);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/calendar; charset=utf-8");
-    expect(response.headers.get("cache-control")).toMatch(/^private/);
+    expect(response.headers.get("cache-control")).toBe("private, no-cache");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("x-robots-tag")).toMatch(/noindex/);
     const body = await response.text();
@@ -142,7 +153,7 @@ describe("calendar ICS feed", () => {
     const person = await account("Usuwająca");
     const { id } = await createCalendarEvent(person.id, undefined, { day: soon, title: "Do usunięcia", visibility: "private" });
     await createCalendarEvent(person.id, undefined, { day: soon, title: "Zostaje", visibility: "private" });
-    const token = await createCalendarFeed(person.id);
+    const token = await newLink(person.id);
     const before = await fetchFeed(token);
     const etag = before.headers.get("etag")!;
     await deleteCalendarEvent(person.id, id);
@@ -154,9 +165,9 @@ describe("calendar ICS feed", () => {
 
   it("a new link stops the old one at once; a disabled link gets the same 404 as an unknown one", async () => {
     const person = await account("Zmieniająca link");
-    const first = await createCalendarFeed(person.id);
+    const first = await newLink(person.id);
     expect((await fetchFeed(first)).status).toBe(200);
-    const second = await createCalendarFeed(person.id);
+    const second = await newLink(person.id);
     expect(second).not.toBe(first);
 
     const old = await fetchFeed(first);
@@ -167,6 +178,7 @@ describe("calendar ICS feed", () => {
     expect(await getCalendarFeedStatus(person.id)).toBeNull();
     const disabled = await fetchFeed(second);
     const unknown = await fetchFeed("B".repeat(43));
+    // A segment that cannot be a token is refused before SQL, with the same answer.
     const malformed = await handleFeedGet(new Request("http://localhost/kalendarz/ics/nie-token"), "nie-token", deps());
     for (const response of [old, disabled, unknown, malformed]) {
       expect(response.status).toBe(404);
@@ -177,7 +189,7 @@ describe("calendar ICS feed", () => {
 
   it("notes when the link was last used, at most once an hour", async () => {
     const person = await account("Używająca");
-    const token = await createCalendarFeed(person.id);
+    const token = await newLink(person.id);
     expect((await getCalendarFeedStatus(person.id))?.lastUsedAt).toBeNull();
     await fetchFeed(token);
     const first = (await getCalendarFeedStatus(person.id))?.lastUsedAt;
@@ -188,7 +200,7 @@ describe("calendar ICS feed", () => {
 
   it("limits fetches per link", async () => {
     const person = await account("Odświeżająca");
-    const token = await createCalendarFeed(person.id);
+    const token = await newLink(person.id);
     const limits = createFeedLimits();
     const get = () => handleFeedGet(new Request("http://localhost/x"), token, { ...deps(), limits });
     for (let index = 0; index < 30; index += 1) expect((await get()).status).toBe(200);
@@ -204,5 +216,114 @@ describe("calendar ICS feed", () => {
       expect(response.status).toBe(404);
     }
     expect(limits.linkCount()).toBe(0);
+  });
+
+  it("refuses a form sent against an older link state: a refresh never makes another link", async () => {
+    const person = await account("Odświeżająca formularz");
+    const first = await createCalendarFeed(person.id, "");
+    expect(first).not.toBeNull();
+    // The same "Utwórz link" again (a refresh without JavaScript): refused, the first link still works.
+    await expect(createCalendarFeed(person.id, "")).resolves.toBeNull();
+    expect(await findCalendarFeedUser(hashFeedToken(first!))).toBe(person.id);
+    const version = feedVersion(await getCalendarFeedStatus(person.id));
+    const second = await createCalendarFeed(person.id, version);
+    expect(second).not.toBeNull();
+    // A replace or disable sent with the first state is refused too.
+    await expect(createCalendarFeed(person.id, version)).resolves.toBeNull();
+    await expect(disableCalendarFeed(person.id, version)).resolves.toBe(false);
+    expect(await findCalendarFeedUser(hashFeedToken(second!))).toBe(person.id);
+    await expect(disableCalendarFeed(person.id, feedVersion(await getCalendarFeedStatus(person.id)))).resolves.toBe(true);
+    expect(await getCalendarFeedStatus(person.id)).toBeNull();
+  });
+
+  it("reads nothing when the link changed after the lookup (checked again in the read snapshot)", async () => {
+    const person = await account("Zmieniająca w trakcie");
+    await createCalendarEvent(person.id, undefined, { day: soon, title: "Coś", visibility: "private" });
+    const old = await newLink(person.id);
+    await newLink(person.id);
+    await expect(loadCalendarFeed(person.id, cutoff, today, hashFeedToken(old))).resolves.toBeNull();
+    // Without a hash (the subscription page) the events are read.
+    expect((await loadCalendarFeed(person.id, cutoff, today))?.entries).toHaveLength(1);
+  });
+
+  it("keeps repeat_end_day on every save path: create, only, following, all", async () => {
+    const person = await account("Zapisująca serie");
+    const start = addDays(today, 1);
+    const endOf = async (id: string) => {
+      const [row] = await asUser(person.id, (tx) => tx.select().from(calendarEvents).where(eq(calendarEvents.id, id)));
+      return row;
+    };
+    const daily = { frequency: "daily" as const, interval: 2, count: 5 };
+    const { id } = await createCalendarEvent(person.id, undefined, { day: start, title: "Seria", visibility: "private", repeat: daily });
+    let row = await endOf(id);
+    expect(row.repeatEndDay).toBe(addDays(start, 8));
+    const rule = { frequency: "daily" as const, interval: 2, weekdays: null, monthlyMode: null, until: null, count: 5 };
+    // "Tylko to": the rule stays, and so does the day.
+    await updateCalendarEvent(person.id, {
+      id, occurrence: addDays(start, 2), scope: "only", revision: row.revision, visibility: "private",
+      day: addDays(start, 2), title: "Jedno", repeat: daily,
+    });
+    row = await endOf(id);
+    expect(row.repeatEndDay).toBe(addDays(start, 8));
+    // "Wszystkie", moved by one day: the end moves too.
+    await updateCalendarEvent(person.id, {
+      id, occurrence: start, scope: "all", revision: row.revision, visibility: "private", confirmDrop: "z" + addDays(start, 2),
+      day: addDays(start, 1), title: "Seria", repeat: daily,
+    });
+    row = await endOf(id);
+    expect(row.day).toBe(addDays(start, 1));
+    expect(row.repeatEndDay).toBe(ruleEndDay(row.day, rule));
+    // "To i następne" from the third occurrence: the old part ends the day before, the new one has its own end.
+    const at = addDays(row.day, 4);
+    await updateCalendarEvent(person.id, {
+      id, occurrence: at, scope: "following", revision: row.revision, visibility: "private",
+      day: at, title: "Dalej", repeat: daily,
+    });
+    row = await endOf(id);
+    expect(row.repeatUntil).toBe(addDays(at, -1));
+    expect(row.repeatEndDay).toBe(addDays(at, -1));
+    const tail = await asUser(person.id, (tx) => tx.select().from(calendarEvents).where(eq(calendarEvents.title, "Dalej")));
+    expect(tail).toHaveLength(1);
+    expect(tail[0].repeatCount).toBe(3);
+    expect(tail[0].repeatEndDay).toBe(addDays(at, 4));
+    // A write path that forgets the column fails instead of going stale.
+    await expect(sqlCode(asUser(person.id, (tx) => tx.execute(sql`
+      insert into public.calendar_events (owner_user_id, visibility, day, title, repeat_frequency)
+      values (${person.id}, 'private', ${start}, 'Bez końca', 'daily')
+    `)))).resolves.toBe("23514");
+  });
+
+  it("over its limits leaves out whole events, never part of a series, and finished series take no place", async () => {
+    const person = await account("Z limitami");
+    const old = addDays(cutoff, -400);
+    // Finished long ago (COUNT, no UNTIL): never a candidate.
+    for (let index = 0; index < 3; index += 1) {
+      await createCalendarEvent(person.id, undefined, { day: old, title: `Stara ${index}`, visibility: "private", repeat: { frequency: "daily", interval: 1, count: 3 } });
+    }
+    const single = await createCalendarEvent(person.id, undefined, { day: soon, title: "Pojedyncze", visibility: "private" });
+    const big = await createCalendarEvent(person.id, undefined, { day: soon, title: "Seria z wyjątkami", visibility: "private", repeat: { frequency: "daily", interval: 1, count: 10 } });
+    for (let index = 1; index <= 3; index += 1) {
+      const [row] = await asUser(person.id, (tx) => tx.select().from(calendarEvents).where(eq(calendarEvents.id, big.id)));
+      await deleteCalendarEvent(person.id, { id: big.id, occurrence: addDays(soon, index), scope: "only", revision: row.revision });
+    }
+    const titles = (feed: Awaited<ReturnType<typeof loadCalendarFeed>>) => feed?.entries.map((entry) => entry.event.title).sort();
+
+    const roomy = await loadCalendarFeed(person.id, cutoff, today, undefined, { events: 2, exceptions: 3 });
+    expect(titles(roomy)).toEqual(["Pojedyncze", "Seria z wyjątkami"]);
+    expect(roomy?.omitted).toBe(0);
+    expect(roomy?.entries.find((entry) => entry.event.id === big.id)?.series?.cancelled).toHaveLength(3);
+
+    // Two exceptions of budget for a series with three: the series is left out whole.
+    const tight = await loadCalendarFeed(person.id, cutoff, today, undefined, { events: 2, exceptions: 2 });
+    expect(titles(tight)).toEqual(["Pojedyncze"]);
+    expect(tight?.omitted).toBe(1);
+
+    // One event of room: the other one is counted as left out.
+    const one = await loadCalendarFeed(person.id, cutoff, today, undefined, { events: 1, exceptions: 10 });
+    expect(one?.entries).toHaveLength(1);
+    expect(one?.omitted).toBe(1);
+    expect(single.id).toBeTruthy();
+
+    await expect(calendarFeedContent(person.id, cutoff, today)).resolves.toEqual({ events: 2, omitted: 0 });
   });
 });

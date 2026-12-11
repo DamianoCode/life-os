@@ -60,6 +60,7 @@ Kalendarz z własnymi wydarzeniami, zadaniami, jadłospisem, terminami i wydatka
   - dzienne sumy wydatków. To dane finansowe, więc tylko za osobną zgodą.
 
   Każdy rodzaj wymaga własnego `UID` i decyzji, czy wpis gospodarstwa trafia do kanału domownika.
+- Kanał ICS: skrót „Otwórz w aplikacji kalendarza” (`webcals://`) po sprawdzeniu, że Apple, Outlook i Thunderbird pobierają go przez HTTPS. Do rozważenia także osobny link dla każdego urządzenia (odwoływany pojedynczo) i ponowne pokazywanie adresu (token zaszyfrowany kluczem spoza bazy).
 - Zapis z innych kalendarzy, synchronizacja dwukierunkowa, import plików ICS i połączenie z kontem Google przez OAuth. To znacznie więcej pracy niż kanał tylko do odczytu.
 - Przypomnienia o wydarzeniach.
 

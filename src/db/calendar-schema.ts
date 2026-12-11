@@ -27,6 +27,8 @@ export const calendarEvents = pgTable("calendar_events", {
   repeatMonthly: text("repeat_monthly", { enum: monthlyModes }),
   repeatUntil: date("repeat_until", { mode: "string" }),
   repeatCount: smallint("repeat_count"),
+  /** No occurrence after this day: set with every rule (`ruleEndDay`), `null` for a single event. For the ICS feed. */
+  repeatEndDay: date("repeat_end_day", { mode: "string" }),
   /** Grows with every change of the series or of one of its occurrences; a form saved against an older one is refused. */
   revision: integer("revision").default(1).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -57,6 +59,9 @@ export const calendarEvents = pgTable("calendar_events", {
     AND (${table.repeatFrequency} IS NOT NULL OR (${table.repeatUntil} IS NULL AND ${table.repeatCount} IS NULL))`),
   check("calendar_event_repeat_until", sql`${table.repeatUntil} BETWEEN ${table.day} AND '2100-12-31'`),
   check("calendar_event_repeat_count", sql`${table.repeatCount} BETWEEN 1 AND 999`),
+  check("calendar_event_repeat_end_day", sql`(${table.repeatFrequency} IS NULL) = (${table.repeatEndDay} IS NULL)
+    AND ${table.repeatEndDay} BETWEEN ${table.day} AND '2100-12-31'`),
+  index("calendar_events_repeat_end_day_idx").on(table.repeatEndDay),
 ]);
 
 /**

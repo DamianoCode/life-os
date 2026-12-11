@@ -363,3 +363,16 @@ export function splitRule(start: string, rule: RepeatRule, at: string): { head: 
   const head = { ...rule, until: addDays(at, -1), count: null };
   return { head, tail: rule.count === null ? rule : { ...rule, count: rule.count - occurrencesBefore(start, rule, at) } };
 }
+
+/**
+ * The day after which a series has no occurrence (`calendar_events.repeat_end_day`), so the ICS feed can leave out
+ * long-finished series in SQL. Exact for COUNT (its last occurrence, at most 2100-12-31), the UNTIL day, or
+ * 2100-12-31 for an endless series. Never earlier than the real last occurrence; exceptions do not change it.
+ */
+export function ruleEndDay(start: string, rule: RepeatRule): string {
+  if (rule.count !== null) {
+    const days = occurrencesBetween(start, rule, start, repeatLimits.lastDay, rule.count);
+    return days[days.length - 1] ?? start;
+  }
+  return rule.until !== null && rule.until < repeatLimits.lastDay ? rule.until : repeatLimits.lastDay;
+}

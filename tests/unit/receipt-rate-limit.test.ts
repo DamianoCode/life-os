@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { receiptInstanceDailyLimit, receiptRateLimits } from "../../src/modules/budget/receipt/limits";
-import { createRateLimiter, formatRetryAfter } from "../../src/modules/ai/rate-limit";
+import { formatRetryAfter } from "../../src/modules/ai/rate-limit";
+import { createRateLimiter } from "../../src/lib/rate-limit";
 import { createReceiptLimits, rateLimitMessage, readInstanceDailyLimit } from "../../src/modules/budget/receipt/rate-limit";
 
 const minute = 60_000;

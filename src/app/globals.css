@@ -2199,8 +2199,11 @@ p.cal-private { gap: .35rem; }
 .feed-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .feed-address input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; }
 .feed-address-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.feed-webcal { display: inline-flex; align-items: center; text-decoration: none; }
 .feed-help h3 { margin-top: .85rem; font-size: .95rem; font-weight: 700; }
 .feed-help h3:first-of-type { margin-top: 0; }
 .feed-help p, .feed-help li { font-size: .9rem; overflow-wrap: anywhere; }
 .feed-help ul { display: grid; gap: .4rem; padding-inline-start: 1.1rem; list-style: disc; }
+.feed-confirm > summary { display: inline-flex; align-items: center; cursor: pointer; }
+.feed-confirm[open] { flex-basis: 100%; }
+.feed-confirm .recipe-delete-confirm { margin-top: .6rem; }
+.feed-save { font-size: .875rem; }

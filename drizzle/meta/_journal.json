@@ -197,6 +197,13 @@
       "when": 1796995195291,
       "tag": "0027_calendar_feeds",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796998138108,
+      "tag": "0028_calendar_repeat_end_day",
+      "breakpoints": true
     }
   ]
 }

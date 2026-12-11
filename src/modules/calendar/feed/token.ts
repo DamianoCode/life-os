@@ -20,8 +20,10 @@ export function parseFeedTokenParam(segment: string): string | null {
 
 export const feedPath = (token: string) => `/kalendarz/ics/${token}.ics`;
 
-/** The address to paste (`https://…`) and the one that opens a calendar app (`webcal://…`). */
-export function feedUrls(baseUrl: string, token: string): { https: string; webcal: string } {
-  const https = new URL(feedPath(token), baseUrl).toString();
-  return { https, webcal: https.replace(/^https?:\/\//, "webcal://") };
+/**
+ * The address to paste into a calendar app. Only `https://` (from `BETTER_AUTH_URL`): no `webcal://` shortcut, since
+ * some apps open `webcal:` over plain HTTP and the token would cross the network unencrypted.
+ */
+export function feedUrl(baseUrl: string, token: string): string {
+  return new URL(feedPath(token), baseUrl).toString();
 }
