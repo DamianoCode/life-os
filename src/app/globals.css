@@ -2184,3 +2184,23 @@ p.cal-private { gap: .35rem; }
 .cal-group h3, .cal-sheet-add h3, .cal-agenda-heading { font-weight: 700; }
 .cal-agenda-heading { font-size: 1rem; }
 .cal-week .cal-entry-title { overflow-wrap: break-word; hyphens: auto; }
+
+/* Kalendarz: link to the ICS subscription and its page. */
+.cal-subscribe { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; margin-top: 1rem; font-size: .9rem; }
+.cal-subscribe a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 700; }
+.cal-subscribe span { color: var(--muted); }
+.feed-page .page-title { margin-bottom: 1rem; }
+.feed-back { display: inline-flex; align-items: center; gap: .35rem; margin: 0 0 .5rem -.85rem; }
+.feed-layout { display: grid; gap: 1rem; max-width: 44rem; }
+.feed-panel { display: grid; gap: .85rem; }
+.feed-panel .panel-heading { margin-bottom: 0; }
+.feed-status { font-size: .9rem; }
+.feed-hint { color: var(--muted); font-size: .875rem; }
+.feed-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.feed-address input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; }
+.feed-address-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.feed-webcal { display: inline-flex; align-items: center; text-decoration: none; }
+.feed-help h3 { margin-top: .85rem; font-size: .95rem; font-weight: 700; }
+.feed-help h3:first-of-type { margin-top: 0; }
+.feed-help p, .feed-help li { font-size: .9rem; overflow-wrap: anywhere; }
+.feed-help ul { display: grid; gap: .4rem; padding-inline-start: 1.1rem; list-style: disc; }

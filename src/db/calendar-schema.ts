@@ -90,3 +90,19 @@ export const calendarEventExceptions = pgTable("calendar_event_exceptions", {
   check("calendar_event_exception_location_length", sql`char_length(${table.location}) <= 120`),
   check("calendar_event_exception_note_length", sql`char_length(${table.note}) <= 500`),
 ]);
+
+/**
+ * A person's private subscription link to their calendar (ICS feed, `/kalendarz/ics/<token>`), at most one per person.
+ * Only the SHA-256 of the token is kept (hex), so a copy of the database opens no feed. "Wyłącz link" deletes the row,
+ * "Utwórz nowy link" replaces the hash. The feed route has no session: it finds the person through
+ * `public.calendar_feed_user(hash)` and then reads their events as them, under RLS.
+ */
+export const calendarFeeds = pgTable("calendar_feeds", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique("calendar_feeds_token_hash_unique"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  /** Written at most once an hour by the feed route. */
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+}, (table) => [
+  check("calendar_feed_token_hash", sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+]);

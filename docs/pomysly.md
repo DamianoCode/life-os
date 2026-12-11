@@ -53,6 +53,13 @@ Do rozważenia zostaje:
 
 Kalendarz z własnymi wydarzeniami, zadaniami, jadłospisem, terminami i wydatkami jest gotowy (opis w [pulpit-i-kalendarz.md](pulpit-i-kalendarz.md#kalendarz)). Zostaje:
 
-- Kanał ICS albo integracja z Google Calendar: prostszy wariant to subskrybowany kanał ICS tylko do odczytu, pełna synchronizacja jest znacznie bardziej złożona. Wydarzenia cykliczne (gotowe) mają model zgodny z RRULE, EXDATE i RECURRENCE-ID z RFC 5545, więc kanał może je wysłać jako serie.
+- Subskrybowany kanał ICS z wydarzeniami jest gotowy (opis w [pulpit-i-kalendarz.md](pulpit-i-kalendarz.md#subskrypcja-w-innym-kalendarzu)). Do rozważenia jest rozszerzenie kanału o inne rodzaje wpisów, każdy jako osobny wybór przy linku:
+  - zadania z zaplanowanym dniem jako `VTODO` albo całodniowe `VEVENT` (Google nie pokazuje `VTODO` z subskrypcji, więc raczej to drugie),
+  - jadłospis jako całodniowe wpisy z nazwą dania,
+  - terminy ważności zapasów jako całodniowe wpisy,
+  - dzienne sumy wydatków. To dane finansowe, więc tylko za osobną zgodą.
+
+  Każdy rodzaj wymaga własnego `UID` i decyzji, czy wpis gospodarstwa trafia do kanału domownika.
+- Zapis z innych kalendarzy, synchronizacja dwukierunkowa, import plików ICS i połączenie z kontem Google przez OAuth. To znacznie więcej pracy niż kanał tylko do odczytu.
 - Przypomnienia o wydarzeniach.
 

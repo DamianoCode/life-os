@@ -284,6 +284,12 @@ export default async function CalendarPage({ searchParams }: {
             <div className="cal-auto-narrow">{screen("agenda", true)}</div>
           </>
         ) : screen(view, false)}
+        <p className="cal-subscribe">
+          <Link href={household ? `/kalendarz/subskrypcja?dom=${encodeURIComponent(household.id)}` : "/kalendarz/subskrypcja"}>
+            Subskrybuj w innym kalendarzu
+          </Link>
+          <span>Google, Apple, Outlook</span>
+        </p>
         {panel && (
           <DaySheet key={panel} day={panel} title={sheet.title} closeHref={href({ panel: undefined })} subtitle={sheet.subtitle}>
             {sheet.body}

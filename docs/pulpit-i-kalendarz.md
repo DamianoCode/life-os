@@ -83,6 +83,7 @@ Wydarzenie bez godzin trwa cały dzień. Godziny to czas lokalny, bez strefy.
 - **Prywatne** widzi i zmienia tylko autor. Bez gospodarstwa to jedyna opcja.
 - Kliknięcie wydarzenia otwiera w panelu formularz edycji z przyciskiem usuwania (z potwierdzeniem).
 - Wydarzenia nie mają przypomnień.
+- Wydarzenia możesz też oglądać w innym kalendarzu (opis w [Subskrypcja w innym kalendarzu](#subskrypcja-w-innym-kalendarzu)).
 
 ### Wydarzenia cykliczne
 
@@ -140,6 +141,34 @@ Kolejność w dniu: wydarzenia z godziną (według godziny), potem całodniowe, 
 ### Bez gospodarstwa
 
 Kalendarz pokazuje same prywatne zadania i wydarzenia oraz notkę z odnośnikiem do `/gospodarstwo`. Notka pojawia się też, gdy straciłeś dostęp do gospodarstwa.
+
+### Subskrypcja w innym kalendarzu
+
+Swoje wydarzenia możesz oglądać w Google Calendar, Apple Calendar albo Outlooku. Link „Subskrybuj w innym kalendarzu” pod kalendarzem prowadzi do `/kalendarz/subskrypcja`.
+
+1. Wybierz „Utwórz link”.
+2. Skopiuj adres przyciskiem „Kopiuj adres” (bez JavaScriptu zaznacz go w polu). Na iPhonie i Macu możesz zamiast tego wybrać „Otwórz w aplikacji kalendarza” (adres `webcal://`).
+3. Dodaj go w innym kalendarzu:
+   - **Google Calendar** (na komputerze): „Inne kalendarze”, „+”, „Z adresu URL”, wklej adres, „Dodaj kalendarz”.
+   - **Apple Calendar**: na iPhonie Ustawienia, Aplikacje, Kalendarz, Konta, Dodaj konto, Inne, „Dodaj subskrybowany kalendarz”; na Macu Plik, „Nowa subskrypcja kalendarza”.
+   - **Outlook** (w przeglądarce albo nowy Outlook): „Dodaj kalendarz”, „Subskrybuj z sieci Web”.
+
+Co jest w subskrypcji:
+
+- Wspólne wydarzenia wszystkich gospodarstw, do których należysz w chwili odświeżenia, i Twoje prywatne wydarzenia. Po usunięciu z gospodarstwa jego wydarzenia znikają przy następnym odświeżeniu.
+- Wydarzenia z ostatnich 12 miesięcy i wszystkie przyszłe. Wydarzenia cykliczne przychodzą jako serie: usunięte daty nie pojawiają się, a zmienione wystąpienia mają swoje godziny i tytuły.
+- Tytuł, godziny, miejsce i notatka. Bez imion i e-maili domowników.
+- Bez zadań, jadłospisu, terminów i wydatków.
+
+Zasady:
+
+- Subskrypcja jest tylko do odczytu. Zmiany wprowadzasz w Life OS.
+- Godziny są w strefie Europe/Warsaw, więc kalendarz w innej strefie pokaże je przeliczone.
+- Inny kalendarz odświeża subskrypcję sam, według swoich ustawień: Apple i Outlook zwykle co godzinę do kilku godzin, Google rzadko, czasem dopiero po kilkunastu godzinach. Nie da się tego przyspieszyć z Life OS.
+- Każda osoba ma własny link, niezależny od gospodarstwa.
+- **Link działa jak hasło do odczytu.** Każdy, kto go zna, zobaczy Twoje wydarzenia, także prywatne. Nie udostępniaj go.
+- Adres widać tylko raz, zaraz po utworzeniu, bo Life OS go nie przechowuje. Jeśli go zgubisz albo wyciekł, wybierz „Utwórz nowy link”: stary od razu przestaje działać, także w kalendarzach, które go subskrybowały.
+- „Wyłącz link” wyłącza subskrypcję. Strona pokazuje, od kiedy link działa i kiedy ostatnio go pobrano.
 
 ### Adres zapamiętuje widok
 
