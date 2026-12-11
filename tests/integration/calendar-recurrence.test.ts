@@ -223,10 +223,16 @@ describe("repeating calendar events", () => {
 
   it("rejects broken rules in the database", async () => {
     const home = await household();
-    const insert = (columns: string) => asUser(owner.id, (tx) => tx.execute(sql.raw(`
-      insert into public.calendar_events (household_id, owner_user_id, visibility, day, title, ${columns.split("=")[0]})
-      values ('${home}', '${owner.id}', 'shared', '2027-03-02', 'Zła reguła', ${columns.split("=")[1]})
-    `)));
+    // A rule also needs its end day (0028), or that CHECK, first by name, would answer instead of the one tested.
+    const insert = (columns: string) => {
+      const [names, values] = columns.split("=");
+      const [withEnd, endValue] = names.includes("repeat_frequency") && !names.includes("repeat_end_day")
+        ? [`${names}, repeat_end_day`, `${values}, '2100-12-31'`] : [names, values];
+      return asUser(owner.id, (tx) => tx.execute(sql.raw(`
+        insert into public.calendar_events (household_id, owner_user_id, visibility, day, title, ${withEnd})
+        values ('${home}', '${owner.id}', 'shared', '2027-03-02', 'Zła reguła', ${endValue})
+      `)));
+    };
     for (const [columns, constraint] of [
       ["repeat_frequency=('weekly')", "calendar_event_repeat_weekdays"],
       ["repeat_weekdays=(1)", "calendar_event_repeat_weekdays"],
@@ -236,6 +242,9 @@ describe("repeating calendar events", () => {
       ["repeat_frequency, repeat_until, repeat_count='daily', '2027-04-01', 3", "calendar_event_repeat_end"],
       ["repeat_frequency, repeat_until='daily', '2027-03-01'", "calendar_event_repeat_until"],
       ["repeat_frequency, repeat_count='daily', 1000", "calendar_event_repeat_count"],
+      ["repeat_frequency, repeat_end_day='daily', null", "calendar_event_repeat_end_day"],
+      ["repeat_frequency, repeat_end_day='daily', '2027-03-01'", "calendar_event_repeat_end_day"],
+      ["repeat_end_day=('2027-03-05')", "calendar_event_repeat_end_day"],
     ] as const) {
       await expect(insert(columns), columns).rejects.toMatchObject({ cause: { code: "23514", constraint } });
     }

@@ -61,23 +61,86 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0024_shopping_bought_quantity`: ilość z paragonu (`shopping_list_items.bought_quantity`, `bought_unit`), opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy). CHECK jak dla `quantity` i `unit`, do tego jednostka tylko z ilością i ilość tylko na kupionej pozycji. Uprawnienie `UPDATE` obu kolumn dla roli aplikacji.
 - `0025_calendar_recurrence`: wydarzenia cykliczne. Reguła w kolumnach `calendar_events.repeat_*` (częstotliwość, odstęp, dni tygodnia jako maska bitowa, tryb miesięczny, `repeat_until` albo `repeat_count`), CHECK pilnują, że reguła zaczyna się w dniu wydarzenia. Tabela `calendar_event_exceptions` (seria, data wystąpienia, usunięte albo pełna kopia zmienionych pól), `ON DELETE CASCADE`. RLS wyjątków: wiersz jest widoczny i zapisywalny tylko wtedy, gdy rola widzi jego serię (polityka serii robi resztę). Rozwijanie reguły w `src/modules/calendar/recurrence.ts` (własny podzbiór RFC 5545, bez biblioteki).
 - `0026_calendar_revision`: `calendar_events.revision`, rośnie przy każdej zmianie serii i jej wyjątków. Formularz wysyła rewizję, którą widział, a serwis porównuje ją po `SELECT … FOR UPDATE`. Inna rewizja oznacza konflikt i nic nie zapisuje. Odczyt serii z wyjątkami odbywa się w jednym snapshocie (`repeatable read`). Uprawnienie `UPDATE (revision)` dla roli aplikacji.
+- `0027_calendar_feeds`: prywatny link ICS osoby (`calendar_feeds`: osoba jako klucz, SHA-256 tokenu w hex, utworzenie, ostatnie użycie), `ON DELETE CASCADE` z kontem. RLS: rola aplikacji widzi i zmienia tylko własny wiersz. Funkcja `calendar_feed_user(hash)` (`SECURITY DEFINER`) zwraca właściciela linku po skrócie tokenu, bo trasa kanału nie ma sesji. Właściciel tabeli dostaje do tego politykę odczytu, bo wymuszone RLS obejmuje też jego. Opis w [Kanał ICS kalendarza](#kanał-ics-kalendarza).
+- `0028_calendar_repeat_end_day`: `calendar_events.repeat_end_day`, dzień, po którym seria nie ma już wystąpień, żeby kanał ICS pomijał w SQL serie dawno zakończone (seria z `COUNT` nie ma `repeat_until`). Zapisuje go serwis przy każdym zapisie reguły (`ruleEndDay` w `recurrence.ts`): dla `COUNT` dokładnie ostatnie wystąpienie, dla `UNTIL` ten dzień, bez końca 31.12.2100. Nigdy nie wcześniej niż ostatnie wystąpienie, a kanał i tak sprawdza każdą serię dokładnie. CHECK: kolumna jest ustawiona dokładnie wtedy, gdy wydarzenie się powtarza, i leży między `day` a 2100-12-31, więc ścieżka zapisu, która by o niej zapomniała, kończy się błędem. Istniejące serie dostają w migracji ograniczenie z góry: `UNTIL`, dla dziennych i tygodniowych z `COUNT` wyliczenie z rozpiętości reguły, dla miesięcznych i rocznych z `COUNT` 31.12.2100 (pominięte miesiące i lata nie mają krótkiego wzoru). Dokładny dzień zapisze następna zmiana serii. Migracja zdejmuje na czas `UPDATE` wymuszenie RLS, bo polityki dotyczą tylko roli aplikacji. Uprawnienie `UPDATE (repeat_end_day)` dla roli aplikacji.
 - `0023_shopping_expense`: rozliczenie kupionych pozycji (`shopping_list_items.expense_id`, opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy)). Funkcje `household_purchase_expense_id` i `read_household_expense_labels`. Klucz obcy `(household_id, expense_id)` → `expenses` w obrębie gospodarstwa, `ON DELETE SET NULL (expense_id)` (zeruje tylko powiązanie, nie gospodarstwo), CHECK: powiązanie tylko na kupionej pozycji. Uprawnienie `UPDATE (expense_id)` dla roli aplikacji i funkcja `household_purchase_expense_id`.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
 Nową migrację generuje `pnpm run db:generate`.
 
-## Wydarzenia cykliczne w kanale ICS (krok 2)
+## Kanał ICS kalendarza
 
-Model mapuje się na RFC 5545 bez strat, ale eksport musi pilnować kilku reguł:
+Prywatny link, który osoba dodaje w innym kalendarzu (opis dla domowników w [pulpit-i-kalendarz.md](pulpit-i-kalendarz.md#subskrypcja-w-innym-kalendarzu)). Kod: `src/modules/calendar/feed/` (`ics.ts`: czysty generator, `service.ts`: baza, `http.ts`: odpowiedź, `token.ts`, `actions.ts`), trasa `src/app/kalendarz/ics/[token]/route.ts`, ekran `src/app/kalendarz/subskrypcja`.
 
-- `RRULE`: `FREQ`, `INTERVAL`, `BYDAY` z maski, `BYMONTHDAY=<dzień>` albo `BYDAY=2TU` / `BYDAY=-1FR` dla trybu miesięcznego, `COUNT` albo `UNTIL`, zawsze jawnie `WKST=MO` (zmienia wynik dla „co 2 tygodnie” z kilkoma dniami).
-- Wydarzenie całodniowe ma `DTSTART;VALUE=DATE`. Wydarzenie z godziną ma floating DATE-TIME (bez `Z` i bez `TZID`), bo godziny są lokalne, bez strefy.
-- `UNTIL` ma ten sam typ co `DTSTART`: DATE dla całodniowych, DATE-TIME (np. `20270630T235959`) dla wydarzeń z godziną.
-- Seria bez końca dostaje efektywne `UNTIL` na 31.12.2100, bo dalej aplikacja nie rozwija.
-- `EXDATE` i `RECURRENCE-ID` buduje się z daty z reguły (`occurrence_day`) i godziny serii (oryginalnego `DTSTART`), nie z godziny wyjątku. Zmienione wystąpienie to osobny `VEVENT` z tym samym `UID`, swoim dniem i godzinami.
-- Seria, której wszystkie wystąpienia usunięto (np. stara część po „To i następne”), ma zero wystąpień: pomiń ją.
-- Pomiń osierocone wyjątki: z datą spoza reguły albo pod wydarzeniem jednorazowym. Aplikacja ich nie tworzy, ale rola SQL mogłaby je zapisać.
+### Link i token
+
+- Jeden link na osobę, niezależny od gospodarstwa: 32 losowe bajty jako base64url (43 znaki), adres `https://…/kalendarz/ics/<token>.ics` (trasa przyjmuje też token bez `.ics`). Adres publiczny powstaje z `BETTER_AUTH_URL`, nie z nagłówka `Host`.
+- Nie ma skrótu `webcal://`: część aplikacji otwiera `webcal:` przez zwykłe HTTP, więc token mógłby przejść przez sieć bez szyfrowania. Ekran podaje tylko adres `https://` do skopiowania i instrukcje ręcznego dodania. Skrót `webcals://` można dodać po sprawdzeniu na docelowych aplikacjach.
+- Baza trzyma tylko SHA-256 tokenu. Kopia bazy nie otwiera więc żadnego kanału, czyli nie pozwala czytać zmian po wycieku. Token widać tylko w odpowiedzi na „Utwórz link” (stan akcji, renderowany w odpowiedzi na `POST`, nigdy w przekierowaniu ani w adresie), z prośbą o zapisanie go np. w menedżerze haseł. Kosztem jest brak ponownego kopiowania: kto zgubi adres, tworzy nowy link i dodaje go od nowa na wszystkich urządzeniach. Przechowywanie tokenu wymagałoby szyfrowania kluczem spoza bazy, a daje tylko wygodę.
+- „Utwórz nowy link” zastępuje skrót w tym samym wierszu, „Wyłącz link” usuwa wiersz. Wyłączony i nieznany link to więc ten sam stan bazy. Wyłączenie odcina kolejne pobrania, ale nie usuwa kopii, które aplikacje już pobrały.
+- Obie akcje mają drugi krok z potwierdzeniem (`<details>`, działa bez JavaScriptu). Formularz wysyła stan linku, który pokazywała strona (`version`: chwila utworzenia albo pusty napis), a serwis porównuje go pod blokadą wiersza, jak `revision` w seriach. Inny stan oznacza, że nic się nie zmienia, i komunikat. Odświeżenie strony po „Utwórz link” bez JavaScriptu (ponowny `POST`) nie tworzy więc drugiego linku i nie unieważnia właśnie dodanego.
+
+### Odpowiedź trasy
+
+`GET` bez sesji (`handleFeedGet`). `HEAD` to jawnie ta sama funkcja (`export const HEAD = GET`): te same limity i ten sam zapis `last_used_at`, a serwer odsyła same nagłówki. Kolejność:
+
+1. Segment, który nie może być tokenem (format), dostaje od razu to samo 404 „Nie znaleziono.”, bez SQL i bez liczników.
+2. Limit na adres klienta: 60 na minutę, przed wyszukaniem. Działa tylko z `TRUST_PROXY`, czyli nazwą nagłówka, w którym zaufane proxy podaje adres klienta, np. `x-real-ip`. Dla `x-forwarded-for` liczy się ostatni wpis, dopisany przez proxy, bo wcześniejsze podaje sam klient. Bez tej zmiennej aplikacja nie zna adresu klienta i limitu na adres nie ma.
+3. Bezpiecznik instancji: 6000 żądań na minutę, dla każdego żądania o poprawnym formacie. Chroni tylko bazę. Bez limitu na adres jeden klient może go wyczerpać, więc publiczne wdrożenie potrzebuje `TRUST_PROXY` albo limitu na proxy.
+4. `calendar_feed_user(hash)`. Brak wiersza: to samo 404, bez rozróżniania nieznanego i wyłączonego linku.
+5. Limit na link, dopiero dla znalezionego: 30 pobrań na 10 minut i 1500 na dobę. Trzy urządzenia Apple odświeżające co 5 minut to 864 pobrania na dobę. Klucze tego limitera pochodzą tylko z istniejących linków, więc losowe tokeny nie powiększają jego pamięci.
+6. Odczyt wydarzeń jako ta osoba (`asUser`, jeden snapshot `repeatable read`, tylko do odczytu), a w nim ponowne sprawdzenie skrótu tokenu. Link wymieniony albo wyłączony po kroku 4 daje 404. Zapytanie nie filtruje po gospodarstwie: polityka `calendar_event_access` zwraca wspólne wydarzenia gospodarstw, w których osoba jest teraz członkiem, i jej prywatne. Po usunięciu z gospodarstwa jego wydarzenia znikają przy następnym pobraniu.
+7. `last_used_at` warunkowym `UPDATE` najwyżej raz na godzinę.
+8. `ETag` (słaby) z SHA-256 identyfikatorów, rewizji i `updated_at` serii oraz wyjątków w kolejności wpisów, dnia granicznego i wersji formatu (teraz `2`). Usunięte wydarzenie i utracone gospodarstwo zmieniają zbiór, więc i znacznik. `If-None-Match` z tym znacznikiem: 304 bez treści.
+9. 200: `text/calendar; charset=utf-8`, `Cache-Control: private, no-cache` (także przy 304: prywatny cache musi zapytać przy każdym użyciu, więc wyłączony link przestaje działać od razu), `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff`.
+
+Każde przekroczenie limitu: 429 z `Retry-After`. Liczniki są w pamięci procesu (`createRateLimiter` z `src/lib/rate-limit.ts`, wspólny z limitami AI). Restart je zeruje, a kilka procesów liczy osobno. Błąd budowy kanału trafia do logu z samą nazwą błędu, bez adresu żądania (w adresie jest token).
+
+### Zakres i limity
+
+- Pojedyncze wydarzenia od dnia sprzed 12 miesięcy (`feedCutoff`, 29 lutego → 28 lutego) i wszystkie przyszłe.
+- Serie z wystąpieniem od tego dnia, z regułą od pierwszego wystąpienia i ze wszystkimi wyjątkami. Liczą się daty reguły, które nie są ani usunięte, ani zastąpione zmienioną kopią, oraz zmienione kopie według ich własnego dnia. Seria `COUNT=1` przeniesiona przed dzień graniczny nie trafia do kanału.
+- W SQL kandydatami są tylko serie, których `repeat_end_day` sięga dnia granicznego (albo mają kopię przeniesioną za niego). Serie dawno zakończone nie zajmują więc miejsca w limicie. Dokładną kwalifikację (`qualifyFeed`) liczy się raz na odpowiedź.
+- Kolejność ważności: najpierw to, co jeszcze trwa albo dopiero będzie (od najwcześniejszego początku), potem przeszłość od najnowszej.
+- **Limity, zawsze całymi wydarzeniami.** Kanał nigdy nie wysyła serii bez części wyjątków, bo przywróciłoby to usunięte daty u subskrybenta:
+  - Najwyżej 3000 wydarzeń. Przekroczenie wykrywa odczyt o jeden wiersz więcej, a resztę liczy `count(*)`.
+  - Najwyżej 5000 wyjątków. Najpierw liczy się je dla każdej serii, potem serie wchodzą w kolejności ważności, dopóki starcza budżetu. Seria, która się nie mieści, wypada w całości. Wyjątki są pobierane tylko dla przyjętych serii.
+  - Najwyżej 4 MiB treści w UTF-8 (`feedMaxBytes`). Wpisy, które się nie mieszczą, wypadają w całości.
+- Gdy coś wypada, odpowiedź to nadal 200 z kompletnymi wydarzeniami. Do logu trafia ostrzeżenie z `userId` i liczbą pominiętych, bez tokenu, a `/kalendarz/subskrypcja` pokazuje „Kanał zawiera tylko część wydarzeń” z liczbą. Strona liczy to tym samym odczytem i tymi samymi limitami. Błąd zamiast kanału odciąłby wszystkie wydarzenia z powodu kilku najdawniejszych, więc go nie zwracamy.
+- **Najgorszy przypadek, zmierzony** (3000 wydarzeń, 1000 serii po 5 zmienionych wystąpień, wszystkie pola o maksymalnej długości ze znaków 4-bajtowych): bez limitu byłoby 12,7 MB, z limitem 4 MiB wypada 2285 wpisów. Kwalifikacja trwa ok. 40 ms, budowa treści ok. 220 ms CPU (laptop, Node 24, bez bazy). Przy znakach ASCII to samo daje 3,9 MB. Odczyt z bazy przy takiej liczbie wierszy nie był mierzony.
+- Tylko wydarzenia. Zadania, jadłospis, zapasy i wydatki są poza kanałem (pomysł w [pomysly.md](pomysly.md#kalendarz)).
+
+### Format (RFC 5545)
+
+- `VCALENDAR`: `VERSION:2.0`, `PRODID:-//Life OS//Kalendarz//PL`, `CALSCALE:GREGORIAN`, `X-WR-CALNAME:Life OS`, `X-WR-TIMEZONE`, `REFRESH-INTERVAL;VALUE=DURATION:PT1H` i `X-PUBLISHED-TTL:PT1H` (Google i Outlook w przeglądarce je pomijają i odświeżają po swojemu). Bez `METHOD`: subskrypcja nie jest wiadomością iTIP, a `PUBLISH` wymagałoby `ORGANIZER` w każdym wydarzeniu.
+- Linie kończą się CRLF i są zawijane na 75 oktetach, nigdy wewnątrz znaku UTF-8 ani pary zastępczej. Długość znaku wynika z kodu znaku, a linia w ASCII ma szybką ścieżkę. Tekst escapuje `\`, `;`, `,` i znaki nowej linii.
+- `UID`: `<id wydarzenia>@life-os`, stały dla serii i jej zmienionych wystąpień. `SEQUENCE` to `revision`. `DTSTAMP` i `LAST-MODIFIED` to `updated_at` (wyjątku dla zmienionego wystąpienia), więc te same wiersze dają te same bajty. Prywatne wydarzenie ma `CLASS:PRIVATE`.
+- Treść: `SUMMARY`, `LOCATION`, `DESCRIPTION` (notatka). Bez imion, e-maili i gospodarstwa.
+- **Strefa czasowa.** Wydarzenie z godziną ma `DTSTART;TZID=Europe/Warsaw` i blok `VTIMEZONE` (reguły UE: CEST od ostatniej niedzieli marca, CET od ostatniej niedzieli października). Godziny w aplikacji są lokalne, a gospodarstwo jest zawsze w `Europe/Warsaw` (`src/lib/warsaw-date.ts`). Czas „pływający” (bez strefy) każdy klient czyta inaczej, Outlook bywa w UTC. Ta decyzja zastępuje floating DATE-TIME z kroku 1.
+- **Całodniowe:** `DTSTART;VALUE=DATE` i `DTEND;VALUE=DATE` następnego dnia. Wydarzenie z początkiem i bez końca nie ma `DTEND` (czas trwania zero, RFC 5545 3.6.1).
+- **Reguła:** `FREQ`, `INTERVAL` (od 2), `BYDAY` z maski dla tygodnia, `BYMONTHDAY=<dzień>`, `BYDAY=2TU` albo `BYDAY=-1FR` dla miesiąca, `BYMONTH` i `BYMONTHDAY` dla roku (jawnie, także 29 lutego), `COUNT` albo `UNTIL`, zawsze `WKST=MO`.
+- **`COUNT`** jest obcięty do liczby dat reguły do 31.12.2100, bo dalej aplikacja nie rozwija (np. co 99 lat od 2026 z `COUNT=2` daje `COUNT=1`). Nie ma przy nim `UNTIL`, bo RFC zabrania obu naraz.
+- **`UNTIL`** ma typ `DTSTART`: DATE dla całodniowych, a dla wydarzeń z godziną koniec dnia w Warszawie zapisany w UTC (`20270630T215959Z` latem, `…T225959Z` zimą), bo RFC 5545 wymaga UTC, gdy `DTSTART` ma `TZID`. Seria bez końca dostaje `UNTIL` 31.12.2100, bo dalej aplikacja nie rozwija.
+- **Wyjątki:** `EXDATE` (usunięte) i `RECURRENCE-ID` (zmienione) mają datę z reguły (`occurrence_day`) i godzinę serii, z tym samym `TZID` albo `VALUE=DATE` co `DTSTART`, nigdy godzinę zmienionej kopii. Zmienione wystąpienie to osobny `VEVENT` z tym samym `UID` i własnym dniem, godzinami i polami.
+- Seria bez wystąpień od dnia granicznego (np. stara część po „To i następne” z usuniętymi wszystkimi datami) jest pomijana. Pomijane są też osierocone wyjątki: z datą spoza reguły albo pod wydarzeniem jednorazowym. Aplikacja ich nie tworzy, ale rola SQL mogłaby je zapisać.
+
+**Znane ograniczenie: czas trwania przy zmianie czasu.** RFC 5545 przypisuje każdemu wystąpieniu serii czas trwania pierwszego wystąpienia (`DTEND` − `DTSTART`). W Life OS każde wystąpienie ma te same godziny na zegarze. Różnica pojawia się tylko wtedy, gdy pierwsze wystąpienie przecina godzinę zmiany czasu, np. seria od 28 marca 2027, 01:30–03:30: pierwszego dnia trwa godzinę rzeczywistą, więc u klientów kolejne kończą się o 02:30. To rzadkie i nie jest poprawiane. Także godzina z wiosennej luki (np. 02:30 w dniu zmiany) jest rozwiązywana różnie przez różnych klientów.
+
+Testy: `tests/unit/calendar-feed.test.ts` porównuje rozwinięcie kanału przez niezależny parser `ical.js` z `recurrence.ts` na zestawie reguł (wszystkie tryby, wyjątki, obie zmiany czasu, serie do 2100). Porównuje początki i końce, lokalnie i jako chwile UTC. Sprawdza też zawijanie, limity rozmiaru, kwalifikację i limitery. `tests/integration/calendar-feed.test.ts` sprawdza RLS linków, zawartość kanału, limity całymi wydarzeniami, `repeat_end_day` we wszystkich ścieżkach zapisu i porównanie stanu linku. `tests/e2e/calendar-feed.spec.ts` przechodzi cały przepływ w przeglądarce, także bez JavaScriptu.
+
+### Wymagania hostingu
+
+- Token jest w ścieżce adresu, więc **adres trzeba ukryć wszędzie, gdzie trafia pełny URL**:
+  - logi dostępu proxy (nginx, Caddy, load balancer),
+  - APM i collector OpenTelemetry: Next wpisuje `req.url` do atrybutu `http.target` spanu żądania,
+  - logi platformy hostingowej.
+
+  Wyłącz logowanie ścieżki `/kalendarz/ics/` albo ją maskuj, a logi traktuj jak dane wrażliwe. Aplikacja sama adresu nie loguje, a `next dev` pomija tę ścieżkę w logu żądań (`logging.incomingRequests.ignore` w `next.config.ts`).
+- Tylko HTTPS: `BETTER_AUTH_URL` musi być publicznym adresem `https://`, bo Google, Apple i Outlook pobierają kanał ze swoich serwerów i z niego powstaje adres w UI. Kanał na `localhost` widzi tylko przeglądarka na tym komputerze.
+- Proxy nie może cache'ować odpowiedzi między osobami (`Cache-Control: private, no-cache` to mówi; wyłącz ewentualny cache dla tej ścieżki).
+- **Limit na klienta:** ustaw `TRUST_PROXY` na nagłówek, w którym Twoje proxy podaje adres klienta, np. `x-real-ip` albo `x-forwarded-for`. Proxy musi nadpisywać ten nagłówek, a nie przepuszczać go od klienta. Przy kilku warstwach (np. CDN, potem nginx) ostatni wpis `x-forwarded-for` to adres CDN, więc wszyscy klienci dzieliliby jeden limit. Wtedy wskaż nagłówek z jedną wartością, który pierwsza warstwa ustawia z prawdziwego adresu klienta (np. `cf-connecting-ip` albo `x-real-ip` ustawiany na brzegu). Inaczej ustaw limit na proxy, np. `limit_req` dla `/kalendarz/ics/`. Bez żadnego z nich jeden klient może wyczerpać bezpiecznik instancji (6000 na minutę) i wstrzymać kanały wszystkich.
+- Limity są w pamięci jednego procesu. Przy kilku instancjach każda liczy osobno, więc wtedy limit na proxy jest właściwym miejscem.
 
 ## Wydatek za zakupy z listy
 

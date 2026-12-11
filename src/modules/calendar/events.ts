@@ -13,7 +13,7 @@ import { sortCalendarItems } from "./group";
 import { validateCalendarRange } from "./range";
 import {
   applyChanges, carryExceptions, changedStart, dropToken, expandSeries, maskToWeekdays, maxOccurrencesPerRange, occurrenceOf,
-  repeatLimits, ruleProblem, sameRule, shiftExceptions, splitRule,
+  repeatLimits, ruleEndDay, ruleProblem, sameRule, shiftExceptions, splitRule,
   weekdaysToMask, type Occurrence, type OccurrenceException, type OccurrenceFields, type RepeatRule,
 } from "./recurrence";
 import type { CalendarItem } from "./types";
@@ -76,8 +76,10 @@ function ruleOf(row: EventRow): RepeatRule | null {
   };
 }
 
-function ruleColumns(rule: RepeatRule | null) {
+/** The rule's columns for a series starting on `day`, with the day its last occurrence can fall on. */
+function ruleColumns(day: string, rule: RepeatRule | null) {
   return {
+    repeatEndDay: rule ? ruleEndDay(day, rule) : null,
     repeatFrequency: rule?.frequency ?? null,
     repeatInterval: rule?.interval ?? 1,
     repeatWeekdays: rule?.weekdays ? weekdaysToMask(rule.weekdays) : null,
@@ -130,7 +132,7 @@ export async function createCalendarEvent(
 ): Promise<{ id: string }> {
   const { repeat, ...event } = createCalendarEventSchema.parse({ ...input, householdId });
   return asUser(userId, async (tx) => {
-    const [created] = await tx.insert(calendarEvents).values({ ...event, ...ruleColumns(repeat), ownerUserId: userId })
+    const [created] = await tx.insert(calendarEvents).values({ ...event, ...ruleColumns(event.day, repeat), ownerUserId: userId })
       .returning({ id: calendarEvents.id });
     return created;
   }).catch(rethrowWriteError);
@@ -179,7 +181,7 @@ export async function updateCalendarEvent(userId: string, input: UpdateCalendarE
 
     if (!rule) {
       checkRuleStart(fields.day, repeat);
-      await tx.update(calendarEvents).set({ ...fields, visibility, ...ruleColumns(repeat), ...bump, updatedAt: now })
+      await tx.update(calendarEvents).set({ ...fields, visibility, ...ruleColumns(fields.day, repeat), ...bump, updatedAt: now })
         .where(eq(calendarEvents.id, id));
       return { status: "saved", day: fields.day, dropped: 0, restored: 0 };
     }
@@ -224,7 +226,7 @@ export async function updateCalendarEvent(userId: string, input: UpdateCalendarE
       const carried = carryExceptions(base, { ...changed, rule: repeat }, moved);
       const token = dropToken(carried);
       if (token !== "" && confirmDrop !== token) return { status: "confirm", dropped: carried.dropped.length, restored: carried.restored.length, token };
-      await tx.update(calendarEvents).set({ ...changed, visibility, ...ruleColumns(repeat), ...bump, updatedAt: now })
+      await tx.update(calendarEvents).set({ ...changed, visibility, ...ruleColumns(changed.day, repeat), ...bump, updatedAt: now })
         .where(eq(calendarEvents.id, id));
       await replaceExceptions(tx, id, carried.kept);
       return { status: "saved", day: savedDay, dropped: carried.dropped.length, restored: carried.restored.length };
@@ -242,7 +244,7 @@ export async function updateCalendarEvent(userId: string, input: UpdateCalendarE
     await tx.delete(calendarEventExceptions).where(and(
       eq(calendarEventExceptions.eventId, id), gte(calendarEventExceptions.occurrenceDay, at)));
     const [created] = await tx.insert(calendarEvents).values({
-      ...changed, ...ruleColumns(nextRule), householdId: series.householdId, ownerUserId: userId, visibility: series.visibility,
+      ...changed, ...ruleColumns(changed.day, nextRule), householdId: series.householdId, ownerUserId: userId, visibility: series.visibility,
     }).returning({ id: calendarEvents.id });
     await replaceExceptions(tx, created.id, carried.kept);
     return { status: "saved", day: savedDay, dropped: carried.dropped.length, restored: carried.restored.length };
@@ -253,7 +255,7 @@ export async function updateCalendarEvent(userId: string, input: UpdateCalendarE
 function headColumns(start: string, rule: RepeatRule, at: string) {
   const { head } = splitRule(start, rule, at);
   if (!head) throw new RangeError("The first occurrence has no series before it.");
-  return { repeatUntil: head.until, repeatCount: head.count };
+  return { repeatUntil: head.until, repeatCount: head.count, repeatEndDay: ruleEndDay(start, head) };
 }
 
 async function replaceExceptions(tx: AppTransaction, eventId: string, exceptions: readonly OccurrenceException[]) {

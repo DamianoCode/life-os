@@ -27,6 +27,8 @@ export const calendarEvents = pgTable("calendar_events", {
   repeatMonthly: text("repeat_monthly", { enum: monthlyModes }),
   repeatUntil: date("repeat_until", { mode: "string" }),
   repeatCount: smallint("repeat_count"),
+  /** No occurrence after this day: set with every rule (`ruleEndDay`), `null` for a single event. For the ICS feed. */
+  repeatEndDay: date("repeat_end_day", { mode: "string" }),
   /** Grows with every change of the series or of one of its occurrences; a form saved against an older one is refused. */
   revision: integer("revision").default(1).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -57,6 +59,9 @@ export const calendarEvents = pgTable("calendar_events", {
     AND (${table.repeatFrequency} IS NOT NULL OR (${table.repeatUntil} IS NULL AND ${table.repeatCount} IS NULL))`),
   check("calendar_event_repeat_until", sql`${table.repeatUntil} BETWEEN ${table.day} AND '2100-12-31'`),
   check("calendar_event_repeat_count", sql`${table.repeatCount} BETWEEN 1 AND 999`),
+  check("calendar_event_repeat_end_day", sql`(${table.repeatFrequency} IS NULL) = (${table.repeatEndDay} IS NULL)
+    AND ${table.repeatEndDay} BETWEEN ${table.day} AND '2100-12-31'`),
+  index("calendar_events_repeat_end_day_idx").on(table.repeatEndDay),
 ]);
 
 /**
@@ -89,4 +94,20 @@ export const calendarEventExceptions = pgTable("calendar_event_exceptions", {
   check("calendar_event_exception_title_length", sql`char_length(${table.title}) BETWEEN 1 AND 120 AND ${table.title} !~ '^[[:space:]]|[[:space:]]$'`),
   check("calendar_event_exception_location_length", sql`char_length(${table.location}) <= 120`),
   check("calendar_event_exception_note_length", sql`char_length(${table.note}) <= 500`),
+]);
+
+/**
+ * A person's private subscription link to their calendar (ICS feed, `/kalendarz/ics/<token>`), at most one per person.
+ * Only the SHA-256 of the token is kept (hex), so a copy of the database opens no feed. "Wyłącz link" deletes the row,
+ * "Utwórz nowy link" replaces the hash. The feed route has no session: it finds the person through
+ * `public.calendar_feed_user(hash)` and then reads their events as them, under RLS.
+ */
+export const calendarFeeds = pgTable("calendar_feeds", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique("calendar_feeds_token_hash_unique"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  /** Written at most once an hour by the feed route. */
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+}, (table) => [
+  check("calendar_feed_token_hash", sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
 ]);

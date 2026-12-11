@@ -46,6 +46,7 @@
     "auth": "1.7.29",
     "dotenv": "16.6.1",
     "drizzle-kit": "0.31.11",
+    "ical.js": "2.2.1",
     "tailwindcss": "4.3.5",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
