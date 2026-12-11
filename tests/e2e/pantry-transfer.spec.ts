@@ -183,11 +183,17 @@ test("zakupy → zapasy: przeniesienie kupionych, termin, pulpit, zużycie i pow
     await expect(page.getByRole("heading", { name: "Kupione (3)" })).toBeVisible();
   });
 
-  await test.step("Wyczyść kupione dalej proponuje wydatek", async () => {
+  await test.step("Przeniesienie nie zapisuje wydatku, a Wyczyść kupione tylko sprząta", async () => {
+    // Moving to the pantry and settling with an expense are independent.
+    const bar = page.getByRole("region", { name: "Kupione bez wydatku" });
+    await expect(bar).toContainText("3 kupione bez wydatku");
     await page.getByRole("heading", { name: "Kupione (3)" }).click();
     await page.getByText("Wyczyść kupione", { exact: true }).click();
-    await page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" }).getByRole("button", { name: "Tak, wyczyść" }).click();
-    await expect(page.getByRole("region", { name: "Zapisz wydatek za zakupy?" })).toBeVisible();
+    const confirm = page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" });
+    await expect(confirm).toContainText("Żadna z nich nie ma wydatku.");
+    await confirm.getByRole("button", { name: "Tak, wyczyść" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Usunięto z listy 3 pozycje." })).toBeVisible();
+    await expect(bar).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0);
     await expect(page.getByText("Przeniesiono", { exact: false })).toHaveCount(0);
     await page.goto(pantryUrl);

@@ -13,7 +13,7 @@ function busy() {
 /**
  * Keeps a shared list current while it is on screen: re-reads the page every `seconds` while the tab is visible
  * and nobody is editing, and at once when the tab becomes visible again. Two people in one shop see each
- * other's ticks without reloading. Client state (open rows, the expense suggestion) survives a refresh.
+ * other's ticks without reloading. Client state (open rows, the expense draft) survives a refresh.
  */
 export function AutoRefresh({ seconds = 15 }: { seconds?: number }) {
   const router = useRouter();

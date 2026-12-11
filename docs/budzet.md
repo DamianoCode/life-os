@@ -29,7 +29,7 @@ Zapisany plan pokazuje sumę wpłat, sumę limitów i różnicę między nimi.
 
 ### Jak dodać wydatek
 
-1. Wybierz „Dodaj wydatek” (także na Pulpicie i w propozycji wydatku po „Wyczyść kupione” na liście zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#po-zakupach)).
+1. Wybierz „Dodaj wydatek” (także na Pulpicie albo „Zapisz wydatek” na pasku nad listą zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy)).
 2. Wpisz opis, kwotę, kategorię i datę zakupu.
 3. Wybierz źródło płatności:
    - „Ze wspólnej puli”: formularz przypomina, ile jest dostępne,
@@ -39,11 +39,13 @@ Zapisany plan pokazuje sumę wpłat, sumę limitów i różnicę między nimi.
 
 Wydatek można zapisać także w miesiącu bez planu. Ponowienie tej samej operacji nie nalicza zakupu drugi raz.
 
+Wydatek za zakupy z listy zapisuje się tak samo (te same źródła płatności i zasady puli i celów), a dodatkowo oznacza wybrane kupione pozycje jako rozliczone ([opis](zakupy-i-zapasy.md#wydatek-za-zakupy)). Zwrot takiego wydatku nie zmienia listy zakupów. Po anulowaniu jego pozycje wracają do rozliczenia z dopiskiem „wydatek anulowany” i można zapisać poprawny wydatek.
+
 ### Jak dodać wydatek ze zdjęcia
 
 Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawdzeniu, tym samym przyciskiem co zwykle.
 
-1. Wybierz „Dodaj wydatek” (także na Pulpicie i w propozycji wydatku po „Wyczyść kupione” na liście zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#po-zakupach)).
+1. Wybierz „Dodaj wydatek” (także na Pulpicie albo „Zapisz wydatek” na pasku nad listą zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy)).
 2. Wybierz „Ze zdjęcia”. Telefon pozwoli zrobić zdjęcie albo wybrać je z galerii. Można też wybrać PDF, jeśli dostawca odczytu go obsługuje (podpowiedź pod przyciskiem to mówi).
 3. Poczekaj chwilę na „Odczytuję paragon…”.
 4. Sprawdź pola oznaczone „z paragonu — sprawdź” i uwagi nad przyciskiem zapisu.
@@ -59,7 +61,7 @@ Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawd
 - **Plik:** JPG, PNG, WebP albo PDF (jeśli dostawca go obsługuje), do 5 MB. Przeglądarka zmniejsza zdjęcie przed wysłaniem (do 2000 px dłuższego boku), więc zwykle mieści się z zapasem.
 - **Prywatność:** plik trafia tylko do skonfigurowanego dostawcy odczytu. Aplikacja go nie przechowuje (co robi dostawca, opisuje [rozwoj.md](rozwoj.md#porównanie-dostawców)). Sam odczyt niczego nie zapisuje w budżecie.
 - **Kiedy przycisku nie ma:** gdy serwer nie ma skonfigurowanego dostawcy AI (zmienne `AI_*`, opis w [rozwoj.md](rozwoj.md#dostawca-ai)) albo przeglądarka nie uruchomiła JavaScriptu. Ręczny wpis działa wtedy jak zwykle.
-- **Po zakupach:** w propozycji z listy zakupów kategoria zostaje Żywność, a opis „Zakupy spożywcze”, gdy paragon nie pokazuje sprzedawcy. Inna kategoria z paragonu daje tylko uwagę do sprawdzenia.
+- **Po zakupach:** w „Zapisz wydatek” na liście zakupów kategoria zostaje Żywność, a opis „Zakupy spożywcze”, gdy paragon nie pokazuje sprzedawcy. Inna kategoria z paragonu daje tylko uwagę do sprawdzenia.
 
 ### Co pokazuje Przegląd
 

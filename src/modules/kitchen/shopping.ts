@@ -1,5 +1,6 @@
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
+import { readExpenseLabels, type ExpenseLabel } from "../budget/expenses";
 import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
 import { guessAisle } from "./aisles";
@@ -14,11 +15,25 @@ export { KitchenAccessError } from "./access";
 export function listShoppingItems(userId: string, householdId: string) {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
-    return tx.select({ ...getTableColumns(shoppingListItems), recipeTitle: recipes.title }).from(shoppingListItems)
+    const rows = await tx.select({ ...getTableColumns(shoppingListItems), recipeTitle: recipes.title }).from(shoppingListItems)
       .leftJoin(recipes, and(eq(recipes.id, shoppingListItems.recipeId), eq(recipes.householdId, shoppingListItems.householdId)))
       .where(eq(shoppingListItems.householdId, householdId))
       .orderBy(asc(shoppingListItems.checked), asc(shoppingListItems.aisle), asc(shoppingListItems.createdAt), asc(shoppingListItems.id));
+    // A settled item shows its expense ("Biedronka · zakup 45,20 zł"); the budget says whether it was cancelled.
+    const labels = await readExpenseLabels(tx, householdId, rows.flatMap(({ expenseId }) => expenseId ? [expenseId] : []));
+    return rows.map((row) => {
+      const expense = row.expenseId ? labels.get(row.expenseId) ?? null : null;
+      return { ...row, expense, settled: isSettled(row.expenseId, labels) };
+    });
   });
+}
+
+/**
+ * Whether a bought item counts as settled: linked to an expense that was not cancelled. An item whose expense was
+ * cancelled goes back to settling (the bar, the sheet), and a new expense may take its link over.
+ */
+export function isSettled(expenseId: string | null, labels: ReadonlyMap<string, ExpenseLabel>): boolean {
+  return expenseId !== null && labels.get(expenseId)?.cancelled !== true;
 }
 
 export function lockShoppingList(tx: AppTransaction, householdId: string) {
@@ -118,8 +133,9 @@ export function setShoppingItemChecked(userId: string, itemId: string, checked: 
     const [updated] = await tx.update(shoppingListItems).set({
       checked,
       checkedAt: checked ? sql`coalesce(${shoppingListItems.checkedAt}, now())` : null,
-      // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry once more.
-      ...(checked ? {} : { transferredAt: null }),
+      // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry and settled once
+      // more. The expense itself stays in the budget.
+      ...(checked ? {} : { transferredAt: null, expenseId: null }),
       updatedAt: sql`now()`,
     }).where(eq(shoppingListItems.id, itemId)).returning({ id: shoppingListItems.id });
     if (!updated) throw new KitchenAccessError();
@@ -143,10 +159,27 @@ export function deleteShoppingItem(userId: string, itemId: string): Promise<void
   });
 }
 
-export function clearCheckedItems(userId: string, householdId: string): Promise<number> {
+/** A bought item as the "Wyczyść kupione" confirmation showed it. */
+export type ShownBoughtItem = { id: string; settled: boolean };
+
+/**
+ * Removes the bought items. With `shown` (what the confirmation listed), only when the bought items are still exactly
+ * those, settled or not as shown: otherwise nothing is removed and the answer is `"stale"`, so the person confirms
+ * what is there now (e.g. someone ticked another item without an expense in the meantime).
+ */
+export function clearCheckedItems(userId: string, householdId: string, shown?: readonly ShownBoughtItem[]): Promise<number | "stale"> {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
     await lockShoppingList(tx, householdId);
+    if (shown) {
+      const bought = await tx.select({ id: shoppingListItems.id, expenseId: shoppingListItems.expenseId }).from(shoppingListItems)
+        .where(and(eq(shoppingListItems.householdId, householdId), eq(shoppingListItems.checked, true))).for("update");
+      const labels = await readExpenseLabels(tx, householdId, bought.flatMap(({ expenseId }) => expenseId ? [expenseId] : []));
+      const expected = new Map(shown.map(({ id, settled }) => [id, settled]));
+      const same = bought.length === expected.size
+        && bought.every(({ id, expenseId }) => expected.get(id) === isSettled(expenseId, labels));
+      if (!same) return "stale";
+    }
     const result = await tx.delete(shoppingListItems)
       .where(and(eq(shoppingListItems.householdId, householdId), eq(shoppingListItems.checked, true)));
     return result.rowCount ?? 0;

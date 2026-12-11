@@ -9,12 +9,14 @@ import {
   addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, KitchenAccessError,
   setShoppingItemChecked, updateShoppingItem,
 } from "./shopping";
+import { itemsAccusative, parseShownBought } from "./settlement";
 import {
   parseRecipeToListForm, parseShoppingCheckForm, parseShoppingEditForm, parseShoppingHouseholdId,
   parseShoppingItemId, parseShoppingTextForm,
 } from "./shopping-form";
 
-export type FormState = { error?: string; notice?: string; clearedCount?: number };
+/** `stale`: "Wyczyść kupione" found other bought items than its confirmation showed and removed nothing. */
+export type FormState = { error?: string; notice?: string; clearedCount?: number; stale?: boolean };
 
 const householdUnavailable = "Utracono dostęp do tego gospodarstwa.";
 const itemUnavailable = "Ta pozycja jest już niedostępna.";
@@ -104,9 +106,14 @@ export async function clearCheckedItemsAction(_: FormState, form: FormData): Pro
   const userId = await currentUserId();
   const input = parseShoppingHouseholdId(form);
   if (!input.success) return { error: householdUnavailable };
+  const shown = parseShownBought(form);
+  if (!shown.success) return { error: "Otwórz ponownie listę zakupów i potwierdź czyszczenie." };
 
   return applyShoppingChange(async () => {
-    const clearedCount = await clearCheckedItems(userId, input.data);
-    return { notice: `Usunięto ${clearedCount} kupionych pozycji.`, clearedCount };
+    const clearedCount = await clearCheckedItems(userId, input.data, shown.data);
+    if (clearedCount === "stale") {
+      return { error: "Kupione zmieniły się w międzyczasie, więc nic nie usunięto. Sprawdź listę i potwierdź jeszcze raz.", stale: true };
+    }
+    return { notice: clearedCount > 0 ? `Usunięto z listy ${itemsAccusative(clearedCount)}.` : "Nie było kupionych pozycji do usunięcia.", clearedCount };
   }, householdUnavailable);
 }

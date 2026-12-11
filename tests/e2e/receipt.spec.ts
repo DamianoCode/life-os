@@ -51,21 +51,17 @@ async function openBudgetExpenseForm(page: Page, householdId: string, opener = "
 
 const shoppingUrl = (householdId: string) => `/zakupy?dom=${encodeURIComponent(householdId)}`;
 
-/** On the open shopping list: adds and buys the items, clears them and opens the expense suggestion. */
-async function openShoppingSuggestion(page: Page, items: string[], opener = "Dodaj wydatek") {
+const settleBar = (page: Page) => page.getByRole("region", { name: "Kupione bez wydatku" });
+
+/** On the open shopping list: adds and buys the items, then opens "Zapisz wydatek" in the bar above the list. */
+async function openShoppingSheet(page: Page, items: string[], opener = "Zapisz wydatek") {
   const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
   for (const item of items) {
     await quickAdd.fill(item);
     await quickAdd.press("Enter");
     await page.getByRole("button", { name: new RegExp(`^${item}`) }).click();
   }
-  await page.getByRole("heading", { name: `Kupione (${items.length})` }).click();
-  await page.getByText("Wyczyść kupione", { exact: true }).click();
-  await page.getByRole("form", { name: "Potwierdź czyszczenie kupionych" }).getByRole("button", { name: "Tak, wyczyść" }).click();
-  // Done clearing: an earlier suggestion may still be on screen until the new one replaces it.
-  await expect(page.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0);
-  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
-  return openExpenseSheet(suggestion.getByText(opener, { exact: true }));
+  return openExpenseSheet(settleBar(page).locator("summary").filter({ hasText: opener }));
 }
 
 async function chooseReceipt(page: Page, buffer: Buffer, name = "paragon.png", mimeType = "image/png") {
@@ -227,7 +223,7 @@ test("odczytany paragon przetrwa przeładowanie strony", async ({ page }) => {
   await expect(restored.getByText("Wybierz kategorię ręcznie.")).toBeVisible();
 });
 
-test("propozycja wydatku w Zakupach nie wczytuje paragonu z Budżetu", async ({ page }) => {
+test("wydatek w Zakupach nie wczytuje paragonu z Budżetu", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   const form = await openBudgetExpenseForm(page, householdId);
   await chooseReceipt(page, lastMonthReceipt);
@@ -236,7 +232,7 @@ test("propozycja wydatku w Zakupach nie wczytuje paragonu z Budżetu", async ({ 
 
   // Same tab, so the same sessionStorage.
   await page.goto(shoppingUrl(householdId));
-  const expense = await openShoppingSuggestion(page, ["chleb"]);
+  const expense = await openShoppingSheet(page, ["chleb"]);
   await expect(expense.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
   await expect(expense.getByLabel("Kwota w PLN")).toHaveValue("");
   await expect(expense.getByText("z paragonu — sprawdź")).toHaveCount(0);
@@ -244,10 +240,10 @@ test("propozycja wydatku w Zakupach nie wczytuje paragonu z Budżetu", async ({ 
   await expect(expense.getByText("Wybierz kategorię ręcznie.")).toHaveCount(0);
 });
 
-test("paragon w propozycji wydatku po zakupach zostawia Żywność i trafia do budżetu", async ({ page }) => {
+test("paragon w wydatku za zakupy zostawia Żywność i trafia do budżetu", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(shoppingUrl(householdId));
-  const form = await openShoppingSuggestion(page, ["mleko", "jabłka"]);
+  const form = await openShoppingSheet(page, ["mleko", "jabłka"]);
   await expect(form.locator('input[type="file"]')).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
 
   await chooseReceipt(page, todayReceipt);
@@ -259,10 +255,10 @@ test("paragon w propozycji wydatku po zakupach zostawia Żywność i trafia do b
   await expect(form.getByLabel("Kategoria", { exact: true })).not.toHaveAccessibleDescription("z paragonu — sprawdź");
   await expect(form.getByText("Nie rozpoznano waluty. Sprawdź, czy kwota jest w PLN.")).toBeVisible();
   // Description and category are prefilled, so the draft is complete: focus goes to the top of the sheet.
-  await expect(form.getByRole("heading", { name: "Nowy wydatek" })).toBeFocused();
+  await expect(form.getByRole("heading", { name: "Wydatek za zakupy" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Ze zdjęcia" })).toBeInViewport();
 
-  // The next receipt has no seller and looks like Transport: the suggestion keeps its description and category.
+  // The next receipt has no seller and looks like Transport: the sheet keeps its description and category.
   await chooseReceipt(page, noSellerReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("56,78");
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
@@ -275,7 +271,7 @@ test("paragon w propozycji wydatku po zakupach zostawia Żywność i trafia do b
   await expect(save).toHaveAccessibleDescription(/kategorię Transport/);
 
   await save.click();
-  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 2 pozycje.");
   await expect(form.getByText("Paragon wygląda na kategorię")).toHaveCount(0);
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
@@ -286,18 +282,18 @@ test("paragon w propozycji wydatku po zakupach zostawia Żywność i trafia do b
   await expect(row).toContainText("Żywność");
 });
 
-test("paragon z Zakupów nie trafia do Budżetu, a nowa propozycja zaczyna od czystego szkicu", async ({ page }) => {
+test("paragon z Zakupów nie trafia do Budżetu, a nowa wizyta na liście zaczyna od czystego szkicu", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(shoppingUrl(householdId));
-  let form = await openShoppingSuggestion(page, ["chleb"]);
+  let form = await openShoppingSheet(page, ["chleb"]);
   await chooseReceipt(page, lastMonthReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Apteka Testowa");
   await expect(form.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
-  // The shopping draft stays live: neither saved nor dismissed.
+  // The shopping draft stays live: not saved.
   await form.getByRole("button", { name: "Zamknij", exact: true }).click();
 
-  // Same tab: the budget's own draft is untouched by the shopping suggestion.
+  // Same tab: the budget's own draft is untouched by the shopping sheet.
   const budget = await openBudgetExpenseForm(page, householdId);
   await expect(budget.getByLabel("Kwota w PLN")).toHaveValue("");
   await expect(budget.getByLabel("Opis wydatku")).toHaveValue("");
@@ -305,66 +301,51 @@ test("paragon z Zakupów nie trafia do Budżetu, a nowa propozycja zaczyna od cz
   await expect(budget.getByText("z paragonu — sprawdź")).toHaveCount(0);
   await expect(budget.locator(".receipt-warnings")).toHaveCount(0);
 
-  // Leaving the page ends the suggestion: the next one starts clean.
+  // Leaving the page ends the draft (it lives only in memory); the bought items wait for their expense.
   await page.goto(shoppingUrl(householdId));
-  form = await openShoppingSuggestion(page, ["masło"]);
+  form = await openShoppingSheet(page, ["masło"]);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
   await expect(form.locator(".receipt-warnings")).toHaveCount(0);
-
-  // So does "Nie teraz", within the same page.
-  await chooseReceipt(page, todayReceipt);
-  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
-  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
-  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
-  await expect(suggestion.getByText("Wróć do szkicu wydatku")).toBeVisible();
-  // With a draft, the quiet button says what it does.
-  await expect(suggestion.getByRole("button", { name: "Nie teraz" })).toHaveCount(0);
-  await suggestion.getByRole("button", { name: "Odrzuć szkic" }).click();
-  await expect(suggestion).toHaveCount(0);
-  form = await openShoppingSuggestion(page, ["ser"]);
-  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
-  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
-  await expect(form.getByText("z paragonu — sprawdź")).toHaveCount(0);
+  await expect(form.getByRole("checkbox", { name: "chleb" })).toBeChecked();
+  await expect(form.getByRole("checkbox", { name: "masło" })).toBeChecked();
 });
 
-test("każde „Wyczyść kupione” to nowa propozycja, a „Zamknij” zachowuje szkic tej samej", async ({ page }) => {
+test("„Zamknij” zachowuje szkic, a po zapisie kolejny wydatek zaczyna od czystego", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(shoppingUrl(householdId));
-  let form = await openShoppingSuggestion(page, ["chleb"]);
+  let form = await openShoppingSheet(page, ["chleb"]);
   await chooseReceipt(page, lastMonthReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
   await form.getByRole("button", { name: "Zamknij", exact: true }).click();
 
-  // Closing the sheet keeps the draft of this suggestion.
-  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
-  await openExpenseSheet(suggestion.getByText("Wróć do szkicu wydatku", { exact: true }));
+  // Closing the sheet keeps the draft.
+  form = await openExpenseSheet(settleBar(page).locator("summary").filter({ hasText: "Wróć do szkicu wydatku" }));
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Apteka Testowa");
   await expect(form.getByText(`Wydatek trafi do: ${formatMonth(lastMonth)}`)).toBeVisible();
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 1 pozycję.");
+  await expect(form.getByText("Wszystkie kupione pozycje mają już wydatek.")).toBeVisible();
+  await expect(form.getByRole("button", { name: "Zapisz wydatek" })).toBeDisabled();
   await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+  await expect(settleBar(page)).toHaveCount(0);
 
-  // The next shopping trip, with the previous suggestion still on screen: a clean form.
-  form = await openShoppingSuggestion(page, ["masło"]);
+  // The next purchase: a clean form, without the saved notice or the receipt's month.
+  form = await openShoppingSheet(page, ["masło"]);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
   await expect(form.getByText("z paragonu — sprawdź")).toHaveCount(0);
   await expect(form.getByText("Wydatek trafi do:")).toHaveCount(0);
   await expect(form.locator('input[name="month"]')).toHaveValue(receiptMonth);
-
-  await form.getByLabel("Kwota w PLN").fill("12,30");
-  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
-  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek.");
-  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
-
-  // Nor does the saved notice carry over.
-  form = await openShoppingSuggestion(page, ["ser"]);
   await expect(form.getByRole("status")).toHaveCount(0);
-  await expect(form.getByText("Zapisano wydatek.")).toHaveCount(0);
-  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
+  await expect(form.getByRole("checkbox")).toHaveCount(1);
+
+  await page.goto(budgetUrl(householdId, "wydatki").replace(receiptMonth, lastMonth));
+  await expect(page.locator(".expense-row").filter({ hasText: "Apteka Testowa" })).toContainText("45,60");
 });
 
-test("odpowiedź odczytu po odrzuceniu propozycji niczego nie wypełnia ani nie przekierowuje", async ({ page }) => {
+test("odpowiedź odczytu po zniknięciu arkusza niczego nie wypełnia ani nie przekierowuje", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(shoppingUrl(householdId));
   // Holds each read until the test lets it through: with the provider's answer or an expired session.
@@ -382,23 +363,24 @@ test("odpowiedź odczytu po odrzuceniu propozycji niczego nie wypełnia ani nie 
     });
     arrived();
   }));
-  const suggestion = page.getByRole("region", { name: "Zapisz wydatek za zakupy?" });
 
   for (const [item, answer] of [["chleb", "provider"], ["masło", "expired"]] as const) {
-    const form = await openShoppingSuggestion(page, [item]);
+    const form = await openShoppingSheet(page, [item]);
     const waiting = new Promise<void>((resolve) => { arrived = resolve; });
     await chooseReceipt(page, lastMonthReceipt);
     await waiting;
     await form.getByRole("button", { name: "Zamknij", exact: true }).click();
-    await suggestion.getByRole("button", { name: "Nie teraz" }).click();
-    await expect(suggestion).toHaveCount(0);
+    // Un-ticked, the only bought item is to buy again: the bar goes, and the sheet with its draft.
+    await page.getByRole("heading", { name: "Kupione (1)" }).click();
+    await page.getByRole("button", { name: new RegExp(`^${item}`) }).click();
+    await expect(settleBar(page)).toHaveCount(0);
     await held.shift()!(answer);
     // Time for a late answer to land, if anything still listened for it.
     await page.waitForTimeout(500);
     await expect(page).toHaveURL(/\/zakupy\?/);
   }
 
-  const form = await openShoppingSuggestion(page, ["ser"]);
+  const form = await openShoppingSheet(page, ["ser"]);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("");
   await expect(form.getByLabel("Opis wydatku")).toHaveValue("Zakupy spożywcze");
   await expect(form.getByText("z paragonu — sprawdź")).toHaveCount(0);

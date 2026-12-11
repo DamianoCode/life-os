@@ -3,7 +3,7 @@ import { asUser, type AppTransaction } from "../../db/database";
 import { expenses } from "../../db/expense-schema";
 import type { CategoryCode } from "./plan";
 
-type ExpenseCommand = {
+export type ExpenseCommand = {
   householdId: string;
   requestKey: string;
   title: string;
@@ -17,7 +17,7 @@ type ExpenseCommand = {
   | { source: "goal"; goalId: string; payerId?: never }
 );
 
-type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "insufficient_pool_balance" | "invalid"
+export type ExpenseResult = "saved" | "conflict" | "forbidden" | "payer_unavailable" | "insufficient_pool_balance" | "invalid"
   | "insufficient_goal_reservation" | "goal_not_found";
 
 type ExpenseAdjustmentCommand = {
@@ -33,19 +33,50 @@ type ExpenseAdjustmentResult = "saved" | "conflict" | "forbidden" | "not_found" 
   | "already_cancelled" | "has_refunds" | "refund_limit";
 
 export async function recordExpense(userId: string, expense: ExpenseCommand) {
-  return asUser(userId, async (tx) => {
-    const { rows } = await tx.execute<{ result: ExpenseResult }>(sql`
-      select public.record_household_expense(
-        ${expense.householdId}, ${expense.requestKey}::uuid, ${expense.title},
-        ${expense.category}::public.budget_category, ${expense.amountMinor}::bigint,
-        ${expense.expenseDate}::date, ${expense.source ?? "private"}, ${expense.payerId ?? null},
-        ${expense.goalId ?? null}::uuid
-      ) as result
-    `);
-    const result = rows[0]?.result;
-    if (!result) throw new Error("Missing expense command result");
-    return result;
-  });
+  return asUser(userId, (tx) => recordExpenseInTx(tx, expense));
+}
+
+/**
+ * `record_household_expense` inside the caller's transaction (which set the user), e.g. together with settling
+ * shopping list items. All its rules apply unchanged: membership, pool and goal balances, payer, idempotency.
+ */
+export async function recordExpenseInTx(tx: AppTransaction, expense: ExpenseCommand): Promise<ExpenseResult> {
+  const { rows } = await tx.execute<{ result: ExpenseResult }>(sql`
+    select public.record_household_expense(
+      ${expense.householdId}, ${expense.requestKey}::uuid, ${expense.title},
+      ${expense.category}::public.budget_category, ${expense.amountMinor}::bigint,
+      ${expense.expenseDate}::date, ${expense.source ?? "private"}, ${expense.payerId ?? null},
+      ${expense.goalId ?? null}::uuid
+    ) as result
+  `);
+  const result = rows[0]?.result;
+  if (!result) throw new Error("Missing expense command result");
+  return result;
+}
+
+/** The expense the current user's purchase with this idempotency key created, or `null` before it exists. */
+export async function purchaseExpenseId(tx: AppTransaction, householdId: string, requestKey: string): Promise<string | null> {
+  const { rows } = await tx.execute<{ id: string | null }>(sql`
+    select public.household_purchase_expense_id(${householdId}, ${requestKey}::uuid) as id
+  `);
+  return rows[0]?.id ?? null;
+}
+
+export type ExpenseLabel = { title: string; amountMinor: bigint; cancelled: boolean };
+
+/**
+ * Description, purchase amount and whether the purchase was cancelled, for expenses other modules point at (e.g. the
+ * shopping list's settled items). Refunds do not change it: the amount is the purchase amount.
+ */
+export async function readExpenseLabels(tx: AppTransaction, householdId: string, expenseIds: readonly string[]) {
+  const labels = new Map<string, ExpenseLabel>();
+  if (expenseIds.length === 0) return labels;
+  const { rows } = await tx.execute<{ expense_id: string; title: string; amount_minor: string; cancelled: boolean }>(sql`
+    select expense_id, title, amount_minor, cancelled
+    from public.read_household_expense_labels(${householdId}, ${`{${[...new Set(expenseIds)].join(",")}}`}::uuid[])
+  `);
+  for (const row of rows) labels.set(row.expense_id, { title: row.title, amountMinor: BigInt(row.amount_minor), cancelled: row.cancelled });
+  return labels;
 }
 
 /** Who paid each private purchase, by user id; pool and goal purchases have no entry. */
