@@ -25,7 +25,7 @@ Wymagania:
 Uwagi:
 
 - Wystarczy najtańszy VPS z 8 GB, np. Contabo Cloud VPS 10 albo OVH VPS-1. Ceny często się zmieniają, więc porównaj aktualne oferty. Tanie oferty bywają z dłuższym okresem rozliczenia i opłatą za konfigurację.
-- Panel z bazą i Traefikiem zajmuje ok. 1 GB RAM. Aplikacja w spoczynku ok. 100 MB (zmierzone lokalnie), Postgres ma limity ustawione w compose (sekcja [Baza](#baza)). Reszta zostaje na cache systemu i ewentualne budowanie obrazu.
+- Panel z bazą i Traefikiem zajmuje szacunkowo ok. 1 GB RAM. Aplikacja w spoczynku ok. 100 MB (zmierzone lokalnie), Postgres ma limity ustawione w compose (sekcja [Baza](#baza)). Reszta zostaje na cache systemu i ewentualne budowanie obrazu.
 - Wybierz serwerownię blisko domowników (np. w Niemczech albo we Francji).
 
 ## 2. Pierwsze kroki na serwerze
@@ -71,6 +71,8 @@ Zapisz je w menedżerze haseł. Pełna lista: [Zmienne produkcyjne](#zmienne-pro
 
 ### Stos w Dokploy
 
+Nazwy w panelu pochodzą z dokumentacji Dokploy z grudnia 2026. Ścieżka tworzenia usługi i pole Compose Path nie są tam dokładnie opisane, więc w Twojej wersji mogą wyglądać trochę inaczej.
+
 1. **Projects → Create Project**, potem w projekcie **Create Service → Compose**.
 2. Źródło: **Git** z adresem publicznego repozytorium (`https://github.com/<konto>/life-os.git`), gałąź `main`, **Compose Path** `./deploy/compose.yaml`.
 3. Zakładka **Environment**: wklej zawartość `deploy/.env.example` i uzupełnij wartości. Panel zapisze je w `.env` obok pliku compose.
@@ -103,7 +105,7 @@ Automatyczne wdrożenie z panelu przy każdym wypchnięciu ruszyłoby przed zbud
 2. W **Environment** ustaw `LIFE_OS_IMAGE=ghcr.io/<konto>/life-os:sha-<7 znaków>` i kliknij **Deploy**.
 3. Po naprawie wróć do `:latest`.
 
-Migracje działają tylko naprzód. Starsza wersja aplikacji na nowszej bazie zwykle działa, bo migracje dodają kolumny i tabele, ale nie jest to gwarantowane. Gdy migracja coś zepsuła, odtwórz kopię sprzed aktualizacji ([Odtwarzanie](#odtwarzanie)), a potem wdroż starszy obraz.
+Migracje działają tylko naprzód. Starsza wersja aplikacji na nowszej bazie zwykle działa, bo migracje dodają kolumny i tabele, ale nie jest to gwarantowane. Gdy migracja coś zepsuła, ustaw starszy obraz i odtwórz kopię sprzed aktualizacji ([Odtwarzanie](#odtwarzanie)).
 
 ## 6. Kopie zapasowe i odtwarzanie
 
@@ -112,11 +114,11 @@ Kopie trafiają do zewnętrznego S3, np. Cloudflare R2 (darmowe 10 GB, bez opła
 ### Kubełek S3 (Cloudflare R2)
 
 1. W Cloudflare: **R2 → Create bucket**, np. `life-os-kopie`.
-2. **R2 → Manage API tokens → Create API token** z uprawnieniem „Object Read & Write” tylko dla tego kubełka. Zapisz Access Key ID, Secret Access Key i endpoint `https://<id-konta>.r2.cloudflarestorage.com`.
+2. **R2 → Manage API tokens → Create API token** (nazwy według panelu Cloudflare, mogą się zmienić) z uprawnieniem „Object Read & Write” tylko dla tego kubełka. Zapisz Access Key ID, Secret Access Key i endpoint `https://<id-konta>.r2.cloudflarestorage.com`.
 
 ### Kopie w Dokploy (główna ścieżka)
 
-1. **Settings → Destinations (S3)**: dodaj kubełek z danymi z R2 (region `auto`).
+1. **Settings → Destinations (S3)**: dodaj kubełek z danymi z R2. R2 jako region przyjmuje `auto`. Formularza celu nie sprawdzaliśmy.
 2. W usłudze Compose zakładka **Backups → Create Backup**: typ bazy PostgreSQL, **Service Name** `db`, baza `life_os`, cel z kroku 1.
 3. Harmonogram np. `0 3 * * *` (codziennie o 3:00 UTC) i **Keep the latest**, np. 30.
 4. Kliknij ręczne uruchomienie kopii i sprawdź plik w kubełku.
@@ -133,15 +135,29 @@ Gdy panel nie robi poprawnej kopii albo chcesz drugą, niezależną. Skrypt robi
 
 ### Odtwarzanie
 
-Sprawdzone lokalnie na tym stosie: kopia → nowa baza → `pg_restore` → migracje → logowanie istniejącym kontem.
+Odtwarzanie zawsze zaczyna od pustej bazy, więc działa też wtedy, gdy baza jest nowsza od kopii. Sprawdzone lokalnie: kopia → pusta baza → `pg_restore` → migracje → logowanie istniejącym kontem.
 
-1. Baza docelowa: na nowym serwerze wdroż stos z tymi samymi zmiennymi (pusta baza z rolami i migracjami). Na tym samym serwerze wystarczy istniejąca baza: odtworzenie ją zastąpi.
-2. Zatrzymaj aplikację, żeby nikt nie pisał w trakcie: `docker stop <projekt>-app-1`.
-3. Pobierz kopię na serwer: z kubełka w panelu Cloudflare albo przez `rclone` jak w `deploy/backup.sh` (`rclone copy s3:<kubełek>/life-os/<plik> /data`).
-4. Odtwórz jako `postgres`: `docker exec -i <projekt>-db-1 pg_restore --username=postgres --dbname=life_os --clean --if-exists --exit-on-error --single-transaction < life-os-….dump`. `--clean` usuwa obecne tabele, a jedna transakcja oznacza, że przy błędzie baza zostaje bez zmian.
-5. **Deploy** w panelu: `migrate` dociąga migracje nowsze niż kopia, potem startuje `app`. Zaloguj się istniejącym kontem i sprawdź dane. Linki ICS działają dalej, bo baza ma skróty tokenów.
+1. Wybierz wersję aplikacji **przed** wdrożeniem: przy wycofaniu ustaw w Environment `LIFE_OS_IMAGE` z tagiem z dnia kopii albo starszym, bo inaczej `migrate` od razu doda nowsze migracje. Na nowym serwerze najpierw wdroż stos z tymi samymi zmiennymi.
+2. Zatrzymaj aplikację: `docker stop <projekt>-app-1`.
+3. Pobierz kopię na serwer, np. do `/var/backups/life-os`:
+   ```sh
+   docker run --rm -v /var/backups/life-os:/data \
+     -e RCLONE_CONFIG_S3_TYPE=s3 -e RCLONE_CONFIG_S3_PROVIDER=Cloudflare \
+     -e RCLONE_CONFIG_S3_ENDPOINT=https://<id-konta>.r2.cloudflarestorage.com \
+     -e RCLONE_CONFIG_S3_ACCESS_KEY_ID=<klucz> -e RCLONE_CONFIG_S3_SECRET_ACCESS_KEY=<sekret> \
+     rclone/rclone:1.76.1 copy s3:<kubełek>/life-os/<plik>.dump /data
+   ```
+4. Pusta baza, role i odtworzenie (jako `postgres`; jedna transakcja, więc błąd niczego nie zostawia w połowie):
+   ```sh
+   docker exec <projekt>-db-1 psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+     -c 'DROP DATABASE life_os WITH (FORCE)' -c 'CREATE DATABASE life_os'
+   docker exec <projekt>-db-1 sh /docker-entrypoint-initdb.d/10-life-os.sh
+   docker exec -i <projekt>-db-1 pg_restore --username=postgres --dbname=life_os \
+     --exit-on-error --single-transaction < /var/backups/life-os/<plik>.dump
+   ```
+5. **Deploy** w panelu: `migrate` dociąga migracje nowsze niż kopia (tylko te, które zna wybrany obraz), potem startuje `app`. Zaloguj się istniejącym kontem i sprawdź dane. Linki ICS działają dalej, bo baza ma skróty tokenów.
 
-Role (`life_migration`, `life_auth`, `life_app`) są obiektami całego serwera, więc nie ma ich w zrzucie bazy. Tworzy je skrypt inicjalizacji z haseł w Environment, a zrzut przywraca właścicieli i uprawnienia.
+Role (`life_migration`, `life_auth`, `life_app`) i uprawnienia do bazy są obiektami całego serwera, więc nie ma ich w zrzucie. Zakłada je skrypt ról z haseł w Environment, a zrzut przywraca właścicieli tabel i uprawnienia w bazie. `pg_restore --clean` na istniejącej bazie zawodzi, gdy nowsza migracja dodała tabelę z kluczem obcym (sprawdzone), dlatego krok 4 usuwa bazę.
 
 ## 7. Monitorowanie minimum
 
@@ -166,10 +182,9 @@ Ten sam obraz i prawie ten sam `deploy/compose.yaml`. Różnice:
 
 ## 9. Wariant z bazą w Neon
 
-Bez zmian w kodzie: usuwasz usługę `db`, a adresy połączeń wskazują Neon. Zanim wybierzesz ten wariant, sprawdź (stan dokumentacji Neon z grudnia 2026):
+Bez zmian w kodzie: usuwasz usługę `db`, a adresy połączeń wskazują Neon. Neon obsługuje Postgres 18 (domyślny dla nowych projektów). Zanim wybierzesz ten wariant, sprawdź (stan dokumentacji Neon z grudnia 2026):
 
 - **Role i właściciel bazy:** role trzeba założyć SQL-em (`CREATE ROLE … LOGIN PASSWORD …`), bo role z konsoli dostają `neon_superuser`. Właściciela bazy zmienia się przez API Neon, nie przez `ALTER DATABASE … OWNER`, więc `life_migration` najlepiej od razu tworzy bazę albo dostaje ją przez API. Skrypt ról z `deploy/compose.yaml` trzeba wykonać ręcznie i dostosować.
-- **Wersja:** Neon obsługuje Postgres 18 (domyślny dla nowych projektów).
 - **Usypianie:** w darmowym planie baza zasypia po 5 minutach bezczynności i nie da się tego wyłączyć. Pierwsze żądanie po przerwie czeka na wybudzenie (zwykle ułamek sekundy, czasem dłużej), a healthcheck co 30 s utrzymuje bazę obudzoną i zużywa godziny obliczeń.
 - **Limity darmowego planu:** 100 CU-godzin na projekt miesięcznie i 1 GB miejsca na projekt. Po przekroczeniu godzin baza jest wstrzymana do końca okresu, także dla `pg_dump`.
 - **Połączenia:** aplikacja trzyma dwie pule po 5 połączeń, więc wystarczy bezpośredni adres (bez poolera) z `sslmode=require`.
@@ -267,10 +282,10 @@ Sprawdzone lokalnie dla formatu domyślnego i `json`: zamiast ścieżki jest `-`
 
 ### Build na serwerze zamiast w CI
 
-Dokploy może sam budować obraz z repozytorium (w compose `build: { context: .., dockerfile: Dockerfile }` zamiast `image`). Koszt: `next build` z TypeScriptem zajmuje ok. 1,5–2 GB RAM i kilka minut CPU na każdym wdrożeniu, obok działającej aplikacji, a cache `pnpm` i Next zajmuje kolejne GB dysku. Obraz z GHCR jest prostszy i powtarzalny: ten sam obraz można wdrożyć ponownie albo wycofać.
+Dokploy może sam budować obraz z repozytorium (w compose `build: { context: .., dockerfile: Dockerfile }` zamiast `image`). Koszt: `next build` z TypeScriptem zajmuje szacunkowo 1,5–2 GB RAM (nie mierzone na serwerze) i kilka minut CPU na każdym wdrożeniu, obok działającej aplikacji, a cache `pnpm` i Next zajmuje kolejne GB dysku. Obraz z GHCR jest prostszy i powtarzalny: ten sam obraz można wdrożyć ponownie albo wycofać.
 
 ### Co jest sprawdzone, a co nie
 
-Lokalnie (Docker Desktop, Traefik v3.8 w konfiguracji jak w Dokploy, bez certyfikatu Let's Encrypt): migracje na pustej bazie, healthcheck (200, 503 bez bazy), przekierowanie HTTP → HTTPS, rejestracja i logowanie, zaproszenie i potwierdzenie adresu przez Mailpit, kanał ICS z limitem i `TRUST_PROXY`, import porcji książki (także 170 s), upload 15 MiB, access log bez ścieżek, kopia skryptem do lokalnego S3 i odtworzenie na pustym wolumenie z logowaniem.
+Lokalnie (Docker Desktop, Traefik v3.8 w konfiguracji jak w Dokploy, bez certyfikatu Let's Encrypt): migracje na pustej bazie, healthcheck (200, 503 bez bazy), przekierowanie HTTP → HTTPS, rejestracja i logowanie, zaproszenie i potwierdzenie adresu przez Mailpit, kanał ICS z limitem i `TRUST_PROXY`, import PDF w przeglądarce (worker PDF.js z obrazu, podgląd przepisów), fonty z `public`, odczyt porcji trwający 170 s, upload 15 MiB, access log bez ścieżek, kopia skryptem do lokalnego S3 i odtworzenie (także na bazie nowszej od kopii) z logowaniem.
 
 Tylko na prawdziwym serwerze: certyfikat Let's Encrypt, interfejs Dokploy (kroki w panelu są według dokumentacji Dokploy z grudnia 2026), kopie z zakładki Backups i rola, której używają, adresy klientów IPv4/IPv6 widziane przez Traefika, wysyłka przez prawdziwy SMTP.
