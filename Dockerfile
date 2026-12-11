@@ -41,7 +41,9 @@ COPY --from=build /app/dist/migrate.cjs ./migrate.cjs
 RUN mkdir -p .next/cache && chown node:node .next/cache
 USER node
 EXPOSE 3000
+# Tylko żywotność procesu (bez bazy): kontener „unhealthy” Traefik wycina z routingu, więc awaria bazy dawałaby 404
+# z proxy zamiast 503 z aplikacji. Pełne sprawdzenie z bazą to /zdrowie (zewnętrzny monitor).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/zdrowie').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/zdrowie/proces').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 # Migracje: `node migrate.cjs` z MIGRATION_DATABASE_URL, osobnym poleceniem przed startem nowej wersji.
 CMD ["node", "server.js"]

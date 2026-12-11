@@ -1,5 +1,5 @@
 # Tylko to, czego potrzebuje build obrazu. Bez sekretów, zależności z hosta i artefaktów.
-.env*
+**/.env*
 !.env.example
 .git
 .github

@@ -1,30 +1,37 @@
-import { sql } from "drizzle-orm";
 import { connection } from "next/server";
-import { db } from "@/db/database";
+import { requiredEnv } from "@/lib/env";
+import { createHealthCheck, databaseProbe, type HealthProbe } from "@/lib/health";
 
-/** A database that does not answer within this time counts as down (the pool itself would wait without limit). */
-const databaseTimeoutMs = 3000;
+/** Per step: connecting and the query each get this long. */
+const databaseTimeoutMs = 2000;
 
 const headers = { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" };
 
+/** Logs the role and the error code (e.g. SQLSTATE 28P01), never the address or the password. */
+function labelled(role: string, probe: HealthProbe): HealthProbe {
+  return () => probe().catch((error: unknown) => {
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
+    console.error(`[zdrowie] ${role}: ${code ?? (error instanceof Error ? error.name : "unknown")}`);
+    throw error;
+  });
+}
+
+const shared = globalThis as typeof globalThis & { lifeOsHealthCheck?: () => Promise<boolean> };
+/** One check per process (a build may bundle this module more than once). */
+const check = shared.lifeOsHealthCheck ??= createHealthCheck([
+  labelled("life_app", databaseProbe(() => requiredEnv("APP_DATABASE_URL"), databaseTimeoutMs)),
+  labelled("life_auth", databaseProbe(() => requiredEnv("AUTH_DATABASE_URL"), databaseTimeoutMs)),
+], { cacheMs: 5000 });
+
 /**
- * Health check for the container and the proxy: 200 when the server and the database answer, otherwise 503.
- * Public and without details, so it says nothing about the setup.
+ * Full health check for an external monitor and for deploys: 200 when the server and both database roles the app
+ * uses answer, otherwise 503. Public and without details. The container's own healthcheck uses `/zdrowie/proces`,
+ * so a database outage does not take the app out of the proxy's routing.
  */
 export async function GET() {
-  // Never prerendered at build: every request asks the database.
+  // Never prerendered at build: every request goes through the check.
   await connection();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("timeout")), databaseTimeoutMs);
-  });
-  try {
-    await Promise.race([db.execute(sql`select 1`), timeout]);
-    return new Response("ok\n", { headers });
-  } catch (error) {
-    console.error("[zdrowie] Database check failed:", error instanceof Error ? error.name : "unknown");
-    return new Response("niedostępna\n", { status: 503, headers });
-  } finally {
-    clearTimeout(timer);
-  }
+  return await check()
+    ? new Response("ok\n", { headers })
+    : new Response("niedostępna\n", { status: 503, headers });
 }

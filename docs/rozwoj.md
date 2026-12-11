@@ -498,4 +498,4 @@ Gdy coś się nie uda:
 
 Gałąź `main` jest chroniona: scalenie wymaga zaliczonego checka, także dla administratorów.
 
-Osobny workflow **„Obraz Docker”** (`.github/workflows/obraz.yml`) buduje obraz produkcyjny w każdym pull requeście, a po wypchnięciu na `main` i dla tagów `v*` publikuje go w GHCR (`packages: write`, tylko `GITHUB_TOKEN`). Nie jest wymaganym checkiem. Opis obrazu i wdrożenia: [wdrozenie.md](wdrozenie.md).
+Osobny workflow **„Obraz Docker”** (`.github/workflows/obraz.yml`) buduje obraz produkcyjny w każdym pull requeście (tylko prawo odczytu), a po wypchnięciu na `main` i dla tagów `v*` publikuje go w GHCR osobnym jobem z `packages: write` i `GITHUB_TOKEN`. Akcje są przypięte do pełnych SHA. Nie jest wymaganym checkiem. Opis obrazu i wdrożenia: [wdrozenie.md](wdrozenie.md).

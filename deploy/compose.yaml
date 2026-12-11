@@ -1,5 +1,15 @@
 # Produkcyjny stos Life OS dla Dokploy (typ „Docker Compose”). Opis krok po kroku: docs/wdrozenie.md.
 # Wartości przychodzą ze zmiennych panelu (deploy/.env.example). Lokalny compose.yaml w katalogu głównym jest osobny.
+# Routing: w Dokploy włącz „Isolated Deployments” i dodaj domenę usługi `app` (port 3000) w zakładce Domains.
+# Panel sam dopisze etykiety Traefika i podłączy go do sieci tego stosu, więc ręcznych etykiet tu nie ma.
+
+# Logi kontenerów z rotacją, bez zmiany ustawień demona Dockera.
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
 
 x-image: &image
   image: ${LIFE_OS_IMAGE:?Ustaw LIFE_OS_IMAGE, np. ghcr.io/<konto>/life-os:latest}
@@ -8,8 +18,11 @@ x-image: &image
 
 services:
   db:
+    <<: *logging
     image: postgres:18
     restart: unless-stopped
+    # Twardy limit kontenera; ustawienia w `command` to strojenie Postgresa, a nie limit.
+    mem_limit: 1536m
     environment:
       POSTGRES_DB: life_os
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ustaw POSTGRES_PASSWORD}
@@ -49,9 +62,13 @@ services:
 
   # Jednorazowo przy każdym wdrożeniu, przed startem aplikacji. Błąd migracji zatrzymuje wdrożenie.
   migrate:
-    <<: *image
+    <<: [*image, *logging]
     command: ["node", "migrate.cjs"]
     restart: "no"
+    mem_limit: 512m
+    # Kończy się po migracjach; healthcheck obrazu dotyczy serwera aplikacji.
+    healthcheck:
+      disable: true
     environment:
       MIGRATION_DATABASE_URL: postgresql://life_migration:${LIFE_MIGRATION_PASSWORD}@life-os-db:5432/life_os
     depends_on:
@@ -60,8 +77,12 @@ services:
     networks: [default]
 
   app:
-    <<: *image
+    <<: [*image, *logging]
     restart: unless-stopped
+    # Node dopasowuje stertę do limitu (ok. 560 MB przy 1 GB).
+    mem_limit: 1g
+    # SIGTERM: serwer przestaje przyjmować połączenia i kończy trwające żądania (import do ok. 190 s), potem wychodzi.
+    stop_grace_period: 200s
     depends_on:
       db:
         condition: service_healthy
@@ -84,23 +105,13 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-x-real-ip}
       # Dłużej niż Traefik trzyma bezczynne połączenie do aplikacji (90 s), żeby nie wysłał żądania na zamknięte.
       KEEP_ALIVE_TIMEOUT: "95000"
-    networks: [default, dokploy-network]
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=dokploy-network
-      - traefik.http.routers.life-os.rule=Host(`${APP_DOMAIN}`)
-      - traefik.http.routers.life-os.entrypoints=websecure
-      - traefik.http.routers.life-os.tls.certresolver=letsencrypt
-      - traefik.http.routers.life-os.service=life-os
-      - traefik.http.routers.life-os-http.rule=Host(`${APP_DOMAIN}`)
-      - traefik.http.routers.life-os-http.entrypoints=web
-      - traefik.http.routers.life-os-http.middlewares=redirect-to-https@file
-      - traefik.http.routers.life-os-http.service=life-os
-      - traefik.http.services.life-os.loadbalancer.server.port=3000
+    networks:
+      default:
+        aliases: [life-os-app]
 
 configs:
   # Role bez haseł w repozytorium. Postgres uruchamia ten skrypt raz, przy pierwszym starcie z pustym wolumenem.
-  # Ręcznie (np. po zmianie hasła): w terminalu usługi db `sh /docker-entrypoint-initdb.d/10-life-os.sh`.
+  # Ręcznie (zmiana hasła, odtwarzanie): docs/wdrozenie.md. Zmieniaj razem ze scripts/init-db.sql (wersja lokalna).
   # `$$` to pojedynczy `$` po interpolacji Compose.
   life-os-roles:
     content: |
@@ -124,7 +135,3 @@ configs:
 
 volumes:
   life-os-pg:
-
-networks:
-  dokploy-network:
-    external: true
