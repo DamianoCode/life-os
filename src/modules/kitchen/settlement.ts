@@ -3,6 +3,9 @@
  * what to say when the list changed underneath, and the counts the list shows.
  */
 import { z } from "zod";
+import { receiptLinesMax } from "./receipt/lines";
+import { normalizeQuantityInput, shoppingItemInputSchema } from "./validation";
+import type { IngredientUnit } from "./vocabulary";
 
 /** The most items one expense settles; the sheet blocks a larger selection and says so, the server refuses it. */
 export const settlementMaxItems = 500;
@@ -44,19 +47,83 @@ export function parseSettlementItems(form: FormData) {
   return parsed.success ? { success: true as const, data: parsed.data } : { success: false as const, tooMany: false };
 }
 
+/**
+ * An item still to buy that the "Z paragonu" sheet ticks off with the expense (`buy` field, `id@updatedAt`). The time
+ * of its last change tells the item the sheet showed from one someone edited, ticked or re-added since.
+ */
+export type ToBuyChoice = { id: string; updatedAt: string };
+
+/** The `buy` checkbox value of an item to buy in the "Z paragonu" sheet. */
+export const toBuyChoiceValue = ({ id, updatedAt }: ToBuyChoice) => `${id}@${updatedAt}`;
+
+/** A receipt line not on the list that the "Z paragonu" sheet adds as bought with the expense (`add` fields). */
+export type AddedItem = { name: string; quantity: number | null; unit: IngredientUnit | null };
+
+/** Form field names of the added line with index `index` in the "Z paragonu" sheet. */
+export const addedFieldNames = (index: number) => ({ name: `addName.${index}`, quantity: `addQuantity.${index}`, unit: `addUnit.${index}` });
+
+const addedSchema = shoppingItemInputSchema.omit({ aisle: true });
+
+/**
+ * The receipt part of the "Z paragonu" form: items to buy to tick off (`buy`, without repeats) and lines to add as
+ * bought (`add` checkboxes with the line's index, its name, quantity and unit in `addName.N`, `addQuantity.N`,
+ * `addUnit.N`). Names come from the browser, so they are checked again here as any list name. `emptyName` when a
+ * ticked line has no name left; any other malformed input fails as a whole.
+ */
+export function parseReceiptSelection(form: FormData) {
+  const buyValues = form.getAll("buy");
+  const addValues = form.getAll("add");
+  if (buyValues.length > settlementMaxItems || addValues.length > receiptLinesMax) return { success: false as const, tooMany: true, emptyName: false };
+  const buy = choicesSchema.safeParse(buyValues);
+  const indexes = z.array(z.string().regex(/^\d{1,3}$/).transform(Number)).safeParse(addValues);
+  if (!buy.success || !indexes.success) return { success: false as const, tooMany: false, emptyName: false };
+  const added: AddedItem[] = [];
+  for (const index of new Set(indexes.data)) {
+    const fields = addedFieldNames(index);
+    const name = form.get(fields.name);
+    if (typeof name === "string" && name.trim() === "") return { success: false as const, tooMany: false, emptyName: true };
+    const unit = form.get(fields.unit);
+    const parsed = addedSchema.safeParse({
+      name,
+      quantity: normalizeQuantityInput(form.get(fields.quantity) ?? ""),
+      unit: typeof unit === "string" && unit !== "" ? unit : null,
+    });
+    if (!parsed.success) return { success: false as const, tooMany: false, emptyName: false };
+    added.push(parsed.data);
+  }
+  return {
+    success: true as const,
+    toBuy: buy.data.map(({ id, checkedAt }): ToBuyChoice => ({ id, updatedAt: checkedAt })),
+    added,
+  };
+}
+
 /** A chosen item as it is now, read under the list lock; `settled` counts only an expense that was not cancelled. */
 export type SettlementCandidate = { id: string; name: string; checked: boolean; checkedAt: Date | null; settled: boolean };
 
-/** What changed since the person opened the sheet; every part must be empty for the save to go on. */
-export type SettlementConflict = { removed: number; unchecked: string[]; rebought: string[]; settled: string[] };
+/** An item to buy chosen in the "Z paragonu" sheet as it is now, read under the list lock. */
+export type ToBuyCandidate = { id: string; name: string; checked: boolean; updatedAt: Date };
+
+/**
+ * What changed since the person opened the sheet; every part must be empty for the save to go on. `ticked` and
+ * `changed` are items to buy of the "Z paragonu" sheet that someone ticked off or edited in the meantime.
+ */
+export type SettlementConflict = {
+  removed: number; unchecked: string[]; rebought: string[]; settled: string[]; ticked: string[]; changed: string[];
+};
 
 /**
  * The chosen items as they are now (`rows`, read under the list lock): all must still be on the list, bought in the
  * same purchase as the sheet showed (same tick time) and without an expense. `null` when the save may go on.
  */
-export function settlementConflict(chosen: readonly SettlementChoice[], rows: readonly SettlementCandidate[]): SettlementConflict | null {
+export function settlementConflict(
+  chosen: readonly SettlementChoice[],
+  rows: readonly SettlementCandidate[],
+  toBuy: readonly ToBuyChoice[] = [],
+  toBuyRows: readonly ToBuyCandidate[] = [],
+): SettlementConflict | null {
   const found = new Map(rows.map((row) => [row.id, row]));
-  const conflict: SettlementConflict = { removed: 0, unchecked: [], rebought: [], settled: [] };
+  const conflict: SettlementConflict = { removed: 0, unchecked: [], rebought: [], settled: [], ticked: [], changed: [] };
   for (const { id, checkedAt } of chosen) {
     const row = found.get(id);
     if (!row) conflict.removed += 1;
@@ -64,7 +131,16 @@ export function settlementConflict(chosen: readonly SettlementChoice[], rows: re
     else if (row.checkedAt?.toISOString() !== checkedAt) conflict.rebought.push(row.name);
     else if (row.settled) conflict.settled.push(row.name);
   }
-  const changed = conflict.removed + conflict.unchecked.length + conflict.rebought.length + conflict.settled.length;
+  // Compared in JavaScript, as the tick time above: the database keeps microseconds, the sheet's value milliseconds.
+  const toBuyFound = new Map(toBuyRows.map((row) => [row.id, row]));
+  for (const { id, updatedAt } of toBuy) {
+    const row = toBuyFound.get(id);
+    if (!row) conflict.removed += 1;
+    else if (row.checked) conflict.ticked.push(row.name);
+    else if (row.updatedAt.toISOString() !== updatedAt) conflict.changed.push(row.name);
+  }
+  const changed = conflict.removed + conflict.unchecked.length + conflict.rebought.length + conflict.settled.length
+    + conflict.ticked.length + conflict.changed.length;
   return changed > 0 ? conflict : null;
 }
 
@@ -88,12 +164,14 @@ const names = (list: readonly string[]) => list.map((name) => `„${name}”`).j
 /** "2 pozycje", in the accusative the messages need ("rozliczono 1 pozycję"). */
 export const itemsAccusative = (count: number) => `${count} ${form(count, "pozycję", "pozycje", "pozycji")}`;
 
-export function settlementConflictMessage({ removed, unchecked, rebought, settled }: SettlementConflict): string {
+export function settlementConflictMessage({ removed, unchecked, rebought, settled, ticked, changed }: SettlementConflict): string {
   const parts = [
     removed > 0 && `z listy ${form(removed, "zniknęła", "zniknęły", "zniknęło")} ${removed} ${form(removed, "pozycja", "pozycje", "pozycji")}`,
     unchecked.length > 0 && `znów do kupienia: ${names(unchecked)}`,
     rebought.length > 0 && `kupione ponownie: ${names(rebought)}`,
     settled.length > 0 && `już z wydatkiem: ${names(settled)}`,
+    ticked.length > 0 && `już odhaczone przez kogoś: ${names(ticked)}`,
+    changed.length > 0 && `zmienione na liście: ${names(changed)}`,
   ].filter(Boolean);
   return `Lista zmieniła się w międzyczasie: ${parts.join("; ")}. Nic nie zapisano. Sprawdź zaznaczone pozycje i zapisz jeszcze raz.`;
 }

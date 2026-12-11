@@ -61,7 +61,8 @@ Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawd
 - **Plik:** JPG, PNG, WebP albo PDF (jeśli dostawca go obsługuje), do 5 MB. Przeglądarka zmniejsza zdjęcie przed wysłaniem (do 2000 px dłuższego boku), więc zwykle mieści się z zapasem.
 - **Prywatność:** plik trafia tylko do skonfigurowanego dostawcy odczytu. Aplikacja go nie przechowuje (co robi dostawca, opisuje [rozwoj.md](rozwoj.md#porównanie-dostawców)). Sam odczyt niczego nie zapisuje w budżecie.
 - **Kiedy przycisku nie ma:** gdy serwer nie ma skonfigurowanego dostawcy AI (zmienne `AI_*`, opis w [rozwoj.md](rozwoj.md#dostawca-ai)) albo przeglądarka nie uruchomiła JavaScriptu. Ręczny wpis działa wtedy jak zwykle.
-- **Po zakupach:** w „Zapisz wydatek” na liście zakupów kategoria zostaje Żywność, a opis „Zakupy spożywcze”, gdy paragon nie pokazuje sprzedawcy. Inna kategoria z paragonu daje tylko uwagę do sprawdzenia.
+- **Po zakupach:** w „Zapisz wydatek” na liście zakupów kategoria zostaje Żywność, a opis „Zakupy spożywcze”, gdy paragon nie pokazuje sprzedawcy. Inna kategoria z paragonu daje tylko uwagę do sprawdzenia. „Ze zdjęcia” czyta tam tylko pięć pól, jak tutaj. Pozycje paragonu i dopasowanie do listy dają osobne przyciski „Mam paragon” i „Dopasuj z paragonu”, wolniejsze i droższe ([opis](zakupy-i-zapasy.md#paragon-z-listą)).
+- **Przerwanie:** w trakcie odczytu „Przerwij odczyt” zatrzymuje go, a pola zostają takie, jak przed nim. Po 20 sekundach czytnik ekranu usłyszy „Długi paragon, jeszcze chwilę…”.
 
 ### Co pokazuje Przegląd
 

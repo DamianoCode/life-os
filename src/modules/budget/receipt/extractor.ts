@@ -17,7 +17,11 @@ export type ExtractionResult = AiResult;
 export interface ReceiptExtractor {
   readonly provider: string;
   readonly model: string;
-  extract(file: CheckedReceiptFile): Promise<ExtractionResult>;
+  /**
+   * `options` only for a caller with its own deadline (the shopping list's total-only fallback): a shorter time and a
+   * signal to stop. The budget's read leaves them out and keeps its 30 s.
+   */
+  extract(file: CheckedReceiptFile, options?: { timeoutMs?: number; signal?: AbortSignal }): Promise<ExtractionResult>;
 }
 
 /**
@@ -37,14 +41,15 @@ export function receiptExtractor(ai: AiProvider, options: { timeoutMs?: number }
   return {
     provider: ai.provider,
     model: ai.model,
-    async extract(file): Promise<ExtractionResult> {
+    async extract(file, callOptions = {}): Promise<ExtractionResult> {
       try {
         return await ai.generate({
           system: receiptSystemPrompt,
           text: receiptUserPrompt,
           file,
           output: { name: "receipt_draft", schema: receiptOutputSchema },
-          timeoutMs,
+          timeoutMs: Math.min(timeoutMs, callOptions.timeoutMs ?? timeoutMs),
+          ...(callOptions.signal ? { signal: callOptions.signal } : {}),
           maxOutputTokens,
           effort: "low",
         });

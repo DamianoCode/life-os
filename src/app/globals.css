@@ -1294,6 +1294,18 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .settle-item-amount { font-weight: 750; white-space: nowrap; }
 .expense-blocked { margin: 0; }
 .shopping-empty { max-width: none; }
+/* "Z paragonu": the receipt's matches in groups, in the same sheet */
+.receipt-groups { display: grid; gap: 1rem; }
+.receipt-group { display: grid; gap: .3rem; min-width: 0; }
+.receipt-group-title { margin: 0; font-size: .95rem; font-weight: 700; }
+.receipt-group-hint { margin: 0; }
+.receipt-group-more > button { justify-self: start; }
+.receipt-line-note { display: block; color: var(--muted); font-size: .8rem; font-weight: 500; overflow-wrap: anywhere; }
+.receipt-line-changed { color: var(--ink); font-weight: 700; }
+.receipt-match-start { display: grid; gap: .25rem; justify-items: start; margin-bottom: .5rem; }
+.field-stack .receipt-item { padding-block: .35rem; }
+.receipt-added-name { display: grid; gap: .25rem; padding: 0 0 .6rem 1.95rem; }
+.receipt-added-name > label { display: grid; gap: .25rem; font-weight: 600; }
 
 /* "Dodaj do listy zakupów" on a recipe: the drawer / bottom sheet with ingredients to pick */
 .list-sheet[open] { flex: none; }

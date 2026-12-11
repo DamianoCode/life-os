@@ -10,7 +10,7 @@ import type { SavingsGoal } from "@/modules/budget/savings";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 import { expenseTargetMonth, fromReceipt, latestToday, receiptFilledFields, receiptWarnings, unmarkReceiptField } from "./receipt-fill";
 import { ReceiptPicker } from "./receipt-picker";
-import { useReceiptReader, type ReceiptAdapter } from "./use-receipt-reader";
+import { useReceiptReader, type ReceiptAdapter, type ReceiptReadMode } from "./use-receipt-reader";
 
 type Payer = { userId: string; name: string };
 const fieldLabels = {
@@ -26,6 +26,7 @@ type ExpenseField = keyof typeof fieldLabels;
 
 export function ExpenseForm({
   householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, adaptReceipt, draftScope = "budget",
+  receiptRead,
   action: saveAction = addExpenseAction, actionState, onSaved, openLabel = "Dodaj wydatek", heading = "Nowy wydatek", blocked, onOpenChange, children,
 }: {
   householdId: string;
@@ -43,6 +44,14 @@ export function ExpenseForm({
   receipt?: { pdf: boolean } | null;
   /** Changes what a receipt fills in, e.g. the shopping list's expense keeps its category and description. */
   adaptReceipt?: ReceiptAdapter;
+  /**
+   * What only the shopping list's sheet needs from receipt reading:
+   * - `pending`: a receipt chosen outside "Ze zdjęcia" ("Mam paragon", "Dopasuj z paragonu"), read as soon as the form is
+   *   ready through `path` with `onRead` (the lines); `onPendingTaken` is told when the read starts, so it is read once.
+   *   "Ze zdjęcia" itself stays the budget's read.
+   * - `openerHidden`: hides the button that opens the sheet, e.g. while the list has nothing bought to settle yet.
+   */
+  receiptRead?: ReceiptReadMode & { pending?: File | null; onPendingTaken?: () => void; openerHidden?: boolean };
   /**
    * Where the draft lives. Budget and Pulpit share one draft per month in `sessionStorage`; the shopping
    * list's "Zapisz wydatek" keeps its own only in memory, so it lives and dies with that sheet and
@@ -133,10 +142,19 @@ export function ExpenseForm({
     const fields = formRef.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-controlled]") ?? [];
     for (const field of fields) {
       const value = field.dataset.controlled ?? "";
-      if (field instanceof HTMLSelectElement) field.value = value;
-      else if (field.type === "checkbox") field.checked = value === "true";
+      if (field.type === "checkbox") field.checked = value === "true";
+      else field.value = value;
     }
   }, [rawState, formRef]);
+
+  const pendingReceipt = receiptRead?.pending ?? null;
+  useEffect(() => {
+    if (!pendingReceipt || !draftReady) return;
+    receiptRead?.onPendingTaken?.();
+    void reader.read(pendingReceipt, { path: receiptRead?.path, onRead: receiptRead?.onRead });
+    // reader.read is a new function each render; the effect runs once per chosen file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingReceipt, draftReady]);
 
   useEffect(() => {
     if (!fresh || !rawState.notice) return;
@@ -151,6 +169,8 @@ export function ExpenseForm({
     const sheet = sheetRef.current;
     const dialog = dialogRef.current;
     if (!sheet || !dialog) return;
+    // A read still in flight would fill the draft behind the closed sheet: stopped, the draft keeps the last finished read.
+    if (reader.reading) reader.cancel();
     sheet.open = false;
     dialog.close();
     // Keep an open, non-modal dialog behind closed details for the HTML-only entry point.
@@ -182,7 +202,7 @@ export function ExpenseForm({
     return {
       name: field,
       value,
-      // Restored after React's form reset (above); only selects need it among these fields.
+      // Restored after React's form reset (above): selects need it, inputs get back the value React already holds.
       "data-controlled": value,
       required: true,
       "aria-label": fieldLabels[field],
@@ -213,7 +233,7 @@ export function ExpenseForm({
       dialog.showModal();
       dialog.querySelector<HTMLInputElement>('input[name="amount"]')?.focus({ preventScroll: true });
     }}>
-      <summary className="primary" onClick={(event) => event.currentTarget.focus({ preventScroll: true })}>
+      <summary className="primary" hidden={receiptRead?.openerHidden || undefined} onClick={(event) => event.currentTarget.focus({ preventScroll: true })}>
         {hasChanges ? <><span className="expense-draft-closed">Wróć do szkicu wydatku</span><span className="expense-draft-open">Szkic wydatku</span></> : openLabel}
       </summary>
       <dialog ref={dialogRef} open className="expense-dialog" aria-labelledby={headingId}

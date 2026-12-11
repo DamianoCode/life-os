@@ -24,5 +24,11 @@ export function readInstanceDailyLimit(env: Record<string, string | undefined> =
   return readDailyLimit(env, "RECEIPT_DAILY_LIMIT", receiptInstanceDailyLimit);
 }
 
-/** One set of limits for the whole process, shared by every request. */
-export const receiptLimits = createReceiptLimits({ instanceDaily: readInstanceDailyLimit() });
+const shared = globalThis as typeof globalThis & { lifeOsReceiptLimits?: ReturnType<typeof createReceiptLimits> };
+
+/**
+ * One set of limits for the whole process, shared by every request and by both read routes (`/budzet/paragon` and
+ * `/zakupy/paragon`). Kept on `globalThis`: a production build may bundle this module once per route, and each copy
+ * would otherwise count on its own.
+ */
+export const receiptLimits = shared.lifeOsReceiptLimits ??= createReceiptLimits({ instanceDaily: readInstanceDailyLimit() });

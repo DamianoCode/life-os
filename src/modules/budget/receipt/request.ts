@@ -13,37 +13,39 @@ export type ReceiptFormResponse =
   | { ok: true; values: ReceiptFormValues; warnings: string[]; today: string }
   | { ok: false; error: string; status: number };
 
-export type ReceiptRequestDependencies = {
+/** What every receipt read checks before the paid call (`/budzet/paragon` and `/zakupy/paragon`). */
+export type ReceiptUploadDependencies = {
   enabled: () => boolean;
   pdfSupported: () => boolean;
   isMember: (userId: string, householdId: string) => Promise<boolean>;
   limits: { take(userId: string): AiLimitDecision };
+};
+
+export type ReceiptRequestDependencies = ReceiptUploadDependencies & {
   read: (context: VerifiedReceiptContext, file: ReceiptFile, now: Date) => Promise<ReceiptReadResult>;
   now?: () => Date;
 };
 
 const disabled = "Odczyt paragonów jest wyłączony. Wpisz dane ręcznie.";
-const unavailable = "To gospodarstwo jest już niedostępne.";
+export const receiptHouseholdUnavailable = "To gospodarstwo jest już niedostępne.";
 const noFile = "Wybierz zdjęcie paragonu albo plik PDF.";
 const tooLarge = `Plik jest za duży. Maksymalny rozmiar to ${receiptMaxBytes / 1024 / 1024} MB.`;
 const failure = (error: string, status: number) => ({ ok: false as const, error, status });
 
+export type ReceiptUpload = { ok: true; householdId: string; receipt: CheckedReceiptFile } | { ok: false; error: string; status: number };
+
 /**
- * Checks one read request of a signed-in person, in order of cost: feature switch, household
- * membership, file size (before copying the bytes), file type and whether the provider reads it,
- * the limits and only then the paid read. Nothing is stored.
+ * Checks one read request of a signed-in person, in order of cost: feature switch, household membership, file size
+ * (before copying the bytes), file type and whether the provider reads it, and the limits. A refusal before the limits
+ * does not use them up. Shared by both read routes, so they count against the same limits.
  */
-export async function readReceiptForForm(
-  userId: string,
-  form: FormData,
-  dependencies: ReceiptRequestDependencies,
-): Promise<ReceiptFormResponse> {
+export async function checkReceiptUpload(userId: string, form: FormData, dependencies: ReceiptUploadDependencies): Promise<ReceiptUpload> {
   if (!dependencies.enabled()) return failure(disabled, 404);
   const householdId = form.get("householdId");
   if (typeof householdId !== "string" || householdId.length === 0 || householdId.length > 128) {
-    return failure(unavailable, 403);
+    return failure(receiptHouseholdUnavailable, 403);
   }
-  if (!(await dependencies.isMember(userId, householdId))) return failure(unavailable, 403);
+  if (!(await dependencies.isMember(userId, householdId))) return failure(receiptHouseholdUnavailable, 403);
 
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) return failure(noFile, 400);
@@ -61,9 +63,20 @@ export async function readReceiptForForm(
 
   const decision = dependencies.limits.take(userId);
   if (!decision.allowed) return failure(decision.error, 429);
+  return { ok: true, householdId, receipt };
+}
+
+/** `POST /budzet/paragon` after the HTTP checks: `checkReceiptUpload`, then the paid read. Nothing is stored. */
+export async function readReceiptForForm(
+  userId: string,
+  form: FormData,
+  dependencies: ReceiptRequestDependencies,
+): Promise<ReceiptFormResponse> {
+  const upload = await checkReceiptUpload(userId, form, dependencies);
+  if (!upload.ok) return upload;
 
   const now = dependencies.now?.() ?? new Date();
-  const result = await dependencies.read({ userId, householdId }, receipt, now);
+  const result = await dependencies.read({ userId, householdId: upload.householdId }, upload.receipt, now);
   if (!result.ok) return failure(result.error, 502);
   return { ok: true, values: receiptDraftToFormValues(result.draft), warnings: result.draft.warnings, today: todayInWarsaw(now) };
 }

@@ -8,7 +8,8 @@ const imageTypes = receiptMediaTypes.filter((type) => type !== "application/pdf"
 
 /**
  * "Ze zdjęcia": opens the system picker (camera or gallery on a phone, no `capture`) and hands the
- * file to the reader. Render it only after hydration: without JavaScript it could not work.
+ * file to the reader; "Przerwij odczyt" stops a read in flight. Render it only after hydration: without JavaScript it
+ * could not work.
  */
 export function ReceiptPicker({ reader, pdf, disabled }: { reader: ReceiptReader; pdf: boolean; disabled: boolean }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -20,6 +21,7 @@ export function ReceiptPicker({ reader, pdf, disabled }: { reader: ReceiptReader
         onClick={() => fileRef.current?.click()}>
         {reader.reading ? "Odczytuję paragon…" : "Ze zdjęcia"}
       </button>
+      {reader.reading && <button type="button" className="quiet" onClick={reader.cancel}>Przerwij odczyt</button>}
       <span id={hintId} className="expense-hint">
         {pdf ? `Zdjęcie paragonu albo PDF do ${megabytes} MB.` : `Zdjęcie paragonu do ${megabytes} MB.`} Wypełni pola do sprawdzenia, nic nie zapisze.
       </span>

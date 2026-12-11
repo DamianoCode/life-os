@@ -16,3 +16,17 @@ export const syntheticReceiptAnswer = {
   currency: "PLN",
   category: "food",
 };
+
+/**
+ * A provider answer for a fictional grocery receipt read in Zakupy, matched to the list
+ * `["mleko", "chleb", "jajka"]` (numbers 1–3). Shop, products and prices are made up.
+ */
+export const syntheticShoppingReceiptAnswer = {
+  ...syntheticReceiptAnswer,
+  totalAmount: "23,45",
+  lines: [
+    { receiptName: "MLEKO UHT3,2% 1L", name: "Mleko UHT 3,2%", quantity: 1, unit: "l", amount: "3,49", item: 1 },
+    { receiptName: "CHLEB ZYTNI 500G", name: "Chleb żytni", quantity: null, unit: null, amount: "5,99", item: 2 },
+    { receiptName: "BATON CZEKOL. 50G", name: "Baton czekoladowy", quantity: 2, unit: "szt", amount: "5,98", item: null },
+  ],
+};

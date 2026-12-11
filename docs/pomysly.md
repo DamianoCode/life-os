@@ -10,13 +10,12 @@ Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hos
 
 ## Pozycje z paragonu na liście zakupów
 
-Następny krok po rozliczaniu zakupów (opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy)). Dziś wydatek łączy się z kupionymi pozycjami, które domownik zaznaczy sam. Do zrobienia:
+Paragon dopasowuje już listę zakupów: odhacza, rozlicza i dopisuje spoza listy (opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#paragon-z-listą)). Opcjonalny krok 3:
 
-- odczyt pozycji z paragonu (nazwa, ilość, cena) przez tego samego dostawcę AI,
-- dopasowanie ich do kupionych pozycji listy i podpowiedź, które zaznaczyć,
-- pozycje z paragonu spoza listy jako propozycja do zapasów.
+- ilości z paragonu w „Przenieś do zapasów” (dziś przeniesienie bierze ilość z listy, a pozycja bez ilości startuje od 1),
+- porównanie trafności dopasowań na prawdziwych paragonach (`pnpm run receipt:try <plik> --pozycje "…"`, opis w [rozwoj.md](rozwoj.md#jak-spróbować)).
 
-Poza tym krokiem zostają: kto odhaczył pozycję, ceny pojedynczych produktów na liście i dzielenie jednego paragonu na kilka kategorii.
+Poza tym zostają: kto odhaczył pozycję, ceny pojedynczych produktów i ich historia, przechowywanie pozycji paragonu i dzielenie jednego paragonu na kilka kategorii.
 
 ## PDF z piątkowego jadłospisu
 

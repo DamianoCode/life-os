@@ -36,7 +36,8 @@ function Chevron() {
  * The household's shopping list: items to buy grouped by aisle in shop order, bought ones folded at the bottom.
  * Ticks show at once (optimistic) and move the item between the two parts.
  * - Bought items without an expense keep a bar above the list; its sheet saves one expense for the ticked ones
- *   and marks them settled (`SettleBar`). Nothing is saved to the budget without the user.
+ *   and marks them settled (`SettleBar`). Nothing is saved to the budget without the user. With a receipt reader the
+ *   bar also offers "Mam paragon", which matches a receipt to the list before anything is ticked off.
  * - "Przenieś do zapasów" moves chosen bought items into the pantry, independently of the expense.
  * - "Wyczyść kupione" only removes the bought items; it says when some of them have no expense yet.
  */
@@ -100,7 +101,8 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   const toBuy = shown.filter(({ checked }) => !checked);
   const bought = shown.filter(({ checked }) => checked).sort((a, b) => (b.checkedAt ?? "").localeCompare(a.checkedAt ?? ""));
   const unsettled = unsettledItems(bought);
-  const showBar = expense !== null && (unsettled.length > 0 || settleOpen);
+  // With a receipt reader the bar also stays for "Mam paragon" while something is to buy.
+  const showBar = expense !== null && (unsettled.length > 0 || settleOpen || (expense.receipt !== null && toBuy.length > 0));
 
   const barShown = useRef(showBar);
   useEffect(() => {
@@ -157,7 +159,8 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   return (
     <>
       {showBar && (
-        <SettleBar items={unsettled} expense={expense} actionState={settleActionState} onOpenChange={(open) => {
+        <SettleBar items={unsettled} toBuy={toBuy} knownIds={new Set(shown.map(({ id }) => id))} expense={expense}
+          actionState={settleActionState} onOpenChange={(open) => {
           if (open) setSettleSeen(settleState);
           setSettleOpen(open);
         }} />

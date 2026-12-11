@@ -244,7 +244,7 @@ test("paragon w wydatku za zakupy zostawia Żywność i trafia do budżetu", asy
   const householdId = await signUpWithHousehold(page);
   await page.goto(shoppingUrl(householdId));
   const form = await openShoppingSheet(page, ["mleko", "jabłka"]);
-  await expect(form.locator('input[type="file"]')).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
+  await expect(form.locator('.receipt-picker input[type="file"]')).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
 
   await chooseReceipt(page, todayReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
@@ -370,7 +370,7 @@ test("odpowiedź odczytu po zniknięciu arkusza niczego nie wypełnia ani nie pr
     await chooseReceipt(page, lastMonthReceipt);
     await waiting;
     await form.getByRole("button", { name: "Zamknij", exact: true }).click();
-    // Un-ticked, the only bought item is to buy again: the bar goes, and the sheet with its draft.
+    // Un-ticked, the only bought item is to buy again: the bar goes (only "Mam paragon" stays), and the sheet with its draft.
     await page.getByRole("heading", { name: "Kupione (1)" }).click();
     await page.getByRole("button", { name: new RegExp(`^${item}`) }).click();
     await expect(settleBar(page)).toHaveCount(0);

@@ -1,4 +1,5 @@
-// Ręczna próba odczytu paragonu: pnpm run receipt:try <plik>
+// Ręczna próba odczytu paragonu: pnpm run receipt:try <plik> [--pozycje "mleko, chleb, jajka 10 szt"]
+// Bez --pozycje: tryb Budżetu (pięć pól). Z --pozycje: tryb Zakupów, z liniami paragonu dopasowanymi do podanej listy.
 // Czyta AI_* z .env i wywołuje skonfigurowanego dostawcę (płatne zapytanie). Nie działa w CI.
 import "dotenv/config";
 import { open } from "node:fs/promises";
@@ -7,11 +8,26 @@ import { readAiConfig } from "../src/modules/ai/config";
 import { createReceiptExtractor } from "../src/modules/budget/receipt/config";
 import { receiptMaxBytes, sniffReceiptMediaType } from "../src/modules/budget/receipt/limits";
 import { readReceiptDraft } from "../src/modules/budget/receipt/service";
+import { createAiProvider } from "../src/modules/ai/config";
+import { formatQuantity, parseIngredientList } from "../src/modules/kitchen/ingredients";
+import { shoppingReceiptExtractor, shoppingReceiptMaxOutputTokens } from "../src/modules/kitchen/receipt/extractor";
+import type { ReceiptCandidate } from "../src/modules/kitchen/receipt/lines";
+import { readShoppingReceipt } from "../src/modules/kitchen/receipt/service";
+
+/** "mleko, chleb, jajka 10 szt" → the list the model sees, parsed as the shopping list's quick add parses lines. */
+function candidatesFrom(text: string): ReceiptCandidate[] {
+  return parseIngredientList(text.split(",").join("\n")).map((item, index) => ({
+    id: `pozycja-${index + 1}`, name: item.name, quantity: item.quantity, unit: item.unit, checked: false, version: new Date(0).toISOString(),
+  }));
+}
 
 async function main() {
-  const path = process.argv[2];
-  if (!path) {
-    console.error("Użycie: pnpm run receipt:try <plik.jpg|png|webp|pdf>");
+  const args = process.argv.slice(2);
+  const listAt = args.indexOf("--pozycje");
+  const listText = listAt >= 0 ? args[listAt + 1] ?? "" : null;
+  const path = args.find((_, index) => listAt < 0 || (index !== listAt && index !== listAt + 1));
+  if (!path || listText === "") {
+    console.error("Użycie: pnpm run receipt:try <plik.jpg|png|webp|pdf> [--pozycje \"mleko, chleb, jajka 10 szt\"]");
     process.exitCode = 1;
     return;
   }
@@ -40,6 +56,8 @@ async function main() {
   const mediaType = sniffReceiptMediaType(bytes) ?? "application/octet-stream";
   console.log(`Dostawca: ${config.provider}, model: ${config.model}, plik: ${mediaType}, ${bytes.length} B`);
 
+  if (listText !== null) return tryShopping(bytes, mediaType, candidatesFrom(listText));
+
   const started = Date.now();
   const result = await readReceiptDraft(
     { userId: "receipt-try", householdId: "receipt-try" },
@@ -62,6 +80,48 @@ async function main() {
     ostrzeżenia: draft.warnings,
   });
   console.log(usage ? `Tokeny: wejście ${usage.inputTokens ?? "?"}, wyjście ${usage.outputTokens ?? "?"}` : "Tokeny: brak danych");
+}
+
+/** The read of Zakupy: time, tokens and every line with the list entry it matched. */
+async function tryShopping(bytes: Uint8Array, mediaType: string, candidates: ReceiptCandidate[]) {
+  const ai = createAiProvider();
+  if (!ai) return;
+  console.log(`Tryb Zakupów, lista (${candidates.length}): ${candidates.map(({ name, quantity, unit }) => [name, formatQuantity(quantity, unit)].filter(Boolean).join(" ")).join(", ")}`);
+  const started = Date.now();
+  const result = await readShoppingReceipt(
+    { userId: "receipt-try", householdId: "receipt-try" }, { bytes, mediaType }, candidates,
+    // The script has no limits of its own: a total-only read after a failed lines call is always allowed.
+    { extractor: shoppingReceiptExtractor(ai), takeExtra: () => ({ allowed: true }) },
+  );
+  console.log(`Czas: ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  if (!result.ok) {
+    console.error(`Błąd: ${result.error}`);
+    process.exitCode = 1;
+    return;
+  }
+  const { draft, lines, notice, usage, usageComplete } = result;
+  console.log({
+    sprzedawca: draft.seller,
+    data: draft.purchaseDate,
+    kwota: draft.amountMinor === null ? null : `${inputAmount(draft.amountMinor)} PLN`,
+    ostrzeżenia: notice ? [...draft.warnings, notice] : draft.warnings,
+  });
+  if (lines) {
+    const names = new Map(candidates.map(({ id, name }) => [id, name]));
+    console.table(lines.map((line) => ({
+      paragon: line.receiptName,
+      nazwa: line.name,
+      ilość: formatQuantity(line.quantity, line.unit),
+      kwota: line.amountMinor === null ? "" : inputAmount(line.amountMinor),
+      lista: line.itemId ? names.get(line.itemId) : "(spoza listy)",
+    })));
+    const matched = lines.filter(({ itemId }) => itemId).length;
+    console.log(`Dopasowania: ${matched} z ${lines.length} linii; bez pary na liście: ${candidates.length - matched} z ${candidates.length} pozycji`);
+  }
+  console.log(usage ? `Tokeny: wejście ${usage.inputTokens ?? "?"}, wyjście ${usage.outputTokens ?? "?"}` : "Tokeny: brak danych");
+  if (!usageComplete) {
+    console.log(`Uwaga: zużycie wywołania z pozycjami, które przerwano, jest nieznane (przy uciętej odpowiedzi co najmniej ${shoppingReceiptMaxOutputTokens} tokenów wyjścia). Liczby wyżej to tylko odczyt sumy.`);
+  }
 }
 
 main().catch((error: unknown) => {
