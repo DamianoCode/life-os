@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
-import { formatQuantity } from "@/modules/kitchen/ingredients";
+import { transferSuggestion } from "@/modules/kitchen/transfer-suggestion";
 import { ingredientUnits, unitLabels } from "@/modules/kitchen/vocabulary";
 import type { PantryTransferState } from "@/modules/pantry/actions";
 import { pantryLocations } from "@/modules/pantry/vocabulary";
@@ -12,19 +12,17 @@ import type { ShoppingRowData } from "./shopping-row";
 
 type Row = { include: boolean; quantity: string; unit: string; expiresOn: string; location: string };
 
-const rowFor = (item: ShoppingRowData): Row => ({
-  include: true,
-  quantity: quantityField(item.quantity ?? 1),
-  unit: item.unit ?? "",
-  expiresOn: "",
-  location: item.pantryLocation,
-});
+/** Starts from what was bought: the receipt's amount, else the list's, else 1 (`transferSuggestion`). */
+function rowFor(item: ShoppingRowData): Row {
+  const { quantity, unit } = transferSuggestion(item);
+  return { include: true, quantity: quantityField(quantity), unit: unit ?? "", expiresOn: "", location: item.pantryLocation };
+}
 
 const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "pozycje", "pozycji")}`;
 
 /**
  * "Przenieś do zapasów": the bought items not yet in the pantry, each with a checkbox (on), the quantity actually
- * bought, its unit, an optional expiry date and the place it goes to (guessed from the name). Nothing reaches the
+ * bought (from the receipt when a "Z paragonu" save remembered it, with "z paragonu" next to the name), its unit, an optional expiry date and the place it goes to (guessed from the name). Nothing reaches the
  * pantry without this form. Named fields per row, so without JavaScript it submits the defaults as they stand.
  * The same drawer / bottom sheet as "Dodaj do listy zakupów"; the action state lives in the list, because after a
  * transfer there may be nothing left to offer and the sheet with its trigger disappears.
@@ -89,6 +87,7 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
           {items.map((item) => {
             const current = row(item);
             const off = !current.include;
+            const { note } = transferSuggestion(item);
             return (
               <li key={item.id} className="list-sheet-row transfer-row" data-skipped={off || undefined}>
                 <label className="list-sheet-include">
@@ -99,7 +98,7 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
                 <div className="list-sheet-fields">
                   <span className="transfer-row-name">
                     {item.name}
-                    {item.quantity !== null && <span className="transfer-row-listed">na liście {formatQuantity(item.quantity, item.unit)}</span>}
+                    {note && <span className="transfer-row-listed">{note}</span>}
                   </span>
                   <div className="transfer-row-fields">
                     <label>Ilość

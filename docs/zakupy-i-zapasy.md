@@ -96,8 +96,9 @@ Jeden zapis robi wszystko naraz albo nic: odhacza wybrane pozycje do kupienia, d
 - Zbyt długi paragon (ponad 150 pozycji), za długa odpowiedź modelu, odczyt pozycji ponad ok. minutę albo lista ponad 200 pozycji: arkusz mówi o tym i wypełnia tylko kwotę, datę i sklep. Taki drugi odczyt liczy się do limitów osobno. Pozycje zaznaczasz wtedy sam: na start nic nie jest zaznaczone, bo kupione mogą być z kilku sklepów. Wybór zostaje po zamknięciu arkusza.
 - Paragon bez rozpoznanych pozycji: arkusz zostaje zwykłym „Zapisz wydatek” z uwagą „Na paragonie nie rozpoznano pozycji” i bez zaznaczeń.
 - Ceny pozycji widać tylko w arkuszu. Lista ich nie zapamiętuje.
+- Ilość z paragonu zapisuje się przy każdej zapisanej pozycji, np. 2 szt. przy „mleko” bez ilości. Lista dalej pokazuje własną ilość, a z paragonu korzysta „Przenieś do zapasów” (opis niżej).
 
-Prywatność i koszt: do dostawcy AI trafia zdjęcie paragonu i nazwy pozycji z listy (do kupienia i kupione bez wydatku, z ilościami), bez imion i innych danych. Ani zdjęcie, ani pozycje paragonu nie są przechowywane. Odczyt w Zakupach jest wolniejszy i droższy niż w Budżecie, bo model zwraca każdą pozycję. Liczy się do tych samych limitów odczytów co Budżet. Dlatego „Ze zdjęcia” w arkuszu czyta tylko sumę, a pozycje tylko „Mam paragon” i „Dopasuj z paragonu”.
+Prywatność i koszt: do dostawcy AI trafia zdjęcie paragonu i nazwy pozycji z listy (do kupienia i kupione bez wydatku, z ilościami), bez imion i innych danych. Zdjęcie nie jest przechowywane. Z pozycji paragonu lista zapamiętuje tylko kupioną ilość i jednostkę zapisanych pozycji (opis niżej, „Z listy zakupów do zapasów”), bez nazw z paragonu i cen. Odczyt w Zakupach jest wolniejszy i droższy niż w Budżecie, bo model zwraca każdą pozycję. Liczy się do tych samych limitów odczytów co Budżet. Dlatego „Ze zdjęcia” w arkuszu czyta tylko sumę, a pozycje tylko „Mam paragon” i „Dopasuj z paragonu”.
 
 ### Wyczyść kupione
 
@@ -113,8 +114,16 @@ Lista nie zna cen. Skrót listy z szybkim dopisywaniem jest domyślnie widoczny 
 
 1. W sekcji „Kupione” wybierz „Przenieś do zapasów”.
 2. Arkusz pokazuje odhaczone pozycje, których jeszcze nie ma w zapasach. Wszystkie są zaznaczone.
-3. Odznacz zbędne, popraw kupioną ilość i jednostkę (pozycja bez ilości startuje od 1), dopisz termin ważności, zmień miejsce (aplikacja zgaduje je z nazwy).
+3. Odznacz zbędne, popraw kupioną ilość i jednostkę, dopisz termin ważności, zmień miejsce (aplikacja zgaduje je z nazwy).
 4. Zatwierdź. Lista pokaże „Przeniesiono N pozycji do zapasów.” z linkiem „Zobacz zapasy”.
+
+Skąd arkusz bierze ilość:
+
+1. Z paragonu, gdy pozycja zapisała się z arkusza „Z paragonu” z ilością. Przy nazwie widać np. „z paragonu 2 szt.”. Dotyczy też pozycji dopisanych spoza listy.
+2. Z listy, z dopiskiem np. „na liście 1 l”.
+3. 1, gdy pozycja nie ma ilości.
+
+Gdy paragon mówi co innego niż lista, arkusz podpowiada ilość i jednostkę z paragonu i pokazuje obie, np. „na liście 1 l · z paragonu 2 szt.”. Jednostki nie są przeliczane: popraw ilość ręcznie, jeśli w zapasach chcesz litry. Ważone produkty mają ilość co do grama, np. „0,535 kg”. Odhaczenie pozycji z powrotem zapomina ilość z paragonu, tak jak wydatek.
 
 Przeniesione pozycje mają znacznik „w zapasach” i nie są proponowane ponownie. Nic nie trafia do zapasów samo. Ponowione wysłanie tego samego formularza nie zwiększa stanu drugi raz. Działa bez JavaScriptu.
 

@@ -245,6 +245,18 @@ export const unitAbbreviations: Record<IngredientUnit, string> = {
 const fractionUnits = new Set<IngredientUnit | null>([null, "szt", "lyzka", "lyzeczka", "szklanka", "opak", "szczypta"]);
 const fractionGlyphs: [number, string][] = [[1 / 4, "¼"], [1 / 3, "⅓"], [1 / 2, "½"], [2 / 3, "⅔"], [3 / 4, "¾"]];
 const decimalFormat = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2, useGrouping: false });
+const exactFormat = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 3, useGrouping: false });
+
+/**
+ * An amount as bought or weighed, to the gram: "0,535 kg", "2 szt.", without fractions and rounding to two places
+ * (`formatQuantity` is for recipes, where "⅓ szklanki" reads better than "0,333").
+ */
+export function formatExactQuantity(quantity: number | null, unit: IngredientUnit | null): string {
+  const unitText = unit ? unitAbbreviations[unit] : "";
+  if (quantity === null) return unitText;
+  const number = exactFormat.format(quantity);
+  return unitText ? `${number} ${unitText}` : number;
+}
 
 /**
  * A quantity for display: "1,5 kg", "200 g", "1½ łyż.", "3". Without a quantity only the unit is shown

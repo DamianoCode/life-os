@@ -73,6 +73,15 @@ const lineAnswers = {
     seller: "Piekarnia Testowa", purchaseDate: day, totalAmount: "7,50", currency: "PLN", category: "food",
     lines: [{ receiptName: "KAJZERKA", name: "Kajzerka", quantity: 5, unit: "szt", amount: "7,50", match: "bułki" }],
   },
+  // Amounts that differ from the list: two pieces of milk, cheese weighed to the gram, bananas not on the list.
+  "2000x1900": {
+    seller: "Mleczarnia Testowa", purchaseDate: day, totalAmount: "19,87", currency: "PLN", category: "food",
+    lines: [
+      { receiptName: "MLEKO 2% 1L 2X", name: "Mleko 2%", quantity: 2, unit: "szt", amount: "7,98", match: "mleko" },
+      { receiptName: "SER GOUDA WAG.", name: "Ser gouda", quantity: 0.535, unit: "kg", amount: "8,99", match: "ser" },
+      { receiptName: "BANANY", name: "Banany", quantity: 1.2, unit: "kg", amount: "2,90", match: null },
+    ],
+  },
 };
 
 /** The numbered shopping list between `<lista>` and `</lista>` in the prompt: name (without the amount) → number. */

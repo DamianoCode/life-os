@@ -1,6 +1,7 @@
 /**
  * The product lines of a receipt read in Zakupy ("Ze zdjęcia" in the settlement sheet, "Mam paragon"): the extra part
- * of the answer schema and its normalisation. Pure, no database and no provider. Lines are never stored.
+ * of the answer schema and its normalisation. Pure, no database and no provider. Lines are never stored; only the
+ * amount and unit of a line the person saves are kept on its list item (`boughtQuantity`, `boughtUnit`).
  */
 import { cleanText, parseReceiptAmount, rawTextMaxLength, receiptOutputSchema, truncate } from "../../budget/receipt/draft";
 import { shoppingItemInputSchema } from "../validation";

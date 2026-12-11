@@ -2,10 +2,10 @@
 
 import { useId, useState } from "react";
 import { guessAisle } from "@/modules/kitchen/aisles";
-import { formatQuantity } from "@/modules/kitchen/ingredients";
+import { formatExactQuantity, formatQuantity } from "@/modules/kitchen/ingredients";
 import { currentVersion, receiptKey, type MatchedEntry, type ReceiptGroups } from "@/modules/kitchen/receipt/groups";
 import type { ShoppingReceiptLine } from "@/modules/kitchen/receipt/request";
-import { addedFieldNames, settlementChoiceValue, toBuyChoiceValue } from "@/modules/kitchen/settlement";
+import { addedFieldNames, boughtFieldNames, settlementChoiceValue, toBuyChoiceValue } from "@/modules/kitchen/settlement";
 import { aisleLabels } from "@/modules/kitchen/vocabulary";
 import type { ShoppingRowData } from "./shopping-row";
 
@@ -34,7 +34,8 @@ function field(item: ShoppingRowData, version: string) {
 
 /**
  * The receipt's groups in the "Z paragonu" sheet, as fields of the expense form: `buy` (items to buy to tick off),
- * `item` (bought items to settle) and `add` with the line's name, quantity and unit (lines to add to the list).
+ * `item` (bought items to settle) and `add` with the line's name, quantity and unit (lines to add to the list). A ticked
+ * matched item also sends the line's amount (`boughtQuantity.ID`, `boughtUnit.ID`), kept for "Przenieś do zapasów".
  * A wrong match is fixed by unticking it and ticking the right item among "Inne pozycje z listy". An item changed since
  * the read is unticked with a note; ticked anyway, it sends the version read with the receipt and the save refuses it.
  */
@@ -67,6 +68,9 @@ export function ReceiptMatch({ groups, isChecked, onCheck, names, onName }: {
           </span>
           {amount && <>{" "}<span className="settle-item-amount">{amount}</span></>}
         </label>
+        {/* What the receipt says was bought: saved next to the list's amount, suggested by "Przenieś do zapasów". */}
+        {checked && line && line.quantity !== null && <input type="hidden" name={boughtFieldNames(item.id).quantity} value={String(line.quantity)} />}
+        {checked && line && line.quantity !== null && line.unit && <input type="hidden" name={boughtFieldNames(item.id).unit} value={line.unit} />}
       </li>
     );
   }
@@ -93,7 +97,7 @@ export function ReceiptMatch({ groups, isChecked, onCheck, names, onName }: {
             const checked = isChecked(key);
             const name = names.get(index) ?? line.name;
             const fields = addedFieldNames(index);
-            const amount = formatQuantity(line.quantity, line.unit);
+            const amount = formatExactQuantity(line.quantity, line.unit);
             const aisleId = `${nameId}-aisle-${index}`;
             return (
               <li key={key} className="receipt-added">

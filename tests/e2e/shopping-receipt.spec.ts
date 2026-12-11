@@ -6,8 +6,10 @@ import { syntheticPng } from "./synthetic-image";
 // their lines to the numbered list in the prompt by name. All receipts are made up:
 // 3000×2100 → "Sklep Testowy", 23,45 zł: mleko, chleb, jajka from the list and a chocolate bar that is not on it,
 // 3000×2400 → "Piekarnia Testowa", 7,50 zł: rolls ("bułki" on the list),
-// 3000×2700 → an answer cut at the output limit; the total-only read gives "Market Długi", 456,78 zł.
+// 3000×2700 → an answer cut at the output limit; the total-only read gives "Market Długi", 456,78 zł,
+// 3000×2850 → "Mleczarnia Testowa", 19,87 zł: 2 szt. of milk, 0,535 kg of cheese and 1,2 kg of bananas not on the list.
 const groceryReceipt = syntheticPng(3000, 2100);
+const dairyReceipt = syntheticPng(3000, 2850);
 const bakeryReceipt = syntheticPng(3000, 2400);
 const longReceipt = syntheticPng(3000, 2700);
 
@@ -340,4 +342,58 @@ test("w arkuszu „Ze zdjęcia” czyta tylko sumę, a „Dopasuj z paragonu” 
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 2 pozycje.");
   expect(reads).toEqual(["/budzet/paragon", "/zakupy/paragon"]);
+});
+
+test("ilość z paragonu trafia jako podpowiedź do „Przenieś do zapasów”", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  // Milk without an amount still to buy; cheese for 1 kg already ticked in the shop.
+  await add(page, ["mleko"]);
+  const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
+  await quickAdd.fill("ser 1 kg");
+  await quickAdd.press("Enter");
+  await page.getByRole("button", { name: "ser, 1 kg", exact: true }).click();
+  await expect(page.getByRole("button", { name: "ser, 1 kg", exact: true })).toBeHidden();
+
+  const form = await haveReceipt(page, dairyReceipt);
+  await test.step("Zapis z paragonu: mleko odhaczone, ser rozliczony, banany dopisane", async () => {
+    await expect(group(page, "Z listy, do odhaczenia").getByRole("checkbox", { name: /^mleko/ })).toBeChecked();
+    await expect(group(page, "Już odhaczone, na paragonie").getByRole("checkbox", { name: /^ser/ })).toBeChecked();
+    const bananas = group(page, "Spoza listy").getByRole("checkbox", { name: /Dopisz: Banany/ });
+    // Weighed to the gram, not rounded to 1,2 or 1,20.
+    await expect(bananas).toHaveAccessibleName(/1,2 kg$/);
+    await bananas.check();
+    await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+    await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 3 pozycje.");
+    await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+  });
+
+  await test.step("Lista pokazuje dalej ilość z listy", async () => {
+    await page.reload();
+    await page.getByRole("heading", { name: "Kupione (3)" }).click();
+    await expect(row(page, "ser")).toContainText("1 kg");
+  });
+
+  await test.step("Przenieś do zapasów podpowiada ilość z paragonu, z dopiskiem", async () => {
+    await page.getByText("Przenieś do zapasów", { exact: true }).click();
+    const sheet = page.getByRole("form", { name: "Przenieś do zapasów" });
+    const transferRow = (name: string) => sheet.locator(".transfer-row").filter({ has: page.getByRole("checkbox", { name: `Przenieś: ${name}`, exact: true }) });
+    await expect(sheet.getByLabel("Ilość: mleko")).toHaveValue("2");
+    await expect(sheet.getByLabel("Jednostka: mleko")).toHaveValue("szt");
+    await expect(transferRow("mleko")).toContainText("z paragonu 2 szt.");
+    // Other amount than the list: both shown, the receipt's suggested, to the gram.
+    await expect(sheet.getByLabel("Ilość: ser")).toHaveValue("0,535");
+    await expect(sheet.getByLabel("Jednostka: ser")).toHaveValue("kg");
+    await expect(transferRow("ser")).toContainText("na liście 1 kg · z paragonu 0,535 kg");
+    // Added from the receipt: its amount, said once.
+    await expect(sheet.getByLabel("Ilość: Banany")).toHaveValue("1,2");
+    await expect(transferRow("Banany")).toContainText("z paragonu 1,2 kg");
+    await expect(transferRow("Banany")).not.toContainText("na liście");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await sheet.getByRole("button", { name: "Przenieś 3 pozycje" }).click();
+    await expect(page.getByText("Przeniesiono 3 pozycje do zapasów.")).toBeVisible();
+    await page.goto(`/zapasy?dom=${encodeURIComponent(householdId)}`);
+    await expect(page.locator(".pantry-product").filter({ hasText: "mleko" })).toContainText("2 szt.");
+  });
 });

@@ -157,8 +157,8 @@ export function setShoppingItemChecked(userId: string, itemId: string, checked: 
       checked,
       checkedAt: checked ? sql`coalesce(${shoppingListItems.checkedAt}, now())` : null,
       // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry and settled once
-      // more. The expense itself stays in the budget.
-      ...(checked ? {} : { transferredAt: null, expenseId: null }),
+      // more. The expense itself stays in the budget, and what its receipt said was bought belongs to that purchase.
+      ...(checked ? {} : { transferredAt: null, expenseId: null, boughtQuantity: null, boughtUnit: null }),
       updatedAt: sql`now()`,
     }).where(eq(shoppingListItems.id, itemId)).returning({ id: shoppingListItems.id });
     if (!updated) throw new KitchenAccessError();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expenseResultState, invalidExpenseState, parseExpenseForm } from "../../src/modules/budget/expense-input";
 import {
-  addedFieldNames, clearUnsettledNote, itemsAccusative, parseReceiptSelection, parseSettlementItems, parseShownBought,
+  addedFieldNames, boughtFieldNames, clearUnsettledNote, itemsAccusative, parseReceiptQuantities, parseReceiptSelection, parseSettlementItems, parseShownBought,
   settlementChoiceValue, settlementConflict, toBuyChoiceValue,
   settlementConflictMessage, settlementMaxItems, settlementTooManyMessage, shownBoughtValue, skippedOnOffer, unsettledItems, unsettledLabel,
 } from "../../src/modules/kitchen/settlement";
@@ -149,6 +149,44 @@ describe("the expense part of the form", () => {
     expect(state).toMatchObject({ notice: "Zapisano wydatek i rozliczono 2 pozycje.", month: "2026-12" });
     expect(state.requestKey).not.toBe(milk);
     expect(expenseResultState("insufficient_pool_balance", milk, "2026-12").state).toMatchObject({ requestKey: milk, error: expect.any(String) });
+  });
+});
+
+describe("the receipt's quantities of matched items", () => {
+  function quantityForm(fields: Record<string, { quantity?: string; unit?: string }>) {
+    const data = expenseForm({});
+    for (const [id, { quantity, unit }] of Object.entries(fields)) {
+      const names = boughtFieldNames(id);
+      if (quantity !== undefined) data.set(names.quantity, quantity);
+      if (unit !== undefined) data.set(names.unit, unit);
+    }
+    return data;
+  }
+
+  it("reads the amount and unit of the chosen items only, once each", () => {
+    const form = quantityForm({ [milk]: { quantity: "2", unit: "szt" }, [bread]: { quantity: "0,535", unit: "kg" }, [eggs]: { quantity: "10", unit: "szt" } });
+    expect(parseReceiptQuantities(form, [milk, bread, milk])).toEqual({
+      success: true,
+      bought: [{ id: milk, quantity: 2, unit: "szt" }, { id: bread, quantity: 0.535, unit: "kg" }],
+    });
+  });
+
+  it("keeps an amount without a unit and skips an item without fields", () => {
+    expect(parseReceiptQuantities(quantityForm({ [milk]: { quantity: "3" }, [bread]: { quantity: "", unit: "" } }), [milk, bread, eggs]))
+      .toEqual({ success: true, bought: [{ id: milk, quantity: 3, unit: null }] });
+  });
+
+  it("refuses what the list would refuse, or a unit no receipt gives", () => {
+    const refused = (fields: { quantity?: string; unit?: string }) => parseReceiptQuantities(quantityForm({ [milk]: fields }), [milk]).success;
+    expect(refused({ quantity: "0", unit: "szt" })).toBe(false);
+    expect(refused({ quantity: "-2", unit: "szt" })).toBe(false);
+    expect(refused({ quantity: "0,5355", unit: "kg" })).toBe(false);
+    expect(refused({ quantity: "10000000", unit: "g" })).toBe(false);
+    expect(refused({ quantity: "dwa", unit: "szt" })).toBe(false);
+    expect(refused({ quantity: "1", unit: "lyzka" })).toBe(false);
+    expect(refused({ quantity: "1", unit: "beczka" })).toBe(false);
+    expect(refused({ unit: "szt" })).toBe(false);
+    expect(refused({ quantity: "9999999,999", unit: "g" })).toBe(true);
   });
 });
 

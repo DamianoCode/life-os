@@ -3,8 +3,10 @@ import { shoppingListItems } from "../../db/kitchen-schema";
 import { purchaseExpenseId, readExpenseLabels, recordExpenseInTx, type ExpenseCommand, type ExpenseResult } from "../budget/expenses";
 import { asKitchenUser, requireKitchenMembership } from "./access";
 import { guessAisle } from "./aisles";
+import { receiptLineUnits } from "./receipt/lines";
 import {
-  settlementConflict, settlementMaxItems, type AddedItem, type SettlementChoice, type SettlementConflict, type ToBuyChoice,
+  receiptBoughtSchema, settlementConflict, settlementMaxItems,
+  type AddedItem, type ReceiptBought, type SettlementChoice, type SettlementConflict, type ToBuyChoice,
 } from "./settlement";
 import { isSettled, lockShoppingList } from "./shopping";
 import { shoppingItemInputSchema } from "./validation";
@@ -14,17 +16,22 @@ export type SettlementOutcome =
   | ({ status: "items_changed" } & SettlementConflict)
   | { status: "expense"; result: Exclude<ExpenseResult, "saved"> };
 
-/** What a receipt adds to a settlement ("Z paragonu"): items to buy to tick off and lines to add as bought. */
-export type ReceiptSettlement = { toBuy: readonly ToBuyChoice[]; added: readonly AddedItem[] };
+/**
+ * What a receipt adds to a settlement ("Z paragonu"): items to buy to tick off, lines to add as bought and, for chosen
+ * items the receipt matched, the amount it says was bought (`bought`, by item id).
+ */
+export type ReceiptSettlement = { toBuy: readonly ToBuyChoice[]; added: readonly AddedItem[]; bought?: readonly ReceiptBought[] };
 
 const noReceipt: ReceiptSettlement = { toBuy: [], added: [] };
+const isReceiptUnit = (unit: AddedItem["unit"]) => unit === null || (receiptLineUnits as readonly string[]).includes(unit);
 const addedSchema = shoppingItemInputSchema.omit({ aisle: true });
 
 /**
  * "Zapisz wydatek" on the shopping list: one transaction records the expense (the budget's own
  * `record_household_expense`, with all its rules) and links the chosen bought items to it. From the "Z paragonu" sheet
  * (`receipt`) the same transaction also ticks off the chosen items to buy and adds the chosen receipt lines that are not
- * on the list, all bought and linked to the expense.
+ * on the list, all bought and linked to the expense. The amount the receipt gives for a chosen matched item is kept next
+ * to the list's (`bought_quantity`, `bought_unit`) for "Przenieś do zapasów"; the list's own `quantity` stays.
  *
  * - Under the shopping list lock, so a concurrent save, clear or retry waits for this one.
  * - A retry with the same key finds the expense the first attempt created and changes nothing: no second expense,
@@ -47,7 +54,11 @@ export function settleShoppingExpense(
   return asKitchenUser(userId, async (tx) => {
     // Names come from the browser (the person may correct them): checked as any list name, before anything is written.
     const added = receipt.added.map((item) => addedSchema.parse(item));
-    if (total === 0 || total > settlementMaxItems || toBuyIds.some((id) => itemIds.includes(id))) {
+    // Receipt amounts come from the model through the browser: within the list's limits and only for chosen items, once.
+    const bought = (receipt.bought ?? []).map((entry) => receiptBoughtSchema.parse(entry));
+    const boughtIds = new Set(bought.map(({ id }) => id));
+    if (total === 0 || total > settlementMaxItems || toBuyIds.some((id) => itemIds.includes(id))
+      || boughtIds.size !== bought.length || bought.some(({ id }) => !itemIds.includes(id) && !toBuyIds.includes(id))) {
       throw new RangeError("Invalid shopping settlement selection");
     }
     await requireKitchenMembership(tx, householdId);
@@ -111,9 +122,21 @@ export function settleShoppingExpense(
       checked: true,
       checkedAt: sql`now()`,
       expenseId,
+      // The line's own amount is also what was bought, so "Przenieś do zapasów" says "z paragonu" here too.
+      ...(item.quantity !== null && isReceiptUnit(item.unit) ? { boughtQuantity: item.quantity, boughtUnit: item.unit } : {}),
     }))).returning({ id: shoppingListItems.id });
+    // One row each: the amounts differ per item, and a receipt has at most 150 lines.
+    let remembered = 0;
+    for (const { id, quantity, unit } of bought) {
+      const updated = await tx.update(shoppingListItems).set({ boughtQuantity: quantity, boughtUnit: unit }).where(and(
+        eq(shoppingListItems.householdId, householdId), eq(shoppingListItems.id, id), eq(shoppingListItems.expenseId, expenseId),
+      )).returning({ id: shoppingListItems.id });
+      remembered += updated.length;
+    }
     // The rows are locked above, so this only fails on a bug; throwing rolls the expense back with it.
-    if (linked.length !== itemIds.length || ticked.length !== toBuyIds.length) throw new Error("Shopping items changed under the list lock");
+    if (linked.length !== itemIds.length || ticked.length !== toBuyIds.length || remembered !== bought.length) {
+      throw new Error("Shopping items changed under the list lock");
+    }
     return { status: "saved", settledCount: linked.length + ticked.length + inserted.length, replayed: false };
   });
 }

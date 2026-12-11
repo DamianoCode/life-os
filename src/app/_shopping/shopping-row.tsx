@@ -13,6 +13,8 @@ export type ShoppingRowData = {
   name: string;
   quantity: number | null;
   unit: IngredientUnit | null;
+  /** What the receipt said was bought ("Z paragonu"), suggested by "Przenieś do zapasów"; `null` without a receipt. */
+  bought: { quantity: number; unit: IngredientUnit | null } | null;
   aisle: AisleId;
   checked: boolean;
   /** ISO timestamp; orders the bought items, latest first. */
