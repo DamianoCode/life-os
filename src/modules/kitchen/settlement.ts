@@ -61,6 +61,17 @@ export function unsettledItems<T extends SettlementItem>(items: readonly T[]): T
   return items.filter(({ checked, settled }) => checked && !settled);
 }
 
+/**
+ * Items the person left out of the expense, among those offered now, once the offer changed under the sheet. A
+ * refused save shows the list as it is, and what was left out stays out. When nothing would be left ticked (e.g.
+ * after saving the rest, only the left-out items remain), everything on offer is ticked again: the next expense is
+ * for them. While the offer stays the same, the person's choice stands as it is, also with nothing ticked.
+ */
+export function skippedOnOffer(skipped: ReadonlySet<string>, offered: readonly string[]): ReadonlySet<string> {
+  const kept = offered.filter((id) => skipped.has(id));
+  return kept.length === offered.length ? new Set() : new Set(kept);
+}
+
 /** "3 kupione bez wydatku". */
 export const unsettledLabel = (count: number) => `${count} ${form(count, "kupiona", "kupione", "kupionych")} bez wydatku`;
 

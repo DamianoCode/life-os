@@ -49,7 +49,7 @@ Po zapisie:
 Zasady zapisu:
 
 - Bez zaznaczonej pozycji zapis jest zablokowany.
-- Wydatek i dopiski zapisują się razem albo wcale. Gdy ktoś w międzyczasie usunął pozycję, odhaczył ją z powrotem albo zapisał jej wydatek, aplikacja niczego nie zapisuje i mówi, co się zmieniło. Arkusz pokazuje wtedy aktualną listę, a wpisane dane zostają.
+- Wydatek i dopiski zapisują się razem albo wcale. Gdy ktoś w międzyczasie usunął pozycję, odhaczył ją z powrotem albo zapisał jej wydatek, aplikacja niczego nie zapisuje i mówi, co się zmieniło. Arkusz pokazuje wtedy aktualną listę, a wpisane dane i odznaczone pozycje zostają.
 - Ponowione wysłanie tego samego formularza nie zapisuje drugiego wydatku.
 - Zapis działa bez JavaScriptu (bez „Ze zdjęcia”).
 - Bez dostępu do budżetu gospodarstwa pasek się nie pojawia.

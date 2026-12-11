@@ -154,18 +154,19 @@ test("czyszczenie kupionych bez wydatku ostrzega i prowadzi do zapisu wydatku", 
 test("pozycja usunięta przez kogoś w trakcie: zapis nic nie zapisuje i mówi dlaczego", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
-  await buy(page, ["mleko", "chleb"]);
+  await buy(page, ["mleko", "chleb", "jajka"]);
   const form = await openSettleSheet(page);
+  await form.getByRole("checkbox", { name: "jajka" }).uncheck();
   await form.getByLabel("Opis wydatku").fill("Sklep w trakcie");
   await form.getByLabel("Kwota w PLN").fill("12,00");
 
   // Someone else (here: another tab) deletes one of the bought items while the sheet is open.
   const other = await page.context().newPage();
   await other.goto(listUrl(householdId));
-  await other.getByRole("heading", { name: "Kupione (2)" }).click();
+  await other.getByRole("heading", { name: "Kupione (3)" }).click();
   await other.getByRole("button", { name: "Edytuj: chleb" }).click();
   await other.getByRole("button", { name: "Usuń z listy" }).click();
-  await expect(other.getByRole("heading", { name: "Kupione (1)" })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "Kupione (2)" })).toBeVisible();
   await other.close();
 
   await expect(form.getByRole("checkbox", { name: "chleb" })).toBeChecked();
@@ -173,8 +174,10 @@ test("pozycja usunięta przez kogoś w trakcie: zapis nic nie zapisuje i mówi d
   await expect(form.getByRole("alert")).toHaveText(
     "Lista zmieniła się w międzyczasie: z listy zniknęła 1 pozycja. Nic nie zapisano. Sprawdź zaznaczone pozycje i zapisz jeszcze raz.",
   );
-  // The sheet now shows the list as it is; the draft stays.
-  await expect(form.getByRole("checkbox")).toHaveCount(1);
+  // The sheet now shows the list as it is; the draft and what was left out stay.
+  await expect(form.getByRole("checkbox")).toHaveCount(2);
+  await expect(form.getByRole("checkbox", { name: "mleko" })).toBeChecked();
+  await expect(form.getByRole("checkbox", { name: "jajka" })).not.toBeChecked();
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("12,00");
   // React resets the form after the refused save; the payer and the category must still be what the form shows.
   await expect(form.getByLabel("Płatnik")).toHaveValue(/.+/);

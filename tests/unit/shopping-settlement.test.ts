@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { expenseResultState, invalidExpenseState, parseExpenseForm } from "../../src/modules/budget/expense-input";
 import {
   clearUnsettledNote, itemsAccusative, parseSettlementItems, settlementConflict, settlementConflictMessage, settlementMaxItems,
-  unsettledItems, unsettledLabel,
+  skippedOnOffer, unsettledItems, unsettledLabel,
 } from "../../src/modules/kitchen/settlement";
 
 const milk = "4e910675-59a0-4bdf-9740-fe3bd827ecd5";
@@ -42,6 +42,17 @@ describe("choosing the items an expense settles", () => {
       { id: eggs, checked: false, settled: false },
     ];
     expect(unsettledItems(items).map(({ id }) => id)).toEqual([milk]);
+  });
+});
+
+describe("items left out of the expense", () => {
+  it("stay out when the list changes under the sheet", () => {
+    expect([...skippedOnOffer(new Set([eggs, bread]), [milk, eggs])]).toEqual([eggs]);
+  });
+
+  it("are all ticked again when nothing else is left, e.g. for the second expense", () => {
+    expect([...skippedOnOffer(new Set([eggs]), [eggs])]).toEqual([]);
+    expect([...skippedOnOffer(new Set([eggs]), [])]).toEqual([]);
   });
 });
 

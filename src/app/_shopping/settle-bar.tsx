@@ -5,7 +5,7 @@ import { ExpenseForm } from "@/app/budzet/expense-form";
 import { CategoryChip } from "@/app/icons";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
-import { unsettledLabel } from "@/modules/kitchen/settlement";
+import { skippedOnOffer, unsettledLabel } from "@/modules/kitchen/settlement";
 import { settleShoppingExpenseAction } from "@/modules/kitchen/settlement-action";
 import { shoppingCategory, shoppingReceipt } from "./receipt-suggestion";
 import type { ShoppingRowData } from "./shopping-row";
@@ -41,18 +41,19 @@ export function SettleBar({ items, expense, onOpenChange }: {
   expense: ExpenseContext;
   onOpenChange: (open: boolean) => void;
 }) {
-  // Items left out of this expense, for the items as they are now: when an item is settled or new ones come,
-  // everything on offer starts ticked again.
-  const offerKey = items.map(({ id }) => id).join(",");
-  const [skipped, setSkipped] = useState<{ key: string; ids: ReadonlySet<string> }>({ key: offerKey, ids: new Set() });
-  const skippedIds = skipped.key === offerKey ? skipped.ids : new Set<string>();
+  // Items left out of this expense, for the offer they were chosen from; a changed offer keeps them out where it can
+  // (`skippedOnOffer`).
+  const offered = items.map(({ id }) => id);
+  const offerKey = offered.join(",");
+  const [skipped, setSkipped] = useState<{ offer: string; ids: ReadonlySet<string> }>({ offer: offerKey, ids: new Set() });
+  const skippedIds = skipped.offer === offerKey ? skipped.ids : skippedOnOffer(skipped.ids, offered);
   const chosen = items.filter(({ id }) => !skippedIds.has(id));
 
   function choose(id: string, include: boolean) {
     const ids = new Set(skippedIds);
     if (include) ids.delete(id);
     else ids.add(id);
-    setSkipped({ key: offerKey, ids });
+    setSkipped({ offer: offerKey, ids });
   }
 
   const blocked = items.length === 0
@@ -70,7 +71,7 @@ export function SettleBar({ items, expense, onOpenChange }: {
         action={settleShoppingExpenseAction} openLabel="Zapisz wydatek" heading="Wydatek za zakupy" blocked={blocked}
         onOpenChange={(open) => {
           // Each opening starts from what the list says now.
-          if (open) setSkipped({ key: offerKey, ids: new Set() });
+          if (open) setSkipped({ offer: offerKey, ids: new Set() });
           onOpenChange(open);
         }}>
         <legend>Pozycje w tym wydatku</legend>

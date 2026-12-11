@@ -139,6 +139,25 @@ describe("settling bought shopping items with an expense", () => {
     expect(await expenseCount(home, "Sklep D")).toBe(1);
   });
 
+  it("lets one of two concurrent saves of the same items through", async () => {
+    // The same request twice at once (a double submit): one expense, the second sees the first.
+    const twice = await bought(owner.id, home, ["Mleko F"]);
+    const command = expense(owner.id, { title: "Podwójny F" });
+    const outcomes = await Promise.all([1, 2].map(() => settleShoppingExpense(owner.id, command, [twice.get("Mleko F")!])));
+    expect(outcomes.map((outcome) => outcome.status === "saved" && outcome.replayed).sort()).toEqual([false, true]);
+    expect(await expenseCount(home, "Podwójny F")).toBe(1);
+
+    // Two members with their own keys for the same item: one expense, the other is told the item has one.
+    const shared = await bought(owner.id, home, ["Chleb F"]);
+    const [first, second] = await Promise.all([
+      settleShoppingExpense(owner.id, expense(owner.id, { title: "Sklep F" }), [shared.get("Chleb F")!]),
+      settleShoppingExpense(member.id, expense(member.id, { title: "Sklep F" }), [shared.get("Chleb F")!]),
+    ]);
+    expect([first.status, second.status].sort()).toEqual(["items_changed", "saved"]);
+    expect([first, second].find((outcome) => outcome.status === "items_changed")).toMatchObject({ settled: ["Chleb F"] });
+    expect(await expenseCount(home, "Sklep F")).toBe(1);
+  });
+
   it("never settles another household's items or links one to another household's expense", async () => {
     const foreign = await bought(stranger.id, otherHome, ["Cudze mleko"]);
     await expect(settleShoppingExpense(owner.id, expense(owner.id, { title: "Sklep E" }), [foreign.get("Cudze mleko")!]))
