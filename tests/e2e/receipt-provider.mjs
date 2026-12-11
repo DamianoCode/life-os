@@ -79,7 +79,7 @@ const lineAnswers = {
     lines: [
       { receiptName: "MLEKO 2% 1L 2X", name: "Mleko 2%", quantity: 2, unit: "szt", amount: "7,98", match: "mleko" },
       { receiptName: "SER GOUDA WAG.", name: "Ser gouda", quantity: 0.535, unit: "kg", amount: "8,99", match: "ser" },
-      { receiptName: "BANANY", name: "Banany", quantity: 1.2, unit: "kg", amount: "2,90", match: null },
+      { receiptName: "BANANY", name: "Banany", quantity: 1.235, unit: "kg", amount: "2,90", match: null },
     ],
   },
 };

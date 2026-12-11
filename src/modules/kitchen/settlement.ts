@@ -3,6 +3,7 @@
  * what to say when the list changed underneath, and the counts the list shows.
  */
 import { z } from "zod";
+import { itemNameKey } from "./merge";
 import { receiptLinesMax, receiptLineUnits } from "./receipt/lines";
 import { normalizeQuantityInput, shoppingItemInputSchema } from "./validation";
 import type { IngredientUnit } from "./vocabulary";
@@ -101,11 +102,13 @@ export function parseReceiptSelection(form: FormData) {
 /**
  * What a receipt line says was bought for a matched list item ("Z paragonu": 2 szt of "mleko"), kept next to the list's
  * own quantity for "Przenieś do zapasów". The model read it, so it is only trusted to be within the list's limits.
+ * `name` is the item's name as the sheet showed it: the amount belongs to that product, not to whatever the row is
+ * called by the time it is saved (`settlementConflict`).
  */
-export type ReceiptBought = { id: string; quantity: number; unit: IngredientUnit | null };
+export type ReceiptBought = { id: string; name: string; quantity: number; unit: IngredientUnit | null };
 
 /** Form field names of the receipt's quantity for the matched item `id` in the "Z paragonu" sheet. */
-export const boughtFieldNames = (id: string) => ({ quantity: `boughtQuantity.${id}`, unit: `boughtUnit.${id}` });
+export const boughtFieldNames = (id: string) => ({ name: `boughtName.${id}`, quantity: `boughtQuantity.${id}`, unit: `boughtUnit.${id}` });
 
 /**
  * The amount and unit of one matched line: the list's quantity limits (positive, at most 9 999 999,999, three decimals
@@ -113,6 +116,7 @@ export const boughtFieldNames = (id: string) => ({ quantity: `boughtQuantity.${i
  */
 export const receiptBoughtSchema = z.strictObject({
   id: z.uuid(),
+  name: shoppingItemInputSchema.shape.name,
   quantity: shoppingItemInputSchema.shape.quantity.unwrap(),
   unit: z.enum(receiptLineUnits).nullable(),
 });
@@ -133,6 +137,7 @@ export function parseReceiptQuantities(form: FormData, ids: readonly string[]) {
     if (blankQuantity && blankUnit) continue;
     const parsed = receiptBoughtSchema.safeParse({
       id,
+      name: form.get(fields.name),
       quantity: blankQuantity ? null : normalizeQuantityInput(quantity),
       unit: blankUnit ? null : unit,
     });
@@ -158,22 +163,29 @@ export type SettlementConflict = {
 
 /**
  * The chosen items as they are now (`rows`, read under the list lock): all must still be on the list, bought in the
- * same purchase as the sheet showed (same tick time) and without an expense. `null` when the save may go on.
+ * same purchase as the sheet showed (same tick time) and without an expense. An item that gets the receipt's amount
+ * (`bought`) must also still be the product the sheet showed: a bought item renamed since ("mleko" → "jogurt") keeps its
+ * tick time, so its name is compared (`itemNameKey`: "Mleko" and "mleko" are the same). `null` when the save may go on.
  */
 export function settlementConflict(
   chosen: readonly SettlementChoice[],
   rows: readonly SettlementCandidate[],
   toBuy: readonly ToBuyChoice[] = [],
   toBuyRows: readonly ToBuyCandidate[] = [],
+  bought: readonly Pick<ReceiptBought, "id" | "name">[] = [],
 ): SettlementConflict | null {
   const found = new Map(rows.map((row) => [row.id, row]));
   const conflict: SettlementConflict = { removed: 0, unchecked: [], rebought: [], settled: [], ticked: [], changed: [] };
+  // Items already counted above, so a renamed one is not named twice.
+  const counted = new Set<string>();
   for (const { id, checkedAt } of chosen) {
     const row = found.get(id);
     if (!row) conflict.removed += 1;
     else if (!row.checked) conflict.unchecked.push(row.name);
     else if (row.checkedAt?.toISOString() !== checkedAt) conflict.rebought.push(row.name);
     else if (row.settled) conflict.settled.push(row.name);
+    else continue;
+    counted.add(id);
   }
   // Compared in JavaScript, as the tick time above: the database keeps microseconds, the sheet's value milliseconds.
   const toBuyFound = new Map(toBuyRows.map((row) => [row.id, row]));
@@ -182,6 +194,12 @@ export function settlementConflict(
     if (!row) conflict.removed += 1;
     else if (row.checked) conflict.ticked.push(row.name);
     else if (row.updatedAt.toISOString() !== updatedAt) conflict.changed.push(row.name);
+    else continue;
+    counted.add(id);
+  }
+  for (const { id, name } of bought) {
+    const row = found.get(id) ?? toBuyFound.get(id);
+    if (row && !counted.has(id) && itemNameKey(row.name) !== itemNameKey(name)) conflict.changed.push(row.name);
   }
   const changed = conflict.removed + conflict.unchecked.length + conflict.rebought.length + conflict.settled.length
     + conflict.ticked.length + conflict.changed.length;

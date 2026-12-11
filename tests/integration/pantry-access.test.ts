@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
 import {
-  addShoppingItems, clearCheckedItems, deleteShoppingItem, listShoppingItems, setShoppingItemChecked,
+  addShoppingItems, clearCheckedItems, deleteShoppingItem, listShoppingItems, setShoppingItemChecked, updateShoppingItem,
 } from "../../src/modules/kitchen/shopping";
 import {
   addPantryTextAction, addPantryToShoppingAction, savePantryReviewAction, transferToPantryAction, updatePantryItemAction,
@@ -15,7 +15,7 @@ import {
   addPantryItems, adjustPantryProduct, deletePantryItem, listPantryItems, PantryAccessError, PantryConflictError,
   PantryNotFoundError, savePantryReview, updatePantryItem,
 } from "../../src/modules/pantry/service";
-import { transferShoppingToPantry } from "../../src/modules/pantry/transfer";
+import { PantryTransferStaleError, transferShoppingToPantry } from "../../src/modules/pantry/transfer";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
@@ -425,6 +425,38 @@ describe("household pantry access and stock", () => {
       expect(replay).toEqual({ notice: "To przeniesienie było już zapisane.", requestKey: expect.any(String) });
       expect(replay.requestKey).not.toBe(result.requestKey);
       expect(await batches(owner.id, name)).toEqual([batch]);
+    });
+
+    it("refuses a transfer whose row changed since the sheet showed it; the same key works after a refresh", async () => {
+      const name = "Mleko z paragonu";
+      const id = await shoppingItem(owner.id, home, name);
+      const seen = (await listShoppingItems(owner.id, home)).find((row) => row.id === id)!.updatedAt.toISOString();
+      // Someone changes the row meanwhile (a receipt's amount saved, here a new list amount): a new version.
+      await updateShoppingItem(member.id, id, { name, quantity: 2, unit: "szt", aisle: "nabial" });
+      const { requestKey } = operation(id);
+      const fields = { householdId: home, requestKey, [`sel_${id}`]: "on", [`q_${id}`]: "1", [`unit_${id}`]: "l", [`ver_${id}`]: seen };
+
+      vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+      const refused = await transferToPantryAction({ requestKey }, form(fields));
+      expect(refused).toEqual({
+        error: `Ktoś zmienił w międzyczasie: „${name}”. Nic nie przeniesiono. Sprawdź podpowiedzi i przenieś jeszcze raz.`,
+        requestKey, stale: [id],
+      });
+      await expect(transferShoppingToPantry(owner.id, home, { requestKey, items: [{ ...selection(id), version: seen }] }))
+        .rejects.toBeInstanceOf(PantryTransferStaleError);
+      expect(await batches(owner.id, name)).toEqual([]);
+      expect(await listShoppingItems(owner.id, home)).toContainEqual(expect.objectContaining({ id, transferredAt: null }));
+      await expect(queryAsUser(owner.id, "select 1 from pantry_operations where request_key = $1", [requestKey])).resolves.toMatchObject({ rowCount: 0 });
+
+      // The sheet now shows the row as it is: the same key transfers it.
+      const now = (await listShoppingItems(owner.id, home)).find((row) => row.id === id)!.updatedAt.toISOString();
+      vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+      const done = await transferToPantryAction(refused, form({ ...fields, [`q_${id}`]: "2", [`unit_${id}`]: "szt", [`ver_${id}`]: now }));
+      expect(done.notice).toBe("Przeniesiono 1 pozycję do zapasów.");
+      expect(await batches(owner.id, name)).toMatchObject([{ quantity: 2, unit: "szt" }]);
+      // Sent again with the old version: recognised as the same transfer before the version is checked.
+      vi.mocked(headers).mockResolvedValueOnce(owner.headers);
+      expect((await transferToPantryAction(refused, form(fields))).notice).toBe("To przeniesienie było już zapisane.");
     });
 
     it("skips a previously transferred row and merges a new row into an equal batch", async () => {

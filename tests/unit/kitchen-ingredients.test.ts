@@ -143,6 +143,15 @@ describe("formatQuantity", () => {
     [1, "opak", "1 opak."],
     [2, "szt", "2 szt."],
     [1000, "g", "1000 g"],
+    // Metric units to the gram or millilitre, without trailing zeros; fractions only for counted units.
+    [0.535, "kg", "0,535 kg"],
+    [0.001, "kg", "0,001 kg"],
+    [1.235, "kg", "1,235 kg"],
+    [0.25, "ml", "0,25 ml"],
+    [0.333, "l", "0,333 l"],
+    [0.5, "kg", "0,5 kg"],
+    [0.333, "szklanka", "⅓ szkl."],
+    [1.234, "szt", "1,23 szt."],
     [null, "szczypta", "szczypta"],
     [null, null, ""],
   ] as const)("%s %s → %s", (quantity, unit, expected) => {

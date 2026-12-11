@@ -1,12 +1,11 @@
 /**
  * What "Przenieś do zapasów" suggests for a bought item: the amount the receipt says was bought, else the list's
  * amount, else 1. Pure and safe for the browser. Units are never converted: a receipt in other units than the list
- * gives its own amount and unit, and the note shows both.
+ * gives its own amount and unit, and the note shows both. A receipt amount without a unit is no unit information, so
+ * against a list with a unit the list's amount and unit stay (the pantry keeps "mleko · l", not a second "mleko").
  */
-import { formatExactQuantity } from "./ingredients";
+import { formatQuantity } from "./ingredients";
 import type { IngredientUnit } from "./vocabulary";
-
-export type TransferSource = "receipt" | "list" | "default";
 
 /** The list item as the sheet has it: its own quantity and what the receipt said was bought (`null` without one). */
 export type TransferItem = {
@@ -18,19 +17,22 @@ export type TransferItem = {
 export type TransferSuggestion = {
   quantity: number;
   unit: IngredientUnit | null;
-  source: TransferSource;
   /** "z paragonu 2 szt.", "na liście 1 l · z paragonu 2 szt.", "na liście 1 l", or nothing. */
   note: string | null;
 };
 
 export function transferSuggestion({ quantity, unit, bought }: TransferItem): TransferSuggestion {
-  const listed = quantity === null ? null : `na liście ${formatExactQuantity(quantity, unit)}`;
+  const listed = quantity === null ? null : `na liście ${formatQuantity(quantity, unit)}`;
+  if (bought && bought.unit === null && unit !== null) {
+    const receipt = `z paragonu ${formatQuantity(bought.quantity, null)} (bez jednostki)`;
+    return { quantity: quantity ?? 1, unit, note: listed ? `${listed} · ${receipt}` : receipt };
+  }
   if (bought) {
-    const receipt = `z paragonu ${formatExactQuantity(bought.quantity, bought.unit)}`;
+    const receipt = `z paragonu ${formatQuantity(bought.quantity, bought.unit)}`;
     // The same amount on both (a line added from the receipt, or a list that guessed right): saying it once is enough.
     const same = quantity === bought.quantity && unit === bought.unit;
-    return { quantity: bought.quantity, unit: bought.unit, source: "receipt", note: listed && !same ? `${listed} · ${receipt}` : receipt };
+    return { quantity: bought.quantity, unit: bought.unit, note: listed && !same ? `${listed} · ${receipt}` : receipt };
   }
-  if (quantity !== null) return { quantity, unit, source: "list", note: listed };
-  return { quantity: 1, unit, source: "default", note: null };
+  if (quantity !== null) return { quantity, unit, note: listed };
+  return { quantity: 1, unit, note: null };
 }

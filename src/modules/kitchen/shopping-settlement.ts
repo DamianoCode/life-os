@@ -92,7 +92,9 @@ export function settleShoppingExpense(
       .for("update");
     // A cancellation is final, so reading it here (rows locked, list locked) cannot go stale before the update.
     const labels = await readExpenseLabels(tx, householdId, rows.flatMap(({ expenseId }) => expenseId ? [expenseId] : []));
-    const conflict = settlementConflict(choices, rows.map((row) => ({ ...row, settled: isSettled(row.expenseId, labels) })), toBuy, toBuyRows);
+    const conflict = settlementConflict(
+      choices, rows.map((row) => ({ ...row, settled: isSettled(row.expenseId, labels) })), toBuy, toBuyRows, bought,
+    );
     if (conflict) return { status: "items_changed", ...conflict };
     const cancelled = [...labels].flatMap(([id, label]) => label.cancelled ? [id] : []);
 
@@ -127,8 +129,9 @@ export function settleShoppingExpense(
     }))).returning({ id: shoppingListItems.id });
     // One row each: the amounts differ per item, and a receipt has at most 150 lines.
     let remembered = 0;
+    // `updated_at` moves with it, so an open "Przenieś do zapasów" with the old suggestion is refused (`transfer.ts`).
     for (const { id, quantity, unit } of bought) {
-      const updated = await tx.update(shoppingListItems).set({ boughtQuantity: quantity, boughtUnit: unit }).where(and(
+      const updated = await tx.update(shoppingListItems).set({ boughtQuantity: quantity, boughtUnit: unit, updatedAt: sql`now()` }).where(and(
         eq(shoppingListItems.householdId, householdId), eq(shoppingListItems.id, id), eq(shoppingListItems.expenseId, expenseId),
       )).returning({ id: shoppingListItems.id });
       remembered += updated.length;

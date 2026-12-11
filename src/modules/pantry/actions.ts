@@ -16,7 +16,7 @@ import {
   addPantryItems, adjustPantryProduct, deletePantryItem,
   PantryAccessError, PantryConflictError, PantryNotFoundError, savePantryReview, updatePantryItem,
 } from "./service";
-import { transferShoppingToPantry } from "./transfer";
+import { PantryTransferStaleError, transferShoppingToPantry } from "./transfer";
 import { transferShoppingToPantrySchema } from "./validation";
 import type { PantryLocation } from "./vocabulary";
 
@@ -43,6 +43,8 @@ export type PantryTransferState = {
   error?: string;
   notice?: string;
   requestKey: string;
+  /** Rows that changed since the sheet showed them: it starts them again from what the list says now. */
+  stale?: string[];
 };
 
 const householdUnavailable = "Utracono dostęp do tego gospodarstwa.";
@@ -159,6 +161,16 @@ export async function transferToPantryAction(prev: PantryTransferState, form: Fo
   } catch (error) {
     if (error instanceof PantryAccessError) {
       return { error: "Wybrane pozycje są już niedostępne. Odśwież listę zakupów.", requestKey: transfer.requestKey };
+    }
+    if (error instanceof PantryTransferStaleError) {
+      // The list as it is now comes with this answer; the sheet takes these rows' new suggestions.
+      revalidatePath("/zakupy");
+      const names = error.items.map(({ name }) => `„${name}”`).join(", ");
+      return {
+        error: `Ktoś zmienił w międzyczasie: ${names}. Nic nie przeniesiono. Sprawdź podpowiedzi i przenieś jeszcze raz.`,
+        requestKey: transfer.requestKey,
+        stale: error.items.map(({ id }) => id),
+      };
     }
     if (error instanceof ZodError) return { error: "Łączna ilość produktu jest za duża.", requestKey: transfer.requestKey };
     throw error;

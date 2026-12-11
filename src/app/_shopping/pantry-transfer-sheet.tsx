@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
-import { transferSuggestion } from "@/modules/kitchen/transfer-suggestion";
+import { transferSuggestion, type TransferSuggestion } from "@/modules/kitchen/transfer-suggestion";
 import { ingredientUnits, unitLabels } from "@/modules/kitchen/vocabulary";
 import type { PantryTransferState } from "@/modules/pantry/actions";
 import { pantryLocations } from "@/modules/pantry/vocabulary";
@@ -13,8 +13,7 @@ import type { ShoppingRowData } from "./shopping-row";
 type Row = { include: boolean; quantity: string; unit: string; expiresOn: string; location: string };
 
 /** Starts from what was bought: the receipt's amount, else the list's, else 1 (`transferSuggestion`). */
-function rowFor(item: ShoppingRowData): Row {
-  const { quantity, unit } = transferSuggestion(item);
+function rowFor(item: ShoppingRowData, { quantity, unit }: TransferSuggestion): Row {
   return { include: true, quantity: quantityField(quantity), unit: unit ?? "", expiresOn: "", location: item.pantryLocation };
 }
 
@@ -41,11 +40,21 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
   const [rows, setRows] = useState<Record<string, Row>>({});
   const sheetRef = useRef<HTMLDetailsElement>(null);
 
-  const row = (item: ShoppingRowData) => rows[item.id] ?? rowFor(item);
+  // A refused transfer: the rows someone changed meanwhile start again from what the list says now.
+  useEffect(() => {
+    const stale = state.stale;
+    if (!fresh || !stale?.length) return;
+    setRows((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !stale.includes(id))));
+  }, [state, fresh]);
+
+  // Once per item and render of the list: the field values and the note come from the same suggestion.
+  const suggestions = useMemo(() => new Map(items.map((item) => [item.id, transferSuggestion(item)])), [items]);
+  const suggestion = (item: ShoppingRowData) => suggestions.get(item.id) ?? transferSuggestion(item);
+  const row = (item: ShoppingRowData) => rows[item.id] ?? rowFor(item, suggestion(item));
   const chosen = items.filter((item) => row(item).include);
 
   function update(item: ShoppingRowData, change: Partial<Row>) {
-    setRows((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? rowFor(item)), ...change } }));
+    setRows((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? rowFor(item, suggestion(item))), ...change } }));
   }
 
   function close() {
@@ -87,9 +96,11 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
           {items.map((item) => {
             const current = row(item);
             const off = !current.include;
-            const { note } = transferSuggestion(item);
+            const { note } = suggestion(item);
             return (
               <li key={item.id} className="list-sheet-row transfer-row" data-skipped={off || undefined}>
+                {/* The version this row's suggestion came from: changed meanwhile, the transfer is refused. */}
+                <input type="hidden" name={`ver_${item.id}`} value={item.updatedAt} />
                 <label className="list-sheet-include">
                   <input type="checkbox" name={`sel_${item.id}`} checked={current.include}
                     onChange={(event) => update(item, { include: event.target.checked })} />
