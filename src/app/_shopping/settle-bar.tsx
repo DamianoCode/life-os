@@ -9,7 +9,7 @@ import type { SavingsGoal } from "@/modules/budget/savings";
 import { receiptMediaTypes } from "@/modules/budget/receipt/limits";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import type { ExpenseState } from "@/modules/budget/expense-input";
-import { receiptDefaults, receiptGroups, receiptKey } from "@/modules/kitchen/receipt/groups";
+import { receiptDefaults, receiptGroups, receiptKey, receiptKeys } from "@/modules/kitchen/receipt/groups";
 import type { ShoppingReceiptLine } from "@/modules/kitchen/receipt/request";
 import { settlementChoiceValue, settlementMaxItems, skippedOnOffer, unsettledLabel } from "@/modules/kitchen/settlement";
 import { ReceiptMatch } from "./receipt-match";
@@ -50,10 +50,11 @@ const positions = (count: number) => {
  * an expense, all ticked. Saving records the expense and settles the ticked items in one go
  * (`settleShoppingExpenseAction`); the rest stays for the next expense. The draft lives only in this sheet.
  *
- * With a receipt reader the bar also offers "Mam paragon", even before anything is ticked off: a photo opens the sheet
- * and is read with its lines (`/zakupy/paragon`). The sheet then becomes "Z paragonu": the receipt's matches in groups
- * (`ReceiptMatch`), saved by the same action, which also ticks off the chosen items to buy and adds chosen lines that
- * are not on the list. Nothing changes before the save; closing the sheet or leaving the page changes nothing.
+ * With a receipt reader the bar also offers "Mam paragon", even before anything is ticked off, and the sheet "Dopasuj z
+ * paragonu": a photo is read with its lines (`/zakupy/paragon`, slower and dearer). The sheet then becomes "Z paragonu":
+ * the receipt's matches in groups (`ReceiptMatch`), saved by the same action, which also ticks off the chosen items to
+ * buy and adds chosen lines that are not on the list. "Ze zdjęcia" in the sheet stays the budget's cheap read of five
+ * fields. Nothing changes before the save; closing the sheet or leaving the page changes nothing.
  *
  * `items` may be empty while the sheet is open (all settled just now): the list keeps it mounted until it closes,
  * so the saved notice stays in view. The action state belongs to the list, which also shows the answer when the sheet
@@ -73,17 +74,21 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
   const router = useRouter();
   const sectionRef = useRef<HTMLElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const matchFileRef = useRef<HTMLInputElement>(null);
   const [hydrated, setHydrated] = useState(false);
-  // Items left out of this expense (`skippedOnOffer`): they stay out when a refused save changes the offer, and
-  // everything starts ticked again only when the sheet opens or after a save.
+  // Without a receipt: items left out of this expense (`skippedOnOffer`); they stay out when a refused save changes the
+  // offer, and everything starts ticked again only when the sheet opens or after a save.
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  // After a read with lines that matched nothing to compare (no lines, total only): only what the person ticks, nothing
+  // by default, kept while the sheet is closed. Bought items may come from several shops; one receipt is not all of them.
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   // The last read's lines, only in memory; `null` outside the "Z paragonu" sheet.
   const [lines, setLines] = useState<ShoppingReceiptLine[] | null>(null);
-  // Ticks the person changed from what the receipt matched (`receiptDefaults`), and corrected names of added lines.
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  // The person's ticks in "Z paragonu" by item id or line (`receiptKey`), over what the receipt matched; corrected names.
+  const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [names, setNames] = useState<ReadonlyMap<number, string>>(new Map());
   const [noLines, setNoLines] = useState(false);
-  // A read filled the draft: the form stays, also with nothing bought to settle yet.
+  // A read with lines filled the draft: the form stays, also with nothing bought to settle yet.
   const [receiptRead, setReceiptRead] = useState(false);
   const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
   const [open, setOpen] = useState(false);
@@ -102,35 +107,26 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
   }, [openRequested]);
 
   const skippedIds = skippedOnOffer(skipped, items.map(({ id }) => id));
-  const chosen = items.filter(({ id }) => !skippedIds.has(id));
+  const plainChecked = (id: string) => (picked ? picked.has(id) : !skippedIds.has(id));
+  const chosen = items.filter(({ id }) => plainChecked(id));
 
   function choose(id: string, include: boolean) {
-    const ids = new Set(skippedIds);
-    if (include) ids.delete(id);
-    else ids.add(id);
-    setSkipped(ids);
+    const ids = new Set(picked ?? skippedIds);
+    if (include === Boolean(picked)) ids.add(id);
+    else ids.delete(id);
+    if (picked) setPicked(ids);
+    else setSkipped(ids);
   }
 
   const groups = lines && receiptGroups(lines, items, toBuy, knownIds);
   const defaults = groups ? receiptDefaults(groups) : new Set<string>();
-  const isChecked = (key: string) => defaults.has(key) !== toggled.has(key);
-  function check(key: string, checked: boolean) {
-    const next = new Set(toggled);
-    if (checked === defaults.has(key)) next.delete(key);
-    else next.add(key);
-    setToggled(next);
-  }
+  const isChecked = (key: string) => choices.get(key) ?? defaults.has(key);
+  const check = (key: string, checked: boolean) => setChoices(new Map(choices).set(key, checked));
 
   let blocked: string | undefined;
   if (groups) {
-    const count = [
-      ...groups.toTick.map(({ item }) => receiptKey.toBuy(item.id)),
-      ...groups.otherToBuy.map(({ id }) => receiptKey.toBuy(id)),
-      ...groups.onReceipt.map(({ item }) => receiptKey.bought(item.id)),
-      ...groups.notOnReceipt.map(({ id }) => receiptKey.bought(id)),
-      ...groups.offList.map(({ index }) => receiptKey.added(index)),
-    ].filter(isChecked).length;
-    const unnamed = groups.offList.some(({ index, line }) => isChecked(receiptKey.added(index)) && !(names.get(index) ?? line.name).trim());
+    const count = receiptKeys(groups).filter(isChecked).length;
+    const unnamed = groups.offList.some(({ index, line }) => isChecked(receiptKey.line(index)) && !(names.get(index) ?? line.name).trim());
     blocked = count === 0 ? "Zaznacz co najmniej jedną pozycję, której dotyczy wydatek."
       : unnamed ? "Wpisz nazwę każdej zaznaczonej pozycji spoza listy."
       : count > settlementMaxItems ? tooMany(count) : undefined;
@@ -142,19 +138,27 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
       : chosen.length > settlementMaxItems ? tooMany(chosen.length) : undefined;
   }
 
-  function onReceiptRead(body: ReceiptReadBody): string | void {
+  function onLinesRead(body: ReceiptReadBody): string {
     // The sheet pauses the list's auto-refresh; the groups should start from the list as it is now.
     router.refresh();
     const read = Array.isArray(body.lines) ? body.lines as ShoppingReceiptLine[] : null;
-    setToggled(new Set());
+    setChoices(new Map());
     setNames(new Map());
-    setLines(read && read.length > 0 ? read : null);
-    setNoLines(read !== null && read.length === 0);
     setReceiptRead(true);
-    if (!read) return;
-    if (read.length === 0) return "Wypełniono pola z paragonu, ale nie rozpoznano na nim pozycji. Zaznacz je ręcznie i sprawdź przed zapisem.";
-    const matched = read.filter(({ itemId }) => itemId !== null).length;
-    return `Wypełniono pola z paragonu i dopasowano do listy ${positions(matched)} z ${read.length}. Sprawdź je przed zapisem.`;
+    if (read && read.length > 0) {
+      setLines(read);
+      setPicked(null);
+      setNoLines(false);
+      const matched = read.filter(({ itemId }) => itemId !== null).length;
+      return `Wypełniono pola z paragonu i dopasowano do listy ${positions(matched)} z ${read.length}. Sprawdź je przed zapisem.`;
+    }
+    // Nothing to match: start from nothing ticked rather than from every bought item.
+    setLines(null);
+    setPicked(new Set());
+    setNoLines(read !== null);
+    return read
+      ? "Wypełniono pola z paragonu, ale nie rozpoznano na nim pozycji. Zaznacz je ręcznie i sprawdź przed zapisem."
+      : "Wypełniono pola z paragonu bez pozycji. Zaznacz je ręcznie i sprawdź uwagi przed zapisem.";
   }
 
   function openWithReceipt(file: File) {
@@ -167,6 +171,15 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
   // them it goes, as before "Mam paragon": a read still in flight is then aborted and fills nothing.
   const formMounted = settling || open || openRequested || pendingReceipt !== null || lines !== null || receiptRead;
   const accept = (expense.receipt?.pdf ? receiptMediaTypes : receiptMediaTypes.filter((type) => type !== "application/pdf")).join(",");
+  const fileInput = (ref: React.RefObject<HTMLInputElement | null>, onFile: (file: File) => void) => (
+    <input ref={ref} type="file" accept={accept} className="sr-only" tabIndex={-1} aria-hidden="true"
+      onChange={(event) => {
+        const file = event.target.files?.[0];
+        // Lets the same file be chosen again.
+        event.target.value = "";
+        if (file) onFile(file);
+      }} />
+  );
 
   return (
     <section ref={sectionRef} id={settleBarId} className="panel shopping-settle" aria-label={settling ? "Kupione bez wydatku" : "Paragon z zakupów"}>
@@ -175,35 +188,45 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
       {expense.receipt && hydrated && (
         <>
           <button type="button" className="secondary shopping-receipt-start" onClick={() => fileRef.current?.click()}>Mam paragon</button>
-          <input ref={fileRef} type="file" accept={accept} className="sr-only" tabIndex={-1} aria-hidden="true"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              // Lets the same file be chosen again.
-              event.target.value = "";
-              if (file) openWithReceipt(file);
-            }} />
+          {fileInput(fileRef, openWithReceipt)}
         </>
       )}
       {formMounted && <ExpenseForm householdId={expense.householdId} month={expense.month} today={expense.today} requestKey={expense.requestKey}
         payers={expense.payers} currentUserId={expense.currentUserId} goals={expense.goals} availableMinor={expense.availableMinor}
         defaultCategory={shoppingCategory} defaultTitle="Zakupy spożywcze" draftScope="shopping"
-        receipt={expense.receipt} adaptReceipt={shoppingReceipt} receiptPath={shoppingReceiptPath} onReceiptRead={onReceiptRead}
-        receiptHint="Wypełni kwotę i dopasuje pozycje do listy, nic nie zapisze. Trwa dłużej niż w Budżecie."
-        pendingReceipt={pendingReceipt} onPendingReceiptTaken={() => setPendingReceipt(null)} openerHidden={!settling && !lines && !receiptRead}
+        receipt={expense.receipt} adaptReceipt={shoppingReceipt}
+        receiptRead={{
+          path: shoppingReceiptPath, onRead: onLinesRead, pending: pendingReceipt, onPendingTaken: () => setPendingReceipt(null),
+          openerHidden: !settling && !lines && !receiptRead,
+        }}
         actionState={actionState} onSaved={() => {
           setSkipped(new Set());
+          setPicked(null);
           setLines(null);
+          setChoices(new Map());
+          setNames(new Map());
           setNoLines(false);
           setReceiptRead(false);
         }}
         openLabel="Zapisz wydatek" heading={lines ? "Z paragonu" : "Wydatek za zakupy"} blocked={blocked}
         onOpenChange={(isOpen) => {
-          // Each opening starts from what the list says now.
-          if (isOpen) setSkipped(new Set());
+          // Each opening starts from what the list says now, unless a receipt asked to choose by hand.
+          if (isOpen && !picked) setSkipped(new Set());
           setOpen(isOpen);
           onOpenChange(isOpen);
         }}>
         <legend>{groups ? "Pozycje z paragonu" : "Pozycje w tym wydatku"}</legend>
+        {expense.receipt && hydrated && (
+          <div className="receipt-match-start">
+            <button type="button" className="secondary" aria-describedby="shopping-match-hint" onClick={() => matchFileRef.current?.click()}>
+              Dopasuj z paragonu
+            </button>
+            <span id="shopping-match-hint" className="expense-hint">
+              Odczyta też pozycje i dopasuje je do listy. Trwa dłużej i kosztuje więcej niż „Ze zdjęcia”.
+            </span>
+            {fileInput(matchFileRef, setPendingReceipt)}
+          </div>
+        )}
         {groups ? (
           <ReceiptMatch groups={groups} isChecked={isChecked} onCheck={check} names={names}
             onName={(index, name) => setNames(new Map(names).set(index, name))} />
@@ -214,11 +237,12 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
               <ul className="settle-items" aria-label="Kupione bez wydatku do rozliczenia">
                 {items.map((item) => {
                   const amount = formatQuantity(item.quantity, item.unit);
+                  const checked = plainChecked(item.id);
                   return (
                     <li key={item.id}>
                       <label className="settle-item">
-                        <input type="checkbox" name="item" value={settlementChoiceValue({ id: item.id, checkedAt: item.checkedAt ?? "" })} checked={!skippedIds.has(item.id)}
-                          data-controlled={String(!skippedIds.has(item.id))}
+                        <input type="checkbox" name="item" value={settlementChoiceValue({ id: item.id, checkedAt: item.checkedAt ?? "" })} checked={checked}
+                          data-controlled={String(checked)}
                           onChange={(event) => choose(item.id, event.target.checked)} />
                         <span className="settle-item-name">{item.name}</span>
                         {amount && <>{" "}<span className="settle-item-amount">{amount}</span></>}

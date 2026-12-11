@@ -33,6 +33,11 @@ export class AiError extends Error {
   constructor(
     readonly code: AiErrorCode,
     readonly detail?: string,
+    /**
+     * Tokens the failed call still used, when the provider said so: an answer cut at the output limit
+     * (`output_too_long`) is billed in full. Only counts, never content.
+     */
+    readonly usage?: { inputTokens: number | null; outputTokens: number | null } | null,
   ) {
     super(aiErrorMessages[code]);
     this.name = "AiError";

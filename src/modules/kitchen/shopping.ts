@@ -30,19 +30,24 @@ export function listShoppingItems(userId: string, householdId: string) {
 
 /**
  * What a receipt read in Zakupy may match its lines to (`/zakupy/paragon`): the household's items to buy, then the
- * bought ones without an expense, in the list's order. Read by the server, never taken from the browser.
+ * bought ones without an expense, in the list's order, each with its version at this read. Read by the server, never
+ * taken from the browser.
  */
 export function listReceiptCandidates(userId: string, householdId: string) {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
     const rows = await tx.select({
       id: shoppingListItems.id, name: shoppingListItems.name, quantity: shoppingListItems.quantity, unit: shoppingListItems.unit,
-      checked: shoppingListItems.checked, expenseId: shoppingListItems.expenseId,
+      checked: shoppingListItems.checked, checkedAt: shoppingListItems.checkedAt, updatedAt: shoppingListItems.updatedAt,
+      expenseId: shoppingListItems.expenseId,
     }).from(shoppingListItems).where(eq(shoppingListItems.householdId, householdId))
       .orderBy(asc(shoppingListItems.checked), asc(shoppingListItems.aisle), asc(shoppingListItems.createdAt), asc(shoppingListItems.id));
     const labels = await readExpenseLabels(tx, householdId, rows.flatMap(({ expenseId }) => expenseId ? [expenseId] : []));
     return rows.filter((row) => !row.checked || !isSettled(row.expenseId, labels))
-      .map(({ id, name, quantity, unit }) => ({ id, name, quantity, unit }));
+      // The version the sheet's save is checked against, as the list page gives it (`checkedAt` bought, `updatedAt` to buy).
+      .map(({ id, name, quantity, unit, checked, checkedAt, updatedAt }) => ({
+        id, name, quantity, unit, checked, version: (checked && checkedAt ? checkedAt : updatedAt).toISOString(),
+      }));
   });
 }
 

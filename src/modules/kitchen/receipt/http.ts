@@ -23,7 +23,8 @@ export async function handleShoppingReceiptPost(request: Request, dependencies: 
   } catch {
     return json({ ok: false, error: "Wybierz zdjęcie paragonu albo plik PDF." }, 400);
   }
-  const result = await readShoppingReceiptForSheet(guard.userId, form, dependencies);
+  // The browser's abort (the person stopped the read or left) stops the paid calls too.
+  const result = await readShoppingReceiptForSheet(guard.userId, form, dependencies, request.signal);
   if (!result.ok) return json({ ok: false, error: result.error }, result.status);
   return json(result, 200);
 }

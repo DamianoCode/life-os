@@ -10,14 +10,14 @@ import { receiptMaxBytes, sniffReceiptMediaType } from "../src/modules/budget/re
 import { readReceiptDraft } from "../src/modules/budget/receipt/service";
 import { createAiProvider } from "../src/modules/ai/config";
 import { formatQuantity, parseIngredientList } from "../src/modules/kitchen/ingredients";
-import { shoppingReceiptExtractor } from "../src/modules/kitchen/receipt/extractor";
+import { shoppingReceiptExtractor, shoppingReceiptMaxOutputTokens } from "../src/modules/kitchen/receipt/extractor";
 import type { ReceiptCandidate } from "../src/modules/kitchen/receipt/lines";
 import { readShoppingReceipt } from "../src/modules/kitchen/receipt/service";
 
 /** "mleko, chleb, jajka 10 szt" → the list the model sees, parsed as the shopping list's quick add parses lines. */
 function candidatesFrom(text: string): ReceiptCandidate[] {
   return parseIngredientList(text.split(",").join("\n")).map((item, index) => ({
-    id: `pozycja-${index + 1}`, name: item.name, quantity: item.quantity, unit: item.unit,
+    id: `pozycja-${index + 1}`, name: item.name, quantity: item.quantity, unit: item.unit, checked: false, version: new Date(0).toISOString(),
   }));
 }
 
@@ -89,7 +89,9 @@ async function tryShopping(bytes: Uint8Array, mediaType: string, candidates: Rec
   console.log(`Tryb Zakupów, lista (${candidates.length}): ${candidates.map(({ name, quantity, unit }) => [name, formatQuantity(quantity, unit)].filter(Boolean).join(" ")).join(", ")}`);
   const started = Date.now();
   const result = await readShoppingReceipt(
-    { userId: "receipt-try", householdId: "receipt-try" }, { bytes, mediaType }, candidates, { extractor: shoppingReceiptExtractor(ai) },
+    { userId: "receipt-try", householdId: "receipt-try" }, { bytes, mediaType }, candidates,
+    // The script has no limits of its own: a total-only read after a failed lines call is always allowed.
+    { extractor: shoppingReceiptExtractor(ai), takeExtra: () => ({ allowed: true }) },
   );
   console.log(`Czas: ${((Date.now() - started) / 1000).toFixed(1)} s`);
   if (!result.ok) {
@@ -97,7 +99,7 @@ async function tryShopping(bytes: Uint8Array, mediaType: string, candidates: Rec
     process.exitCode = 1;
     return;
   }
-  const { draft, lines, notice, usage } = result;
+  const { draft, lines, notice, usage, usageComplete } = result;
   console.log({
     sprzedawca: draft.seller,
     data: draft.purchaseDate,
@@ -117,6 +119,9 @@ async function tryShopping(bytes: Uint8Array, mediaType: string, candidates: Rec
     console.log(`Dopasowania: ${matched} z ${lines.length} linii; bez pary na liście: ${candidates.length - matched} z ${candidates.length} pozycji`);
   }
   console.log(usage ? `Tokeny: wejście ${usage.inputTokens ?? "?"}, wyjście ${usage.outputTokens ?? "?"}` : "Tokeny: brak danych");
+  if (!usageComplete) {
+    console.log(`Uwaga: zużycie wywołania z pozycjami, które przerwano, jest nieznane (przy uciętej odpowiedzi co najmniej ${shoppingReceiptMaxOutputTokens} tokenów wyjścia). Liczby wyżej to tylko odczyt sumy.`);
+  }
 }
 
 main().catch((error: unknown) => {

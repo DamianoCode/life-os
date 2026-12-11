@@ -145,50 +145,151 @@ test("paragon z drugiego sklepu: odhaczone gdzie indziej zostają bez tego wydat
   await expect(row(page, "mleko")).not.toContainText("Piekarnia");
 });
 
-test("pozycja odhaczona przez kogoś w trakcie: zapis nic nie zapisuje, a arkusz pokazuje aktualną listę", async ({ page }) => {
+test("pozycja odhaczona przez kogoś w trakcie: zapis nic nie zapisuje, arkusz pokazuje aktualną listę, a wybory zostają", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
-  await add(page, ["mleko", "chleb"]);
+  await add(page, ["mleko", "chleb", "jajka"]);
   const form = await haveReceipt(page, groceryReceipt);
-  await expect(group(page, "Z listy, do odhaczenia").getByRole("checkbox")).toHaveCount(2);
+  const toTick = group(page, "Z listy, do odhaczenia");
+  await expect(toTick.getByRole("checkbox")).toHaveCount(3);
+  // The eggs were bought elsewhere after all: left out of this expense by hand.
+  await toTick.getByRole("checkbox", { name: /^jajka/ }).uncheck();
 
-  // Someone else (here: another tab) ticks the bread off in the shop while the sheet is open.
+  // Someone else (here: another tab) ticks the bread and the eggs off in the shop while the sheet is open.
   const other = await page.context().newPage();
   await other.goto(listUrl(householdId));
-  await other.getByRole("button", { name: "chleb", exact: true }).click();
-  await expect(other.getByRole("heading", { name: "Kupione (1)" })).toBeVisible();
+  for (const name of ["chleb", "jajka"]) {
+    await other.getByRole("button", { name, exact: true }).click();
+    await expect(other.getByRole("button", { name, exact: true })).toBeHidden();
+  }
   await other.close();
 
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("alert")).toHaveText(
     "Lista zmieniła się w międzyczasie: już odhaczone przez kogoś: „chleb”. Nic nie zapisano. Sprawdź zaznaczone pozycje i zapisz jeszcze raz.");
-  // The groups follow the list as it is now: the bread is bought, still on the receipt; the typed amount stays.
-  await expect(group(page, "Już odhaczone, na paragonie").getByRole("checkbox", { name: /^chleb/ })).toBeChecked();
-  await expect(group(page, "Z listy, do odhaczenia").getByRole("checkbox")).toHaveCount(1);
+  // The groups follow the list as it is now: bread and eggs are bought, still on the receipt; the typed amount stays.
+  const onReceipt = group(page, "Już odhaczone, na paragonie");
+  await expect(onReceipt.getByRole("checkbox", { name: /^chleb/ })).toBeChecked();
+  // The eggs moved groups with the person's choice: still left out.
+  await expect(onReceipt.getByRole("checkbox", { name: /^jajka/ })).not.toBeChecked();
+  await expect(toTick.getByRole("checkbox")).toHaveCount(1);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("23,45");
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 2 pozycje.");
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Kupione bez wydatku" })).toContainText("1 kupiona bez wydatku");
 
   await page.goto(expensesUrl(householdId));
   await expect(page.locator(".expense-row").filter({ hasText: "Sklep Testowy" })).toHaveCount(1);
 });
 
-test("za długi paragon: czytelny komunikat i sama suma, jak w Budżecie", async ({ page }) => {
+test("pozycja zmieniona w trakcie odczytu traci zaznaczenie, a zapis jej nie odhacza", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  await add(page, ["mleko", "chleb"]);
+  // The server reads the list and the receipt; its answer is held until someone renames the milk under the same id.
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    void page.route("**/zakupy/paragon", async (route) => {
+      const response = await route.fetch();
+      resolve();
+      await new Promise<void>((go) => { release = go; });
+      await route.fulfill({ response });
+    });
+  });
+  await expect(page.getByRole("button", { name: "Mam paragon" })).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Mam paragon" }).click();
+  await (await chooser).setFiles({ name: "paragon.png", mimeType: "image/png", buffer: groceryReceipt });
+  await arrived;
+
+  const other = await page.context().newPage();
+  await other.goto(listUrl(householdId));
+  await other.getByRole("button", { name: "Edytuj: mleko" }).click();
+  await other.getByLabel("Nazwa").fill("jogurt");
+  await other.getByRole("button", { name: "Zapisz", exact: true }).click();
+  await expect(other.getByRole("button", { name: "jogurt", exact: true })).toBeVisible();
+  await other.close();
+  release();
+
+  const form = sheet(page);
+  const toTick = group(page, "Z listy, do odhaczenia");
+  const yoghurt = toTick.getByRole("checkbox", { name: /^jogurt/ });
+  await expect(yoghurt).toHaveAccessibleName(/na paragonie: MLEKO UHT3,2% 1L.*zmieniona od odczytu, sprawdź/);
+  await expect(yoghurt).not.toBeChecked();
+  await expect(toTick.getByRole("checkbox", { name: /^chleb/ })).toBeChecked();
+  // Ticked anyway: the save checks the version read with the receipt and refuses.
+  await yoghurt.check();
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("alert")).toContainText("zmienione na liście: „jogurt”. Nic nie zapisano.");
+  await yoghurt.uncheck();
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 1 pozycję.");
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+  await expect(page.getByRole("button", { name: "jogurt", exact: true })).toBeVisible();
+});
+
+test("„Przerwij odczyt” zostawia szkic bez zmian, a spóźniona odpowiedź niczego nie wypełnia", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
   await add(page, ["mleko"]);
   await tick(page, ["mleko"]);
-  const form = await haveReceipt(page, longReceipt);
-  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("456,78");
-  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Market Długi");
-  await expect(form.getByText("Paragon ma za dużo pozycji (ponad 150), żeby dopasować je do listy. Odczytano tylko sumę, datę i sklep."))
-    .toBeVisible();
-  // Without lines the sheet stays as it was: bought items, all ticked.
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    void page.route("**/zakupy/paragon", async (route) => {
+      resolve();
+      await new Promise<void>((go) => { release = go; });
+      // The browser has given up on the request already.
+      await route.continue().catch(() => {});
+    });
+  });
+  const opener = page.getByRole("region", { name: "Kupione bez wydatku" }).locator("summary").filter({ hasText: "Zapisz wydatek" });
+  await expect(page.locator('form[aria-label="Dodaj wydatek"][data-ready="true"]')).toBeAttached();
+  await opener.click();
+  const form = sheet(page);
+  await form.getByLabel("Kwota w PLN").fill("12,00");
+  const chooser = page.waitForEvent("filechooser");
+  await form.getByRole("button", { name: "Dopasuj z paragonu" }).click();
+  await (await chooser).setFiles({ name: "paragon.png", mimeType: "image/png", buffer: groceryReceipt });
+  await arrived;
+  await expect(page.locator(".expense-dialog [aria-live]")).toHaveText("Odczytuję paragon…");
+
+  await form.getByRole("button", { name: "Przerwij odczyt" }).click();
+  await expect(page.locator(".expense-dialog [aria-live]")).toHaveText("Przerwano odczyt paragonu. Pola zostały bez zmian.");
+  await expect(form.getByRole("button", { name: "Ze zdjęcia" })).toBeFocused();
+  release();
+  // Time for a late answer to land, if anything still listened for it.
+  await page.waitForTimeout(500);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("12,00");
   await expect(form.getByRole("heading", { name: "Wydatek za zakupy" })).toBeVisible();
   await expect(form.getByRole("checkbox", { name: "mleko" })).toBeChecked();
 });
 
-test("za długi paragon bez odhaczonych: szkic zostaje, a po odhaczeniu na liście można go zapisać", async ({ page }) => {
+test("za długa odpowiedź: czytelny komunikat, sama suma i nic nie jest zaznaczone samo", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  await add(page, ["mleko", "chleb"]);
+  // Bought in two shops; this receipt is only one of them.
+  await tick(page, ["mleko", "chleb"]);
+  const form = await haveReceipt(page, longReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("456,78");
+  await expect(form.getByLabel("Opis wydatku")).toHaveValue("Market Długi");
+  await expect(form.getByText("Odpowiedź z pozycjami była za długa. Odczytano tylko sumę, datę i sklep. Pozycje zaznacz sam.")).toBeVisible();
+  await expect(form.getByRole("heading", { name: "Wydatek za zakupy" })).toBeVisible();
+  await expect(form.getByRole("checkbox", { name: "mleko" })).not.toBeChecked();
+  await expect(form.getByRole("checkbox", { name: "chleb" })).not.toBeChecked();
+  await expect(form.getByRole("button", { name: "Zapisz wydatek" })).toBeDisabled();
+  // The choice by hand stays when the sheet is closed and opened again.
+  await form.getByRole("checkbox", { name: "chleb" }).check();
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+  await page.getByRole("region", { name: "Kupione bez wydatku" }).locator("summary").click();
+  await expect(form.getByRole("checkbox", { name: "chleb" })).toBeChecked();
+  await expect(form.getByRole("checkbox", { name: "mleko" })).not.toBeChecked();
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 1 pozycję.");
+});
+
+test("za długa odpowiedź bez odhaczonych: szkic zostaje, a po odhaczeniu na liście można go zapisać", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
   await add(page, ["mleko"]);
@@ -201,28 +302,42 @@ test("za długi paragon bez odhaczonych: szkic zostaje, a po odhaczeniu na liśc
   await tick(page, ["mleko"]);
   await page.getByRole("region", { name: "Kupione bez wydatku" }).locator("summary").filter({ hasText: "Wróć do szkicu wydatku" }).click();
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("456,78");
-  await expect(form.getByRole("checkbox", { name: "mleko" })).toBeChecked();
+  await expect(form.getByRole("checkbox", { name: "mleko" })).not.toBeChecked();
+  await form.getByRole("checkbox", { name: "mleko" }).check();
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 1 pozycję.");
 });
 
-test("„Ze zdjęcia” w arkuszu wydatku też dopasowuje pozycje paragonu", async ({ page }) => {
+test("w arkuszu „Ze zdjęcia” czyta tylko sumę, a „Dopasuj z paragonu” dopasowuje pozycje", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
   await add(page, ["mleko", "chleb"]);
   await tick(page, ["chleb"]);
+  const reads: string[] = [];
+  page.on("request", (request) => { if (request.method() === "POST" && /\/paragon$/.test(request.url())) reads.push(new URL(request.url()).pathname); });
   const opener = page.getByRole("region", { name: "Kupione bez wydatku" }).locator("summary").filter({ hasText: "Zapisz wydatek" });
   await expect(page.locator('form[aria-label="Dodaj wydatek"][data-ready="true"]')).toBeAttached();
   await opener.click();
   const form = sheet(page);
   await expect(form.getByLabel("Kwota w PLN")).toBeFocused();
-  await expect(form.getByText("Wypełni kwotę i dopasuje pozycje do listy, nic nie zapisze.", { exact: false })).toBeVisible();
-  const chooser = page.waitForEvent("filechooser");
+
+  // The cheap read: five fields, as in the budget; the ticked bread stays ticked.
+  let chooser = page.waitForEvent("filechooser");
   await form.getByRole("button", { name: "Ze zdjęcia" }).click();
+  await (await chooser).setFiles({ name: "paragon.png", mimeType: "image/png", buffer: syntheticPng(3000, 600) });
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
+  await expect(form.getByRole("heading", { name: "Wydatek za zakupy" })).toBeVisible();
+  await expect(form.getByRole("checkbox", { name: "chleb" })).toBeChecked();
+
+  await expect(form.getByRole("button", { name: "Dopasuj z paragonu" }))
+    .toHaveAccessibleDescription("Odczyta też pozycje i dopasuje je do listy. Trwa dłużej i kosztuje więcej niż „Ze zdjęcia”.");
+  chooser = page.waitForEvent("filechooser");
+  await form.getByRole("button", { name: "Dopasuj z paragonu" }).click();
   await (await chooser).setFiles({ name: "paragon.png", mimeType: "image/png", buffer: groceryReceipt });
   await expect(form.getByRole("heading", { name: "Z paragonu" })).toBeVisible();
   await expect(group(page, "Z listy, do odhaczenia").getByRole("checkbox", { name: /^mleko/ })).toBeChecked();
   await expect(group(page, "Już odhaczone, na paragonie").getByRole("checkbox", { name: /^chleb/ })).toBeChecked();
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 2 pozycje.");
+  expect(reads).toEqual(["/budzet/paragon", "/zakupy/paragon"]);
 });

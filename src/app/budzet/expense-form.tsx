@@ -10,7 +10,7 @@ import type { SavingsGoal } from "@/modules/budget/savings";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 import { expenseTargetMonth, fromReceipt, latestToday, receiptFilledFields, receiptWarnings, unmarkReceiptField } from "./receipt-fill";
 import { ReceiptPicker } from "./receipt-picker";
-import { useReceiptReader, type ReceiptAdapter, type ReceiptReadBody } from "./use-receipt-reader";
+import { useReceiptReader, type ReceiptAdapter, type ReceiptReadMode } from "./use-receipt-reader";
 
 type Payer = { userId: string; name: string };
 const fieldLabels = {
@@ -26,7 +26,7 @@ type ExpenseField = keyof typeof fieldLabels;
 
 export function ExpenseForm({
   householdId, month, requestKey, payers, currentUserId, today, goals, availableMinor, defaultCategory, defaultTitle, receipt = null, adaptReceipt, draftScope = "budget",
-  receiptPath, receiptHint, onReceiptRead, pendingReceipt = null, onPendingReceiptTaken, openerHidden = false,
+  receiptRead,
   action: saveAction = addExpenseAction, actionState, onSaved, openLabel = "Dodaj wydatek", heading = "Nowy wydatek", blocked, onOpenChange, children,
 }: {
   householdId: string;
@@ -44,20 +44,14 @@ export function ExpenseForm({
   receipt?: { pdf: boolean } | null;
   /** Changes what a receipt fills in, e.g. the shopping list's expense keeps its category and description. */
   adaptReceipt?: ReceiptAdapter;
-  /** The read route of "Ze zdjęcia"; the budget's unless the form reads more (the shopping list's `/zakupy/paragon`). */
-  receiptPath?: string;
-  /** What "Ze zdjęcia" does, under its button; the budget's text unless given. */
-  receiptHint?: string;
-  /** Told about each successful read after the fields are filled; a returned text replaces the announcement. */
-  onReceiptRead?: (body: ReceiptReadBody) => string | void;
   /**
-   * A receipt chosen outside the sheet (the shopping list's "Mam paragon"): read as soon as the form is ready, as if
-   * chosen with "Ze zdjęcia". `onPendingReceiptTaken` is told when the read starts, so it is read once.
+   * What only the shopping list's sheet needs from receipt reading:
+   * - `pending`: a receipt chosen outside "Ze zdjęcia" ("Mam paragon", "Dopasuj z paragonu"), read as soon as the form is
+   *   ready through `path` with `onRead` (the lines); `onPendingTaken` is told when the read starts, so it is read once.
+   *   "Ze zdjęcia" itself stays the budget's read.
+   * - `openerHidden`: hides the button that opens the sheet, e.g. while the list has nothing bought to settle yet.
    */
-  pendingReceipt?: File | null;
-  onPendingReceiptTaken?: () => void;
-  /** Hides the button that opens the sheet, e.g. while the shopping list has nothing bought to settle yet. */
-  openerHidden?: boolean;
+  receiptRead?: ReceiptReadMode & { pending?: File | null; onPendingTaken?: () => void; openerHidden?: boolean };
   /**
    * Where the draft lives. Budget and Pulpit share one draft per month in `sessionStorage`; the shopping
    * list's "Zapisz wydatek" keeps its own only in memory, so it lives and dies with that sheet and
@@ -126,7 +120,7 @@ export function ExpenseForm({
   const readToday = latestToday(today, values);
   const targetMonth = expenseTargetMonth({ openedMonth: month, expenseDate, receipt: fromReceiptDraft, today: readToday });
   const reader = useReceiptReader({
-    householdId, values, save, requestKey: draftRequestKey, adapt: adaptReceipt, path: receiptPath, onRead: onReceiptRead,
+    householdId, values, save, requestKey: draftRequestKey, adapt: adaptReceipt,
     // The first field still empty; when all are filled, the sheet's heading, so on a phone the review starts
     // at the top with "Ze zdjęcia" in view. Warnings are read out with the save button (aria-describedby).
     focusFilled: () => {
@@ -153,10 +147,11 @@ export function ExpenseForm({
     }
   }, [rawState, formRef]);
 
+  const pendingReceipt = receiptRead?.pending ?? null;
   useEffect(() => {
     if (!pendingReceipt || !draftReady) return;
-    onPendingReceiptTaken?.();
-    void reader.read(pendingReceipt);
+    receiptRead?.onPendingTaken?.();
+    void reader.read(pendingReceipt, { path: receiptRead?.path, onRead: receiptRead?.onRead });
     // reader.read is a new function each render; the effect runs once per chosen file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingReceipt, draftReady]);
@@ -174,6 +169,8 @@ export function ExpenseForm({
     const sheet = sheetRef.current;
     const dialog = dialogRef.current;
     if (!sheet || !dialog) return;
+    // A read still in flight would fill the draft behind the closed sheet: stopped, the draft keeps the last finished read.
+    if (reader.reading) reader.cancel();
     sheet.open = false;
     dialog.close();
     // Keep an open, non-modal dialog behind closed details for the HTML-only entry point.
@@ -205,7 +202,7 @@ export function ExpenseForm({
     return {
       name: field,
       value,
-      // Restored after React's form reset (above); only selects need it among these fields.
+      // Restored after React's form reset (above): selects need it, inputs get back the value React already holds.
       "data-controlled": value,
       required: true,
       "aria-label": fieldLabels[field],
@@ -236,7 +233,7 @@ export function ExpenseForm({
       dialog.showModal();
       dialog.querySelector<HTMLInputElement>('input[name="amount"]')?.focus({ preventScroll: true });
     }}>
-      <summary className="primary" hidden={openerHidden || undefined} onClick={(event) => event.currentTarget.focus({ preventScroll: true })}>
+      <summary className="primary" hidden={receiptRead?.openerHidden || undefined} onClick={(event) => event.currentTarget.focus({ preventScroll: true })}>
         {hasChanges ? <><span className="expense-draft-closed">Wróć do szkicu wydatku</span><span className="expense-draft-open">Szkic wydatku</span></> : openLabel}
       </summary>
       <dialog ref={dialogRef} open className="expense-dialog" aria-labelledby={headingId}
@@ -255,7 +252,7 @@ export function ExpenseForm({
           <input type="hidden" name="month" value={targetMonth} />
           <input type="hidden" name="requestKey" value={draftRequestKey} />
           {/* Needs JavaScript: rendered only after hydration, so the HTML-only form stays as it was. */}
-          {receipt && draftReady && <ReceiptPicker reader={reader} pdf={receipt.pdf} disabled={pending} hint={receiptHint} />}
+          {receipt && draftReady && <ReceiptPicker reader={reader} pdf={receipt.pdf} disabled={pending} />}
           <fieldset className="field-stack expense-fields" disabled={pending || reading}>
             <label className="expense-amount-field">{fieldLabels.amount}{receiptMark("amount")}
               <span className="expense-amount-input"><input inputMode="decimal" maxLength={15} placeholder="0,00" {...fieldProps("amount")} /><span aria-hidden="true">zł</span></span>

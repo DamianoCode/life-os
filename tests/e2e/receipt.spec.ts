@@ -244,7 +244,7 @@ test("paragon w wydatku za zakupy zostawia Żywność i trafia do budżetu", asy
   const householdId = await signUpWithHousehold(page);
   await page.goto(shoppingUrl(householdId));
   const form = await openShoppingSheet(page, ["mleko", "jabłka"]);
-  await expect(form.locator('input[type="file"]')).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
+  await expect(form.locator('.receipt-picker input[type="file"]')).toHaveAttribute("accept", "image/jpeg,image/png,image/webp");
 
   await chooseReceipt(page, todayReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
@@ -352,8 +352,7 @@ test("odpowiedź odczytu po zniknięciu arkusza niczego nie wypełnia ani nie pr
   type Answer = "provider" | "expired";
   const held: ((answer: Answer) => Promise<void>)[] = [];
   let arrived = () => {};
-  // The shopping list reads receipts with their lines (`/zakupy/paragon`).
-  await page.route("**/zakupy/paragon", (route) => new Promise<void>((done) => {
+  await page.route("**/budzet/paragon", (route) => new Promise<void>((done) => {
     held.push(async (answer) => {
       const reply = answer === "provider"
         ? route.continue()

@@ -17,7 +17,19 @@ export const receiptLineNameMax = 120;
 export const receiptLineUnits = ["szt", "g", "kg", "ml", "l", "opak"] as const satisfies readonly IngredientUnit[];
 
 /** A shopping list entry the model may match a line to: to buy, or bought without an expense. Number = index + 1. */
-export type ReceiptCandidate = { id: string; name: string; quantity: number | null; unit: IngredientUnit | null };
+export type ReceiptCandidate = {
+  id: string;
+  name: string;
+  quantity: number | null;
+  unit: IngredientUnit | null;
+  /** Never sent to the model: what the item was when the list was read, so the sheet can tell a later change. */
+  checked: boolean;
+  /** `checkedAt` of a bought item, `updatedAt` of one to buy (ISO): the version the save checks (`SettlementChoice`, `ToBuyChoice`). */
+  version: string;
+};
+
+/** The matched list entry as the server read it with the receipt: the sheet compares it with the list now. */
+export type ReceiptMatchedItem = { name: string; checked: boolean; version: string };
 
 /** One product of the receipt after normalisation. `itemId` is the matched list entry, or `null` (not on the list). */
 export type ReceiptLine = {
@@ -30,6 +42,8 @@ export type ReceiptLine = {
   /** The line's price in grosze, after its discount; shown only, never stored. */
   amountMinor: bigint | null;
   itemId: string | null;
+  /** The matched entry as read with the receipt; `null` with `itemId`. */
+  readAs: ReceiptMatchedItem | null;
 };
 
 const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: "null" }] });
@@ -70,9 +84,39 @@ function key(value: string) {
 
 /**
  * A backstop for what the prompt already tells the model to skip: discounts, deposits, bag fees, sums, tax and payment
- * lines are not products. Matched on the start of the name, so "Torba na zakupy" goes but "torebki śniadaniowe" stays.
+ * lines are not products. Only whole receipt labels and unambiguous phrases, so products that merely start like one stay
+ * ("Torba termiczna", "Resztki kurczaka", "Torebki śniadaniowe"). Matched on the folded name (`key`).
  */
-const notProducts = /^(rabat|upust|opust|obnizk|kaucj|zwrot kaucj|reszt|gotowk|platnosc|podsum|sprzedaz opodatk)|^(oplata|oplaty|torba|torby|reklamowka|suma|razem|do zaplaty|ptu|vat)( |$)/;
+const notProducts = [
+  // Discounts, also at the end of a product's name ("MLEKO OPUST": a discount line of the product above).
+  /^(rabat|upust|opust|obnizka|promocja|promocje)( |$)/,
+  /( |^)(rabat|upust|opust)$/,
+  // Deposits and returnable packaging.
+  /^(kaucja|kaucje|zwrot kaucji|zwrot)( |$)/,
+  /\b(butelka|butelki|opakowanie|opakowania|skrzynka) zwrotn/,
+  // Bag fees: the bag alone or as receipts print it.
+  /^(torba|torby|torebka)( (foliowa|papierowa|plastikowa|na zakupy|reklamowka|wielorazowa|jednorazowa))?$/,
+  /^(reklamowka|reklamowki)( |$)/,
+  /^(oplata|oplaty)( |$)/,
+  // Sums, tax and payment.
+  /^(suma|razem|podsuma|do zaplaty|ptu|vat|reszta|gotowka|platnosc|karta platnicza|karta|sprzedaz opodatkowana|sprzed opod)( |$)/,
+];
+const isNotProduct = (name: string) => {
+  const folded = key(name);
+  return notProducts.some((pattern) => pattern.test(folded));
+};
+
+/**
+ * The line's amount in grosze and whether it is negative. Currency words and symbols go first, so "zł -3,49", "-3,49"
+ * and "0,50-" (a discount printed with a trailing minus) are all negative. `null` amount when unreadable.
+ */
+export function readLineAmount(value: unknown): { amountMinor: bigint | null; negative: boolean } {
+  if (typeof value !== "string") return { amountMinor: null, negative: false };
+  const text = value.slice(0, 40).replace(/zł|zl|pln|eur|usd|[€$]/gi, "").replace(/\s+/g, " ").trim();
+  const negative = /^[-−–]/.test(text) || /[-−–]$/.test(text);
+  const unsigned = text.replace(/^[-−–]\s*/, "").replace(/\s*[-−–]$/, "");
+  return { amountMinor: unsigned ? parseReceiptAmount(unsigned) : null, negative };
+}
 
 function text(value: unknown): string {
   return typeof value === "string" ? truncate(cleanText(value.slice(0, rawTextMaxLength)), receiptLineNameMax) : "";
@@ -88,8 +132,8 @@ export type NormalizedLines = { status: "ok"; lines: ReceiptLine[] } | { status:
 
 /**
  * Builds the lines from whatever the model returned. The receipt and the list are untrusted: names are cleaned and cut
- * to the list's limit, a line without a name or with letters nowhere is dropped, a negative amount (a discount line) is
- * dropped, and a list number counts only when it is a whole number on the list that no earlier line took. A bad number
+ * to the list's limit, a line without a name or with letters nowhere is dropped, a line that is not a product
+ * (`notProducts`) or has a negative amount (a discount line) is dropped, and a list number counts only when it is a whole number on the list that no earlier line took. A bad number
  * makes the line "not on the list" instead of dropping it. Missing lines are no lines.
  */
 export function normalizeReceiptLines(raw: unknown, candidates: readonly ReceiptCandidate[]): NormalizedLines {
@@ -102,20 +146,24 @@ export function normalizeReceiptLines(raw: unknown, candidates: readonly Receipt
     const line = entry as Record<string, unknown>;
     const receiptName = text(line.receiptName);
     const name = text(line.name) || receiptName;
-    if (!/\p{L}/u.test(name) || notProducts.test(key(name)) || notProducts.test(key(receiptName))) continue;
-    const amountText = typeof line.amount === "string" ? line.amount.slice(0, 40).trim() : "";
-    if (amountText.startsWith("-") || amountText.startsWith("−")) continue;
-    const amountMinor = amountText ? parseReceiptAmount(amountText) : null;
-    const quantity = shoppingItemInputSchema.shape.quantity.safeParse(line.quantity ?? null);
-    const unit = typeof line.unit === "string" && (receiptLineUnits as readonly string[]).includes(line.unit) ? line.unit as IngredientUnit : null;
+    if (!/\p{L}/u.test(name) || isNotProduct(name) || isNotProduct(receiptName)) continue;
+    const { amountMinor, negative } = readLineAmount(line.amount);
+    if (negative) continue;
+    const parsedQuantity = shoppingItemInputSchema.shape.quantity.safeParse(line.quantity ?? null);
+    const quantity = parsedQuantity.success ? parsedQuantity.data : null;
+    // A unit without an amount means nothing on the list ("kg" of what?).
+    const unit = quantity !== null && typeof line.unit === "string" && (receiptLineUnits as readonly string[]).includes(line.unit)
+      ? line.unit as IngredientUnit : null;
     const index = itemIndex(line.item, candidates.length, used);
+    const candidate = index === null ? null : candidates[index];
     lines.push({
       receiptName: receiptName || name,
       name,
-      quantity: quantity.success ? quantity.data : null,
+      quantity,
       unit,
       amountMinor: amountMinor && amountMinor > 0n ? amountMinor : null,
-      itemId: index === null ? null : candidates[index].id,
+      itemId: candidate?.id ?? null,
+      readAs: candidate && { name: candidate.name, checked: candidate.checked, version: candidate.version },
     });
   }
   return { status: "ok", lines };

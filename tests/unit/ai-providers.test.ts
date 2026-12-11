@@ -225,6 +225,11 @@ describe("Anthropic response shape", () => {
     expect((await aiError(generate({ stop_reason: "refusal" }))).code).toBe("refused");
     expect((await aiError(generate({ stop_reason: "max_tokens", content: [] }))).code).toBe("output_too_long");
   });
+
+  it("keeps the token counts of an answer cut at the output limit: it is billed", async () => {
+    expect((await aiError(generate({ stop_reason: "max_tokens", content: [], usage: { input_tokens: 900, output_tokens: 8000 } }))).usage)
+      .toEqual({ inputTokens: 900, outputTokens: 8000 });
+  });
 });
 
 describe("Chat Completions usage", () => {
@@ -297,6 +302,12 @@ describe("input longer than the model's context", () => {
     const stub = stubFetch(() => json({ choices: [{ finish_reason: "length", message: { content: "{\"recipes\": [" } }] }));
     expect(await aiError(createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch }).generate(textRequest)))
       .toMatchObject({ code: "output_too_long", detail: "output truncated" });
+  });
+
+  it("keeps the token counts of an answer cut at the output limit, on Chat Completions", async () => {
+    const stub = stubFetch(() => json({ choices: [{ finish_reason: "length", message: { content: "{" } }], usage: { prompt_tokens: 900, completion_tokens: 8000 } }));
+    expect((await aiError(createOpenAiCompatibleProvider({ baseUrl: "https://example.test/v1", model: "m", fetch: stub.fetch }).generate(textRequest))).usage)
+      .toEqual({ inputTokens: 900, outputTokens: 8000 });
   });
 
   it("keeps other HTTP 400 answers as provider errors", async () => {

@@ -2,15 +2,24 @@
  * The "Z paragonu" sheet's groups: what a read's lines mean for the list as it is now. Pure and safe for the browser;
  * the lines live only in the sheet's memory.
  */
+import { itemNameKey } from "../merge";
 import type { ShoppingReceiptLine } from "./request";
 
-type Item = { id: string };
+/** A list item as the sheet has it now (`ShoppingRowData`). */
+type Item = { id: string; name: string; checked: boolean; checkedAt: string | null; updatedAt: string };
+
+/**
+ * A list item a line stands for. `version` goes into the form: the one read with the receipt, so a save after a change
+ * is refused (`items_changed`). `changed`: the item is no longer what the receipt was matched to (other name, bought
+ * again, edited or un-ticked since the read): shown with a note and left unticked.
+ */
+export type MatchedEntry<T> = { item: T; line: ShoppingReceiptLine; version: string; changed: boolean };
 
 export type ReceiptGroups<T extends Item> = {
   /** Items to buy that the receipt shows: ticked off with the expense unless the person unticks them. */
-  toTick: { item: T; line: ShoppingReceiptLine }[];
+  toTick: MatchedEntry<T>[];
   /** Bought items without an expense that the receipt shows: settled with it unless unticked. */
-  onReceipt: { item: T; line: ShoppingReceiptLine }[];
+  onReceipt: MatchedEntry<T>[];
   /** Bought items without an expense that the receipt does not show, probably from another shop: left out unless ticked. */
   notOnReceipt: T[];
   /** Receipt lines that match nothing on the list: added as bought only when ticked. `index` is the line's place in the read. */
@@ -19,10 +28,29 @@ export type ReceiptGroups<T extends Item> = {
   otherToBuy: T[];
 };
 
+/** The version the save checks: tick time of a bought item, last change of one to buy. */
+export const currentVersion = (item: Item) => (item.checked && item.checkedAt ? item.checkedAt : item.updatedAt);
+
+function entry<T extends Item>(item: T, line: ShoppingReceiptLine): MatchedEntry<T> {
+  const now = currentVersion(item);
+  const read = line.readAs;
+  // Matched by name on this side (no read version): the item as it is now.
+  if (!read) return { item, line, version: now, changed: false };
+  if (read.name !== item.name) return { item, line, version: read.version, changed: true };
+  if (read.checked === item.checked && read.version === now) return { item, line, version: now, changed: false };
+  // To buy at the read and ticked off since (someone in the shop, or the person's own refused save): the receipt is
+  // exactly what proves that purchase, so it stays matched with its tick time.
+  if (!read.checked && item.checked) return { item, line, version: now, changed: false };
+  return { item, line, version: read.version, changed: true };
+}
+
 /**
  * Groups the lines by the list as it is now, not as it was at the read: an item ticked, deleted or settled since then
- * moves to its new group by itself, without another paid read. A line whose item is gone becomes a line off the list;
- * a line whose item was settled meanwhile (`known` but neither bought without an expense nor to buy) is left out.
+ * moves to its new group by itself, without another paid read, and an item changed since then loses its tick
+ * (`MatchedEntry.changed`). A line whose item is gone becomes a line off the list; a line whose item was settled
+ * meanwhile (`known` but neither bought without an expense nor to buy) is left out. A line the model left unmatched
+ * whose name is an item still to buy ("Chleb" and "chleb", `itemNameKey`) is matched to it, so ticking it never adds
+ * the same thing twice.
  */
 export function receiptGroups<T extends Item>(
   lines: readonly ShoppingReceiptLine[], unsettled: readonly T[], toBuy: readonly T[], known: ReadonlySet<string>,
@@ -31,32 +59,52 @@ export function receiptGroups<T extends Item>(
   const boughtById = new Map(unsettled.map((item) => [item.id, item]));
   const groups: ReceiptGroups<T> = { toTick: [], onReceipt: [], notOnReceipt: [], offList: [], otherToBuy: [] };
   const matched = new Set<string>();
+  const unmatched: { index: number; line: ShoppingReceiptLine }[] = [];
   lines.forEach((line, index) => {
     const id = line.itemId;
     const item = id === null ? undefined : toBuyById.get(id) ?? boughtById.get(id);
     if (id !== null && item && !matched.has(id)) {
       matched.add(id);
-      (toBuyById.has(id) ? groups.toTick : groups.onReceipt).push({ item, line });
+      (toBuyById.has(id) ? groups.toTick : groups.onReceipt).push(entry(item, line));
     } else if (id === null || !known.has(id)) {
-      groups.offList.push({ index, line });
+      unmatched.push({ index, line });
     }
   });
+  for (const off of unmatched) {
+    const keys = new Set([itemNameKey(off.line.name), itemNameKey(off.line.receiptName)]);
+    const same = toBuy.find((item) => !matched.has(item.id) && keys.has(itemNameKey(item.name)));
+    if (same) {
+      matched.add(same.id);
+      groups.toTick.push(entry(same, { ...off.line, itemId: same.id, readAs: null }));
+    } else {
+      groups.offList.push(off);
+    }
+  }
   groups.notOnReceipt = unsettled.filter(({ id }) => !matched.has(id));
   groups.otherToBuy = toBuy.filter(({ id }) => !matched.has(id));
   return groups;
 }
 
-/** Checkbox keys of the sheet: which field a tick sends and for what. */
+/**
+ * Keys of the person's choices: by the item's id, whichever group it is in now (a refresh that moves it from "to buy"
+ * to "bought" keeps the choice), and by the line's place for lines off the list. The form field (`buy` or `item`)
+ * follows from the group when rendered.
+ */
 export const receiptKey = {
-  toBuy: (id: string) => `buy:${id}`,
-  bought: (id: string) => `item:${id}`,
-  added: (index: number) => `add:${index}`,
+  item: (id: string) => `item:${id}`,
+  line: (index: number) => `line:${index}`,
 };
 
-/** Keys ticked when the sheet shows the read: what the receipt matched. The rest starts unticked. */
+/** Keys ticked when the sheet shows the read: what the receipt matched and is unchanged. The rest starts unticked. */
 export function receiptDefaults<T extends Item>(groups: ReceiptGroups<T>): Set<string> {
-  return new Set([
-    ...groups.toTick.map(({ item }) => receiptKey.toBuy(item.id)),
-    ...groups.onReceipt.map(({ item }) => receiptKey.bought(item.id)),
-  ]);
+  return new Set([...groups.toTick, ...groups.onReceipt].filter(({ changed }) => !changed).map(({ item }) => receiptKey.item(item.id)));
+}
+
+/** Every key the sheet offers now, to count what is ticked. */
+export function receiptKeys<T extends Item>(groups: ReceiptGroups<T>): string[] {
+  return [
+    ...[...groups.toTick, ...groups.onReceipt].map(({ item }) => receiptKey.item(item.id)),
+    ...[...groups.notOnReceipt, ...groups.otherToBuy].map(({ id }) => receiptKey.item(id)),
+    ...groups.offList.map(({ index }) => receiptKey.line(index)),
+  ];
 }

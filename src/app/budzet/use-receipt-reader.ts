@@ -20,17 +20,24 @@ export type ReceiptAdapter = (values: ReceiptFormValues, warnings: string[]) => 
  * Reading one receipt into a form draft: shrinking the photo, the request, the announcements and
  * where focus goes afterwards. The form decides what "the first field to fill" is (`focusFilled`).
  */
-export function useReceiptReader({ householdId, values, save, requestKey, focusFilled, adapt, path = receiptReadPath, onRead }: {
+/** Where one read goes and who hears about it; the budget's `/budzet/paragon` by default. */
+export type ReceiptReadMode = {
+  /** The read route, e.g. the shopping list's `/zakupy/paragon`, which also reads the lines. */
+  path?: string;
+  /** Told about each successful answer after the form is filled; a returned text replaces the announcement. */
+  onRead?: (body: ReceiptReadBody) => string | void;
+};
+
+/** After this long the read is announced once more, so a long receipt does not look stuck. */
+export const receiptSlowAfterMs = 20_000;
+
+export function useReceiptReader({ householdId, values, save, requestKey, focusFilled, adapt }: {
   householdId: string;
   values: Draft;
   save: (next: Draft) => void;
   requestKey: string;
   focusFilled: () => void;
   adapt?: ReceiptAdapter;
-  /** The read route; the budget's `/budzet/paragon` unless a form reads more, e.g. the shopping list's lines. */
-  path?: string;
-  /** Told about each successful answer after the form is filled; a returned text replaces the announcement. */
-  onRead?: (body: ReceiptReadBody) => string | void;
 }) {
   const pickerRef = useRef<HTMLButtonElement>(null);
   const [reading, setReading] = useState(false);
@@ -40,10 +47,14 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
   const focusHandled = useRef(0);
   const focusFilledRef = useRef(focusFilled);
   // The read in flight; aborted when the form goes away (e.g. the shopping list's expense sheet, once no bought item is left),
-  // so a late answer neither fills a draft nobody sees nor redirects the page.
+  // when the sheet closes or with "Przerwij odczyt", so a late answer neither fills the draft nor redirects the page.
   const inFlight = useRef<AbortController | null>(null);
+  const slowTimer = useRef<number | undefined>(undefined);
 
-  useEffect(() => () => inFlight.current?.abort(), []);
+  useEffect(() => () => {
+    inFlight.current?.abort();
+    window.clearTimeout(slowTimer.current);
+  }, []);
 
   useEffect(() => {
     focusFilledRef.current = focusFilled;
@@ -64,14 +75,30 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
     setFocus(({ count }) => ({ count: count + 1, target: "picker" }));
   }
 
-  async function read(chosen: File) {
+  /** Stops the read in flight; the draft keeps what the last finished read put there. */
+  function cancel() {
+    const request = inFlight.current;
+    if (!request) return;
+    request.abort();
+    inFlight.current = null;
+    window.clearTimeout(slowTimer.current);
+    setReading(false);
+    setStatus("Przerwano odczyt paragonu. Pola zostały bez zmian.");
+    setFocus(({ count }) => ({ count: count + 1, target: "picker" }));
+  }
+
+  async function read(chosen: File, { path = receiptReadPath, onRead }: ReceiptReadMode = {}) {
     inFlight.current?.abort();
+    window.clearTimeout(slowTimer.current);
     const request = new AbortController();
     inFlight.current = request;
     const current = () => !request.signal.aborted;
     setError("");
     setStatus("Odczytuję paragon…");
     setReading(true);
+    slowTimer.current = window.setTimeout(() => {
+      if (current()) setStatus("Długi paragon, jeszcze chwilę…");
+    }, receiptSlowAfterMs);
     try {
       const prepared = await prepareReceiptUpload(chosen);
       if (!current()) return;
@@ -103,13 +130,14 @@ export function useReceiptReader({ householdId, values, save, requestKey, focusF
       setFocus(({ count }) => ({ count: count + 1, target: "fields" }));
     } finally {
       if (inFlight.current === request) {
+        window.clearTimeout(slowTimer.current);
         inFlight.current = null;
         setReading(false);
       }
     }
   }
 
-  return { pickerRef, reading, status, error, clearError: () => setError(""), read };
+  return { pickerRef, reading, status, error, clearError: () => setError(""), read, cancel };
 }
 
 export type ReceiptReader = ReturnType<typeof useReceiptReader>;
