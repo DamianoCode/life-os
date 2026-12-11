@@ -83,8 +83,8 @@ Prywatny link, który osoba dodaje w innym kalendarzu (opis dla domowników w [p
 `GET` bez sesji (`handleFeedGet`):
 
 1. Token z segmentu, SHA-256 (także dla segmentu, który tokenem być nie może, żeby każda ścieżka była taka sama).
-2. Limit pobrań w pamięci procesu (`createRateLimiter`, jak limity AI): 600 na minutę na instancję (każde żądanie, także z nieznanym tokenem) i na link 30 na 10 minut oraz 300 na dobę. Przekroczenie: 429 z `Retry-After`. Restart zeruje liczniki, a kilka procesów liczy osobno.
-3. `calendar_feed_user(hash)`. Brak wiersza albo zły format: 404 „Nie znaleziono.” z `no-store`, bez rozróżniania przyczyny.
+2. Limit instancji w pamięci procesu (`createRateLimiter`, jak limity AI): 600 żądań na minutę, liczone przed wyszukaniem, także z nieznanym tokenem. Przekroczenie: 429 z `Retry-After`.
+3. `calendar_feed_user(hash)`. Brak wiersza albo zły format: 404 „Nie znaleziono.” z `no-store`, bez rozróżniania przyczyny. Dopiero dla znalezionego linku limit na link: 30 pobrań na 10 minut i 300 na dobę (429 z `Retry-After`). Klucze limitera pochodzą więc tylko z istniejących linków, a losowe tokeny nie powiększają jego pamięci. Restart zeruje liczniki, a kilka procesów liczy osobno.
 4. Odczyt wydarzeń jako ta osoba (`asUser`, jeden snapshot `repeatable read`, tylko do odczytu). Zapytanie nie filtruje po gospodarstwie: polityka `calendar_event_access` zwraca wspólne wydarzenia gospodarstw, w których osoba jest teraz członkiem, i jej prywatne. Po usunięciu z gospodarstwa jego wydarzenia znikają przy następnym pobraniu.
 5. `last_used_at` warunkowym `UPDATE` najwyżej raz na godzinę.
 6. `ETag` (słaby) z SHA-256 identyfikatorów, rewizji i `updated_at` serii oraz wyjątków, dnia granicznego i wersji formatu. Usunięte wydarzenie i utracone gospodarstwo zmieniają zbiór, więc i znacznik. `If-None-Match` z tym znacznikiem: 304 bez treści.

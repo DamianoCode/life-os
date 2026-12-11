@@ -196,4 +196,13 @@ describe("calendar ICS feed", () => {
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
   }, 30_000);
+
+  it("counts unknown links only in the instance limit, so random tokens leave no per-link state", async () => {
+    const limits = createFeedLimits();
+    for (let index = 0; index < 50; index += 1) {
+      const response = await handleFeedGet(new Request("http://localhost/x"), randomUUID().replaceAll("-", "").padEnd(43, "A"), { ...deps(), limits });
+      expect(response.status).toBe(404);
+    }
+    expect(limits.linkCount()).toBe(0);
+  });
 });

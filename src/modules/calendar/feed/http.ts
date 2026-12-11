@@ -8,20 +8,18 @@ export const feedTokenLimits: readonly RateWindow[] = [{ max: 30, windowMs: 10 *
 /** Per instance, every request counted (also unknown links), so guessing cannot load the database without end. */
 export const feedInstanceLimits: readonly RateWindow[] = [{ max: 600, windowMs: minute }];
 
+/**
+ * Two counters: the instance counts every request (also unknown links, before the lookup), a link only its own
+ * fetches once the lookup found it. Keys come from existing links only, so random tokens cannot grow the map.
+ */
 export function createFeedLimits(now: () => number = Date.now) {
   const tokens = createRateLimiter(feedTokenLimits, now);
   const instance = createRateLimiter(feedInstanceLimits, now);
   return {
-    /** Counted in both only when both have room. */
-    take(tokenHash: string): { allowed: true } | { allowed: false; retryAfterMs: number } {
-      const shared = instance.check("*");
-      if (!shared.allowed) return shared;
-      const own = tokens.check(tokenHash);
-      if (!own.allowed) return own;
-      instance.record("*");
-      tokens.record(tokenHash);
-      return { allowed: true };
-    },
+    takeInstance: () => instance.take("*"),
+    takeLink: (tokenHash: string) => tokens.take(tokenHash),
+    /** How many links have counted fetches (for tests). */
+    linkCount: () => tokens.size(),
   };
 }
 
@@ -53,6 +51,16 @@ function notFound() {
   });
 }
 
+function tooMany(retryAfterMs: number) {
+  return new Response("Za dużo pobrań. Spróbuj później.\n", {
+    status: 429,
+    headers: {
+      ...baseHeaders, "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8",
+      "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
+    },
+  });
+}
+
 /** Whether `If-None-Match` names this ETag (weak comparison, `*` too). */
 export function etagMatches(header: string | null, etag: string): boolean {
   if (!header) return false;
@@ -68,19 +76,13 @@ export async function handleFeedGet(request: Request, segment: string, deps: Fee
   const token = parseFeedTokenParam(segment);
   // A malformed segment is hashed and looked up like any other, so it takes the same path.
   const tokenHash = hashFeedToken(token ?? segment);
-  const decision = deps.limits.take(tokenHash);
-  if (!decision.allowed) {
-    return new Response("Za dużo pobrań. Spróbuj później.\n", {
-      status: 429,
-      headers: {
-        ...baseHeaders, "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8",
-        "Retry-After": String(Math.max(1, Math.ceil(decision.retryAfterMs / 1000))),
-      },
-    });
-  }
+  const shared = deps.limits.takeInstance();
+  if (!shared.allowed) return tooMany(shared.retryAfterMs);
   try {
     const owner = await deps.findUser(tokenHash);
     if (!owner || !token) return notFound();
+    const own = deps.limits.takeLink(tokenHash);
+    if (!own.allowed) return tooMany(own.retryAfterMs);
     const cutoff = deps.cutoff();
     const events = await deps.load(owner, cutoff);
     await deps.touch(owner, tokenHash).catch((error: unknown) => deps.logError?.("Nie zapisano użycia kanału kalendarza.", error));

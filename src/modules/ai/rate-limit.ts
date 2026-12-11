@@ -42,6 +42,8 @@ export function createRateLimiter(windows: readonly RateWindow[], now: () => num
   return {
     check,
     record,
+    /** Keys with attempts still kept. */
+    size: () => attempts.size,
     take(key: string): RateDecision {
       const decision = check(key);
       if (decision.allowed) record(key);
