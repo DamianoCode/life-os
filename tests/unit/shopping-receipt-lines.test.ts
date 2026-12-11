@@ -54,6 +54,8 @@ describe("normalising receipt lines", () => {
     expect(names(normalized([
       line({ receiptName: "Sprzed. opod. A", name: "Sprzed. opod. A", amount: "20,00" }),
       line({ receiptName: "KARTA PLATNICZA", name: "Karta płatnicza", amount: "23,45" }),
+      line({ receiptName: "KARTA ****1234", name: "Karta 1234", amount: "23,45" }),
+      line({ receiptName: "KARTA PODAR.", name: "Karta podarunkowa", amount: "50,00" }),
       line({ receiptName: "PROMOCJA -1,00", name: "Promocja -1,00" }),
       line({ receiptName: "ZWROT", name: "Zwrot" }),
       line({ receiptName: "BUT.ZWROTNA", name: "Butelka zwrotna", amount: "0,50" }),
@@ -63,7 +65,7 @@ describe("normalising receipt lines", () => {
       line({ receiptName: "TORBA FOLIOWA", name: "Torba foliowa", amount: "0,99" }),
       line({ receiptName: "TORBA TERMICZNA", name: "Torba termiczna", amount: "19,99" }),
       line({ receiptName: "RESZTKI KURCZAKA", name: "Resztki kurczaka", amount: "6,49" }),
-    ]))).toEqual(["Torba termiczna", "Resztki kurczaka"]);
+    ]))).toEqual(["Karta podarunkowa", "Torba termiczna", "Resztki kurczaka"]);
   });
 
   it("reads the amount's sign after the currency and the minus at the end, and drops negative lines", () => {
@@ -234,11 +236,13 @@ describe("reading a receipt in Zakupy", () => {
     warn.mockRestore();
   });
 
-  it("says when the cut call's tokens are unknown", async () => {
+  it("says when the cut call's tokens are unknown: no usage, or usage without an output count", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { ai } = fakeAi({ lines: new AiError("output_too_long"), totals: syntheticReceiptAnswer });
-    const result = await readShoppingReceipt(context, file, list, { extractor: shoppingReceiptExtractor(ai), now, takeExtra: allowed });
-    expect(result).toMatchObject({ ok: true, usage: { inputTokens: 1000, outputTokens: 60 }, usageComplete: false });
+    for (const cut of [new AiError("output_too_long"), new AiError("output_too_long", "output truncated", { inputTokens: null, outputTokens: null })]) {
+      const { ai } = fakeAi({ lines: cut, totals: syntheticReceiptAnswer });
+      const result = await readShoppingReceipt(context, file, list, { extractor: shoppingReceiptExtractor(ai), now, takeExtra: allowed });
+      expect(result).toMatchObject({ ok: true, usage: { inputTokens: 1000, outputTokens: 60 }, usageComplete: false });
+    }
     warn.mockRestore();
   });
 

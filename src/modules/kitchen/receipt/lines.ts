@@ -99,7 +99,9 @@ const notProducts = [
   /^(reklamowka|reklamowki)( |$)/,
   /^(oplata|oplaty)( |$)/,
   // Sums, tax and payment.
-  /^(suma|razem|podsuma|do zaplaty|ptu|vat|reszta|gotowka|platnosc|karta platnicza|karta|sprzedaz opodatkowana|sprzed opod)( |$)/,
+  /^(suma|razem|podsuma|do zaplaty|ptu|vat|reszta|gotowka|platnosc|sprzedaz opodatkowana|sprzed opod)( |$)/,
+  // The payment card, alone or with its kind and digits ("Karta płatnicza", "KARTA ****1234"), not "Karta podarunkowa".
+  /^karta( (platnicza|kredytowa|debetowa|bankowa))?( \d+)*$/,
 ];
 const isNotProduct = (name: string) => {
   const folded = key(name);

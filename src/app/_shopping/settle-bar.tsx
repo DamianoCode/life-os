@@ -90,6 +90,8 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
   const [noLines, setNoLines] = useState(false);
   // A read with lines filled the draft: the form stays, also with nothing bought to settle yet.
   const [receiptRead, setReceiptRead] = useState(false);
+  // The sheet was opened by "Mam paragon": with nothing bought, the blocked text speaks of ticking, not of expenses.
+  const [viaReceipt, setViaReceipt] = useState(false);
   const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
   const [open, setOpen] = useState(false);
   // "Mam paragon" asked for the sheet: opened once the form is mounted.
@@ -132,7 +134,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
       : count > settlementMaxItems ? tooMany(count) : undefined;
   } else {
     blocked = items.length === 0
-      ? receiptRead ? "Na liście nie ma kupionych bez wydatku. Odhacz kupione na liście i wróć do szkicu wydatku."
+      ? receiptRead || viaReceipt ? "Na liście nie ma kupionych bez wydatku. Odhacz kupione na liście i wróć do szkicu wydatku."
         : "Wszystkie kupione pozycje mają już wydatek."
       : chosen.length === 0 ? "Zaznacz co najmniej jedną pozycję, której dotyczy wydatek."
       : chosen.length > settlementMaxItems ? tooMany(chosen.length) : undefined;
@@ -163,6 +165,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
 
   function openWithReceipt(file: File) {
     setPendingReceipt(file);
+    setViaReceipt(true);
     setOpenRequested(true);
   }
 
@@ -207,6 +210,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
           setNames(new Map());
           setNoLines(false);
           setReceiptRead(false);
+          setViaReceipt(false);
         }}
         openLabel="Zapisz wydatek" heading={lines ? "Z paragonu" : "Wydatek za zakupy"} blocked={blocked}
         onOpenChange={(isOpen) => {

@@ -95,7 +95,8 @@ export async function readShoppingReceipt(
         return { ok: false, error: `${cut ? "Odpowiedź z pozycjami była za długa" : "Odczyt pozycji trwał za długo"}, a sumy nie odczytano. ${extra.error}`, status: 429 };
       }
       const earlier = cut ? error.usage : null;
-      return await totalsOnly(cut ? cutAnswerNotice : slowLinesNotice, earlier, earlier !== null);
+      // Known only when the provider counted the cut call's output; a timeout or a missing counter leaves it unknown.
+      return await totalsOnly(cut ? cutAnswerNotice : slowLinesNotice, earlier, earlier?.outputTokens != null);
     }
     const draft = normalizeReceipt(result.raw, dependencies.now);
     const raw = result.raw as Record<string, unknown>;
