@@ -187,3 +187,42 @@ test("za długi paragon: czytelny komunikat i sama suma, jak w Budżecie", async
   await expect(form.getByRole("heading", { name: "Wydatek za zakupy" })).toBeVisible();
   await expect(form.getByRole("checkbox", { name: "mleko" })).toBeChecked();
 });
+
+test("za długi paragon bez odhaczonych: szkic zostaje, a po odhaczeniu na liście można go zapisać", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  await add(page, ["mleko"]);
+  const form = await haveReceipt(page, longReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("456,78");
+  await expect(form.getByText("Na liście nie ma kupionych bez wydatku. Odhacz kupione na liście i wróć do szkicu wydatku.")).toBeVisible();
+  await expect(form.getByRole("button", { name: "Zapisz wydatek" })).toBeDisabled();
+  await form.getByRole("button", { name: "Zamknij", exact: true }).click();
+
+  await tick(page, ["mleko"]);
+  await page.getByRole("region", { name: "Kupione bez wydatku" }).locator("summary").filter({ hasText: "Wróć do szkicu wydatku" }).click();
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("456,78");
+  await expect(form.getByRole("checkbox", { name: "mleko" })).toBeChecked();
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 1 pozycję.");
+});
+
+test("„Ze zdjęcia” w arkuszu wydatku też dopasowuje pozycje paragonu", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  await page.goto(listUrl(householdId));
+  await add(page, ["mleko", "chleb"]);
+  await tick(page, ["chleb"]);
+  const opener = page.getByRole("region", { name: "Kupione bez wydatku" }).locator("summary").filter({ hasText: "Zapisz wydatek" });
+  await expect(page.locator('form[aria-label="Dodaj wydatek"][data-ready="true"]')).toBeAttached();
+  await opener.click();
+  const form = sheet(page);
+  await expect(form.getByLabel("Kwota w PLN")).toBeFocused();
+  await expect(form.getByText("Wypełni kwotę i dopasuje pozycje do listy, nic nie zapisze.", { exact: false })).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await form.getByRole("button", { name: "Ze zdjęcia" }).click();
+  await (await chooser).setFiles({ name: "paragon.png", mimeType: "image/png", buffer: groceryReceipt });
+  await expect(form.getByRole("heading", { name: "Z paragonu" })).toBeVisible();
+  await expect(group(page, "Z listy, do odhaczenia").getByRole("checkbox", { name: /^mleko/ })).toBeChecked();
+  await expect(group(page, "Już odhaczone, na paragonie").getByRole("checkbox", { name: /^chleb/ })).toBeChecked();
+  await form.getByRole("button", { name: "Zapisz wydatek" }).click();
+  await expect(form.getByRole("status")).toHaveText("Zapisano wydatek i rozliczono 2 pozycje.");
+});

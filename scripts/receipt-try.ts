@@ -25,7 +25,7 @@ async function main() {
   const args = process.argv.slice(2);
   const listAt = args.indexOf("--pozycje");
   const listText = listAt >= 0 ? args[listAt + 1] ?? "" : null;
-  const path = args.find((arg, index) => index !== listAt && index !== listAt + 1);
+  const path = args.find((_, index) => listAt < 0 || (index !== listAt && index !== listAt + 1));
   if (!path || listText === "") {
     console.error("Użycie: pnpm run receipt:try <plik.jpg|png|webp|pdf> [--pozycje \"mleko, chleb, jajka 10 szt\"]");
     process.exitCode = 1;

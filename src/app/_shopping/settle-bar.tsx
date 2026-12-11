@@ -83,6 +83,8 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [names, setNames] = useState<ReadonlyMap<number, string>>(new Map());
   const [noLines, setNoLines] = useState(false);
+  // A read filled the draft: the form stays, also with nothing bought to settle yet.
+  const [receiptRead, setReceiptRead] = useState(false);
   const [pendingReceipt, setPendingReceipt] = useState<File | null>(null);
   const [open, setOpen] = useState(false);
   // "Mam paragon" asked for the sheet: opened once the form is mounted.
@@ -96,6 +98,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
     const sheet = sectionRef.current?.querySelector<HTMLDetailsElement>("details.expense-sheet");
     // Opening fires the sheet's toggle handler, which shows the dialog and keeps "Mam paragon" for the focus to return to.
     if (sheet && !sheet.open) sheet.open = true;
+    setOpen(true);
   }, [openRequested]);
 
   const skippedIds = skippedOnOffer(skipped, items.map(({ id }) => id));
@@ -133,7 +136,8 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
       : count > settlementMaxItems ? tooMany(count) : undefined;
   } else {
     blocked = items.length === 0
-      ? "Wszystkie kupione pozycje mają już wydatek."
+      ? receiptRead ? "Na liście nie ma kupionych bez wydatku. Odhacz kupione na liście i wróć do szkicu wydatku."
+        : "Wszystkie kupione pozycje mają już wydatek."
       : chosen.length === 0 ? "Zaznacz co najmniej jedną pozycję, której dotyczy wydatek."
       : chosen.length > settlementMaxItems ? tooMany(chosen.length) : undefined;
   }
@@ -146,6 +150,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
     setNames(new Map());
     setLines(read && read.length > 0 ? read : null);
     setNoLines(read !== null && read.length === 0);
+    setReceiptRead(true);
     if (!read) return;
     if (read.length === 0) return "Wypełniono pola z paragonu, ale nie rozpoznano na nim pozycji. Zaznacz je ręcznie i sprawdź przed zapisem.";
     const matched = read.filter(({ itemId }) => itemId !== null).length;
@@ -160,7 +165,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
   const settling = items.length > 0;
   // The form (and its draft) lives while there is something to settle, the sheet is open or holds a receipt. Without
   // them it goes, as before "Mam paragon": a read still in flight is then aborted and fills nothing.
-  const formMounted = settling || open || openRequested || pendingReceipt !== null || lines !== null;
+  const formMounted = settling || open || openRequested || pendingReceipt !== null || lines !== null || receiptRead;
   const accept = (expense.receipt?.pdf ? receiptMediaTypes : receiptMediaTypes.filter((type) => type !== "application/pdf")).join(",");
 
   return (
@@ -184,11 +189,12 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
         defaultCategory={shoppingCategory} defaultTitle="Zakupy spożywcze" draftScope="shopping"
         receipt={expense.receipt} adaptReceipt={shoppingReceipt} receiptPath={shoppingReceiptPath} onReceiptRead={onReceiptRead}
         receiptHint="Wypełni kwotę i dopasuje pozycje do listy, nic nie zapisze. Trwa dłużej niż w Budżecie."
-        pendingReceipt={pendingReceipt} onPendingReceiptTaken={() => setPendingReceipt(null)} openerHidden={!settling && !lines}
+        pendingReceipt={pendingReceipt} onPendingReceiptTaken={() => setPendingReceipt(null)} openerHidden={!settling && !lines && !receiptRead}
         actionState={actionState} onSaved={() => {
           setSkipped(new Set());
           setLines(null);
           setNoLines(false);
+          setReceiptRead(false);
         }}
         openLabel="Zapisz wydatek" heading={lines ? "Z paragonu" : "Wydatek za zakupy"} blocked={blocked}
         onOpenChange={(isOpen) => {
