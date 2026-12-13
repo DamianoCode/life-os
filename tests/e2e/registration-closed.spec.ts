@@ -112,7 +112,22 @@ test("zamknięta rejestracja: zaproszenie → konto → potwierdzenie e-mail →
     await member.getByRole("button", { name: "Wyślij link potwierdzający" }).click();
     await expect(member.getByRole("status")).toContainText("Sprawdź pocztę");
     const verification = await mailLink(request, memberEmail, verificationSubject);
-    await member.goto(onClosedServer(verification.url, baseURL!));
+    const verificationUrl = onClosedServer(verification.url, baseURL!);
+
+    // Opened in a browser without this account's session (say, by someone else who reads the mailbox):
+    // nothing is verified, so whoever created the account cannot accept on the strength of that click.
+    const elsewhere = await browser.newContext();
+    try {
+      const other = await elsewhere.newPage();
+      await other.goto(verificationUrl);
+      await expect(other).toHaveURL(/\/logowanie\?zaproszenie=/);
+    } finally {
+      await elsewhere.close();
+    }
+    await member.reload();
+    await expect(member.getByRole("button", { name: "Dołącz do gospodarstwa" })).toHaveCount(0);
+
+    await member.goto(verificationUrl);
     await expect(member).toHaveURL(invitationUrl);
     await expect(member.getByText("Dom z zaproszeniem")).toBeVisible();
     await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();

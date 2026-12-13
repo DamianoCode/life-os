@@ -18,7 +18,7 @@
 1. Na `/gospodarstwo`, w sekcji „Zaproś domownika”, podaj adres e-mail drugiej osoby.
 2. Druga osoba otwiera link z wiadomości. Lokalnie wiadomość jest w [Mailpit](http://localhost:8025). Do testu otwórz link w osobnym profilu przeglądarki albo w oknie prywatnym.
 3. Druga osoba loguje się albo zakłada konto na zaproszony adres. Bez zaproszenia nie da się założyć konta (poza adresami pierwszego konta z `REGISTRATION_EMAILS`, [wdrozenie.md](wdrozenie.md#pierwsze-konto)); formularz z linku ma już wpisany zaproszony adres.
-4. Wysyła link potwierdzający adres, odbiera go i otwiera w tej samej sesji.
+4. Wysyła link potwierdzający adres, odbiera go i otwiera w tej samej przeglądarce, w której jest zalogowana. W innej przeglądarce link nie potwierdzi adresu.
 5. Wybiera „Dołącz do gospodarstwa”.
 
 Terminy:

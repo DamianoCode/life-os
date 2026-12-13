@@ -3,7 +3,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { LogOutButton } from "@/app/forms";
-import { auth } from "@/lib/auth";
+import { auth, VERIFY_IN_SESSION } from "@/lib/auth";
 import { invitationIdSchema, invitationLoginPath } from "@/modules/households/invitation-link";
 import { AcceptInvitationForm, VerifyInvitationEmail } from "./invitation-forms";
 
@@ -20,7 +20,8 @@ export default async function InvitationPage({ params, searchParams }: {
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect(invitationLoginPath(id.data));
 
-  const verificationFailed = Boolean((await searchParams).error);
+  const verificationError = (await searchParams).error;
+  const verificationFailed = verificationError === VERIFY_IN_SESSION ? "session" : verificationError ? "invalid" : undefined;
   let householdName: string | undefined;
   let needsVerification = false;
   try {

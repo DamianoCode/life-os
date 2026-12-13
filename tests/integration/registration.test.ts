@@ -1,10 +1,11 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { isAPIError } from "better-auth/api";
+import { createEmailVerificationToken, isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { invitation, user } from "../../src/db/auth-schema";
 import { auth, authDb } from "../../src/lib/auth";
+import { requiredEnv } from "../../src/lib/env";
 
 const saved = { open: process.env.REGISTRATION_OPEN, emails: process.env.REGISTRATION_EMAILS };
 
@@ -132,6 +133,28 @@ describe("registration only by invitation, with Better Auth and PostgreSQL", () 
     await expect(auth.api.createOrganization({
       headers: owner.headers, body: { name: "Drugi dom", slug: randomUUID() },
     })).resolves.toMatchObject({ id: expect.any(String) });
+  });
+
+  it("the mailbox owner opening a verification link the intruder requested does not verify the intruder's account", async () => {
+    setRegistration(false);
+    const email = address("klik");
+    const invitationId = await invite(email);
+    const intruder = await signUp(email);
+    // The same token the verification mail carries (sendVerificationEmail for the intruder's session).
+    const token = await createEmailVerificationToken(requiredEnv("BETTER_AUTH_SECRET"), email, undefined, 60, { userId: intruder.id });
+
+    // Opened in the mailbox owner's browser: no session, or another account's session.
+    await expect(auth.api.verifyEmail({ query: { token } })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(auth.api.verifyEmail({ headers: owner.headers, query: { token } })).rejects.toMatchObject({ statusCode: 403 });
+    const [row] = await authDb.select({ verified: user.emailVerified }).from(user).where(eq(user.id, intruder.id));
+    expect(row.verified).toBe(false);
+    await expect(auth.api.acceptInvitation({ headers: intruder.headers, body: { invitationId } }))
+      .rejects.toMatchObject({ statusCode: 403 });
+
+    // Within the account's own session the link works as before.
+    await auth.api.verifyEmail({ headers: intruder.headers, query: { token } });
+    const [after] = await authDb.select({ verified: user.emailVerified }).from(user).where(eq(user.id, intruder.id));
+    expect(after.verified).toBe(true);
   });
 
   it("an invited address taken by someone without the mailbox is recovered by a password reset", async () => {

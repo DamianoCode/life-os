@@ -79,6 +79,7 @@ Konto zakłada się tylko z zaproszenia albo z adresu z `REGISTRATION_EMAILS` (o
   - `databaseHooks.user.create.before` pod każdym zapisem użytkownika (także `auth.api.*` i przyszłe logowanie przez dostawców) jest zabezpieczeniem, którego nie da się ominąć inną trasą.
 - `/logowanie` pokazuje „Utwórz konto” przy otwartej rejestracji, przy niepustej liście startowej albo z linku do ważnego zaproszenia (z wpisanym zaproszonym adresem). W pozostałych przypadkach jedno zdanie o zaproszeniu.
 - Lokalnie i w CI `REGISTRATION_OPEN=true` (`.env.example`, krok testów integracyjnych, serwer Playwright). Drugi serwer Playwright (projekt `rejestracja-zamknieta`, port aplikacji + 1) działa bez niej i sprawdza tryb zamknięty.
+- Link potwierdzający adres działa tylko w sesji konta, którego dotyczy (hook `before` na `/verify-email`). Bez tego ktoś, kto założył konto na cudzy zaproszony adres, mógłby poczekać, aż właściciel skrzynki kliknie wiadomość, i przyjąć zaproszenie. Właściciel adresu odzyskuje takie konto przez „Nie pamiętam hasła” (reset wylogowuje inne sesje).
 - Na produkcji `REGISTRATION_OPEN=true` daje ostrzeżenie przy starcie (`src/instrumentation.ts`), ale nie blokuje.
 
 ## Kanał ICS kalendarza

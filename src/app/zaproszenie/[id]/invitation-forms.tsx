@@ -7,7 +7,7 @@ import { acceptHouseholdInvitation } from "@/modules/households/actions";
 import { invitationPath } from "@/modules/households/invitation-link";
 
 export function VerifyInvitationEmail({ id, email, verificationFailed }: {
-  id: string; email: string; verificationFailed: boolean;
+  id: string; email: string; verificationFailed?: "session" | "invalid";
 }) {
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<{ error?: string; notice?: string }>({});
@@ -29,7 +29,9 @@ export function VerifyInvitationEmail({ id, email, verificationFailed }: {
   return (
     <div className="field-stack">
       <p>Potwierdź swój adres e-mail, aby przyjąć zaproszenie.</p>
-      {verificationFailed && <p role="alert" className="form-error">Link potwierdzający jest nieprawidłowy lub wygasł. Poproś o nowy.</p>}
+      {verificationFailed && <p role="alert" className="form-error">{verificationFailed === "session"
+        ? "Link potwierdzający działa tylko w przeglądarce zalogowanej na to konto. Otwórz go tutaj albo poproś o nowy."
+        : "Link potwierdzający jest nieprawidłowy lub wygasł. Poproś o nowy."}</p>}
       <FormMessage state={state} />
       <button className="primary" type="button" disabled={pending} onClick={sendVerification}>
         {pending ? "Wysyłanie…" : "Wyślij link potwierdzający"}

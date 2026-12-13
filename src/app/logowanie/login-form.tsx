@@ -35,7 +35,7 @@ export function LoginForm({ returnTo, fromInvitation, invitedEmail, signupAvaila
 
       setError(!signup ? "Sprawdź adres e-mail i hasło."
         : result.error.code === "REGISTRATION_NOT_ALLOWED"
-          ? "Nie można założyć konta na ten adres. Konto zakłada się z linku w zaproszeniu, na adres, na który przyszło zaproszenie. Jeśli masz już konto, zaloguj się."
+          ? "Nie można założyć konta na ten adres. Konto zakłada się z linku w zaproszeniu, na adres, na który przyszło zaproszenie. Jeśli masz już konto, zaloguj się albo ustaw hasło przez „Nie pamiętam hasła”."
           : "Sprawdź dane i spróbuj ponownie.");
     } catch {
       setError("Połączenie z aplikacją zostało przerwane. Spróbuj ponownie.");
