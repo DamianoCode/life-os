@@ -1,3 +1,4 @@
+-- Role i uprawnienia lokalnej bazy. Zmieniaj razem ze skryptem ról w deploy/compose.yaml (configs: life-os-roles).
 CREATE ROLE life_migration LOGIN PASSWORD 'local_migration';
 CREATE ROLE life_auth LOGIN PASSWORD 'local_auth';
 CREATE ROLE life_app LOGIN PASSWORD 'local_app';

@@ -1,0 +1,326 @@
+# Wdrożenie na własnym VPS
+
+[← README](../README.md)
+
+Life OS na jednym tanim serwerze: panel **Dokploy** (z Traefikiem), PostgreSQL 18 w tym samym stosie i codzienna kopia bazy do S3. Wszystko robisz w panelu albo przez SSH, bez Dockera na własnym komputerze. Na końcu są krótkie warianty dla Coolify i bazy w Neon.
+
+Pliki wdrożenia:
+
+| Plik | Co robi |
+| --- | --- |
+| `Dockerfile` | obraz aplikacji: Next.js `standalone`, Node 24, użytkownik bez roota, healthcheck procesu |
+| `.github/workflows/obraz.yml` | buduje obraz w każdym PR, publikuje go w GHCR po scaleniu do `main` i dla tagów `v*` |
+| `deploy/compose.yaml` | stos: `db`, `migrate`, `app`, limity pamięci i rotacja logów |
+| `deploy/.env.example` | lista zmiennych do wklejenia w panelu |
+| `deploy/backup.sh` | kopia `pg_dump` do S3 z rotacją, lista kopii i pobieranie do odtworzenia |
+
+## 1. Wybór serwera
+
+Wymagania:
+
+- 8 GB RAM, 2 lub więcej vCPU, ok. 50 GB dysku (SSD albo NVMe).
+- Procesor **x86-64**: obraz jest budowany tylko dla `linux/amd64`, więc VPS z ARM się nie nadaje.
+- Ubuntu 24.04 LTS i publiczny adres IPv4.
+
+Uwagi:
+
+- Wystarczy najtańszy VPS z 8 GB, np. Contabo Cloud VPS 10 albo OVH VPS-1. Ceny często się zmieniają, więc porównaj aktualne oferty. Tanie oferty bywają z dłuższym okresem rozliczenia i opłatą za konfigurację.
+- Budżet pamięci: panel z bazą i Traefikiem szacunkowo ok. 1 GB, `app` do 1 GB (limit w compose, w spoczynku ok. 100 MB), `db` do 1,5 GB. Reszta zostaje na cache systemu.
+- Wybierz serwerownię blisko domowników (np. w Niemczech albo we Francji).
+
+## 2. Pierwsze kroki na serwerze
+
+Wszystko przez SSH jako `root` albo z `sudo`. Na komputerze z Windows `ssh` jest w PowerShellu.
+
+1. Przy zamawianiu dodaj swój klucz publiczny SSH. Jeśli dostawca ma firewall w swoim panelu, zezwól tam tylko na 22, 80 i 443 (TCP, oraz UDP 443 dla HTTP/3). Ta blokada obowiązuje też porty publikowane przez Dockera.
+2. Załóż użytkownika z `sudo`: `adduser admin`, `usermod -aG sudo admin`, a potem skopiuj klucz: `mkdir -p /home/admin/.ssh && cp ~/.ssh/authorized_keys /home/admin/.ssh/ && chown -R admin:admin /home/admin/.ssh`.
+3. Zaloguj się jako `admin` w drugim oknie. Dopiero gdy to działa, wyłącz hasła i logowanie roota. W Ubuntu 24.04 wygrywa pierwsza wartość, a pliki z `/etc/ssh/sshd_config.d/` (np. `50-cloud-init.conf` z `PasswordAuthentication yes`) są czytane przed `sshd_config`, więc utwórz plik o wcześniejszej nazwie:
+   ```sh
+   printf 'PasswordAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/00-life-os.conf
+   sudo systemctl restart ssh
+   sudo sshd -T | grep -E 'passwordauthentication|permitrootlogin'
+   ```
+   Ostatnie polecenie ma pokazać `no` dla obu.
+4. Zapora: `sudo ufw allow OpenSSH`, `sudo ufw allow 80/tcp`, `sudo ufw allow 443`, `sudo ufw enable`.
+5. Aktualizacje bezpieczeństwa: `sudo apt update && sudo apt install -y unattended-upgrades`, potem `sudo dpkg-reconfigure -plow unattended-upgrades` i wybierz „Tak”.
+
+**Docker omija `ufw`.** Porty publikowane przez kontenery są otwarte mimo reguł zapory. Dotyczy to panelu Dokploy na porcie 3000, stąd firewall dostawcy z kroku 1 i tunel SSH w kroku 3. Stos Life OS nie publikuje żadnego portu.
+
+## 3. Dokploy i domena
+
+1. Zainstaluj panel: `curl -sSL https://dokploy.com/install.sh | sudo sh`. Instalator stawia Dockera, Traefika i panel na porcie 3000.
+2. Połącz się z panelem tunelem SSH, nie przez internet: na swoim komputerze `ssh -L 3000:localhost:3000 admin@<ip-serwera>`, potem w przeglądarce `http://localhost:3000`. Od razu załóż konto administratora.
+3. U rejestratora domeny dodaj rekord **A** z adresem serwera dla aplikacji (np. `life.<twoja-domena>`) i dla panelu (np. `panel.<twoja-domena>`).
+4. W panelu ustaw domenę panelu z HTTPS (**Settings → Web Server**). Gdy panel działa pod tą domeną, **Settings → Web Server → Server → Disable Port 3000**. Blokadę 3000 na firewallu dostawcy zostaw.
+5. Ustaw limity czasu Traefika, zanim wdrożysz aplikację ([Traefik: limity czasu](#traefik-limity-czasu)).
+
+**Rekord AAAA (IPv6).** Dodaj go dopiero po sprawdzeniu, że aplikacja widzi prawdziwe adresy klientów IPv6 ([Limit kanału ICS](#limit-kanału-ics-i-trust_proxy)). Inaczej wszyscy klienci IPv6 mogą dzielić jeden limit kanału ICS.
+
+**Cloudflare przed serwerem.** Przy pomarańczowej chmurce (proxy) Cloudflare kończy żądanie, gdy serwer nie odpowie w ciągu 125 s (dokumentacja Cloudflare z grudnia 2026; podnieść to może tylko plan Enterprise). Import książki czeka na porcję do ok. 190 s, więc rekord aplikacji ustaw na **DNS only** (szara chmurka). Cloudflare może dalej obsługiwać DNS.
+
+## 4. Pierwsze wdrożenie
+
+### Obraz w GHCR
+
+Domyślnie **pakiet publiczny**: obraz nie zawiera sekretów, kod i tak jest publiczny, a serwer nie potrzebuje wtedy żadnego tokenu GitHuba.
+
+1. Po scaleniu do `main` workflow „Obraz Docker” publikuje `ghcr.io/<konto>/life-os:latest` i `:sha-<7 znaków>`. Sprawdź w zakładce Actions, że przeszedł.
+2. Nowy pakiet w GHCR jest prywatny. Na GitHubie: profil → **Packages → life-os → Package settings → Change visibility → Public**.
+3. Jeśli wolisz pakiet prywatny: w Dokploy **Settings → Registry** dodaj `ghcr.io` z loginem GitHub i tokenem classic z uprawnieniem `read:packages`. Samo `docker login` przez SSH nie działa, bo Dokploy uruchamia Compose z własną konfiguracją Dockera. Tego wariantu nie sprawdzaliśmy.
+
+### Zmienne
+
+Wygeneruj wartości na serwerze (SSH):
+
+- hasła bazy: `openssl rand -hex 32`, osobno dla `POSTGRES_PASSWORD`, `LIFE_MIGRATION_PASSWORD`, `LIFE_AUTH_PASSWORD`, `LIFE_APP_PASSWORD`. Tylko cyfry i litery a–f, bo hasła trafiają do adresów połączeń.
+- `BETTER_AUTH_SECRET`: `openssl rand -base64 32`.
+
+Zapisz je w menedżerze haseł. Pełna lista: [Zmienne produkcyjne](#zmienne-produkcyjne).
+
+### Stos w Dokploy
+
+Nazwy w panelu pochodzą z dokumentacji i kodu Dokploy z grudnia 2026 (v0.31). W innej wersji mogą wyglądać trochę inaczej.
+
+1. **Projects → Create Project**, potem w projekcie **Create Service → Compose**. Źródło: **Git** z adresem repozytorium (`https://github.com/<konto>/life-os.git`), gałąź `main`, **Compose Path** `./deploy/compose.yaml`.
+2. W ustawieniach usługi włącz **Isolated Deployments**. Panel tworzy wtedy osobną sieć dla tego stosu i podłącza do niej tylko Traefika, więc inne aplikacje na serwerze nie mają połączenia z Life OS.
+3. Zakładka **Environment**: wklej zawartość `deploy/.env.example` i uzupełnij wartości.
+4. Zakładka **Domains → Add Domain**: host z `APP_DOMAIN`, usługa `app`, port `3000`, HTTPS włączone, certyfikat Let's Encrypt. Panel sam dopisze etykiety Traefika i przekierowanie z HTTP.
+5. **Deploy**. Kolejność robi Compose: `db` (przy pustym wolumenie tworzy role z haseł), `migrate` (migracje i koniec), `app` dopiero po udanych migracjach.
+
+Sprawdzenie, czy wszystko działa:
+
+1. `https://<APP_DOMAIN>/zdrowie` odpowiada `ok`. Status usług widać w panelu: `migrate` zakończony z kodem 0, `app` i `db` „healthy”.
+2. Na `https://<APP_DOMAIN>` załóż pierwsze konto („Utwórz konto”) i gospodarstwo. Rejestracja jest otwarta dla każdego, kto zna adres, a dane rozdzielają gospodarstwa.
+3. **Poczta:** wyślij zaproszenie na swój drugi adres albo użyj „Nie pamiętam hasła”. Wiadomość ma link `https://<APP_DOMAIN>/…`.
+4. **AI (jeśli skonfigurowane):** w Budżecie „Ze zdjęcia” z paragonem albo import kilku stron książki w Przepisach.
+5. **Kanał ICS:** w Kalendarzu utwórz link subskrypcji i pobierz go: `curl -sI https://<APP_DOMAIN>/kalendarz/ics/<token>.ics` daje `200` i `text/calendar`. Dodaj go w telefonie.
+
+Gdy coś nie działa: logi usługi w panelu (zakładka **Logs**) albo `docker logs <kontener>` przez SSH. `migrate` z błędem `28P01` oznacza złe hasło roli, zwykle bazę zainicjowaną wcześniej innymi hasłami ([Zmiana hasła](#zmiana-hasła)).
+
+## 5. Aktualizacja i wycofanie
+
+Wdrożenie zatrzymuje starą aplikację przed startem nowej, więc krótka przerwa jest nieunikniona (świadomie bez zero-downtime: jeden proces, limity w pamięci). `app` dostaje do 200 s na dokończenie trwających żądań, więc import, który właśnie trwa, zwykle się skończy, ale wdrożenie wtedy czeka. Wdrażaj, gdy nikt nie importuje książki.
+
+**Aktualizacja:**
+
+1. Scal zmiany do `main` i poczekaj, aż workflow „Obraz Docker” skończy (ok. 3–5 minut).
+2. Zanotuj obecny tag obrazu do wycofania: `docker inspect -f '{{.Config.Image}} {{.Image}}' <projekt>-app-1` (przy `latest` tag `sha-…` z tego dnia znajdziesz w GHCR albo w Actions).
+3. Gdy aktualizacja zmienia schemat (nowe pliki w `drizzle/`), zrób kopię tuż przed: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env`.
+4. W Dokploy kliknij **Deploy**. `pull_policy: always` pobiera nowy `latest`, potem rusza `migrate`, a nowa `app` startuje dopiero po udanych migracjach.
+5. Sprawdź `/zdrowie` i zaloguj się.
+
+Automatyczne wdrożenie z panelu przy każdym wypchnięciu ruszyłoby przed zbudowaniem obrazu i wdrożyło poprzedni `latest`, więc zostaw wdrażanie ręczne.
+
+**Wycofanie:**
+
+1. W **Environment** ustaw `LIFE_OS_IMAGE=ghcr.io/<konto>/life-os:sha-<7 znaków>` (tag zanotowany przed aktualizacją) i kliknij **Deploy**.
+2. Po naprawie wróć do `:latest`.
+
+Migracje działają tylko naprzód. Starsza wersja aplikacji na nowszej bazie zwykle działa, bo migracje dodają kolumny i tabele, ale nie jest to gwarantowane. Gdy migracja coś zepsuła, odtwórz kopię z kroku 3 ze starszym obrazem ([Odtwarzanie](#odtwarzanie)).
+
+## 6. Kopie zapasowe i odtwarzanie
+
+Kopie robi `deploy/backup.sh` z crona i wysyła je do zewnętrznego S3, np. Cloudflare R2 (darmowe 10 GB, bez opłat za pobieranie; stan z grudnia 2026). Dzienna kopia małej bazy domowej to zwykle kilka MB.
+
+**Nie używaj zakładki Backups w Dokploy do tej bazy.** Panel robi zrzut z `--no-acl`, więc po odtworzeniu role aplikacji nie mają uprawnień do tabel (`permission denied`), a jego wbudowane odtwarzanie zmienia właścicieli obiektów (`-O --clean`).
+
+### Kubełek S3 (Cloudflare R2)
+
+1. W Cloudflare: **R2 → Create bucket**, np. `life-os-kopie`.
+2. **R2 → Manage API tokens → Create API token** (nazwy według panelu Cloudflare, mogą się zmienić) z uprawnieniem „Object Read & Write” tylko dla tego kubełka. Zapisz Access Key ID, Secret Access Key i endpoint `https://<id-konta>.r2.cloudflarestorage.com`.
+
+### Skrypt kopii
+
+Skrypt robi `pg_dump --format=custom` jako `postgres` (tabele mają wymuszone RLS, a uprawnienia ról są w zrzucie), wysyła plik przez `rclone` (z obrazu Dockera) i usuwa w S3 kopie starsze niż `KEEP_DAYS` (domyślnie 30 dni). Lokalnie trzyma 3 dni w `/var/backups/life-os`, także gdy wysyłka się nie uda. Klucze czyta z pliku, nie z wiersza poleceń.
+
+1. Pobierz skrypt z tej samej wersji, którą wdrażasz (tag albo commit, nie `main`): `sudo curl -fsSL -o /usr/local/bin/life-os-backup https://raw.githubusercontent.com/<konto>/life-os/<tag-albo-commit>/deploy/backup.sh`. Przeczytaj go przed pierwszym uruchomieniem.
+2. Utwórz `/etc/life-os-backup.env` ze zmiennymi z nagłówka skryptu i ustaw `sudo chown root:root` oraz `sudo chmod 600`. `COMPOSE_PROJECT` to nazwa aplikacji Compose w Dokploy: znajdziesz ją w `docker ps --format '{{.Names}}'` (część przed `-db-1`).
+3. Załóż darmowy monitor typu „heartbeat” (sygnał raz na dobę, alarm, gdy nie przyjdzie) i wpisz jego adres w `BACKUP_HEARTBEAT_URL`. Skrypt wysyła sygnał tylko po udanej kopii, więc dowiesz się też o cichym błędzie crona.
+4. Sprawdź ręcznie: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env`, potem `… /etc/life-os-backup.env lista`.
+5. Cron: `sudo crontab -e` i linia `30 3 * * * sh /usr/local/bin/life-os-backup /etc/life-os-backup.env >> /var/log/life-os-backup.log 2>&1`.
+
+**Szyfrowanie po stronie klienta (opcjonalnie).** R2 szyfruje dane u siebie, ale zrzut z finansami gospodarstwa można dodatkowo zaszyfrować przed wysłaniem, np. `age` z kluczem publicznym na serwerze. Klucz prywatny trzymaj poza VPS (menedżer haseł, wydruk): bez niego kopia jest bezużyteczna, a na serwerze nie chroniłby przed jego przejęciem. Skrypt tego nie robi.
+
+### Odtwarzanie
+
+Odtwarzanie zawsze zaczyna od pustej bazy, więc działa też wtedy, gdy baza jest nowsza od kopii. Sprawdzone lokalnie: kopia → pusta baza → `pg_restore` → migracje → logowanie, odczyt przez `life_app` i kanał ICS.
+
+1. Odłóż obecny stan, żeby nie stracić danych zapisanych po wybranej kopii: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env`. Przy wycofaniu ustaw w Environment `LIFE_OS_IMAGE` z tagiem z dnia kopii, bo inaczej `migrate` od razu doda nowsze migracje. Na nowym serwerze najpierw wdroż stos z tymi samymi zmiennymi.
+2. Zatrzymaj aplikację: `docker stop <projekt>-app-1`.
+3. Pobierz kopię: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env lista`, potem `… pobierz life-os-<data>.dump` (trafia do `/var/backups/life-os`).
+4. Pusta baza, role i odtworzenie (jako `postgres`; jedna transakcja, więc błąd niczego nie zostawia w połowie):
+   ```sh
+   docker exec <projekt>-db-1 psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+     -c 'DROP DATABASE life_os WITH (FORCE)' -c 'CREATE DATABASE life_os'
+   docker exec <projekt>-db-1 sh /docker-entrypoint-initdb.d/10-life-os.sh
+   sudo sh -c 'docker exec -i <projekt>-db-1 pg_restore --username=postgres --dbname=life_os \
+     --exit-on-error --single-transaction < /var/backups/life-os/life-os-<data>.dump'
+   ```
+5. **Deploy** w panelu: `migrate` dociąga migracje nowsze niż kopia (tylko te, które zna wybrany obraz), potem startuje `app`. Test odbiorczy:
+   - `https://<APP_DOMAIN>/zdrowie` daje `ok` (sprawdza obie role aplikacji),
+   - logowanie istniejącym kontem i dane gospodarstwa na miejscu,
+   - `docker exec <projekt>-db-1 psql "postgresql://life_app:<LIFE_APP_PASSWORD>@127.0.0.1/life_os" -c 'select count(*) from tasks'` zwraca liczbę (bez sesji RLS może to być 0), a nie `permission denied`,
+   - zapisany link ICS daje `200`, bo baza ma skróty tokenów.
+
+Role i uprawnienia do samej bazy są obiektami całego serwera, więc nie ma ich w zrzucie. Zakłada je skrypt ról, a zrzut przywraca właścicieli tabel i uprawnienia w bazie. `pg_restore --clean` na istniejącej bazie zawodzi, gdy nowsza migracja dodała tabelę z kluczem obcym (sprawdzone), dlatego krok 4 usuwa bazę.
+
+### Zmiana hasła
+
+Skrypt ról działa sam tylko przy pustym wolumenie, a kontener `db` widzi nowe zmienne dopiero po odtworzeniu. Sama zmiana w Environment zostawia więc stare hasło w bazie i aplikacja dostaje `28P01`. Procedura w oknie serwisowym:
+
+1. Zmień wartość (`LIFE_APP_PASSWORD`, `LIFE_AUTH_PASSWORD` albo `LIFE_MIGRATION_PASSWORD`) w **Environment**.
+2. **Deploy**: odtwarza `db` z nowymi zmiennymi. Przy zmienionym haśle migracji `migrate` kończy się błędem i `app` nie startuje; przy pozostałych `app` startuje, ale `/zdrowie` daje 503. To oczekiwane.
+3. Ustaw hasła w bazie z nowego środowiska kontenera: `docker exec <projekt>-db-1 sh /docker-entrypoint-initdb.d/10-life-os.sh`.
+4. **Deploy** jeszcze raz i sprawdź `/zdrowie`: `ok` znaczy, że łączą się obie role aplikacji.
+5. `POSTGRES_PASSWORD` działa tylko przy pierwszym starcie. Zmień go osobno: `docker exec -it <projekt>-db-1 psql -U postgres -c '\password postgres'`, potem tę samą wartość wpisz w Environment.
+
+## 7. Monitorowanie minimum
+
+- **Zdrowie:**
+  - Healthcheck kontenera (`/zdrowie/proces`, co 30 s) sprawdza tylko, czy serwer odpowiada. Kontener „unhealthy” Traefik wycina z routingu, więc sprawdzanie bazy w tym miejscu zamieniłoby awarię bazy w 404 na całej domenie.
+  - `/zdrowie` sprawdza obie role bazy i odpowiada `200` albo `503`, bez szczegółów. Dodaj zewnętrzny monitor z darmowym planem, który odpytuje je co kilka minut i alarmuje przy każdym kodzie spoza 2xx.
+- **Logi bez tokenów:**
+  - Aplikacja nie loguje adresów żądań, a token kanału ICS jest w adresie.
+  - Access log Traefika jest w Dokploy wyłączony. **Nie włączaj strony Requests w Dokploy**: zapisuje własną sekcję `accessLog` z pełnymi ścieżkami ([Access log Traefika](#access-log-traefika)).
+  - Logi Postgresa nie zawierają tokenów.
+- **Logi Dockera:** `deploy/compose.yaml` ustawia rotację (3 pliki po 10 MB na kontener), bez zmiany ustawień demona.
+- **Miejsce na dysku:** `df -h` i `docker system df` raz w miesiącu. Usuwaj stare obrazy: `docker image prune -a` (usuwa tylko nieużywane).
+- **Kopie:** monitor heartbeat z [Skryptu kopii](#skrypt-kopii) i raz na kwartał odtworzenie na próbę, np. na tymczasowym serwerze.
+
+## 8. Coolify zamiast Dokploy
+
+Nieprzetestowane. Ten sam obraz i ten sam `deploy/compose.yaml` (nie ma w nim etykiet ani sieci panelu). Różnice:
+
+1. Instalacja: `curl -fsSL https://cdn.coollabs.io/coolify/install.sh | sudo bash`. Panel jest na porcie 8000: zablokuj go na firewallu dostawcy i łącz się tunelem SSH, jak z portem 3000 Dokploy.
+2. Nowy zasób: aplikacja z publicznego repozytorium, typ budowania **Docker Compose**, plik `/deploy/compose.yaml`.
+3. Domena: przy usłudze `app` wpisz `https://<APP_DOMAIN>:3000` (port kontenera). Coolify sam dopisze etykiety Traefika.
+4. Limity czasu: **Servers → serwer → Proxy → Configuration** to compose Traefika. Dopisz do `command` `--entrypoints.http.transport.respondingTimeouts.readTimeout=300s` i to samo dla `https`, potem restart proxy.
+5. Kopie i odtwarzanie przez `deploy/backup.sh` (`COMPOSE_PROJECT` z `docker ps`). Reszta bez zmian.
+
+## 9. Wariant z bazą w Neon
+
+Nieprzetestowane. Bez zmian w kodzie, ale z własną kopią `deploy/compose.yaml` (np. jako „Raw” w panelu). Stan dokumentacji Neon z grudnia 2026:
+
+- **Compose:** usuń usługę `db`, wolumen, `configs` i oba wpisy `depends_on: db`. Zostaw `app → migrate`. Trzy adresy wpisz wprost, bez poolera i z TLS: `postgresql://<rola>:<hasło>@<host-bez-pooler>/<baza>?sslmode=require` dla `MIGRATION_DATABASE_URL`, `AUTH_DATABASE_URL` i `APP_DATABASE_URL`.
+- **Role i właściciel bazy:** role trzeba założyć SQL-em (`CREATE ROLE … LOGIN PASSWORD …`), bo role z konsoli dostają `neon_superuser` (omija RLS). Właściciela bazy zmienia się przez API Neon, nie przez `ALTER DATABASE … OWNER`, a obiekty muszą należeć do `life_migration` (funkcje `SECURITY DEFINER`).
+- **Usypianie:** w darmowym planie baza zasypia po 5 minutach bezczynności i nie da się tego wyłączyć. Zewnętrzny monitor `/zdrowie` co kilka minut utrzymuje ją obudzoną i zużywa godziny obliczeń.
+- **Limity darmowego planu:** 100 CU-godzin na projekt miesięcznie i 1 GB miejsca. Po przekroczeniu godzin baza jest wstrzymana do końca okresu, także dla `pg_dump`.
+- **Kopie:** `deploy/backup.sh` zakłada bazę w Dockerze. Przy Neon `pg_dump` robi rola z konsoli, a darmowy plan ma też 6 godzin historii.
+
+## Zmienne produkcyjne
+
+W panelu wklejasz zmienne z `deploy/.env.example`. Compose składa z nich zmienne aplikacji.
+
+| Zmienna w panelu | Co robi |
+| --- | --- |
+| `LIFE_OS_IMAGE` | obraz, np. `ghcr.io/<konto>/life-os:latest` albo `:sha-…` przy wycofaniu |
+| `APP_DOMAIN` | domena bez `https://`, ta sama co w zakładce Domains. Z niej powstaje `BETTER_AUTH_URL=https://<APP_DOMAIN>` (linki w mailach, adres kanału ICS) |
+| `BETTER_AUTH_SECRET` | losowy sekret sesji. Zmiana wylogowuje wszystkich |
+| `POSTGRES_PASSWORD` | superużytkownik `postgres`: kopie i administracja. Aplikacja go nie używa |
+| `LIFE_MIGRATION_PASSWORD`, `LIFE_AUTH_PASSWORD`, `LIFE_APP_PASSWORD` | hasła trzech ról. Z nich powstają `MIGRATION_DATABASE_URL` (tylko `migrate`), `AUTH_DATABASE_URL` i `APP_DATABASE_URL` (tylko `app`) |
+| `SMTP_URL` | serwer poczty, np. `smtp://<login>:<hasło>@<serwer>:587` (STARTTLS) albo `smtps://…:465`. Popularni dostawcy poczty transakcyjnej mają darmowe plany na kilkadziesiąt–kilkaset maili dziennie. Wymagają potwierdzenia domeny nadawcy (rekordy SPF i DKIM) |
+| `MAIL_FROM` | nadawca z potwierdzonej domeny, np. `Life OS <life-os@<twoja-domena>>` |
+| `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | dostawca AI ([rozwoj.md](rozwoj.md#dostawca-ai)). Puste `AI_PROVIDER` wyłącza funkcje AI |
+| `RECEIPT_DAILY_LIMIT`, `COOKBOOK_DAILY_LIMIT` | dobowe limity instancji. Puste: 200 i 400 |
+| `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS. Puste: `x-real-ip` |
+
+Hasła zmieniasz według [Zmiany hasła](#zmiana-hasła), nie samą zmienną.
+
+## Jak to działa
+
+### Obraz
+
+- Etap budowania ma atrapy zmiennych, bo moduły serwera czytają je przy imporcie, a `next build` je importuje. Atrapy nie trafiają do obrazu (sprawdzone wyszukaniem w gotowym obrazie). Wszystkie strony są dynamiczne, więc prawdziwe wartości przychodzą przy starcie kontenera.
+- `output: "standalone"` włącza tylko obraz (`NEXT_OUTPUT=standalone`). Lokalnie, w CI i w Playwright zostaje `next start`, który nie obsługuje `standalone`.
+- `server.js` nasłuchuje na `HOSTNAME=0.0.0.0` i `PORT=3000`. Lokalne `pnpm start` zostaje na `localhost`.
+- PDF.js działa w przeglądarce, `ical.js` tylko w testach, `drizzle/` jest potrzebny tylko migracjom. Obraz ma `public`, `.next/static`, `drizzle` i `migrate.cjs`.
+- Zmierzone lokalnie (grudzień 2026): obraz ok. 410 MB po rozpakowaniu, ok. 97 MB do pobrania. Aplikacja w spoczynku 90–110 MB RAM, a przy limicie 1 GB Node ustawia stertę na ok. 560 MB.
+
+### Zatrzymanie i wdrożenie
+
+Na SIGTERM serwer Next przestaje przyjmować połączenia, kończy trwające żądania i wychodzi. Zmierzone na obrazie z Traefikiem: żądanie trwające 30 s, przerwane `docker stop` po 5 s, kończy się `502` przy domyślnych 10 s Compose, a `200` przy dłuższym czasie. Proces wychodzi wtedy po ok. 116 s, bo czeka jeszcze na zamknięcie połączenia keep-alive z Traefikiem (`KEEP_ALIVE_TIMEOUT` 95 s). Bez żądań w toku wychodzi od razu. Stąd `stop_grace_period: 200s` dla `app`.
+
+### Migracje
+
+Osobna usługa `migrate` z tego samego obrazu (`node migrate.cjs`: `scripts/migrate.ts` spakowany przez esbuild, bez `node_modules`). `app` ma `depends_on: migrate: condition: service_completed_successfully`, więc Compose nie uruchomi nowej wersji, gdy migracje się nie udały. Dlaczego nie migracje przy starcie aplikacji: aplikacja nie dostaje hasła roli migracji, a nieudana migracja nie zapętla restartów aplikacji. Compose uruchamia `migrate` przy każdym `up`, a wykonane migracje są pomijane. Drizzle wykonuje wszystkie oczekujące migracje w jednej transakcji, więc nieudana aktualizacja zostawia schemat w poprzedniej wersji.
+
+### Baza
+
+- Postgres 18 bez publicznego portu, w sieci stosu pod nazwą `life-os-db`.
+- Strojenie dla 8 GB RAM: `shared_buffers=512MB`, `effective_cache_size=2GB`, `work_mem=8MB`, `maintenance_work_mem=128MB`, `max_connections=50`. To nie jest limit: `work_mem` może być użyte wiele razy naraz. Twardy limit kontenera to `mem_limit: 1536m`.
+- Role z haseł w zmiennych: skrypt w `configs` w `deploy/compose.yaml`, bez osobnego pliku na serwerze. Można go uruchamiać wielokrotnie: zakłada brakujące role i ustawia hasła na nowo. Lokalna wersja to `scripts/init-db.sql`; zmieniaj je razem.
+
+### Traefik: limity czasu
+
+Domyślne wartości Traefika v3 (Dokploy instaluje v3.8 i ich nie zmienia):
+
+| Ustawienie | Domyślnie | Znaczenie dla Life OS |
+| --- | --- | --- |
+| wejście `readTimeout` | 60 s | czas na odczyt całego żądania z treścią. **Ucina wolny upload**: 15 MiB przy ok. 1 Mbit/s skończył się po 60 s |
+| wejście `writeTimeout` | 0 (bez limitu) | długie odpowiedzi przechodzą |
+| wejście `idleTimeout` | 180 s | bezczynne połączenie keep-alive |
+| transport `responseHeaderTimeout` | 0 (bez limitu) | czekanie na odpowiedź aplikacji |
+| transport `idleConnTimeout` | 90 s | stąd `KEEP_ALIVE_TIMEOUT=95000` w compose |
+
+Sprawdzone lokalnie z Traefikiem v3.8 i podstawionym wolnym dostawcą AI: odczyt porcji trwający 170 s przechodzi z domyślnymi ustawieniami (HTTP/1.1 i HTTP/2 z przeglądarki). Upload 15 MiB trwający 128 s przechodzi dopiero po podniesieniu `readTimeout`. Wyżej niż 300 s nie ma sensu: tyle Node daje na odebranie całego żądania (`requestTimeout`), więc 16 MiB zapisu książki wymaga łącza od ok. 0,5 Mbit/s.
+
+Co ustawić w Dokploy (przez SSH):
+
+1. Otwórz `/etc/dokploy/traefik/traefik.yml`.
+2. W `entryPoints` dopisz do `web` i `websecure`:
+   ```yaml
+       transport:
+         respondingTimeouts:
+           readTimeout: 300s
+   ```
+3. **Settings → Web Server → Traefik → Reload** (albo `docker restart dokploy-traefik`).
+4. Panel nadpisuje ten plik przy niektórych zmianach ustawień, więc po aktualizacji Dokploy i po zmianach Traefika w panelu sprawdź, czy wpis został.
+
+Limit treści żądania: Traefik domyślnie go nie ma, a 16 MiB zapisu książki mieści się też w darmowym Cloudflare (100 MB).
+
+### Limit kanału ICS i `TRUST_PROXY`
+
+Wybrany jest limit w aplikacji (`TRUST_PROXY=x-real-ip`), bez middleware `ratelimit` Traefika: aplikacja już ma limity na adres, na link i bezpiecznik instancji ([rozwoj.md](rozwoj.md#kanał-ics-kalendarza)), a middleware wymagałoby osobnego routera dla ścieżki.
+
+- Traefik usuwa `X-Real-Ip` i `X-Forwarded-*` od klientów spoza `forwardedHeaders.trustedIPs` (Dokploy go nie ustawia) i wpisuje `X-Real-Ip` z adresu połączenia. Sprawdzone lokalnie: 60 pobrań na minutę przechodzi, potem 429, także z podrobionym `X-Real-Ip` i `X-Forwarded-For`.
+- Nagłówkowi można ufać tylko wtedy, gdy ruch przychodzi przez Traefika. Z Isolated Deployments sieć stosu dzieli z aplikacją tylko Traefik. Bez tej opcji każda inna aplikacja w `dokploy-network` mogłaby łączyć się z `app` bezpośrednio i podać dowolny adres.
+- Traefik jest wspólny dla wszystkich aplikacji na serwerze. Jeśli dla innej aplikacji dodasz na wejściu `forwardedHeaders.trustedIPs` (np. zakresy Cloudflare), `X-Real-Ip` od tych adresów przestanie być nadpisywany także dla Life OS.
+- **Do sprawdzenia na serwerze:** Dokploy publikuje porty Traefika przez most Dockera. Dla IPv4 adres klienta zwykle zostaje, ale IPv6 bez IPv6 w Dockerze przechodzi przez `docker-proxy` i Traefik widzi adres bramy Dockera (wspólny limit dla wszystkich). Sprawdź tymczasowym access logiem ([niżej](#access-log-traefika)) z telefonu w sieci komórkowej i zobacz `ClientHost`. Lokalny Docker Desktop zawsze pokazuje bramę, więc tego nie sprawdziliśmy.
+- **Za proxy Cloudflare** adres połączenia to Cloudflare, więc wszyscy dzielą jeden limit. Wtedy `TRUST_PROXY=cf-connecting-ip`, ale tylko gdy serwer przyjmuje ruch wyłącznie z adresów Cloudflare na wszystkich wejściach (TCP 80 i 443 oraz UDP 443 dla HTTP/3), bo inaczej nagłówek można podrobić. Prościej zostać przy „DNS only” (potrzebne i tak dla importu książek).
+
+### Access log Traefika
+
+W `traefik.yml` od Dokploy nie ma sekcji `accessLog`, więc log dostępu jest wyłączony, a adresy z tokenem nigdzie nie trafiają. **Nie włączaj go przełącznikiem strony Requests w Dokploy:** panel zapisuje wtedy całą sekcję `accessLog` od nowa (plik JSON z pełnymi ścieżkami) i kasuje ręczne ustawienia.
+
+Jeśli log jest potrzebny, dopisz go ręcznie w `/etc/dokploy/traefik/traefik.yml` od razu z ukrytą ścieżką, przed pierwszym restartem Traefika:
+
+```yaml
+accessLog:
+  fields:
+    names:
+      RequestPath: drop
+```
+
+Sprawdzone lokalnie dla formatu domyślnego i `json`: zamiast ścieżki jest `-`. Traefik nie umie ukryć jednej ścieżki, więc znikają wszystkie. Po każdej zmianie Traefika (w pliku albo w panelu) sprawdź:
+
+1. `curl -s https://<APP_DOMAIN>/kalendarz/ics/SPRAWDZENIEtokenuSPRAWDZENIEtokenu123456789.ics`
+2. `docker logs dokploy-traefik 2>&1 | grep -c SPRAWDZENIE` daje `0`.
+3. Jeśli w `accessLog` jest `filePath`: `sudo grep -c SPRAWDZENIE <plik>` też daje `0`.
+
+Tokeny zapisane wcześniej w logu nie znikną same: usuń plik i utwórz w aplikacji nowe linki ICS.
+
+### Build na serwerze zamiast w CI
+
+Dokploy może sam budować obraz z repozytorium (w compose `build: { context: .., dockerfile: Dockerfile }` zamiast `image`). Koszt: `next build` z TypeScriptem zajmuje szacunkowo 1,5–2 GB RAM (nie mierzone na serwerze) i kilka minut CPU na każdym wdrożeniu, obok działającej aplikacji, a cache `pnpm` i Next zajmuje kolejne GB dysku. Obraz z GHCR jest prostszy i powtarzalny: ten sam obraz można wdrożyć ponownie albo wycofać.
+
+### Co jest sprawdzone, a co nie
+
+Lokalnie (Docker Desktop, Traefik v3.8 w konfiguracji jak w Dokploy z Isolated Deployments, bez certyfikatu Let's Encrypt):
+
+- migracje na pustej bazie, przekierowanie HTTP → HTTPS, rejestracja, logowanie, zaproszenie przez Mailpit,
+- healthcheck: awaria bazy przez 120 s daje `503` z `/zdrowie`, a strony i routing działają dalej; złe hasło `life_auth` też daje `503`,
+- kanał ICS z limitem i `TRUST_PROXY`, import PDF w przeglądarce, odczyt porcji trwający 170 s, upload 15 MiB, access log bez ścieżek,
+- zatrzymanie w trakcie żądania (opis wyżej), zmiana haseł ról według procedury,
+- kopia skryptem do lokalnego S3 (także błąd wysyłki z lokalną rotacją), pobranie i odtworzenie na pustej bazie z testem odbiorczym.
+
+Tylko na prawdziwym serwerze: certyfikat Let's Encrypt, interfejs Dokploy (domena w zakładce Domains, Isolated Deployments, Registry), adresy klientów IPv4/IPv6 widziane przez Traefika, wysyłka przez prawdziwy SMTP, R2 i monitor heartbeat.

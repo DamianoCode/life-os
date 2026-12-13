@@ -65,6 +65,7 @@ Szczegóły tych pomysłów: [docs/pomysly.md](docs/pomysly.md).
 ## Dla programistów
 
 - [docs/rozwoj.md](docs/rozwoj.md): stos technologiczny, struktura bazy, testy i CI.
+- [docs/wdrozenie.md](docs/wdrozenie.md): wdrożenie na własnym VPS (Dokploy, Postgres, kopie zapasowe).
 - [docs/jadlospis-format.md](docs/jadlospis-format.md): format pliku importu jadłospisu.
 - [PRODUCT.md](PRODUCT.md): cel produktu i zasady dostępu.
 - [DESIGN.md](DESIGN.md): system projektowy (kolory, typografia, komponenty).
