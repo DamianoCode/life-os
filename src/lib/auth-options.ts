@@ -12,7 +12,6 @@ export function authOptions(organizationHooks?: OrganizationOptions["organizatio
     },
     plugins: [organization({
       disableOrganizationDeletion: true,
-      requireEmailVerificationOnInvitation: true,
       invitationExpiresIn: 48 * 60 * 60,
       organizationHooks,
     })],

@@ -3,14 +3,20 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
+import { signUpAction } from "./actions";
+import { finishSignUp } from "./sign-up-client";
 
-export function LoginForm({ returnTo, fromInvitation, invitedEmail, signupAvailable, recoveryPath }: {
+export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistration, startListSet, recoveryPath }: {
   returnTo: string;
-  fromInvitation: boolean;
+  /** From `?zaproszenie=`: the proof the server needs to create an account. */
+  invitationId?: string;
+  /** Set only while that invitation is pending: the account is created for this address. */
   invitedEmail?: string;
-  signupAvailable: boolean;
+  openRegistration: boolean;
+  startListSet: boolean;
   recoveryPath: string;
 }) {
+  const signupAvailable = openRegistration || Boolean(invitedEmail);
   const [signup, setSignup] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -24,19 +30,19 @@ export function LoginForm({ returnTo, fromInvitation, invitedEmail, signupAvaila
     setError("");
 
     try {
-      const result = signup
-        ? await authClient.signUp.email({ email, password, name: String(form.get("name")).trim() })
-        : await authClient.signIn.email({ email, password });
-
+      if (signup) {
+        const name = String(form.get("name"));
+        // From an invitation the address comes from the invitation, not from this field.
+        const result = await signUpAction(invitedEmail ? { name, password, invitationId } : { name, password, email });
+        setError(await finishSignUp(result, password, returnTo) ?? "");
+        return;
+      }
+      const result = await authClient.signIn.email({ email, password });
       if (!result.error) {
         window.location.assign(returnTo);
         return;
       }
-
-      setError(!signup ? "Sprawdź adres e-mail i hasło."
-        : result.error.code === "REGISTRATION_NOT_ALLOWED"
-          ? "Nie można założyć konta na ten adres. Konto zakłada się z linku w zaproszeniu, na adres, na który przyszło zaproszenie. Jeśli masz już konto, zaloguj się albo ustaw hasło przez „Nie pamiętam hasła”."
-          : "Sprawdź dane i spróbuj ponownie.");
+      setError("Sprawdź adres e-mail i hasło.");
     } catch {
       setError("Połączenie z aplikacją zostało przerwane. Spróbuj ponownie.");
     } finally {
@@ -47,10 +53,11 @@ export function LoginForm({ returnTo, fromInvitation, invitedEmail, signupAvaila
   return (
     <>
       <h1>{signup ? "Utwórz konto" : "Zaloguj się"}</h1>
-      {fromInvitation && <p className="invitation-copy">Użyj adresu e-mail, na który wysłano zaproszenie.</p>}
+      {invitationId && <p className="invitation-copy">Użyj adresu e-mail, na który wysłano zaproszenie.</p>}
       <form className="field-stack" method="post" onSubmit={submit}>
         {signup && <label>Imię<input name="name" autoComplete="given-name" maxLength={64} required /></label>}
-        <label>Adres e-mail<input name="email" type="email" autoComplete="email" defaultValue={invitedEmail} required /></label>
+        <label>Adres e-mail<input key={signup && invitedEmail ? "invited" : "any"} name="email" type="email" autoComplete="email"
+          defaultValue={invitedEmail} readOnly={signup && Boolean(invitedEmail)} required /></label>
         <label>
           Hasło
           <input name="password" type="password" autoComplete={signup ? "new-password" : "current-password"}
@@ -70,6 +77,9 @@ export function LoginForm({ returnTo, fromInvitation, invitedEmail, signupAvaila
         </button>
       ) : (
         <p className="login-signup-note">Konto zakłada się z linku w zaproszeniu od domownika.</p>
+      )}
+      {startListSet && !signup && (
+        <Link className="login-recovery-link section-link login-start-link" href="/logowanie/pierwsze-konto">Pierwsze konto na tej instancji</Link>
       )}
     </>
   );

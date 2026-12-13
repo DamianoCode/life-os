@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
@@ -9,6 +10,8 @@ const closedPort = Number(process.env.PLAYWRIGHT_CLOSED_PORT ?? port + 1);
 const closedBaseURL = `http://localhost:${closedPort}`;
 // The closed-registration spec creates the inviting owner on the open server.
 process.env.PLAYWRIGHT_OPEN_BASE_URL = baseURL;
+// The closed server's start list: one fresh address per run (workers inherit it), so the start link works once.
+const startEmail = process.env.PLAYWRIGHT_START_EMAIL ??= `start-${randomUUID()}@example.test`;
 const closedSpec = /registration-closed\.spec\.ts$/;
 // Fake receipt reader (tests/e2e/receipt-provider.mjs): the app talks to it like to any OpenAI-compatible server.
 const receiptPort = Number(process.env.PLAYWRIGHT_RECEIPT_PORT ?? port + 1010);
@@ -73,7 +76,7 @@ export default defineConfig({
         LIFE_OS_DISABLE_RATE_LIMIT: "1",
         // Explicitly closed, whatever the developer's or CI's .env says.
         REGISTRATION_OPEN: "",
-        REGISTRATION_EMAILS: "",
+        REGISTRATION_EMAILS: startEmail,
         ...legacyProviderEnv,
         AI_PROVIDER: "",
       },

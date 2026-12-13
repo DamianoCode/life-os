@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mailLink } from "./mailpit";
+import { fillSignupEmail } from "./signup";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
-const verificationSubject = "Life OS — potwierdź adres e-mail";
 // A fixed week far from today, so the test does not depend on the date it runs: 4–10 March 2030.
 const week = "2030-W10";
 
 async function signup(page: Page, name: string, email: string) {
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await page.getByLabel("Imię").fill(name);
-  await page.getByLabel("Adres e-mail").fill(email);
+  await fillSignupEmail(page, email);
   await page.getByLabel("Hasło").fill(randomUUID());
   await page.getByRole("button", { name: "Utwórz konto" }).click();
 }
@@ -237,9 +237,6 @@ test("jadłospis: dodawanie z arkusza i przeciąganiem, przenoszenie, kolejnoś�
       await member.goto(invitation.url);
       await signup(member, "Olek testowy", memberEmail);
       await expect(member).toHaveURL(invitation.url);
-      await member.getByRole("button", { name: "Wyślij link potwierdzający" }).click();
-      const verification = await mailLink(request, memberEmail, verificationSubject);
-      await member.goto(verification.url);
       await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
       await expect(member).not.toHaveURL(/zaproszenie/);
 

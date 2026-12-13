@@ -1,11 +1,18 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { APIError } from "better-auth/api";
 
 /**
- * Who may create an account. The instance is public, so a new account needs a pending household invitation
- * for the same address or an address on the start list (REGISTRATION_EMAILS, the first owner on an empty instance).
+ * Who may create an account. The instance is public, so a new account needs proof of access to a mailbox:
+ * the invitation id from the invitation e-mail, or a one-time start token e-mailed to an address on the start list
+ * (REGISTRATION_EMAILS, the first owner on an empty instance). Knowing an address is never enough.
  * REGISTRATION_OPEN=true lifts the gate for local development and tests.
  */
 export type RegistrationPolicy = { open: boolean; allowList: ReadonlySet<string> };
+
+/** Proof checked by server code before it calls Better Auth. HTTP clients cannot set it. */
+export type RegistrationProof =
+  | { kind: "invitation"; invitationId: string; email: string }
+  | { kind: "start"; token: string; email: string };
 
 /** Same form as `invitation.email`: Better Auth lowercases it, and the invite form trims it first. */
 export function normalizeEmail(email: string) {
@@ -18,33 +25,36 @@ export function registrationPolicy(env: Record<string, string | undefined> = pro
   return { open: env.REGISTRATION_OPEN === "true", allowList };
 }
 
-/** The one decision: every path that creates a user asks it. */
-export async function mayRegister(
-  email: unknown,
-  policy: RegistrationPolicy,
-  hasPendingInvitation: (normalizedEmail: string) => Promise<boolean>,
-) {
+const proofStore = new AsyncLocalStorage<RegistrationProof>();
+
+/**
+ * Runs `create` with the proof attached to this async call chain only. The proof lives in process memory,
+ * so a request to the public `/api/auth/sign-up/email` never carries one, whatever its body or headers say.
+ */
+export function withRegistrationProof<T>(proof: RegistrationProof, create: () => Promise<T>) {
+  return proofStore.run(proof, create);
+}
+
+export function currentRegistrationProof() {
+  return proofStore.getStore();
+}
+
+/**
+ * The one decision, made before anything is read about the address or the body is validated:
+ * open registration, or a proof for exactly this address. Server code has already checked the proof itself;
+ * the database hook checks it again inside the sign-up transaction.
+ */
+export function signUpAdmitted(policy: RegistrationPolicy, proof: RegistrationProof | undefined, email: unknown) {
   if (policy.open) return true;
-  if (typeof email !== "string") return false;
-  const normalized = normalizeEmail(email);
-  if (!normalized) return false;
-  return policy.allowList.has(normalized) || hasPendingInvitation(normalized);
+  return Boolean(proof) && typeof email === "string" && normalizeEmail(email) === proof?.email;
 }
 
 export const REGISTRATION_DENIED = "REGISTRATION_NOT_ALLOWED";
 
-/**
- * One response for every refusal: no invitation, an expired or used one, or an address that already has an account.
- * It must not tell a stranger which of these it was.
- */
+/** One response for every refusal, whatever the address and whether the request body is even valid. */
 export function registrationDenied() {
   return new APIError("FORBIDDEN", {
-    message: "Registration requires a household invitation",
+    message: "Registration requires an invitation link",
     code: REGISTRATION_DENIED,
   });
-}
-
-/** For the login page: whether to offer "Utwórz konto" at all. The server decides again on submit. */
-export function signupOffered(policy: RegistrationPolicy, invitationPending: boolean) {
-  return policy.open || policy.allowList.size > 0 || invitationPending;
 }

@@ -1,6 +1,6 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { and, eq, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { after } from "next/server";
@@ -9,7 +9,9 @@ import * as schema from "../db/auth-schema";
 import { authOptions } from "./auth-options";
 import { authRateLimitDisabled, requiredEnv } from "./env";
 import { sendMail } from "./mail";
-import { mayRegister, normalizeEmail, registrationDenied, registrationPolicy } from "./registration";
+import {
+  currentRegistrationProof, normalizeEmail, registrationDenied, registrationPolicy, signUpAdmitted, type RegistrationProof,
+} from "./registration";
 
 const authPool = new Pool({ connectionString: requiredEnv("AUTH_DATABASE_URL"), max: 5 });
 const baseURL = requiredEnv("BETTER_AUTH_URL");
@@ -31,21 +33,7 @@ function deliverPasswordReset(to: string, url: string) {
   }
 }
 
-/** Pending and unexpired: an expired, canceled, rejected or accepted invitation does not open registration. */
-export async function hasPendingInvitation(normalizedEmail: string) {
-  const [pending] = await authDb.select({ id: schema.invitation.id }).from(schema.invitation).where(and(
-    eq(schema.invitation.email, normalizedEmail),
-    eq(schema.invitation.status, "pending"),
-    gt(schema.invitation.expiresAt, new Date()),
-  )).limit(1);
-  return Boolean(pending);
-}
-
-export function registrationAllowed(email: unknown) {
-  return mayRegister(email, registrationPolicy(), hasPendingInvitation);
-}
-
-/** The invited address while the invitation is still usable; only someone with the link knows its id. */
+/** The invited address while the invitation is still usable; only the invitation e-mail (and its household's owner) has the id. */
 export async function pendingInvitationEmail(id: string) {
   const [pending] = await authDb.select({ email: schema.invitation.email }).from(schema.invitation).where(and(
     eq(schema.invitation.id, id),
@@ -55,36 +43,23 @@ export async function pendingInvitationEmail(id: string) {
   return pending?.email;
 }
 
-/** The address a verification link is for. Only read here; the verify-email handler checks the signature. */
-function verificationTokenEmail(token: unknown) {
-  if (typeof token !== "string") return undefined;
-  try {
-    const payload: unknown = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"));
-    const email = (payload as { email?: unknown } | null)?.email;
-    return typeof email === "string" ? normalizeEmail(email) : undefined;
-  } catch {
-    return undefined;
-  }
-}
+/** Verification-table prefix of the one-time links that let a start-list address create the first account. */
+export const START_TOKEN_PREFIX = "registration-start:";
 
-export const VERIFY_IN_SESSION = "VERIFY_IN_SESSION";
+/**
+ * Checks the proof again where the user row is written, inside Better Auth's sign-up transaction.
+ * A start token is consumed here, so it is spent only if the account is created, and only once.
+ */
+type HookContext = {
+  context: { internalAdapter: { consumeVerificationValue(identifier: string): Promise<{ value: string } | null> } };
+} | null | undefined;
 
-/** Back to the invitation page with a reason, but only to a path on this instance. */
-function verificationRefused(callbackURL: unknown) {
-  const base = new URL(baseURL);
-  const target = typeof callbackURL === "string" && callbackURL.startsWith("/") && !callbackURL.startsWith("//")
-    ? new URL(callbackURL, base) : undefined;
-  if (!target || target.origin !== base.origin) {
-    return new APIError("FORBIDDEN", { message: "Open the link while signed in to this account", code: VERIFY_IN_SESSION });
-  }
-  target.searchParams.set("error", VERIFY_IN_SESSION);
-  return new APIError("FOUND", undefined, { Location: target.href });
-}
-
-async function accountExists(email: string) {
-  const [existing] = await authDb.select({ id: schema.user.id }).from(schema.user)
-    .where(eq(schema.user.email, normalizeEmail(email))).limit(1);
-  return Boolean(existing);
+async function proofStillValid(proof: RegistrationProof, email: string, context: HookContext) {
+  if (proof.email !== email) return false;
+  if (proof.kind === "invitation") return await pendingInvitationEmail(proof.invitationId) === email;
+  if (!context || !registrationPolicy().allowList.has(email)) return false;
+  const consumed = await context.context.internalAdapter.consumeVerificationValue(`${START_TOKEN_PREFIX}${proof.token}`);
+  return consumed?.value === email;
 }
 
 const baseOptions = authOptions({
@@ -111,49 +86,30 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, url }) => deliverPasswordReset(user.email, url),
   },
   verification: {
-    storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } },
+    storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed", [START_TOKEN_PREFIX]: "hashed" } },
   },
   baseURL,
   rateLimit: authRateLimitDisabled(baseURL) ? { enabled: false } : undefined,
   secret: requiredEnv("BETTER_AUTH_SECRET"),
   disabledPaths: ["/organization/invite-member", "/organization/cancel-invitation"],
-  emailVerification: {
-    expiresIn: 60 * 60,
-    sendVerificationEmail: ({ user, url }) => sendMail(
-      user.email,
-      "Life OS — potwierdź adres e-mail",
-      `Potwierdź adres e-mail, aby móc przyjąć zaproszenie do gospodarstwa. Link jest ważny przez godzinę `
-        + `i działa w przeglądarce, w której logujesz się do Life OS.\n\n${url}\n\n`
-        + "Jeśli to nie Ty zakładasz konto na ten adres, nie otwieraj linku. Na stronie logowania wybierz "
-        + "„Nie pamiętam hasła”: ustawisz własne hasło, a inne sesje zostaną wylogowane.",
-    ),
-  },
   hooks: {
-    // Runs before the sign-up handler, which would otherwise answer "user already exists" to anyone:
-    // a refused address and an address with an account get the same response.
+    // Runs before the sign-up handler validates the body or reads the user table. Without a proof from server code
+    // every request gets the same 403, so the public endpoint tells nothing about invitations or accounts.
     before: createAuthMiddleware(async (ctx) => {
-      // A verification link confirms the address only inside that account's own session. Otherwise someone who
-      // registered an invited address without its mailbox could get the real owner to click the mail and then
-      // accept the invitation. The owner, signed out, is refused and can take the account over with a password reset.
-      if (ctx.path === "/verify-email") {
-        const session = await getSessionFromCtx(ctx);
-        const email = verificationTokenEmail(ctx.query?.token);
-        if (!session || !email || normalizeEmail(session.user.email) !== email) throw verificationRefused(ctx.query?.callbackURL);
-        return;
-      }
-      if (ctx.path !== "/sign-up/email" || registrationPolicy().open) return;
-      const email: unknown = ctx.body?.email;
-      if (typeof email !== "string" || !(await registrationAllowed(email)) || await accountExists(email)) {
-        throw registrationDenied();
-      }
+      if (ctx.path !== "/sign-up/email") return;
+      if (!signUpAdmitted(registrationPolicy(), currentRegistrationProof(), ctx.body?.email)) throw registrationDenied();
     }),
   },
   databaseHooks: {
     // Backstop under every path that inserts a user (sign-up, any future social or admin plugin, direct API calls).
     user: {
       create: {
-        before: async (user) => {
-          if (!(await registrationAllowed(user.email))) throw registrationDenied();
+        before: async (user, context) => {
+          if (registrationPolicy().open) return;
+          const proof = currentRegistrationProof();
+          if (!proof || !(await proofStillValid(proof, normalizeEmail(user.email), context))) throw registrationDenied();
+          // The link came to this mailbox, so the address is confirmed.
+          return { data: { ...user, emailVerified: true } };
         },
       },
     },

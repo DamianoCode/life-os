@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-  mayRegister, normalizeEmail, registrationDenied, registrationPolicy, signupOffered,
+  currentRegistrationProof, normalizeEmail, registrationDenied, registrationPolicy, signUpAdmitted, withRegistrationProof,
+  type RegistrationProof,
 } from "../../src/lib/registration";
 
 const closed = registrationPolicy({});
+const invited: RegistrationProof = { kind: "invitation", invitationId: "abc", email: "zaproszona@example.test" };
 
 describe("registrationPolicy", () => {
   it("is closed with an empty start list by default", () => {
@@ -21,54 +23,48 @@ describe("registrationPolicy", () => {
   });
 });
 
-describe("mayRegister", () => {
-  const noInvitation = async () => false;
-
-  it("lets everyone in when registration is open, without a lookup", async () => {
-    const lookup = vi.fn(noInvitation);
-    expect(await mayRegister("ktos@example.test", { ...closed, open: true }, lookup)).toBe(true);
-    expect(lookup).not.toHaveBeenCalled();
+describe("signUpAdmitted", () => {
+  it("lets everyone in when registration is open", () => {
+    expect(signUpAdmitted({ ...closed, open: true }, undefined, "ktos@example.test")).toBe(true);
   });
 
-  it("refuses an address without an invitation", async () => {
-    expect(await mayRegister("ktos@example.test", closed, noInvitation)).toBe(false);
-  });
-
-  it("asks for a pending invitation with the normalized address", async () => {
-    const lookup = vi.fn(async (email: string) => email === "zaproszona@example.test");
-    expect(await mayRegister("  Zaproszona@Example.TEST ", closed, lookup)).toBe(true);
-    expect(lookup).toHaveBeenCalledWith("zaproszona@example.test");
-  });
-
-  it("accepts a start-list address in any letter case without a lookup", async () => {
-    const lookup = vi.fn(noInvitation);
+  it("refuses without a proof, even an address on the start list", () => {
     const policy = registrationPolicy({ REGISTRATION_EMAILS: "wlasciciel@example.test" });
-    expect(await mayRegister("WLASCICIEL@example.test", policy, lookup)).toBe(true);
-    expect(lookup).not.toHaveBeenCalled();
+    expect(signUpAdmitted(policy, undefined, "wlasciciel@example.test")).toBe(false);
+    expect(signUpAdmitted(closed, undefined, "zaproszona@example.test")).toBe(false);
   });
 
-  it("refuses missing, empty and non-string addresses without a lookup", async () => {
-    const lookup = vi.fn(async () => true);
-    for (const email of [undefined, null, 42, "", "   "]) expect(await mayRegister(email, closed, lookup)).toBe(false);
-    expect(lookup).not.toHaveBeenCalled();
+  it("refuses whatever the body holds when there is no proof", () => {
+    for (const email of [undefined, null, 42, "", " zaproszona@example.test", "bez-malpy"]) {
+      expect(signUpAdmitted(closed, undefined, email)).toBe(false);
+    }
+  });
+
+  it("admits the proof's own address only, in any letter case", () => {
+    expect(signUpAdmitted(closed, invited, " Zaproszona@Example.TEST ")).toBe(true);
+    expect(signUpAdmitted(closed, invited, "inna@example.test")).toBe(false);
+    expect(signUpAdmitted(closed, invited, undefined)).toBe(false);
+  });
+});
+
+describe("withRegistrationProof", () => {
+  it("attaches the proof to its own call chain only", async () => {
+    expect(currentRegistrationProof()).toBeUndefined();
+    const seen = await withRegistrationProof(invited, async () => {
+      await Promise.resolve();
+      return currentRegistrationProof();
+    });
+    expect(seen).toEqual(invited);
+    expect(currentRegistrationProof()).toBeUndefined();
   });
 });
 
 describe("registrationDenied", () => {
-  it("is one generic 403 that names neither invitations nor accounts in its code", () => {
+  it("is one generic 403 that names neither invitations nor accounts", () => {
     const error = registrationDenied();
     expect(error.statusCode).toBe(403);
     expect(error.body).toMatchObject({ code: "REGISTRATION_NOT_ALLOWED" });
     expect(registrationDenied().body).toEqual(error.body);
-  });
-});
-
-describe("signupOffered", () => {
-  it("shows sign-up only when open, with a start list, or from a pending invitation", () => {
-    expect(signupOffered(closed, false)).toBe(false);
-    expect(signupOffered(closed, true)).toBe(true);
-    expect(signupOffered({ ...closed, open: true }, false)).toBe(true);
-    expect(signupOffered(registrationPolicy({ REGISTRATION_EMAILS: "a@example.test" }), false)).toBe(true);
   });
 });
 

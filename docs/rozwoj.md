@@ -71,15 +71,17 @@ Nową migrację generuje `pnpm run db:generate`.
 
 ## Rejestracja
 
-Konto zakłada się tylko z zaproszenia albo z adresu z `REGISTRATION_EMAILS` (opis dla wdrożenia: [wdrozenie.md](wdrozenie.md#pierwsze-konto)).
+Konto zakłada się tylko z linku z maila: z zaproszenia albo z jednorazowego linku dla adresu z `REGISTRATION_EMAILS` (opis dla wdrożenia: [wdrozenie.md](wdrozenie.md#pierwsze-konto)). Sam adres nigdy nie wystarcza.
 
-- Decyzja jest w jednej funkcji `mayRegister` (`src/lib/registration.ts`): `REGISTRATION_OPEN=true` przepuszcza każdego, a w przeciwnym razie adres po `trim` i małych literach (tak jak Better Auth zapisuje `invitation.email`) musi być na liście startowej albo mieć zaproszenie `pending` z `expiresAt` w przyszłości. Zmienne są czytane przy każdym wywołaniu.
-- Better Auth pyta ją w dwóch miejscach (`src/lib/auth.ts`):
-  - hook `before` na `/sign-up/email` działa przed sprawdzeniem, czy konto istnieje. Odmawia też adresowi z kontem, więc odpowiedź (`403`, `REGISTRATION_NOT_ALLOWED`) jest jedna dla „brak zaproszenia” i „konto istnieje”,
-  - `databaseHooks.user.create.before` pod każdym zapisem użytkownika (także `auth.api.*` i przyszłe logowanie przez dostawców) jest zabezpieczeniem, którego nie da się ominąć inną trasą.
-- `/logowanie` pokazuje „Utwórz konto” przy otwartej rejestracji, przy niepustej liście startowej albo z linku do ważnego zaproszenia (z wpisanym zaproszonym adresem). W pozostałych przypadkach jedno zdanie o zaproszeniu.
-- Lokalnie i w CI `REGISTRATION_OPEN=true` (`.env.example`, krok testów integracyjnych, serwer Playwright). Drugi serwer Playwright (projekt `rejestracja-zamknieta`, port aplikacji + 1) działa bez niej i sprawdza tryb zamknięty.
-- Link potwierdzający adres działa tylko w sesji konta, którego dotyczy (hook `before` na `/verify-email`). Bez tego ktoś, kto założył konto na cudzy zaproszony adres, mógłby poczekać, aż właściciel skrzynki kliknie wiadomość, i przyjąć zaproszenie. Właściciel adresu odzyskuje takie konto przez „Nie pamiętam hasła” (reset wylogowuje inne sesje).
+- Dowód sprawdza kod serwera, zanim wywoła Better Auth: `signUpWithProof` (`src/modules/registration/service.ts`), wołany z Server Action formularzy na `/logowanie?zaproszenie=<id>` i `/logowanie/pierwsze-konto/<token>`. Adres konta pochodzi z dowodu (zaproszenie albo token), nie z formularza. Potem formularz loguje się tym samym hasłem.
+- Dowód trafia do Better Auth przez `AsyncLocalStorage` (`withRegistrationProof`, `src/lib/registration.ts`). Żyje tylko w pamięci procesu, w łańcuchu wywołań tej akcji, więc żadne żądanie HTTP nie może go podać.
+- Better Auth egzekwuje go w dwóch miejscach (`src/lib/auth.ts`):
+  - hook `before` na `/sign-up/email` działa przed walidacją body i przed odczytem tabeli użytkowników. Bez dowodu dla tego adresu odpowiedź jest zawsze ta sama (`403`, `REGISTRATION_NOT_ALLOWED`), więc publiczny endpoint nie jest wyrocznią zaproszeń ani kont,
+  - `databaseHooks.user.create.before` pod każdym zapisem użytkownika (także `auth.api.*`, adapter i przyszłe logowanie przez dostawców) sprawdza dowód jeszcze raz w transakcji rejestracji: zaproszenie dalej `pending` i ważne, a token startowy zużywa (`consumeVerificationValue`), więc token przepada tylko razem z utworzonym kontem. Konto z dowodem ma od razu `emailVerified`.
+- Token startowy: 32 losowe bajty, w tabeli `verification` zapisany jako skrót (prefiks `registration-start:`, jak tokeny resetu hasła), ważny godzinę. Otwarcie strony z tokenem go nie zużywa.
+- Przyjęcie zaproszenia: dowodem skrzynki jest id zaproszenia z maila (32 losowe znaki). Better Auth wymaga też tego samego adresu konta. `listUserInvitations` dalej wymaga potwierdzonego adresu, więc konto bez linku nie pozna id.
+- Wyścig: anulowanie zaproszenia między sprawdzeniem w hooku a zapisem konta może dać konto bez członkostwa. Przyjęcie sprawdza `pending` jeszcze raz, więc do gospodarstwa nie wejdzie.
+- Lokalnie i w CI `REGISTRATION_OPEN=true` (`.env.example`, krok testów integracyjnych, serwer Playwright). Wtedy formularz bierze adres z pola. Drugi serwer Playwright (projekt `rejestracja-zamknieta`, port aplikacji + 1) działa bez niej, z jednym adresem na liście startowej, i sprawdza tryb zamknięty.
 - Na produkcji `REGISTRATION_OPEN=true` daje ostrzeżenie przy starcie (`src/instrumentation.ts`), ale nie blokuje.
 
 ## Kanał ICS kalendarza
@@ -334,7 +336,7 @@ Kolejność po `checkReceiptUpload`:
 
 ### Atrapa dostawcy w testach e2e
 
-`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Oba procesy dostają też puste stare `RECEIPT_PROVIDER/MODEL/API_KEY/BASE_URL`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
+`playwright.config.ts` uruchamia trzy procesy: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions), drugą instancję aplikacji z zamkniętą rejestracją ([Rejestracja](#rejestracja)) i główną aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Oba procesy dostają też puste stare `RECEIPT_PROVIDER/MODEL/API_KEY/BASE_URL`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
 
 - Porcje książek (schemat `cookbook_recipes`, sam tekst) dostają po jednym przepisie na każdą linię `PRZEPIS: <tytuł>`, ze stroną znacznika `[[strona N]]` nad nią. Pod tytułem linie zaczynające się cyfrą to składniki (`10 dag masła = masło` daje nazwę bazową po ` = `), `PORCJE: N` to porcje, a `KROK: …` krok. Tytuł `BŁĄD` daje błąd dostawcy (`tests/e2e/cookbook.spec.ts`, `tests/e2e/cookbook-import.spec.ts`). Odpowiedzi 429 ekran importu dostaje w teście z `page.route`, bo limiter jest w pamięci procesu i wspólny dla wszystkich plików testów.
 - Atrapa wybiera odpowiedź po wymiarach zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o dłuższym boku 2000 px, więc test sprawdza też zmniejszanie i orientację EXIF.
