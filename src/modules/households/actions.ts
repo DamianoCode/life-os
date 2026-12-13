@@ -55,7 +55,7 @@ export async function inviteHouseholdMember(_: FormState, form: FormData): Promi
     await sendMail(
       email.data,
       "Life OS — zaproszenie do gospodarstwa",
-      `Otrzymujesz zaproszenie do wspólnego gospodarstwa w Life OS. Otwórz link i użyj tego adresu e-mail. Link jest ważny przez 48 godzin.\n\n${url.href}`,
+      `Otrzymujesz zaproszenie do wspólnego gospodarstwa w Life OS. Otwórz link i użyj tego adresu e-mail. Link jest ważny przez 48 godzin. Kto ma ten link, może założyć konto na ten adres, więc nie przekazuj go dalej.\n\n${url.href}`,
     );
     return { notice: "Wysłano zaproszenie." };
   } catch {

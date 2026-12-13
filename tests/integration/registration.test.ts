@@ -109,12 +109,28 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
   });
 
   describe("with an invitation link", () => {
-    it("creates a confirmed account for the invited address, which comes from the invitation", async () => {
+    it("creates an account for the invited address, which comes from the invitation, not the form", async () => {
       const email = address("zaproszona");
       const invitationId = await invite(email.toUpperCase());
       const result = await signUpWithProof({ name: "Ola", password: randomUUID(), invitationId, email: address("inny") });
       expect(result).toEqual({ ok: true, email });
-      expect(await userRow(email)).toMatchObject({ emailVerified: true });
+      expect(await userRow(email)).toMatchObject({ emailVerified: false });
+    });
+
+    it("an owner who registers an address they invited does not see other households' invitations to it", async () => {
+      // The inviting owner knows the invitation id too. The account must not count as confirmed for that address.
+      const email = address("cudza");
+      const invitationId = await invite(email);
+      const password = randomUUID();
+      expect(await signUpWithProof({ name: "Podszyty", password, invitationId })).toEqual({ ok: true, email });
+      const other = await openSignUp(address("inny-wlasciciel"));
+      const otherHousehold = await auth.api.createOrganization({ headers: other.headers, body: { name: "Inny dom", slug: randomUUID() } });
+      await auth.api.createInvitation({
+        headers: other.headers, body: { organizationId: otherHousehold!.id, email, role: "member" },
+      });
+      const signedIn = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
+      const headers = new Headers({ cookie: signedIn.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ") });
+      await expect(auth.api.listUserInvitations({ headers })).rejects.toMatchObject({ statusCode: 403 });
     });
 
     it("refuses an unknown id and expired, canceled, rejected or accepted invitations", async () => {

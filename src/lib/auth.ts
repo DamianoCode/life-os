@@ -108,8 +108,9 @@ export const auth = betterAuth({
           if (registrationPolicy().open) return;
           const proof = currentRegistrationProof();
           if (!proof || !(await proofStillValid(proof, normalizeEmail(user.email), context))) throw registrationDenied();
-          // The link came to this mailbox, so the address is confirmed.
-          return { data: { ...user, emailVerified: true } };
+          // A start link went to this mailbox alone, so it confirms the address. An invitation id does not:
+          // the inviting owner knows it too, and a confirmed address would list every household's invitations to it.
+          if (proof.kind === "start") return { data: { ...user, emailVerified: true } };
         },
       },
     },
