@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 
-export function LoginForm({ returnTo, fromInvitation, recoveryPath }: {
+export function LoginForm({ returnTo, fromInvitation, invitedEmail, signupAvailable, recoveryPath }: {
   returnTo: string;
   fromInvitation: boolean;
+  invitedEmail?: string;
+  signupAvailable: boolean;
   recoveryPath: string;
 }) {
   const [signup, setSignup] = useState(false);
@@ -31,7 +33,10 @@ export function LoginForm({ returnTo, fromInvitation, recoveryPath }: {
         return;
       }
 
-      setError(signup ? "Sprawdź dane i spróbuj ponownie." : "Sprawdź adres e-mail i hasło.");
+      setError(!signup ? "Sprawdź adres e-mail i hasło."
+        : result.error.code === "REGISTRATION_NOT_ALLOWED"
+          ? "Nie można założyć konta na ten adres. Konto zakłada się z linku w zaproszeniu, na adres, na który przyszło zaproszenie. Jeśli masz już konto, zaloguj się."
+          : "Sprawdź dane i spróbuj ponownie.");
     } catch {
       setError("Połączenie z aplikacją zostało przerwane. Spróbuj ponownie.");
     } finally {
@@ -45,7 +50,7 @@ export function LoginForm({ returnTo, fromInvitation, recoveryPath }: {
       {fromInvitation && <p className="invitation-copy">Użyj adresu e-mail, na który wysłano zaproszenie.</p>}
       <form className="field-stack" method="post" onSubmit={submit}>
         {signup && <label>Imię<input name="name" autoComplete="given-name" maxLength={64} required /></label>}
-        <label>Adres e-mail<input name="email" type="email" autoComplete="email" required /></label>
+        <label>Adres e-mail<input name="email" type="email" autoComplete="email" defaultValue={invitedEmail} required /></label>
         <label>
           Hasło
           <input name="password" type="password" autoComplete={signup ? "new-password" : "current-password"}
@@ -56,12 +61,16 @@ export function LoginForm({ returnTo, fromInvitation, recoveryPath }: {
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="primary" disabled={pending}>{signup ? "Utwórz konto" : "Zaloguj się"}</button>
       </form>
-      <button type="button" className="quiet login-switch" disabled={pending} onClick={() => {
-        setSignup(!signup);
-        setError("");
-      }}>
-        {signup ? "Mam już konto" : "Utwórz konto"}
-      </button>
+      {signupAvailable ? (
+        <button type="button" className="quiet login-switch" disabled={pending} onClick={() => {
+          setSignup(!signup);
+          setError("");
+        }}>
+          {signup ? "Mam już konto" : "Utwórz konto"}
+        </button>
+      ) : (
+        <p className="login-signup-note">Konto zakłada się z linku w zaproszeniu od domownika.</p>
+      )}
     </>
   );
 }

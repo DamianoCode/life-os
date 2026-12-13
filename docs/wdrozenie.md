@@ -90,10 +90,29 @@ Nazwy w panelu pochodzą z dokumentacji i kodu Dokploy z grudnia 2026 (v0.31). W
 Sprawdzenie, czy wszystko działa:
 
 1. `https://<APP_DOMAIN>/zdrowie` odpowiada `ok`. Status usług widać w panelu: `migrate` zakończony z kodem 0, `app` i `db` „healthy”.
-2. Na `https://<APP_DOMAIN>` załóż pierwsze konto („Utwórz konto”) i gospodarstwo. Rejestracja jest otwarta dla każdego, kto zna adres, a dane rozdzielają gospodarstwa.
+2. Załóż pierwsze konto ([Pierwsze konto](#pierwsze-konto)) i gospodarstwo.
 3. **Poczta:** wyślij zaproszenie na swój drugi adres albo użyj „Nie pamiętam hasła”. Wiadomość ma link `https://<APP_DOMAIN>/…`.
 4. **AI (jeśli skonfigurowane):** w Budżecie „Ze zdjęcia” z paragonem albo import kilku stron książki w Przepisach.
 5. **Kanał ICS:** w Kalendarzu utwórz link subskrypcji i pobierz go: `curl -sI https://<APP_DOMAIN>/kalendarz/ics/<token>.ics` daje `200` i `text/calendar`. Dodaj go w telefonie.
+
+### Pierwsze konto
+
+Rejestracja jest zamknięta: obcy, który zna adres aplikacji, nie założy konta i nie zużyje limitów AI. Nowe konto może założyć tylko:
+
+- osoba z ważnym zaproszeniem do gospodarstwa (oczekujące, nieprzeterminowane, na ten sam adres e-mail), z linku w wiadomości,
+- osoba z adresem z `REGISTRATION_EMAILS`.
+
+Na pustej instancji nie ma jeszcze kto zapraszać, więc:
+
+1. W **Environment** ustaw `REGISTRATION_EMAILS=<twój adres>` (kilka adresów po przecinku, wielkość liter bez znaczenia) i kliknij **Deploy**.
+2. Na `https://<APP_DOMAIN>/logowanie` wybierz „Utwórz konto” i podaj ten adres. Potem utwórz gospodarstwo.
+3. Wyczyść `REGISTRATION_EMAILS` i wdróż ponownie. Od tej chwili strona logowania nie pokazuje „Utwórz konto” bez zaproszenia, a domowników zapraszasz z `/gospodarstwo`.
+
+Zostawienie adresu na liście niczego nie otwiera dla innych, ale strona logowania pokazuje wtedy „Utwórz konto” każdemu (serwer i tak odmówi adresom spoza listy i bez zaproszenia).
+
+Odmowa jest zawsze taka sama (`403`, kod `REGISTRATION_NOT_ALLOWED`), także dla adresu, który ma już konto, więc nie zdradza, kto ma konto albo zaproszenie. Istniejące konta logują się, resetują hasło i zakładają gospodarstwa bez zmian.
+
+`REGISTRATION_OPEN=true` otwiera rejestrację dla każdego. Służy tylko do lokalnego rozwoju i testów. Na produkcji (`NODE_ENV=production`) aplikacja wypisuje wtedy ostrzeżenie przy starcie. `deploy/compose.yaml` tej zmiennej nie przekazuje.
 
 Gdy coś nie działa: logi usługi w panelu (zakładka **Logs**) albo `docker logs <kontener>` przez SSH. `migrate` z błędem `28P01` oznacza złe hasło roli, zwykle bazę zainicjowaną wcześniej innymi hasłami ([Zmiana hasła](#zmiana-hasła)).
 
@@ -220,6 +239,7 @@ W panelu wklejasz zmienne z `deploy/.env.example`. Compose składa z nich zmienn
 | `LIFE_MIGRATION_PASSWORD`, `LIFE_AUTH_PASSWORD`, `LIFE_APP_PASSWORD` | hasła trzech ról. Z nich powstają `MIGRATION_DATABASE_URL` (tylko `migrate`), `AUTH_DATABASE_URL` i `APP_DATABASE_URL` (tylko `app`) |
 | `SMTP_URL` | serwer poczty, np. `smtp://<login>:<hasło>@<serwer>:587` (STARTTLS) albo `smtps://…:465`. Popularni dostawcy poczty transakcyjnej mają darmowe plany na kilkadziesiąt–kilkaset maili dziennie. Wymagają potwierdzenia domeny nadawcy (rekordy SPF i DKIM) |
 | `MAIL_FROM` | nadawca z potwierdzonej domeny, np. `Life OS <life-os@<twoja-domena>>` |
+| `REGISTRATION_EMAILS` | adresy po przecinku, które mogą założyć konto bez zaproszenia. Tylko na czas zakładania pierwszego konta, potem puste ([Pierwsze konto](#pierwsze-konto)) |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | dostawca AI ([rozwoj.md](rozwoj.md#dostawca-ai)). Puste `AI_PROVIDER` wyłącza funkcje AI |
 | `RECEIPT_DAILY_LIMIT`, `COOKBOOK_DAILY_LIMIT` | dobowe limity instancji. Puste: 200 i 400 |
 | `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS. Puste: `x-real-ip` |

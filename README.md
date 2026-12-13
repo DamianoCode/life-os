@@ -16,11 +16,11 @@ Potrzebujesz: Node.js 24, pnpm 11.25.0 i Docker (na Windowsie Docker Desktop z k
 4. Utwórz tabele: `pnpm run db:migrate`
 5. Uruchom aplikację: `pnpm dev` i otwórz <http://localhost:3000>
 
-Na koniec wybierz „Utwórz konto”. Maile (zaproszenia, reset hasła) trafiają do lokalnej skrzynki Mailpit pod <http://localhost:8025>. Nic nie wychodzi na zewnątrz.
+Na koniec wybierz „Utwórz konto”. Lokalnie rejestracja jest otwarta (`REGISTRATION_OPEN=true` w `.env`); na publicznej instancji konto zakłada się tylko z zaproszenia ([docs/wdrozenie.md](docs/wdrozenie.md#pierwsze-konto)). Maile (zaproszenia, reset hasła) trafiają do lokalnej skrzynki Mailpit pod <http://localhost:8025>. Nic nie wychodzi na zewnątrz.
 
 Zatrzymanie: `Ctrl+C` w terminalu z aplikacją, potem `docker compose stop db mailpit`. Dane bazy zostają w wolumenie Dockera.
 
-Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.env.example`](.env.example) i dopisz brakujące klucze, bo aplikacja nie wystartuje bez któregokolwiek z nich.
+Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.env.example`](.env.example) i dopisz brakujące klucze, bo aplikacja nie wystartuje bez któregokolwiek z nich. Bez `REGISTRATION_OPEN=true` rejestracja jest zamknięta, a testy integracyjne nie założą kont.
 
 ## Co jest w aplikacji
 

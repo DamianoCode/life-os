@@ -18,7 +18,7 @@ Przed testami:
 
 - Testy integracyjne i Playwright tworzą fikcyjne konta i dane. Używaj bazy przeznaczonej na testy.
 - Testy zaproszeń i odzyskiwania konta potrzebują działającego Mailpit. Domyślne API to `http://127.0.0.1:8025`. Przy innym porcie ustaw `MAILPIT_API_URL`.
-- Zwolnij port 3000, bo Playwright sam uruchamia zbudowaną aplikację.
+- Zwolnij porty 3000 i 3001, bo Playwright sam uruchamia zbudowaną aplikację dwa razy: z otwartą rejestracją i z zamkniętą ([Rejestracja](#rejestracja)).
 
 Playwright wczytuje `.env` i ustawia `LIFE_OS_DISABLE_RATE_LIMIT=1` dla swojego serwera. Better Auth bierze tę opcję pod uwagę tylko wtedy, gdy `BETTER_AUTH_URL` wskazuje lokalny adres HTTP (`localhost`, `127.0.0.1` albo `[::1]`). Limity w trybie produkcyjnym są domyślnie aktywne.
 
@@ -68,6 +68,18 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
 Nową migrację generuje `pnpm run db:generate`.
+
+## Rejestracja
+
+Konto zakłada się tylko z zaproszenia albo z adresu z `REGISTRATION_EMAILS` (opis dla wdrożenia: [wdrozenie.md](wdrozenie.md#pierwsze-konto)).
+
+- Decyzja jest w jednej funkcji `mayRegister` (`src/lib/registration.ts`): `REGISTRATION_OPEN=true` przepuszcza każdego, a w przeciwnym razie adres po `trim` i małych literach (tak jak Better Auth zapisuje `invitation.email`) musi być na liście startowej albo mieć zaproszenie `pending` z `expiresAt` w przyszłości. Zmienne są czytane przy każdym wywołaniu.
+- Better Auth pyta ją w dwóch miejscach (`src/lib/auth.ts`):
+  - hook `before` na `/sign-up/email` działa przed sprawdzeniem, czy konto istnieje. Odmawia też adresowi z kontem, więc odpowiedź (`403`, `REGISTRATION_NOT_ALLOWED`) jest jedna dla „brak zaproszenia” i „konto istnieje”,
+  - `databaseHooks.user.create.before` pod każdym zapisem użytkownika (także `auth.api.*` i przyszłe logowanie przez dostawców) jest zabezpieczeniem, którego nie da się ominąć inną trasą.
+- `/logowanie` pokazuje „Utwórz konto” przy otwartej rejestracji, przy niepustej liście startowej albo z linku do ważnego zaproszenia (z wpisanym zaproszonym adresem). W pozostałych przypadkach jedno zdanie o zaproszeniu.
+- Lokalnie i w CI `REGISTRATION_OPEN=true` (`.env.example`, krok testów integracyjnych, serwer Playwright). Drugi serwer Playwright (projekt `rejestracja-zamknieta`, port aplikacji + 1) działa bez niej i sprawdza tryb zamknięty.
+- Na produkcji `REGISTRATION_OPEN=true` daje ostrzeżenie przy starcie (`src/instrumentation.ts`), ale nie blokuje.
 
 ## Kanał ICS kalendarza
 
@@ -276,7 +288,7 @@ Kolejność sprawdzeń:
 5. Aktywne członkostwo w gospodarstwie (`is_household_member`).
 6. `File.size`: plik niepusty i nie większy niż `receiptMaxBytes`, zanim serwer skopiuje bajty.
 7. Typ po pierwszych bajtach. Pusty typ z przeglądarki (zdarza się na Androidzie) nie przeszkadza: decydują bajty. PDF u dostawcy bez obsługi PDF (`openai-compatible`) jest odrzucany tutaj. Zły plik nie zużywa limitów.
-8. Limity: na osobę (10 na 10 minut, 50 na dobę) i dla całej instancji (`RECEIPT_DAILY_LIMIT`, domyślnie 200 na dobę), bo każdy może założyć konto i gospodarstwo. Próba liczy się w obu tylko wtedy, gdy oba mają miejsce.
+8. Limity: na osobę (10 na 10 minut, 50 na dobę) i dla całej instancji (`RECEIPT_DAILY_LIMIT`, domyślnie 200 na dobę), bo każde konto może założyć gospodarstwa i limity na osobę nie chronią przed wieloma kontami. Próba liczy się w obu tylko wtedy, gdy oba mają miejsce.
 9. `readReceiptDraft`. Odpowiedź JSON (`Cache-Control: no-store`) ma tylko tekst pól formularza (kwota przez `inputAmount`), ostrzeżenia i warszawski dzień odczytu. Szczegóły błędu dostawcy nie trafiają do przeglądarki.
 
 Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzebują bazy ani dostawcy.
