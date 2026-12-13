@@ -6,7 +6,7 @@ import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
-import { fillSignupEmail } from "./signup";
+import { fillSignupEmail, invitationPage } from "./signup";
 
 async function signUp(page: Page) {
   const email = `${randomUUID()}@example.test`;
@@ -211,7 +211,7 @@ test("lista zakupów na pulpicie: domyślny skrót, szybkie dopisanie i pozycje 
     await fillSignupEmail(member, memberEmail);
     await member.getByLabel("Hasło").fill(randomUUID());
     await member.getByRole("button", { name: "Utwórz konto" }).click();
-    await expect(member).toHaveURL(invitation.url);
+    await expect(member).toHaveURL(invitationPage(invitation.url));
     await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
     await expect(member).not.toHaveURL(/zaproszenie/);
 

@@ -1,12 +1,16 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { isAPIError } from "better-auth/api";
+import { createEmailVerificationToken, isAPIError } from "better-auth/api";
+import { Client } from "pg";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { invitation, user, verification } from "../../src/db/auth-schema";
-import { auth, authDb } from "../../src/lib/auth";
+import { auth, authDb, revokeInvitationSecrets } from "../../src/lib/auth";
+import { requiredEnv } from "../../src/lib/env";
 import { withRegistrationProof } from "../../src/lib/registration";
-import { issueStartToken, signUpWithProof, startTokenEmail } from "../../src/modules/registration/service";
+import {
+  issueInvitationSecret, issueStartToken, signUpWithProof, START_LINKS_PER_WINDOW, startLinkLimiterSize, startLinkWanted, startTokenEmail,
+} from "../../src/modules/registration/service";
 
 const saved = { open: process.env.REGISTRATION_OPEN, emails: process.env.REGISTRATION_EMAILS };
 
@@ -51,11 +55,24 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
   let owner: Awaited<ReturnType<typeof openSignUp>>;
   let householdId: string;
 
+  /** What the invite action does: the invitation plus its e-mailed sign-up secret. Returns the id (the owner sees it). */
   async function invite(email: string) {
+    return (await inviteWithSecret(email)).invitationId;
+  }
+
+  async function inviteWithSecret(email: string, headers = owner.headers, organizationId = householdId) {
     const created = await auth.api.createInvitation({
-      headers: owner.headers, body: { organizationId: householdId, email, role: "member", resend: true },
+      headers, body: { organizationId, email, role: "member", resend: true },
     });
-    return created.id;
+    const invitationSecret = await issueInvitationSecret(created.id, created.email, new Date(created.expiresAt));
+    return { invitationId: created.id, invitationSecret };
+  }
+
+  /** What canceling does: the invitation stops being pending and its sign-up secret is deleted. */
+  async function cancel(invitationId: string) {
+    const canceled = await authDb.update(invitation).set({ status: "canceled" }).where(eq(invitation.id, invitationId))
+      .returning({ id: invitation.id, email: invitation.email });
+    await revokeInvitationSecrets(canceled);
   }
 
   beforeAll(async () => {
@@ -109,33 +126,46 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
   });
 
   describe("with an invitation link", () => {
-    it("creates an account for the invited address, which comes from the invitation, not the form", async () => {
+    it("creates a confirmed account for the invited address, which comes from the invitation, not the form", async () => {
       const email = address("zaproszona");
-      const invitationId = await invite(email.toUpperCase());
-      const result = await signUpWithProof({ name: "Ola", password: randomUUID(), invitationId, email: address("inny") });
+      const link = await inviteWithSecret(email.toUpperCase());
+      const result = await signUpWithProof({ name: "Ola", password: randomUUID(), ...link, email: address("inny") });
       expect(result).toEqual({ ok: true, email });
-      expect(await userRow(email)).toMatchObject({ emailVerified: false });
+      expect(await userRow(email)).toMatchObject({ emailVerified: true });
     });
 
-    it("an owner who registers an address they invited does not see other households' invitations to it", async () => {
-      // The inviting owner knows the invitation id too. The account must not count as confirmed for that address.
+    it("the invitation id alone (all the inviting owner knows) creates no account, in either household", async () => {
       const email = address("cudza");
-      const invitationId = await invite(email);
-      const password = randomUUID();
-      expect(await signUpWithProof({ name: "Podszyty", password, invitationId })).toEqual({ ok: true, email });
+      const ours = await inviteWithSecret(email);
       const other = await openSignUp(address("inny-wlasciciel"));
       const otherHousehold = await auth.api.createOrganization({ headers: other.headers, body: { name: "Inny dom", slug: randomUUID() } });
-      await auth.api.createInvitation({
-        headers: other.headers, body: { organizationId: otherHousehold!.id, email, role: "member" },
-      });
-      const signedIn = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
-      const headers = new Headers({ cookie: signedIn.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ") });
-      await expect(auth.api.listUserInvitations({ headers })).rejects.toMatchObject({ statusCode: 403 });
+      const theirs = await inviteWithSecret(email, other.headers, otherHousehold!.id);
+      for (const invitationId of [ours.invitationId, theirs.invitationId]) {
+        expect(await signUpWithProof({ name: "Podszyty", password: randomUUID(), invitationId })).toEqual({ ok: false, reason: "denied" });
+        // Nor another invitation's secret, nor a made-up one.
+        for (const invitationSecret of [invitationId === ours.invitationId ? theirs.invitationSecret : ours.invitationSecret, "x".repeat(43)]) {
+          expect(await signUpWithProof({ name: "Podszyty", password: randomUUID(), invitationId, invitationSecret }))
+            .toEqual({ ok: false, reason: "denied" });
+        }
+      }
+      expect(await userRow(email)).toBeUndefined();
+      // The recipient's own link still works.
+      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), ...theirs })).toMatchObject({ ok: true });
     });
 
-    it("refuses an unknown id and expired, canceled, rejected or accepted invitations", async () => {
-      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), invitationId: "nieznane" }))
-        .toEqual({ ok: false, reason: "denied" });
+    it("a secret creates one account; resending the invitation replaces the secret", async () => {
+      const email = address("ponowiona");
+      const first = await inviteWithSecret(email);
+      const second = await inviteWithSecret(email);
+      expect(second.invitationId).toBe(first.invitationId);
+      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), ...first })).toEqual({ ok: false, reason: "denied" });
+      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), ...second })).toEqual({ ok: true, email });
+      // Used up: the second try stops at the existing account (the link holder may learn that), the secret row is gone.
+      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), ...second })).toEqual({ ok: false, reason: "exists" });
+      expect(await authDb.select().from(verification).where(eq(verification.value, `${second.invitationId}:${email}`))).toEqual([]);
+    });
+
+    it("refuses expired, canceled, rejected or accepted invitations", async () => {
       for (const change of [
         { expiresAt: new Date(Date.now() - 60_000) },
         { status: "canceled" },
@@ -143,9 +173,9 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
         { status: "accepted" },
       ]) {
         const email = address("nieaktualna");
-        const invitationId = await invite(email);
-        await authDb.update(invitation).set(change).where(eq(invitation.id, invitationId));
-        expect(await signUpWithProof({ name: "Ola", password: randomUUID(), invitationId }), JSON.stringify(change))
+        const link = await inviteWithSecret(email);
+        await authDb.update(invitation).set(change).where(eq(invitation.id, link.invitationId));
+        expect(await signUpWithProof({ name: "Ola", password: randomUUID(), ...link }), JSON.stringify(change))
           .toEqual({ ok: false, reason: "denied" });
         expect(await userRow(email)).toBeUndefined();
       }
@@ -154,19 +184,44 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
     it("tells the link holder that the invited address already has an account", async () => {
       const email = address("istniejaca");
       await openSignUp(email);
-      const invitationId = await invite(email);
-      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), invitationId })).toEqual({ ok: false, reason: "exists" });
+      const link = await inviteWithSecret(email);
+      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), ...link })).toEqual({ ok: false, reason: "exists" });
     });
 
-    it("rechecks the proof where the user is written: a stale invitation is refused there", async () => {
+    it("an invitation canceled after the server checked it is refused where the user is written", async () => {
       const email = address("w-trakcie");
-      const invitationId = await invite(email);
-      await authDb.update(invitation).set({ status: "canceled" }).where(eq(invitation.id, invitationId));
-      // An invitation canceled after the server checked it: the database hook still refuses.
-      await expect(withRegistrationProof({ kind: "invitation", invitationId, email }, () => auth.api.signUpEmail({
+      const { invitationId, invitationSecret } = await inviteWithSecret(email);
+      await cancel(invitationId);
+      await expect(withRegistrationProof({ kind: "invitation", invitationId, secret: invitationSecret, email }, () => auth.api.signUpEmail({
         body: { name: "Ola", email, password: randomUUID() },
       }))).rejects.toMatchObject({ statusCode: 403, body: { code: "REGISTRATION_NOT_ALLOWED" } });
       expect(await userRow(email)).toBeUndefined();
+    });
+
+    it("more parallel sign-ups than the auth pool has connections all finish", async () => {
+      const links = await Promise.all(Array.from({ length: 12 }, () => inviteWithSecret(address("rownolegla"))));
+      const started = Date.now();
+      const results = await Promise.all(links.map((link) => signUpWithProof({ name: "Ola", password: randomUUID(), ...link })));
+      expect(results.every((result) => result.ok)).toBe(true);
+      expect(Date.now() - started).toBeLessThan(9_000);
+    }, 30_000);
+  });
+
+  describe("the proof in AsyncLocalStorage", () => {
+    it("does not leak to a public sign-up running while a proven one is paused", async () => {
+      const email = address("izolacja");
+      const link = await inviteWithSecret(email);
+      const paused = Promise.withResolvers<void>();
+      const entered = Promise.withResolvers<void>();
+      const proven = withRegistrationProof({ kind: "invitation", invitationId: link.invitationId, secret: link.invitationSecret, email }, async () => {
+        entered.resolve();
+        await paused.promise;
+        return auth.api.signUpEmail({ body: { name: "Ola", email, password: randomUUID() } });
+      });
+      await entered.promise;
+      expect(await publicSignUp({ name: "Obcy", email, password: "haslo-testowe-12345" })).toEqual(denied);
+      paused.resolve();
+      await expect(proven).resolves.toMatchObject({ user: { email } });
     });
   });
 
@@ -197,6 +252,44 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
       expect(await userRow(start)).toMatchObject({ emailVerified: true });
       expect(await startTokenEmail(token)).toBeUndefined();
       expect(await signUpWithProof({ name: "Iga", password: randomUUID(), startToken: token })).toEqual({ ok: false, reason: "denied" });
+    });
+
+    it("a failure after the token is spent rolls the spending back, so the same link works again", async () => {
+      const start = address("wycofanie");
+      setRegistration(false, start);
+      const token = await issueStartToken(start);
+      if (!token) throw new Error("No start token");
+      // Fail the credential insert that follows the user insert (and the token's consumption) in the same transaction.
+      const name = `test_fail_${randomUUID().replaceAll("-", "")}`;
+      const admin = new Client({ connectionString: requiredEnv("MIGRATION_DATABASE_URL") });
+      await admin.connect();
+      try {
+        await admin.query(`create function ${name}() returns trigger language plpgsql as $$ begin
+          if exists (select 1 from "user" where id = new.user_id and email = '${start}') then raise exception 'forced failure'; end if;
+          return new; end $$`);
+        await admin.query(`create trigger ${name} before insert on account for each row execute function ${name}()`);
+        await expect(signUpWithProof({ name: "Iga", password: randomUUID(), startToken: token })).rejects.toThrow();
+      } finally {
+        await admin.query(`drop trigger if exists ${name} on account`);
+        await admin.query(`drop function if exists ${name}()`);
+        await admin.end();
+      }
+      expect(await userRow(start)).toBeUndefined();
+      expect(await startTokenEmail(token)).toBe(start);
+      expect(await signUpWithProof({ name: "Iga", password: randomUUID(), startToken: token })).toEqual({ ok: true, email: start });
+    });
+
+    it("the start form takes a send slot only for listed addresses, three per address", async () => {
+      const listed = address("limit");
+      setRegistration(false, "");
+      const before = startLinkLimiterSize();
+      expect(startLinkWanted(listed)).toBe(false);
+      setRegistration(false, listed);
+      for (let i = 0; i < 50; i += 1) expect(startLinkWanted(address("obcy"))).toBe(false);
+      expect(startLinkLimiterSize()).toBe(before);
+      const answers = Array.from({ length: START_LINKS_PER_WINDOW + 2 }, () => startLinkWanted(listed.toUpperCase()));
+      expect(answers).toEqual([true, true, true, false, false]);
+      expect(startLinkLimiterSize()).toBe(before + 1);
     });
 
     it("refuses an expired token, a made-up one, and one whose address left the start list", async () => {
@@ -236,6 +329,16 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
       await expect(context.internalAdapter.createUser({ email, name: "Bez trasy", emailVerified: false }, { method: "email-password" }))
         .rejects.toMatchObject({ statusCode: 403, body: { code: "REGISTRATION_NOT_ALLOWED" } });
       expect(await userRow(email)).toBeUndefined();
+    });
+
+    it("an e-mail verification link from an earlier version no longer confirms the address", async () => {
+      const email = address("stary-link");
+      const account = await openSignUp(email);
+      const token = await createEmailVerificationToken(requiredEnv("BETTER_AUTH_SECRET"), email, undefined, 3600, { userId: account.id });
+      const baseURL = requiredEnv("BETTER_AUTH_URL");
+      const response = await auth.handler(new Request(`${baseURL}/api/auth/verify-email?token=${token}`));
+      expect(response.status).toBe(404);
+      expect(await userRow(email)).toMatchObject({ emailVerified: false });
     });
 
     it("refuses changing the e-mail through /update-user", async () => {

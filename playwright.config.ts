@@ -54,6 +54,8 @@ export default defineConfig({
         LIFE_OS_DISABLE_RATE_LIMIT: "1",
         // Every other spec signs up freely; registration-closed.spec.ts runs against the server below.
         REGISTRATION_OPEN: "true",
+        // No start list here: its start-link page must not exist (registration-closed.spec.ts checks).
+        REGISTRATION_EMAILS: "",
         ...legacyProviderEnv,
         AI_PROVIDER: "openai-compatible",
         AI_BASE_URL: `http://127.0.0.1:${receiptPort}/v1`,

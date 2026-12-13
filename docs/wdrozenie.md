@@ -99,20 +99,22 @@ Sprawdzenie, czy wszystko działa:
 
 Rejestracja jest zamknięta. Konto zakłada się tylko z linku, który przyszedł mailem, więc sama znajomość czyjegoś adresu nie wystarcza. Są dwa takie linki:
 
-- zaproszenie do gospodarstwa (oczekujące, nieprzeterminowane). Konto dostaje zaproszony adres, nie da się go zmienić w formularzu,
+- link z maila zaproszenia do gospodarstwa (oczekującego, nieprzeterminowanego). Oprócz id zaproszenia niesie jednorazowy sekret, którego nie widzi nawet zapraszający. Konto dostaje zaproszony adres, nie da się go zmienić w formularzu,
 - jednorazowy link „załóż konto” dla adresu z `REGISTRATION_EMAILS`. Tylko na pustej instancji, gdzie nie ma jeszcze kto zapraszać.
 
 Pierwsze konto:
 
 1. W **Environment** ustaw `REGISTRATION_EMAILS=<twój adres>` (kilka adresów po przecinku, wielkość liter bez znaczenia) i kliknij **Deploy**. Poczta (`SMTP_URL`, `MAIL_FROM`) musi już działać.
-2. Na `https://<APP_DOMAIN>/logowanie` wybierz „Pierwsze konto na tej instancji” (adres `/logowanie/pierwsze-konto`) i podaj ten adres. Odpowiedź jest taka sama dla każdego adresu, a mail wychodzi tylko na adres z listy, który nie ma jeszcze konta (najwyżej 3 na kwadrans na adres).
+2. Na `https://<APP_DOMAIN>/logowanie` wybierz „Pierwsze konto na tej instancji” (adres `/logowanie/pierwsze-konto`; przy pustej liście ta strona nie istnieje) i podaj ten adres. Odpowiedź jest taka sama dla każdego adresu, a mail wychodzi tylko na adres z listy, który nie ma jeszcze konta (najwyżej 3 na kwadrans na adres).
 3. Otwórz link z wiadomości na dowolnym urządzeniu. Jest ważny godzinę i działa raz; samo otwarcie (także podgląd w programie pocztowym) go nie zużywa, dopiero zapis formularza. Ustaw imię i hasło, potem utwórz gospodarstwo.
 4. Wyczyść `REGISTRATION_EMAILS` i wdróż ponownie. Niewykorzystany link przestaje wtedy działać. Domowników zapraszasz z `/gospodarstwo`.
 
 Co to daje, a czego nie:
 
 - Publiczne `POST /api/auth/sign-up/email` bez linku zawsze odpowiada tak samo (`403`, kod `REGISTRATION_NOT_ALLOWED`), także przy błędnych danych. Nie zdradza, czy adres ma konto, zaproszenie albo jest na liście.
-- Kto ma link z zaproszenia, widzi zaproszony adres i dowie się, czy ma on już konto („Zaloguj się”). Link jest więc jak klucz: nie przekazuj go dalej.
+- Kto ma link z maila zaproszenia, widzi zaproszony adres i dowie się, czy ma on już konto. Link jest jak klucz: nie przekazuj go dalej. Sam id zaproszenia (widzi go zapraszający) pozwala tylko przyjąć zaproszenie istniejącemu kontu z tym adresem, konta nie założy.
+- Sekret z maila zaproszenia trafia tylko do fragmentu adresu (`#klucz=…`), którego przeglądarka nie wysyła do serwera, więc nie ma go w logach ani w nagłówku Referer. Strona logowania usuwa go z paska adresu po otwarciu.
+- Gdy link mógł trafić w niepowołane ręce, wyślij zaproszenie ponownie na ten sam adres: nowy mail ma nowy sekret, a stary link przestaje zakładać konto. Anuluj zaproszenie, jeśli ta osoba nie ma dołączyć wcale.
 - Zamknięta rejestracja chroni przed obcymi bez konta. Każde konto może zakładać gospodarstwa i zapraszać do nich kolejne adresy, więc limity AI dzieli każdy, komu dałeś dostęp, i każdy, kogo on zaprosi.
 - Istniejące konta logują się, resetują hasło i zakładają gospodarstwa bez zmian.
 

@@ -55,10 +55,14 @@ async function inviteFrom(owner: Page, email: string) {
   await expect(owner.getByRole("status").getByText("Wysłano zaproszenie.")).toBeVisible();
 }
 
-/** The mail links to the server that sent it; the invitee uses the same path on the closed one. */
+/** The mail links to the server that sent it; the invitee uses the same path (and fragment) on the closed one. */
 function onClosedServer(url: string, closedBaseURL: string) {
-  const { pathname, search } = new URL(url);
-  return new URL(`${pathname}${search}`, closedBaseURL).href;
+  const { pathname, search, hash } = new URL(url);
+  return new URL(`${pathname}${search}${hash}`, closedBaseURL).href;
+}
+
+function invitationPageOn(mailUrl: string, closedBaseURL: string) {
+  return new URL(`/zaproszenie/${new URL(mailUrl).searchParams.get("zaproszenie")}`, closedBaseURL).href;
 }
 
 test.beforeAll(() => {
@@ -73,6 +77,9 @@ test("zamknięta rejestracja: bez linku nie ma „Utwórz konto”, a API odmawi
     const invitedEmail = `member-${randomUUID()}@example.test`;
     await inviteFrom(owner, invitedEmail);
     await mailLink(request, invitedEmail, invitationSubject);
+
+    // Without a start list the start-link page does not exist at all.
+    expect((await request.get(`${openBaseURL}/logowanie/pierwsze-konto`)).status()).toBe(404);
 
     await page.goto("/logowanie");
     await expect(page.getByRole("heading", { name: "Zaloguj się" })).toBeVisible();
@@ -107,10 +114,24 @@ test("zamknięta rejestracja: konto z linku w zaproszeniu, przyjęcie w innej pr
     await inviteFrom(owner, memberEmail);
     const invitation = await mailLink(request, memberEmail, invitationSubject);
     const invitationUrl = onClosedServer(invitation.url, baseURL!);
+    const invitationPage = invitationPageOn(invitation.url, baseURL!);
+    expect(new URL(invitationUrl).hash).toMatch(/^#klucz=/);
 
-    // Registration from the link: the address comes from the invitation and cannot be changed.
+    // The invitation id alone (what the owner sees) offers no registration.
+    const idOnly = await browser.newContext();
+    try {
+      const page = await idOnly.newPage();
+      await page.goto(invitationUrl.split("#")[0]);
+      await expect(page.getByText("Użyj adresu e-mail, na który wysłano zaproszenie.")).toBeVisible();
+      await expect(page.getByText(signupNote)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Utwórz konto" })).toHaveCount(0);
+    } finally {
+      await idOnly.close();
+    }
+
+    // Registration from the e-mailed link: the address comes from the invitation and cannot be changed.
     await member.goto(invitationUrl);
-    await expect(member).toHaveURL(/\/logowanie\?zaproszenie=/);
+    await expect(member).toHaveURL(/\/logowanie\?zaproszenie=[^#]+$/);
     await member.getByRole("button", { name: "Utwórz konto" }).click();
     const emailField = member.getByLabel("Adres e-mail");
     await expect(emailField).toHaveValue(memberEmail);
@@ -118,7 +139,7 @@ test("zamknięta rejestracja: konto z linku w zaproszeniu, przyjęcie w innej pr
     await member.getByLabel("Imię").fill("Olek testowy");
     await member.getByLabel("Hasło").fill(password);
     await member.getByRole("button", { name: "Utwórz konto" }).click();
-    await expect(member).toHaveURL(invitationUrl);
+    await expect(member).toHaveURL(invitationPage);
     await expect(member.getByRole("button", { name: "Dołącz do gospodarstwa" })).toBeVisible();
 
     // Accepted later in another browser (say, the phone that has the e-mail): log in there and join.
@@ -127,17 +148,17 @@ test("zamknięta rejestracja: konto z linku w zaproszeniu, przyjęcie w innej pr
     await expect(phone).toHaveURL(/\/logowanie\?zaproszenie=/);
     await phone.getByLabel("Hasło").fill(password);
     await phone.getByRole("button", { name: "Zaloguj się" }).click();
-    await expect(phone).toHaveURL(invitationUrl);
+    await expect(phone).toHaveURL(invitationPage);
     await expect(phone.getByText("Dom z zaproszeniem")).toBeVisible();
     await phone.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
     await expect(phone).toHaveURL(/[?&]dom=/);
 
-    // The accepted invitation no longer offers registration, not even with its link.
+    // The accepted invitation no longer offers registration, not even with its e-mailed link.
     const used = await browser.newContext();
     try {
       const again = await used.newPage();
       await again.goto(invitationUrl);
-      await expect(again.getByText(signupNote)).toBeVisible();
+      await expect(again.getByText("To zaproszenie wygasło albo nie jest już aktywne. Poproś domownika o nowy link.", { exact: false })).toBeVisible();
       await expect(again.getByRole("button", { name: "Utwórz konto" })).toHaveCount(0);
     } finally {
       await used.close();

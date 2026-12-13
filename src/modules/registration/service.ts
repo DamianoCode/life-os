@@ -3,7 +3,9 @@ import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { user } from "../../db/auth-schema";
-import { auth, authDb, pendingInvitationEmail, START_TOKEN_PREFIX } from "../../lib/auth";
+import {
+  auth, authDb, INVITATION_SECRET_PREFIX, invitationSecretValue, pendingInvitationEmail, revokeInvitationSecrets, START_TOKEN_PREFIX,
+} from "../../lib/auth";
 import { requiredEnv } from "../../lib/env";
 import { sendMail } from "../../lib/mail";
 import { createRateLimiter } from "../../lib/rate-limit";
@@ -13,20 +15,23 @@ import {
 import { invitationIdSchema } from "../households/invitation-link";
 
 export const START_LINK_TTL_SECONDS = 60 * 60;
-const startTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+// 32 random bytes in base64url: start tokens and invitation sign-up secrets.
+const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const nameSchema = z.string().trim().min(1).max(64);
 // The same limits Better Auth checks (minPasswordLength 12, default max 128): reported before anything is spent.
 const passwordSchema = z.string().min(12).max(128);
 
-export type SignUpInput = { name: unknown; password: unknown; email?: unknown; invitationId?: unknown; startToken?: unknown };
+export type SignUpInput = {
+  name: unknown; password: unknown; email?: unknown; invitationId?: unknown; invitationSecret?: unknown; startToken?: unknown;
+};
 export type SignUpResult =
   | { ok: true; email: string }
   | { ok: false; reason: "denied" | "exists" | "invalid" | "password" };
 
 /** The address a start link is for, while it is unused and unexpired. Reading it does not spend it. */
 export async function startTokenEmail(token: unknown) {
-  const parsed = startTokenSchema.safeParse(token);
+  const parsed = secretSchema.safeParse(token);
   if (!parsed.success) return undefined;
   const context = await auth.$context;
   const row = await context.internalAdapter.findVerificationValue(`${START_TOKEN_PREFIX}${parsed.data}`);
@@ -48,9 +53,11 @@ export async function signUpWithProof(input: SignUpInput): Promise<SignUpResult>
   let proof: RegistrationProof | undefined;
   let email: string | undefined;
   if (input.invitationId !== undefined) {
+    // The id names the invitation (its owner knows it too); the secret from the e-mail is the proof.
     const id = invitationIdSchema.safeParse(input.invitationId);
+    const secret = secretSchema.safeParse(input.invitationSecret);
     email = id.success ? await pendingInvitationEmail(id.data) : undefined;
-    if (id.success && email) proof = { kind: "invitation", invitationId: id.data, email };
+    if (id.success && secret.success && email) proof = { kind: "invitation", invitationId: id.data, secret: secret.data, email };
   } else if (input.startToken !== undefined) {
     email = await startTokenEmail(input.startToken);
     if (email) proof = { kind: "start", token: String(input.startToken), email };
@@ -114,9 +121,37 @@ export async function sendStartLink(email: string) {
 }
 
 // Per address: a start link costs an e-mail, so a stranger cannot flood the owner's mailbox.
-const startLinkLimiter = createRateLimiter([{ max: 3, windowMs: 15 * 60_000 }]);
+export const START_LINKS_PER_WINDOW = 3;
+const startLinkLimiter = createRateLimiter([{ max: START_LINKS_PER_WINDOW, windowMs: 15 * 60_000 }]);
 
-/** True when a start link may be sent now; the public answer is the same either way. */
-export function takeStartLinkSlot(email: string) {
-  return startLinkLimiter.take(normalizeEmail(email)).allowed;
+/**
+ * Whether to send a start link to this address now; the public answer is the same either way.
+ * The start list is checked first, so only listed addresses ever take a slot: the limiter's state is bounded by the list.
+ */
+export function startLinkWanted(email: string) {
+  const normalized = normalizeEmail(email);
+  if (!registrationPolicy().allowList.has(normalized)) return false;
+  return startLinkLimiter.take(normalized).allowed;
+}
+
+/** For tests: how many addresses the limiter keeps. */
+export function startLinkLimiterSize() {
+  return startLinkLimiter.size();
+}
+
+/**
+ * The sign-up secret for one invitation, sent only in its e-mail. Stored hashed in Better Auth's verification table,
+ * expires with the invitation, replaces any earlier secret of the same invitation.
+ */
+export async function issueInvitationSecret(invitationId: string, email: string, expiresAt: Date) {
+  const normalized = normalizeEmail(email);
+  await revokeInvitationSecrets([{ id: invitationId, email: normalized }]);
+  const secret = randomBytes(32).toString("base64url");
+  const context = await auth.$context;
+  await context.internalAdapter.createVerificationValue({
+    identifier: `${INVITATION_SECRET_PREFIX}${secret}`,
+    value: invitationSecretValue(invitationId, normalized),
+    expiresAt,
+  });
+  return secret;
 }

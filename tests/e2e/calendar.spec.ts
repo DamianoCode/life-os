@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { mailLink } from "./mailpit";
-import { fillSignupEmail } from "./signup";
+import { fillSignupEmail, invitationPage } from "./signup";
 import { openExpenseSheet } from "./expense-sheet";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
@@ -255,7 +255,7 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
       const invitation = await mailLink(request, memberEmail, invitationSubject);
       await member.goto(invitation.url);
       await signup(member, "Olek testowy", memberEmail);
-      await expect(member).toHaveURL(invitation.url);
+      await expect(member).toHaveURL(invitationPage(invitation.url));
       await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
       await expect(member).not.toHaveURL(/zaproszenie/);
 

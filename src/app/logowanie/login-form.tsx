@@ -1,14 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
+import { INVITATION_SECRET_PARAM } from "@/modules/households/invitation-link";
 import { signUpAction } from "./actions";
 import { finishSignUp } from "./sign-up-client";
 
+/**
+ * The invitation e-mail carries its sign-up secret in the URL fragment, which never reaches the server.
+ * Kept for this tab only, so "Nie pamiętam hasła" and back does not lose it, and removed from the address bar.
+ */
+function useInvitationSecret(invitationId?: string) {
+  const [secret, setSecret] = useState<string>();
+  useEffect(() => {
+    if (!invitationId) return;
+    const key = `zaproszenie:${invitationId}`;
+    const fromLink = new URLSearchParams(window.location.hash.slice(1)).get(INVITATION_SECRET_PARAM);
+    if (fromLink) {
+      sessionStorage.setItem(key, fromLink);
+      history.replaceState(history.state, "", window.location.pathname + window.location.search);
+    }
+    setSecret(fromLink ?? sessionStorage.getItem(key) ?? undefined);
+  }, [invitationId]);
+  return secret;
+}
+
 export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistration, startListSet, recoveryPath }: {
   returnTo: string;
-  /** From `?zaproszenie=`: the proof the server needs to create an account. */
+  /** From `?zaproszenie=`: names the invitation; the e-mail's secret is the proof for creating an account. */
   invitationId?: string;
   /** Set only while that invitation is pending: the account is created for this address. */
   invitedEmail?: string;
@@ -16,7 +36,8 @@ export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistrati
   startListSet: boolean;
   recoveryPath: string;
 }) {
-  const signupAvailable = openRegistration || Boolean(invitedEmail);
+  const invitationSecret = useInvitationSecret(invitationId);
+  const signupAvailable = openRegistration || Boolean(invitedEmail && invitationSecret);
   const [signup, setSignup] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +54,9 @@ export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistrati
       if (signup) {
         const name = String(form.get("name"));
         // From an invitation the address comes from the invitation, not from this field.
-        const result = await signUpAction(invitedEmail ? { name, password, invitationId } : { name, password, email });
+        const result = await signUpAction(invitedEmail
+          ? { name, password, invitationId, invitationSecret }
+          : { name, password, email });
         setError(await finishSignUp(result, password, returnTo) ?? "");
         return;
       }
@@ -53,7 +76,9 @@ export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistrati
   return (
     <>
       <h1>{signup ? "Utwórz konto" : "Zaloguj się"}</h1>
-      {invitationId && <p className="invitation-copy">Użyj adresu e-mail, na który wysłano zaproszenie.</p>}
+      {invitationId && (invitedEmail
+        ? <p className="invitation-copy">Użyj adresu e-mail, na który wysłano zaproszenie.</p>
+        : <p className="invitation-copy" role="status">To zaproszenie wygasło albo nie jest już aktywne. Poproś domownika o nowy link. Jeśli masz już konto, możesz się zalogować.</p>)}
       <form className="field-stack" method="post" onSubmit={submit}>
         {signup && <label>Imię<input name="name" autoComplete="given-name" maxLength={64} required /></label>}
         <label>Adres e-mail<input key={signup && invitedEmail ? "invited" : "any"} name="email" type="email" autoComplete="email"

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { mailLink } from "./mailpit";
-import { fillSignupEmail } from "./signup";
+import { fillSignupEmail, invitationPage } from "./signup";
 import { openExpenseSheet } from "./expense-sheet";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
@@ -171,7 +171,7 @@ test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, wydatek 
       const invitation = await mailLink(request, memberEmail, invitationSubject);
       await member.goto(invitation.url);
       await signup(member, "Olek testowy", memberEmail);
-      await expect(member).toHaveURL(invitation.url);
+      await expect(member).toHaveURL(invitationPage(invitation.url));
       await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
       await expect(member).not.toHaveURL(/zaproszenie/);
 

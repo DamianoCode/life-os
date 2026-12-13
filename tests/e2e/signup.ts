@@ -6,3 +6,9 @@ export async function fillSignupEmail(page: Page, email: string) {
   if (await field.isEditable()) await field.fill(email);
   else await expect(field).toHaveValue(email);
 }
+
+/** The invitation page an invitation e-mail leads to after sign-in (the mail links to the login page with the secret). */
+export function invitationPage(mailUrl: string) {
+  const url = new URL(mailUrl);
+  return new URL(`/zaproszenie/${url.searchParams.get("zaproszenie")}`, url).href;
+}

@@ -3,7 +3,7 @@ import { APIError } from "better-auth/api";
 
 /**
  * Who may create an account. The instance is public, so a new account needs proof of access to a mailbox:
- * the invitation id from the invitation e-mail, or a one-time start token e-mailed to an address on the start list
+ * the sign-up secret from the invitation e-mail, or a one-time start token e-mailed to an address on the start list
  * (REGISTRATION_EMAILS, the first owner on an empty instance). Knowing an address is never enough.
  * REGISTRATION_OPEN=true lifts the gate for local development and tests.
  */
@@ -11,7 +11,7 @@ export type RegistrationPolicy = { open: boolean; allowList: ReadonlySet<string>
 
 /** Proof checked by server code before it calls Better Auth. HTTP clients cannot set it. */
 export type RegistrationProof =
-  | { kind: "invitation"; invitationId: string; email: string }
+  | { kind: "invitation"; invitationId: string; secret: string; email: string }
   | { kind: "start"; token: string; email: string };
 
 /** Same form as `invitation.email`: Better Auth lowercases it, and the invite form trims it first. */

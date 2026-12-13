@@ -1,7 +1,7 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { after } from "next/server";
 import { Pool } from "pg";
@@ -13,7 +13,8 @@ import {
   currentRegistrationProof, normalizeEmail, registrationDenied, registrationPolicy, signUpAdmitted, type RegistrationProof,
 } from "./registration";
 
-const authPool = new Pool({ connectionString: requiredEnv("AUTH_DATABASE_URL"), max: 5 });
+// A request that cannot get a connection fails after 10 s instead of waiting forever (and holding up the rest).
+const authPool = new Pool({ connectionString: requiredEnv("AUTH_DATABASE_URL"), max: 5, connectionTimeoutMillis: 10_000 });
 const baseURL = requiredEnv("BETTER_AUTH_URL");
 export const authDb = drizzle(authPool);
 
@@ -45,20 +46,44 @@ export async function pendingInvitationEmail(id: string) {
 
 /** Verification-table prefix of the one-time links that let a start-list address create the first account. */
 export const START_TOKEN_PREFIX = "registration-start:";
-
 /**
- * Checks the proof again where the user row is written, inside Better Auth's sign-up transaction.
- * A start token is consumed here, so it is spent only if the account is created, and only once.
+ * Verification-table prefix of the sign-up secret sent only in the invitation e-mail. The invitation id is known to the
+ * inviting owner as well, so the id alone lets an existing account accept, but never creates an account.
  */
+export const INVITATION_SECRET_PREFIX = "invitation-signup:";
+
+/** What a sign-up secret row holds: the invitation it belongs to and the invited address. */
+export function invitationSecretValue(invitationId: string, email: string) {
+  return `${invitationId}:${email}`;
+}
+
+/** Drops the sign-up secrets of these invitations: on cancel, on resend (a new secret replaces the old one), on removal. */
+export async function revokeInvitationSecrets(invitations: readonly { id: string; email: string }[]) {
+  if (invitations.length === 0) return;
+  await authDb.delete(schema.verification).where(inArray(
+    schema.verification.value, invitations.map(({ id, email }) => invitationSecretValue(id, email)),
+  ));
+}
+
 type HookContext = {
   context: { internalAdapter: { consumeVerificationValue(identifier: string): Promise<{ value: string } | null> } };
 } | null | undefined;
 
-async function proofStillValid(proof: RegistrationProof, email: string, context: HookContext) {
-  if (proof.email !== email) return false;
-  if (proof.kind === "invitation") return await pendingInvitationEmail(proof.invitationId) === email;
-  if (!context || !registrationPolicy().allowList.has(email)) return false;
-  const consumed = await context.context.internalAdapter.consumeVerificationValue(`${START_TOKEN_PREFIX}${proof.token}`);
+/**
+ * Checks the proof again where the user row is written, inside Better Auth's sign-up transaction, and spends it.
+ * `consumeVerificationValue` runs on the transaction's own connection (a second pool connection here could deadlock
+ * the pool under parallel sign-ups) and deletes the row, so a secret works once and comes back if the sign-up rolls back.
+ * Expired rows count as absent. Canceling or resending an invitation deletes its secret; whichever commits first wins.
+ */
+async function consumeProof(proof: RegistrationProof, email: string, context: HookContext) {
+  if (proof.email !== email || !context) return false;
+  const { internalAdapter } = context.context;
+  if (proof.kind === "invitation") {
+    const consumed = await internalAdapter.consumeVerificationValue(`${INVITATION_SECRET_PREFIX}${proof.secret}`);
+    return consumed?.value === invitationSecretValue(proof.invitationId, email);
+  }
+  if (!registrationPolicy().allowList.has(email)) return false;
+  const consumed = await internalAdapter.consumeVerificationValue(`${START_TOKEN_PREFIX}${proof.token}`);
   return consumed?.value === email;
 }
 
@@ -71,11 +96,12 @@ const baseOptions = authOptions({
     if (existing) throw new APIError("CONFLICT", { message: "Already a household member" });
   },
   async beforeRemoveMember({ user, organization }) {
-    await authDb.update(schema.invitation).set({ status: "canceled" }).where(and(
+    const canceled = await authDb.update(schema.invitation).set({ status: "canceled" }).where(and(
       eq(schema.invitation.organizationId, organization.id),
       eq(schema.invitation.email, user.email.toLowerCase()),
       eq(schema.invitation.status, "pending"),
-    ));
+    )).returning({ id: schema.invitation.id, email: schema.invitation.email });
+    await revokeInvitationSecrets(canceled);
   },
 });
 
@@ -86,12 +112,16 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, url }) => deliverPasswordReset(user.email, url),
   },
   verification: {
-    storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed", [START_TOKEN_PREFIX]: "hashed" } },
+    storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed", [START_TOKEN_PREFIX]: "hashed", [INVITATION_SECRET_PREFIX]: "hashed" } },
   },
   baseURL,
   rateLimit: authRateLimitDisabled(baseURL) ? { enabled: false } : undefined,
   secret: requiredEnv("BETTER_AUTH_SECRET"),
-  disabledPaths: ["/organization/invite-member", "/organization/cancel-invitation"],
+  // Address confirmation is not used: the e-mailed sign-up secrets confirm it. Disabled so that verification links
+  // sent by earlier versions cannot set emailVerified any more.
+  disabledPaths: [
+    "/organization/invite-member", "/organization/cancel-invitation", "/verify-email", "/send-verification-email",
+  ],
   hooks: {
     // Runs before the sign-up handler validates the body or reads the user table. Without a proof from server code
     // every request gets the same 403, so the public endpoint tells nothing about invitations or accounts.
@@ -107,10 +137,9 @@ export const auth = betterAuth({
         before: async (user, context) => {
           if (registrationPolicy().open) return;
           const proof = currentRegistrationProof();
-          if (!proof || !(await proofStillValid(proof, normalizeEmail(user.email), context))) throw registrationDenied();
-          // A start link went to this mailbox alone, so it confirms the address. An invitation id does not:
-          // the inviting owner knows it too, and a confirmed address would list every household's invitations to it.
-          if (proof.kind === "start") return { data: { ...user, emailVerified: true } };
+          if (!proof || !(await consumeProof(proof, normalizeEmail(user.email), context))) throw registrationDenied();
+          // Both secrets went to this mailbox alone (never the invitation id, which the owner knows), so the address is confirmed.
+          return { data: { ...user, emailVerified: true } };
         },
       },
     },

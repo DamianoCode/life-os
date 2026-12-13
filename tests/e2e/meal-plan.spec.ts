@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mailLink } from "./mailpit";
-import { fillSignupEmail } from "./signup";
+import { fillSignupEmail, invitationPage } from "./signup";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
 // A fixed week far from today, so the test does not depend on the date it runs: 4–10 March 2030.
@@ -236,7 +236,7 @@ test("jadłospis: dodawanie z arkusza i przeciąganiem, przenoszenie, kolejnoś�
       const invitation = await mailLink(request, memberEmail, invitationSubject);
       await member.goto(invitation.url);
       await signup(member, "Olek testowy", memberEmail);
-      await expect(member).toHaveURL(invitation.url);
+      await expect(member).toHaveURL(invitationPage(invitation.url));
       await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
       await expect(member).not.toHaveURL(/zaproszenie/);
 

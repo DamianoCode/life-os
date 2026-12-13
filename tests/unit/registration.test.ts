@@ -5,7 +5,7 @@ import {
 } from "../../src/lib/registration";
 
 const closed = registrationPolicy({});
-const invited: RegistrationProof = { kind: "invitation", invitationId: "abc", email: "zaproszona@example.test" };
+const invited: RegistrationProof = { kind: "invitation", invitationId: "abc", secret: "s", email: "zaproszona@example.test" };
 
 describe("registrationPolicy", () => {
   it("is closed with an empty start list by default", () => {
