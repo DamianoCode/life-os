@@ -870,7 +870,15 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .household-error { margin: -.5rem 0 1rem; }
 .household-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: 1rem; align-items: start; max-width: 72rem; }
 .household-main { display: grid; gap: 1rem; min-width: 0; }
-.household-layout > .household-create:only-child { grid-column: 1; max-width: 32rem; }
+.household-side { display: grid; gap: 1rem; min-width: 0; }
+.household-layout > .household-side:only-child { grid-column: 1; max-width: 32rem; }
+.household-admin .household-note { margin: -.35rem 0 .75rem; }
+.app-invitations { max-width: 44rem; }
+.app-invitations .app-invitations-note { margin: -.35rem 0 .95rem; }
+.membership-list li > .app-invitation-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin-left: auto; }
+.app-invitations h3:focus { outline: none; }
+.app-invitations h3:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.app-invitations-status > p { margin: .6rem 0 0; }
 .household-invites h3 { margin: 1.35rem 0 0; font-size: 1rem; font-weight: 700; }
 .household-note { margin: .75rem 0 0; color: var(--muted); font-size: .875rem; }
 .household-create .household-note { margin: -.35rem 0 .95rem; }

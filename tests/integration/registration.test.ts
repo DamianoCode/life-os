@@ -12,11 +12,12 @@ import {
   issueInvitationSecret, issueStartToken, signUpWithProof, START_LINKS_PER_WINDOW, startLinkLimiterSize, startLinkWanted, startTokenEmail,
 } from "../../src/modules/registration/service";
 
-const saved = { open: process.env.REGISTRATION_OPEN, emails: process.env.REGISTRATION_EMAILS };
+const saved = { open: process.env.REGISTRATION_OPEN, emails: process.env.ADMIN_EMAILS };
 
+/** `emails`: the administrators (ADMIN_EMAILS), whose addresses may get a start link. */
 function setRegistration(open: boolean, emails = "") {
   process.env.REGISTRATION_OPEN = open ? "true" : "";
-  process.env.REGISTRATION_EMAILS = emails;
+  process.env.ADMIN_EMAILS = emails;
 }
 
 const address = (label: string) => `${label}-${randomUUID()}@example.test`;
@@ -89,11 +90,11 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
 
   afterAll(() => {
     process.env.REGISTRATION_OPEN = saved.open;
-    process.env.REGISTRATION_EMAILS = saved.emails;
+    process.env.ADMIN_EMAILS = saved.emails;
   });
 
   describe("the public endpoint, without a proof", () => {
-    it("refuses an invited address, a start-list address, an account and a stranger alike", async () => {
+    it("refuses an invited address, an administrator's address, an account and a stranger alike", async () => {
       const invited = address("zaproszona");
       await invite(invited);
       const existing = address("istniejaca");
@@ -226,7 +227,7 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
   });
 
   describe("with a start link", () => {
-    it("is issued only for a start-list address without an account", async () => {
+    it("is issued only for an administrator's address (ADMIN_EMAILS) without an account", async () => {
       const start = address("wlasciciel");
       const existing = address("istniejaca");
       await openSignUp(existing);
@@ -279,7 +280,7 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
       expect(await signUpWithProof({ name: "Iga", password: randomUUID(), startToken: token })).toEqual({ ok: true, email: start });
     });
 
-    it("the start form takes a send slot only for listed addresses, three per address", async () => {
+    it("the start form takes a send slot only for administrators' addresses, three per address", async () => {
       const listed = address("limit");
       setRegistration(false, "");
       const before = startLinkLimiterSize();
@@ -292,7 +293,7 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
       expect(startLinkLimiterSize()).toBe(before + 1);
     });
 
-    it("refuses an expired token, a made-up one, and one whose address left the start list", async () => {
+    it("refuses an expired token, a made-up one, and one whose address left ADMIN_EMAILS", async () => {
       const expiring = address("wygasly");
       const removed = address("usuniety");
       setRegistration(false, `${expiring},${removed}`);

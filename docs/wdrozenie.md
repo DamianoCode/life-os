@@ -97,17 +97,42 @@ Sprawdzenie, czy wszystko działa:
 
 ### Pierwsze konto
 
-Rejestracja jest zamknięta. Konto zakłada się tylko z linku, który przyszedł mailem, więc sama znajomość czyjegoś adresu nie wystarcza. Są dwa takie linki:
+Rejestracja jest zamknięta. Konto zakłada się tylko z linku, który przyszedł mailem, więc sama znajomość czyjegoś adresu nie wystarcza. Są trzy takie linki:
 
 - link z maila zaproszenia do gospodarstwa (oczekującego, nieprzeterminowanego). Oprócz id zaproszenia niesie jednorazowy sekret, którego nie widzi nawet zapraszający. Konto dostaje zaproszony adres, nie da się go zmienić w formularzu,
-- jednorazowy link „załóż konto” dla adresu z `REGISTRATION_EMAILS`. Tylko na pustej instancji, gdzie nie ma jeszcze kto zapraszać.
+- link z maila zaproszenia do aplikacji od administratora ([Zapraszanie do aplikacji](#zapraszanie-do-aplikacji)). Daje osobne konto z własnym gospodarstwem,
+- jednorazowy link „załóż konto” dla adresu administratora z `ADMIN_EMAILS`, który nie ma jeszcze konta. Tak powstaje pierwsze konto na pustej instancji.
+
+**Administrator instancji** to konto, którego adres jest w `ADMIN_EMAILS` (kilka adresów po przecinku, wielkość liter bez znaczenia) i jest potwierdzony. Potwierdzony adres mają konta z linku startowego i z obu zaproszeń. W bazie nie ma roli administratora: uprawnienie wynika tylko z tej zmiennej, więc usunięcie adresu i ponowne wdrożenie je odbiera.
 
 Pierwsze konto:
 
-1. W **Environment** ustaw `REGISTRATION_EMAILS=<twój adres>` (kilka adresów po przecinku, wielkość liter bez znaczenia) i kliknij **Deploy**. Poczta (`SMTP_URL`, `MAIL_FROM`) musi już działać.
-2. Na `https://<APP_DOMAIN>/logowanie` wybierz „Pierwsze konto na tej instancji” (adres `/logowanie/pierwsze-konto`; przy pustej liście ta strona nie istnieje) i podaj ten adres. Odpowiedź jest taka sama dla każdego adresu, a mail wychodzi tylko na adres z listy, który nie ma jeszcze konta (najwyżej 3 na kwadrans na adres).
+1. W **Environment** ustaw `ADMIN_EMAILS=<twój adres>` i kliknij **Deploy**. Poczta (`SMTP_URL`, `MAIL_FROM`) musi już działać.
+2. Na `https://<APP_DOMAIN>/logowanie` wybierz „Pierwsze konto na tej instancji” (adres `/logowanie/pierwsze-konto`; przy pustym `ADMIN_EMAILS` ta strona nie istnieje) i podaj ten adres. Odpowiedź jest taka sama dla każdego adresu, a mail wychodzi tylko na adres administratora, który nie ma jeszcze konta (najwyżej 3 na kwadrans na adres).
 3. Otwórz link z wiadomości na dowolnym urządzeniu. Jest ważny godzinę i działa raz; samo otwarcie (także podgląd w programie pocztowym) go nie zużywa, dopiero zapis formularza. Ustaw imię i hasło, potem utwórz gospodarstwo.
-4. Wyczyść `REGISTRATION_EMAILS` i wdróż ponownie. Niewykorzystany link przestaje wtedy działać. Domowników zapraszasz z `/gospodarstwo`.
+4. `ADMIN_EMAILS` zostaje ustawione: to Twoje uprawnienie do zapraszania nowych osób. Domowników zapraszasz z `/gospodarstwo`. Strona „Pierwsze konto” zostaje dostępna, ale wysyła link tylko administratorowi bez konta.
+
+### Zapraszanie do aplikacji
+
+Administrator zaprasza osobę do korzystania z Life OS, a nie do swojego gospodarstwa: zaproszona osoba zakłada konto i tworzy własne gospodarstwo. Nie widzi żadnych danych zapraszającego. Do wspólnego gospodarstwa zaprasza się osobno, w ustawieniach gospodarstwa.
+
+1. W **Ustawieniach gospodarstwa** (`/gospodarstwo`) administrator widzi panel „Administracja” z linkiem „Zaproszenia do aplikacji” (`/aplikacja/zaproszenia`). Inne konta go nie widzą, a adres strony daje im 404.
+2. Podaj adres e-mail i wyślij. Adres, który ma już konto, dostaje komunikat zamiast zaproszenia.
+3. Na liście oczekujących jest adres i termin. „Wyślij ponownie” wysyła nowy link, a poprzedni przestaje działać. „Anuluj” usuwa zaproszenie.
+4. Zaproszona osoba otwiera link z maila (`/logowanie/zaproszenie#klucz=…`), podaje imię i hasło (adres jest z zaproszenia), a potem tworzy gospodarstwo.
+
+- Link jest ważny 7 dni i działa raz. Wygasły, zużyty albo anulowany daje komunikat „Link jest nieprawidłowy, wygasł albo został już użyty”.
+- „Anuluj” unieważnia wszystkie linki wysłane na ten adres.
+- Link nie działa, dopóki adresu administratora, który go wysłał, nie ma w `ADMIN_EMAILS`. Odebranie roli nie usuwa jednak jego zaproszeń: gdy adres wróci na listę, stare linki znów działają do swojego terminu. Jeśli wycofanie ma być trwałe, przed odebraniem roli anuluj oczekujące zaproszenia.
+- Jeden administrator ma 20 prób wysłania na 24 godziny (ponowne wysłanie i nieudana wysyłka maila też się liczą), żeby przejęte konto nie rozsyłało spamu. Licznik jest w pamięci procesu, więc restart aplikacji go zeruje.
+- Lista oczekujących jest wspólna dla wszystkich administratorów instancji.
+
+**Aktualizacja ze starszej wersji (`REGISTRATION_EMAILS`):** zmienna `REGISTRATION_EMAILS` jest przestarzała i nie działa.
+
+1. Najpierw w **Environment** ustaw `ADMIN_EMAILS=<twój adres>`. Zrób to także wtedy, gdy `REGISTRATION_EMAILS` jest puste albo już usunięte (dawna instrukcja kazała ją wyczyścić po założeniu pierwszego konta). Bez tego po aktualizacji nikt nie jest administratorem.
+2. Usuń `REGISTRATION_EMAILS` i dopiero wtedy wdróż nową wersję.
+
+`deploy/compose.yaml` nie przekazuje starej zmiennej, więc w Dokploy nie będzie o niej ostrzeżenia (pojawia się tylko tam, gdzie zmienna trafia do procesu, np. lokalny `.env`). Gdy `ADMIN_EMAILS` jest puste, aplikacja na produkcji ostrzega przy starcie: „nikt nie może zapraszać do aplikacji ani założyć pierwszego konta”. Jeśli Twoje konto powstało przy otwartej rejestracji i nie ma potwierdzonego adresu, ekran zaproszeń się nie pokaże. Potwierdź adres przez SSH: `docker exec <projekt>-db-1 psql -U postgres -d life_os -c "update \"user\" set email_verified = true where email = '<twój adres>'"`.
 
 Co to daje, a czego nie:
 
@@ -115,7 +140,8 @@ Co to daje, a czego nie:
 - Kto ma link z maila zaproszenia, widzi zaproszony adres i dowie się, czy ma on już konto. Link jest jak klucz: nie przekazuj go dalej. Sam id zaproszenia (widzi go zapraszający) pozwala tylko przyjąć zaproszenie istniejącemu kontu z tym adresem, konta nie założy.
 - Sekret z maila zaproszenia trafia tylko do fragmentu adresu (`#klucz=…`), którego przeglądarka nie wysyła do serwera, więc nie ma go w logach ani w nagłówku Referer. Strona logowania usuwa go z paska adresu po otwarciu.
 - Gdy link mógł trafić w niepowołane ręce, wyślij zaproszenie ponownie na ten sam adres: nowy mail ma nowy sekret, a stary link przestaje zakładać konto. Anuluj zaproszenie, jeśli ta osoba nie ma dołączyć wcale.
-- Zamknięta rejestracja chroni przed obcymi bez konta. Każde konto może zakładać gospodarstwa i zapraszać do nich kolejne adresy, więc limity AI dzieli każdy, komu dałeś dostęp, i każdy, kogo on zaprosi.
+- Kto ma link zaproszenia do aplikacji, widzi zaproszony adres. Sekret jest tylko we fragmencie adresu, jak w zaproszeniu do gospodarstwa.
+- Zamknięta rejestracja chroni przed obcymi bez konta. Każde konto może zakładać gospodarstwa i zapraszać do nich kolejne adresy, więc limity AI dzieli każdy, komu dałeś dostęp, i każdy, kogo on zaprosi. Do aplikacji (osobne konto z własnym gospodarstwem) zaprasza tylko administrator.
 - Istniejące konta logują się, resetują hasło i zakładają gospodarstwa bez zmian.
 
 `REGISTRATION_OPEN=true` otwiera rejestrację dla każdego. Służy tylko do lokalnego rozwoju i testów. Na produkcji (`NODE_ENV=production`) aplikacja wypisuje wtedy ostrzeżenie przy starcie. `deploy/compose.yaml` tej zmiennej nie przekazuje.
@@ -245,7 +271,7 @@ W panelu wklejasz zmienne z `deploy/.env.example`. Compose składa z nich zmienn
 | `LIFE_MIGRATION_PASSWORD`, `LIFE_AUTH_PASSWORD`, `LIFE_APP_PASSWORD` | hasła trzech ról. Z nich powstają `MIGRATION_DATABASE_URL` (tylko `migrate`), `AUTH_DATABASE_URL` i `APP_DATABASE_URL` (tylko `app`) |
 | `SMTP_URL` | serwer poczty, np. `smtp://<login>:<hasło>@<serwer>:587` (STARTTLS) albo `smtps://…:465`. Popularni dostawcy poczty transakcyjnej mają darmowe plany na kilkadziesiąt–kilkaset maili dziennie. Wymagają potwierdzenia domeny nadawcy (rekordy SPF i DKIM) |
 | `MAIL_FROM` | nadawca z potwierdzonej domeny, np. `Life OS <life-os@<twoja-domena>>` |
-| `REGISTRATION_EMAILS` | adresy po przecinku, na które można wysłać jednorazowy link do założenia konta bez zaproszenia. Tylko na czas zakładania pierwszego konta, potem puste ([Pierwsze konto](#pierwsze-konto)) |
+| `ADMIN_EMAILS` | administratorzy instancji, adresy po przecinku. Administrator bez konta dostaje jednorazowy link do założenia konta, a z kontem zaprasza nowe osoby do aplikacji ([Pierwsze konto](#pierwsze-konto), [Zapraszanie do aplikacji](#zapraszanie-do-aplikacji)). Zastępuje przestarzałą `REGISTRATION_EMAILS` |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | dostawca AI ([rozwoj.md](rozwoj.md#dostawca-ai)). Puste `AI_PROVIDER` wyłącza funkcje AI |
 | `RECEIPT_DAILY_LIMIT`, `COOKBOOK_DAILY_LIMIT` | dobowe limity instancji. Puste: 200 i 400 |
 | `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS. Puste: `x-real-ip` |

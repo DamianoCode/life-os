@@ -31,7 +31,7 @@ export function StartLinkForm() {
   return (
     <>
       <h1>Pierwsze konto</h1>
-      <p className="invitation-copy">Dla adresu ustawionego przy wdrożeniu (REGISTRATION_EMAILS). Pozostałe osoby zakładają konto z zaproszenia.</p>
+      <p className="invitation-copy">Dla adresu administratora ustawionego przy wdrożeniu (ADMIN_EMAILS). Pozostałe osoby zakładają konto z zaproszenia.</p>
       <form className="field-stack" method="post" onSubmit={submit}>
         <label>Adres e-mail<input name="email" type="email" autoComplete="email" required disabled={pending} /></label>
         {sent && <p role="status">{startLinkNotice}</p>}

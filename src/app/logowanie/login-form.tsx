@@ -1,42 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { INVITATION_SECRET_PARAM } from "@/modules/households/invitation-link";
 import { signUpAction } from "./actions";
+import { useFragmentSecret } from "./fragment-secret";
 import { finishSignUp } from "./sign-up-client";
 
-/**
- * The invitation e-mail carries its sign-up secret in the URL fragment, which never reaches the server.
- * Kept for this tab only, so "Nie pamiętam hasła" and back does not lose it, and removed from the address bar.
- */
-function useInvitationSecret(invitationId?: string) {
-  const [secret, setSecret] = useState<string>();
-  useEffect(() => {
-    if (!invitationId) return;
-    const key = `zaproszenie:${invitationId}`;
-    const fromLink = new URLSearchParams(window.location.hash.slice(1)).get(INVITATION_SECRET_PARAM);
-    if (fromLink) {
-      sessionStorage.setItem(key, fromLink);
-      history.replaceState(history.state, "", window.location.pathname + window.location.search);
-    }
-    setSecret(fromLink ?? sessionStorage.getItem(key) ?? undefined);
-  }, [invitationId]);
-  return secret;
-}
-
-export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistration, startListSet, recoveryPath }: {
+export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistration, firstAccountAvailable, recoveryPath }: {
   returnTo: string;
   /** From `?zaproszenie=`: names the invitation; the e-mail's secret is the proof for creating an account. */
   invitationId?: string;
   /** Set only while that invitation is pending: the account is created for this address. */
   invitedEmail?: string;
   openRegistration: boolean;
-  startListSet: boolean;
+  /** ADMIN_EMAILS is set: an administrator without an account may ask for a start link. */
+  firstAccountAvailable: boolean;
   recoveryPath: string;
 }) {
-  const invitationSecret = useInvitationSecret(invitationId);
+  // The e-mail's secret, from the link's fragment (kept for this tab, per invitation).
+  const invitationSecret = useFragmentSecret(INVITATION_SECRET_PARAM, invitationId && `zaproszenie:${invitationId}`) ?? undefined;
   const signupAvailable = openRegistration || Boolean(invitedEmail && invitationSecret);
   const [signup, setSignup] = useState(false);
   const [pending, setPending] = useState(false);
@@ -101,9 +85,9 @@ export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistrati
           {signup ? "Mam już konto" : "Utwórz konto"}
         </button>
       ) : (
-        <p className="login-signup-note">Konto zakłada się z linku w zaproszeniu od domownika.</p>
+        <p className="login-signup-note">Konto zakłada się z linku w zaproszeniu.</p>
       )}
-      {startListSet && !signup && (
+      {firstAccountAvailable && !signup && (
         <Link className="login-recovery-link section-link login-start-link" href="/logowanie/pierwsze-konto">Pierwsze konto na tej instancji</Link>
       )}
     </>

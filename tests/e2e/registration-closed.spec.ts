@@ -3,13 +3,13 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { mailLink } from "./mailpit";
 
 // Runs only in the "rejestracja-zamknieta" project: baseURL is a server without REGISTRATION_OPEN,
-// whose start list holds PLAYWRIGHT_START_EMAIL. The inviting owner signs up on the open server; both share the database.
+// whose ADMIN_EMAILS holds PLAYWRIGHT_START_EMAIL. The inviting owner signs up on the open server; both share the database.
 const openBaseURL = process.env.PLAYWRIGHT_OPEN_BASE_URL;
 const startEmail = process.env.PLAYWRIGHT_START_EMAIL;
 const mailpit = process.env.MAILPIT_API_URL ?? "http://127.0.0.1:8025";
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
 const startSubject = "Life OS — załóż konto";
-const signupNote = "Konto zakłada się z linku w zaproszeniu od domownika.";
+const signupNote = "Konto zakłada się z linku w zaproszeniu.";
 const startNotice = "Jeśli ten adres może założyć pierwsze konto, wyślemy na niego link. Sprawdź skrzynkę odbiorczą i spam.";
 const denied = { status: 403, body: { code: "REGISTRATION_NOT_ALLOWED", message: "Registration requires an invitation link" } };
 
@@ -78,7 +78,7 @@ test("zamknięta rejestracja: bez linku nie ma „Utwórz konto”, a API odmawi
     await inviteFrom(owner, invitedEmail);
     await mailLink(request, invitedEmail, invitationSubject);
 
-    // Without a start list the start-link page does not exist at all.
+    // Without ADMIN_EMAILS the start-link page does not exist at all.
     expect((await request.get(`${openBaseURL}/logowanie/pierwsze-konto`)).status()).toBe(404);
 
     await page.goto("/logowanie");
@@ -169,7 +169,7 @@ test("zamknięta rejestracja: konto z linku w zaproszeniu, przyjęcie w innej pr
   }
 });
 
-test("zamknięta rejestracja: pierwsze konto z jednorazowego linku na adres z listy startowej", async ({ page, browser, request, baseURL }) => {
+test("zamknięta rejestracja: pierwsze konto z jednorazowego linku na adres z ADMIN_EMAILS", async ({ page, browser, request, baseURL }) => {
   const stranger = `obcy-${randomUUID()}@example.test`;
   await page.goto("/logowanie");
   await page.getByRole("link", { name: "Pierwsze konto na tej instancji" }).click();

@@ -2,7 +2,7 @@ import { authClient } from "@/lib/auth-client";
 import type { SignUpResult } from "@/modules/registration/service";
 
 const messages: Record<Exclude<SignUpResult, { ok: true }>["reason"], string> = {
-  denied: "Nie można założyć konta. Konto zakłada się z linku w zaproszeniu od domownika, a link może być już nieaktualny.",
+  denied: "Nie można założyć konta. Konto zakłada się z linku w zaproszeniu, a link może być już nieaktualny.",
   exists: "Konto na ten adres już istnieje. Zaloguj się albo ustaw hasło przez „Nie pamiętam hasła”.",
   password: "Hasło musi mieć od 12 do 128 znaków.",
   invalid: "Sprawdź dane i spróbuj ponownie.",
