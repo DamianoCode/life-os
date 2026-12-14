@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { user, verification } from "../../db/auth-schema";
 import {
@@ -44,17 +44,26 @@ function rowsOf(email: string) {
   return sql`starts_with(${verification.value}, ${`${APP_INVITATION_VALUE_PREFIX}${email} `})`;
 }
 
-/** Pending invitations, soonest to expire first; one per address. Undefined for anyone but an administrator. */
+/**
+ * Pending invitations, soonest to expire first; one per address. Only ones whose link still works: the sending
+ * administrator is still on ADMIN_EMAILS and the address has no account yet (it may have got one another way, e.g. from
+ * a household invitation). Undefined for anyone but an administrator.
+ */
 export async function listAppInvitations(actor: Actor): Promise<AppInvitation[] | undefined> {
   if (!isInstanceAdmin(actor)) return undefined;
   const rows = await authDb.select({ value: verification.value, expiresAt: verification.expiresAt }).from(verification).where(and(
     sql`starts_with(${verification.value}, ${APP_INVITATION_VALUE_PREFIX})`,
     gt(verification.expiresAt, new Date()),
   )).orderBy(asc(verification.expiresAt));
+  const admins = registrationPolicy().admins;
   const latest = new Map<string, Date>();
   for (const { value, expiresAt } of rows) {
     const parsed = parseAppInvitationValue(value);
-    if (parsed) latest.set(parsed.email, expiresAt);
+    if (parsed && admins.has(parsed.adminEmail)) latest.set(parsed.email, expiresAt);
+  }
+  if (latest.size > 0) {
+    const taken = await authDb.select({ email: user.email }).from(user).where(inArray(user.email, [...latest.keys()]));
+    for (const { email } of taken) latest.delete(email);
   }
   return [...latest].map(([email, expiresAt]) => ({ email, expiresAt })).sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime());
 }

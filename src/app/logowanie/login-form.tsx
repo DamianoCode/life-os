@@ -101,7 +101,7 @@ export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistrati
           {signup ? "Mam już konto" : "Utwórz konto"}
         </button>
       ) : (
-        <p className="login-signup-note">Konto zakłada się z linku w zaproszeniu od domownika.</p>
+        <p className="login-signup-note">Konto zakłada się z linku w zaproszeniu.</p>
       )}
       {startListSet && !signup && (
         <Link className="login-recovery-link section-link login-start-link" href="/logowanie/pierwsze-konto">Pierwsze konto na tej instancji</Link>

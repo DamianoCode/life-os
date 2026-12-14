@@ -231,10 +231,23 @@ describe("invitations to the app, with Better Auth and PostgreSQL", () => {
     it("stops working when its administrator leaves ADMIN_EMAILS", async () => {
       const email = address("po-adminie");
       const secret = await invite(email);
-      process.env.ADMIN_EMAILS = admins.filter((entry) => entry !== admin.email).join(",") || "ktos-inny@example.test";
+      const other = await createAdmin(admins);
+      process.env.ADMIN_EMAILS = admins.filter((entry) => entry !== admin.email).join(",");
       expect(await appInvitationEmail(secret)).toBeUndefined();
+      // Another administrator no longer sees it as pending either.
+      expect((await listAppInvitations(other))?.some((entry) => entry.email === email)).toBe(false);
       expect(await signUpWithProof({ name: "Ola", password: randomUUID(), appInvitationSecret: secret })).toEqual({ ok: false, reason: "denied" });
       expect(await userRow(email)).toBeUndefined();
+    });
+
+    it("leaves the pending list once the address has an account made another way", async () => {
+      const email = address("inna-droga");
+      await invite(email);
+      expect((await listAppInvitations(admin))?.some((entry) => entry.email === email)).toBe(true);
+      process.env.REGISTRATION_OPEN = "true";
+      await auth.api.signUpEmail({ body: { name: "Ola", email, password: randomUUID() } });
+      process.env.REGISTRATION_OPEN = "";
+      expect((await listAppInvitations(admin))?.some((entry) => entry.email === email)).toBe(false);
     });
 
     it("the public sign-up endpoint still refuses the invited address without the link", async () => {
