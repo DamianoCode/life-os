@@ -1,0 +1,127 @@
+import { randomBytes } from "node:crypto";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { z } from "zod";
+import { user, verification } from "../../db/auth-schema";
+import {
+  APP_INVITATION_SECRET_PREFIX, APP_INVITATION_VALUE_PREFIX, appInvitationValue, auth, authDb, parseAppInvitationValue,
+} from "../../lib/auth";
+import { requiredEnv } from "../../lib/env";
+import { sendMail } from "../../lib/mail";
+import { createRateLimiter } from "../../lib/rate-limit";
+import { isInstanceAdmin, registrationPolicy } from "../../lib/registration";
+import { appInvitationMailPath } from "./app-invitation-link";
+
+/**
+ * Invitations to the app: an instance administrator (ADMIN_EMAILS) lets someone create an account and a household of
+ * their own. Nothing of the administrator's is shared. Each invitation is one row of Better Auth's verification table:
+ * the identifier is a hash of the one-time secret (sent only in the e-mail), the value names the invited address and
+ * the administrator, so pending invitations are listed by the value's tag.
+ */
+
+export const APP_INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
+// Per administrator: every invitation and resend costs an e-mail, so a taken-over admin account cannot spam far.
+export const APP_INVITATIONS_PER_DAY = 20;
+const inviteLimiter = createRateLimiter([{ max: APP_INVITATIONS_PER_DAY, windowMs: 24 * 60 * 60_000 }]);
+
+const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+
+/** The signed-in user as the session gives it; only an instance administrator gets past each function's first line. */
+export type Actor = { id: string; email: string; emailVerified: boolean } | null | undefined;
+export type AppInvitation = { email: string; expiresAt: Date };
+export type IssueResult =
+  | { ok: true; email: string; secret: string; expiresAt: Date }
+  | { ok: false; reason: "forbidden" | "invalid" | "exists" | "limit" };
+export type SendResult = { ok: true; email: string } | { ok: false; reason: "forbidden" | "invalid" | "exists" | "limit" | "mail" };
+
+export async function accountExists(email: string) {
+  const [existing] = await authDb.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
+  return Boolean(existing);
+}
+
+/** Rows of one address (any administrator): the value is `<tag><address> <admin>`, and addresses have no spaces. */
+function rowsOf(email: string) {
+  return sql`starts_with(${verification.value}, ${`${APP_INVITATION_VALUE_PREFIX}${email} `})`;
+}
+
+/** Pending invitations, soonest to expire first; one per address. Undefined for anyone but an administrator. */
+export async function listAppInvitations(actor: Actor): Promise<AppInvitation[] | undefined> {
+  if (!isInstanceAdmin(actor)) return undefined;
+  const rows = await authDb.select({ value: verification.value, expiresAt: verification.expiresAt }).from(verification).where(and(
+    sql`starts_with(${verification.value}, ${APP_INVITATION_VALUE_PREFIX})`,
+    gt(verification.expiresAt, new Date()),
+  )).orderBy(asc(verification.expiresAt));
+  const latest = new Map<string, Date>();
+  for (const { value, expiresAt } of rows) {
+    const parsed = parseAppInvitationValue(value);
+    if (parsed) latest.set(parsed.email, expiresAt);
+  }
+  return [...latest].map(([email, expiresAt]) => ({ email, expiresAt })).sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime());
+}
+
+/**
+ * Creates (or, for an address already invited, replaces) the invitation and returns its secret for the e-mail.
+ * A replaced invitation's previous secret stops working. An address that already has an account gets no invitation:
+ * the administrator may know that. Each issued secret counts against the administrator's daily limit.
+ */
+export async function issueAppInvitation(actor: Actor, emailInput: unknown): Promise<IssueResult> {
+  if (!actor || !isInstanceAdmin(actor)) return { ok: false, reason: "forbidden" };
+  const parsed = emailSchema.safeParse(emailInput);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  const email = parsed.data;
+  if (await accountExists(email)) return { ok: false, reason: "exists" };
+  if (!inviteLimiter.take(actor.id).allowed) return { ok: false, reason: "limit" };
+
+  await authDb.delete(verification).where(rowsOf(email));
+  const secret = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + APP_INVITATION_TTL_SECONDS * 1000);
+  const context = await auth.$context;
+  await context.internalAdapter.createVerificationValue({
+    identifier: `${APP_INVITATION_SECRET_PREFIX}${secret}`,
+    value: appInvitationValue(email, actor.email.trim().toLowerCase()),
+    expiresAt,
+  });
+  return { ok: true, email, secret, expiresAt };
+}
+
+/** Issue and e-mail. What the invite and resend actions do for the signed-in user. */
+export async function sendAppInvitation(actor: Actor, emailInput: unknown): Promise<SendResult> {
+  const issued = await issueAppInvitation(actor, emailInput);
+  if (!issued.ok) return issued;
+  try {
+    const url = new URL(appInvitationMailPath(issued.secret), requiredEnv("BETTER_AUTH_URL"));
+    await sendMail(
+      issued.email,
+      "Life OS — zaproszenie do aplikacji",
+      "Otrzymujesz zaproszenie do Life OS. Otwórz link, załóż konto na ten adres e-mail i utwórz własne gospodarstwo. "
+        + "Link jest ważny przez 7 dni i działa tylko raz. Kto ma ten link, może założyć konto na ten adres, więc nie przekazuj go dalej.\n\n"
+        + `${url.href}\n\nJeśli nie spodziewasz się tego zaproszenia, zignoruj tę wiadomość.`,
+    );
+  } catch {
+    return { ok: false, reason: "mail" };
+  }
+  return { ok: true, email: issued.email };
+}
+
+/** Deletes the address's pending invitation (its secret with it). False when nothing was pending. */
+export async function cancelAppInvitation(actor: Actor, emailInput: unknown): Promise<{ ok: true } | { ok: false; reason: "forbidden" | "missing" }> {
+  if (!isInstanceAdmin(actor)) return { ok: false, reason: "forbidden" };
+  const parsed = emailSchema.safeParse(emailInput);
+  if (!parsed.success) return { ok: false, reason: "missing" };
+  const deleted = await authDb.delete(verification).where(rowsOf(parsed.data)).returning({ id: verification.id });
+  return deleted.length > 0 ? { ok: true } : { ok: false, reason: "missing" };
+}
+
+/**
+ * The invited address while the secret is unused and unexpired, and its administrator still one. Reading it does not
+ * spend it (a mail preview may open the link); sign-up spends it in its own transaction.
+ */
+export async function appInvitationEmail(secret: unknown) {
+  const parsed = secretSchema.safeParse(secret);
+  if (!parsed.success) return undefined;
+  const context = await auth.$context;
+  const row = await context.internalAdapter.findVerificationValue(`${APP_INVITATION_SECRET_PREFIX}${parsed.data}`);
+  if (!row || new Date(row.expiresAt) <= new Date()) return undefined;
+  const invitation = parseAppInvitationValue(row.value);
+  return invitation && registrationPolicy().admins.has(invitation.adminEmail) ? invitation.email : undefined;
+}

@@ -21,6 +21,6 @@ export default async function LoginPage({ searchParams }: {
   const invitedEmail = invite.success ? await pendingInvitationEmail(invite.data) : undefined;
   const policy = registrationPolicy();
   return <LoginForm returnTo={returnTo} invitationId={invite.success ? invite.data : undefined} invitedEmail={invitedEmail}
-    openRegistration={policy.open} startListSet={policy.allowList.size > 0}
+    openRegistration={policy.open} startListSet={policy.admins.size > 0}
     recoveryPath={recoveryPaths(invite.data).request} />;
 }

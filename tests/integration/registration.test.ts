@@ -12,11 +12,12 @@ import {
   issueInvitationSecret, issueStartToken, signUpWithProof, START_LINKS_PER_WINDOW, startLinkLimiterSize, startLinkWanted, startTokenEmail,
 } from "../../src/modules/registration/service";
 
-const saved = { open: process.env.REGISTRATION_OPEN, emails: process.env.REGISTRATION_EMAILS };
+const saved = { open: process.env.REGISTRATION_OPEN, emails: process.env.ADMIN_EMAILS };
 
+/** `emails`: the administrators (ADMIN_EMAILS), whose addresses may get a start link. */
 function setRegistration(open: boolean, emails = "") {
   process.env.REGISTRATION_OPEN = open ? "true" : "";
-  process.env.REGISTRATION_EMAILS = emails;
+  process.env.ADMIN_EMAILS = emails;
 }
 
 const address = (label: string) => `${label}-${randomUUID()}@example.test`;
@@ -89,7 +90,7 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
 
   afterAll(() => {
     process.env.REGISTRATION_OPEN = saved.open;
-    process.env.REGISTRATION_EMAILS = saved.emails;
+    process.env.ADMIN_EMAILS = saved.emails;
   });
 
   describe("the public endpoint, without a proof", () => {

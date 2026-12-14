@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  currentRegistrationProof, normalizeEmail, registrationDenied, registrationPolicy, signUpAdmitted, withRegistrationProof,
-  type RegistrationProof,
+  currentRegistrationProof, isInstanceAdmin, normalizeEmail, registrationDenied, registrationPolicy, registrationWarnings, signUpAdmitted,
+  withRegistrationProof, type RegistrationProof,
 } from "../../src/lib/registration";
 
 const closed = registrationPolicy({});
 const invited: RegistrationProof = { kind: "invitation", invitationId: "abc", secret: "s", email: "zaproszona@example.test" };
 
 describe("registrationPolicy", () => {
-  it("is closed with an empty start list by default", () => {
-    expect(closed).toEqual({ open: false, allowList: new Set() });
+  it("is closed with no administrators by default", () => {
+    expect(closed).toEqual({ open: false, admins: new Set() });
   });
 
   it("opens only for the exact value true", () => {
@@ -17,9 +17,44 @@ describe("registrationPolicy", () => {
     for (const value of ["1", "TRUE", "yes", ""]) expect(registrationPolicy({ REGISTRATION_OPEN: value }).open).toBe(false);
   });
 
-  it("normalizes the start list and skips empty entries", () => {
-    const policy = registrationPolicy({ REGISTRATION_EMAILS: " Ala@Example.TEST , ,ola@example.test," });
-    expect([...policy.allowList]).toEqual(["ala@example.test", "ola@example.test"]);
+  it("normalizes ADMIN_EMAILS and skips empty entries", () => {
+    const policy = registrationPolicy({ ADMIN_EMAILS: " Ala@Example.TEST , ,ola@example.test," });
+    expect([...policy.admins]).toEqual(["ala@example.test", "ola@example.test"]);
+  });
+
+  it("ignores the deprecated REGISTRATION_EMAILS", () => {
+    expect(registrationPolicy({ REGISTRATION_EMAILS: "ala@example.test" }).admins).toEqual(new Set());
+  });
+});
+
+describe("isInstanceAdmin", () => {
+  const env = { ADMIN_EMAILS: "Admin@Example.TEST" };
+
+  it("is a confirmed account whose address is on ADMIN_EMAILS, in any letter case", () => {
+    expect(isInstanceAdmin({ email: "admin@example.test", emailVerified: true }, env)).toBe(true);
+    expect(isInstanceAdmin({ email: " ADMIN@example.test", emailVerified: true }, env)).toBe(true);
+  });
+
+  it("is not an unconfirmed account on the list, another address, nobody, or anyone without a list", () => {
+    expect(isInstanceAdmin({ email: "admin@example.test", emailVerified: false }, env)).toBe(false);
+    expect(isInstanceAdmin({ email: "inna@example.test", emailVerified: true }, env)).toBe(false);
+    expect(isInstanceAdmin(undefined, env)).toBe(false);
+    expect(isInstanceAdmin(null, env)).toBe(false);
+    expect(isInstanceAdmin({ email: "admin@example.test", emailVerified: true }, {})).toBe(false);
+  });
+});
+
+describe("registrationWarnings", () => {
+  it("says REGISTRATION_EMAILS is deprecated whenever it is set, in any environment", () => {
+    for (const value of ["ala@example.test", ""]) {
+      expect(registrationWarnings({ REGISTRATION_EMAILS: value })).toEqual([expect.stringContaining("ADMIN_EMAILS")]);
+    }
+    expect(registrationWarnings({ ADMIN_EMAILS: "ala@example.test" })).toEqual([]);
+  });
+
+  it("warns about open registration in production only", () => {
+    expect(registrationWarnings({ NODE_ENV: "production", REGISTRATION_OPEN: "true" })).toHaveLength(1);
+    expect(registrationWarnings({ NODE_ENV: "development", REGISTRATION_OPEN: "true" })).toEqual([]);
   });
 });
 
@@ -28,8 +63,8 @@ describe("signUpAdmitted", () => {
     expect(signUpAdmitted({ ...closed, open: true }, undefined, "ktos@example.test")).toBe(true);
   });
 
-  it("refuses without a proof, even an address on the start list", () => {
-    const policy = registrationPolicy({ REGISTRATION_EMAILS: "wlasciciel@example.test" });
+  it("refuses without a proof, even an administrator's address", () => {
+    const policy = registrationPolicy({ ADMIN_EMAILS: "wlasciciel@example.test" });
     expect(signUpAdmitted(policy, undefined, "wlasciciel@example.test")).toBe(false);
     expect(signUpAdmitted(closed, undefined, "zaproszona@example.test")).toBe(false);
   });

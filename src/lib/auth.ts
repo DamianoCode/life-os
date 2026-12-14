@@ -44,13 +44,35 @@ export async function pendingInvitationEmail(id: string) {
   return pending?.email;
 }
 
-/** Verification-table prefix of the one-time links that let a start-list address create the first account. */
+/** Verification-table prefix of the one-time links that let an administrator's address (ADMIN_EMAILS) create its account. */
 export const START_TOKEN_PREFIX = "registration-start:";
 /**
  * Verification-table prefix of the sign-up secret sent only in the invitation e-mail. The invitation id is known to the
  * inviting owner as well, so the id alone lets an existing account accept, but never creates an account.
  */
 export const INVITATION_SECRET_PREFIX = "invitation-signup:";
+
+/**
+ * Verification-table prefix of the secret in an administrator's invitation to the app (an account and a household of
+ * one's own, not a place in anyone's household). Stored hashed like the other secrets.
+ */
+export const APP_INVITATION_SECRET_PREFIX = "app-invitation-signup:";
+/**
+ * The row's value starts with this tag. The stored identifier is a hash of the whole `prefix + secret`, so pending
+ * invitations cannot be listed by identifier; they are listed (and resent, canceled) by this tag and the address instead.
+ */
+export const APP_INVITATION_VALUE_PREFIX = "app-invitation:";
+
+/** What an app invitation row holds: the invited address and the administrator who sent it (addresses have no spaces). */
+export function appInvitationValue(email: string, adminEmail: string) {
+  return `${APP_INVITATION_VALUE_PREFIX}${email} ${adminEmail}`;
+}
+
+export function parseAppInvitationValue(value: string) {
+  if (!value.startsWith(APP_INVITATION_VALUE_PREFIX)) return undefined;
+  const [email, adminEmail, ...rest] = value.slice(APP_INVITATION_VALUE_PREFIX.length).split(" ");
+  return email && adminEmail && rest.length === 0 ? { email, adminEmail } : undefined;
+}
 
 /** What a sign-up secret row holds: the invitation it belongs to and the invited address. */
 export function invitationSecretValue(invitationId: string, email: string) {
@@ -78,13 +100,24 @@ type HookContext = {
 async function consumeProof(proof: RegistrationProof, email: string, context: HookContext) {
   if (proof.email !== email || !context) return false;
   const { internalAdapter } = context.context;
-  if (proof.kind === "invitation") {
-    const consumed = await internalAdapter.consumeVerificationValue(`${INVITATION_SECRET_PREFIX}${proof.secret}`);
-    return consumed?.value === invitationSecretValue(proof.invitationId, email);
+  switch (proof.kind) {
+    case "invitation": {
+      const consumed = await internalAdapter.consumeVerificationValue(`${INVITATION_SECRET_PREFIX}${proof.secret}`);
+      return consumed?.value === invitationSecretValue(proof.invitationId, email);
+    }
+    case "app-invitation": {
+      // Works only while the administrator who sent it is still one: removing an address from ADMIN_EMAILS
+      // stops that administrator's pending invitations too.
+      const consumed = await internalAdapter.consumeVerificationValue(`${APP_INVITATION_SECRET_PREFIX}${proof.secret}`);
+      const row = consumed ? parseAppInvitationValue(consumed.value) : undefined;
+      return row?.email === email && registrationPolicy().admins.has(row.adminEmail);
+    }
+    case "start": {
+      if (!registrationPolicy().admins.has(email)) return false;
+      const consumed = await internalAdapter.consumeVerificationValue(`${START_TOKEN_PREFIX}${proof.token}`);
+      return consumed?.value === email;
+    }
   }
-  if (!registrationPolicy().allowList.has(email)) return false;
-  const consumed = await internalAdapter.consumeVerificationValue(`${START_TOKEN_PREFIX}${proof.token}`);
-  return consumed?.value === email;
 }
 
 const baseOptions = authOptions({
@@ -112,7 +145,12 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, url }) => deliverPasswordReset(user.email, url),
   },
   verification: {
-    storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed", [START_TOKEN_PREFIX]: "hashed", [INVITATION_SECRET_PREFIX]: "hashed" } },
+    storeIdentifier: { default: "plain", overrides: {
+      "reset-password:": "hashed",
+      [START_TOKEN_PREFIX]: "hashed",
+      [INVITATION_SECRET_PREFIX]: "hashed",
+      [APP_INVITATION_SECRET_PREFIX]: "hashed",
+    } },
   },
   baseURL,
   rateLimit: authRateLimitDisabled(baseURL) ? { enabled: false } : undefined,
@@ -138,7 +176,7 @@ export const auth = betterAuth({
           if (registrationPolicy().open) return;
           const proof = currentRegistrationProof();
           if (!proof || !(await consumeProof(proof, normalizeEmail(user.email), context))) throw registrationDenied();
-          // Both secrets went to this mailbox alone (never the invitation id, which the owner knows), so the address is confirmed.
+          // Every secret went to this mailbox alone (never the invitation id, which the owner knows), so the address is confirmed.
           return { data: { ...user, emailVerified: true } };
         },
       },

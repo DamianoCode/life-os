@@ -27,6 +27,18 @@ Terminy:
 - Zaproszenie wygasa po 48 godzinach.
 - Ponowne wysłanie na ten sam adres odświeża oczekujące zaproszenie.
 
+## Zaproszenie do aplikacji (administrator)
+
+Zaproszenie do gospodarstwa wpuszcza do wspólnej przestrzeni. Zaproszenie do aplikacji daje komuś osobne konto i własne gospodarstwo, bez dostępu do Twoich danych. Wysyła je tylko administrator instancji, czyli konto z adresem z `ADMIN_EMAILS` ([wdrozenie.md](wdrozenie.md#zapraszanie-do-aplikacji)).
+
+1. Na `/gospodarstwo`, w panelu „Administracja”, wybierz „Zaproszenia do aplikacji”. Inne konta tego panelu nie widzą.
+2. Podaj adres e-mail. Jeśli ma już konto, zobaczysz to od razu; wtedy zaproś tę osobę do gospodarstwa.
+3. Zaproszona osoba otwiera link z maila, podaje imię i hasło, a potem tworzy własne gospodarstwo.
+
+- Link jest ważny 7 dni i działa raz. Nie przekazuj go dalej: kto go ma, założy konto na zaproszony adres.
+- „Wyślij ponownie” wysyła nowy link, a stary przestaje działać. „Anuluj” usuwa zaproszenie.
+- Najwyżej 20 wysyłek na dobę na administratora.
+
 ## Zarządzanie domownikami
 
 - Właściciel może anulować oczekujące zaproszenie albo usunąć domownika.

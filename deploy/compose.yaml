@@ -95,8 +95,8 @@ services:
       APP_DATABASE_URL: postgresql://life_app:${LIFE_APP_PASSWORD}@life-os-db:5432/life_os
       SMTP_URL: ${SMTP_URL:?Ustaw SMTP_URL}
       MAIL_FROM: ${MAIL_FROM:?Ustaw MAIL_FROM}
-      # Rejestracja tylko z zaproszenia; adresy pierwszego konta (docs/wdrozenie.md, „Pierwsze konto”).
-      REGISTRATION_EMAILS: ${REGISTRATION_EMAILS:-}
+      # Administratorzy instancji: pierwsze konto i zaproszenia do aplikacji (docs/wdrozenie.md, „Pierwsze konto”).
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       AI_PROVIDER: ${AI_PROVIDER:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}

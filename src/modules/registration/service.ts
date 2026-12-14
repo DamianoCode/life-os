@@ -1,10 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { isAPIError } from "better-auth/api";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { user } from "../../db/auth-schema";
 import {
-  auth, authDb, INVITATION_SECRET_PREFIX, invitationSecretValue, pendingInvitationEmail, revokeInvitationSecrets, START_TOKEN_PREFIX,
+  auth, INVITATION_SECRET_PREFIX, invitationSecretValue, pendingInvitationEmail, revokeInvitationSecrets, START_TOKEN_PREFIX,
 } from "../../lib/auth";
 import { requiredEnv } from "../../lib/env";
 import { sendMail } from "../../lib/mail";
@@ -13,6 +11,7 @@ import {
   normalizeEmail, REGISTRATION_DENIED, registrationPolicy, withRegistrationProof, type RegistrationProof,
 } from "../../lib/registration";
 import { invitationIdSchema } from "../households/invitation-link";
+import { accountExists, appInvitationEmail } from "./app-invitations";
 
 export const START_LINK_TTL_SECONDS = 60 * 60;
 // 32 random bytes in base64url: start tokens and invitation sign-up secrets.
@@ -24,6 +23,7 @@ const passwordSchema = z.string().min(12).max(128);
 
 export type SignUpInput = {
   name: unknown; password: unknown; email?: unknown; invitationId?: unknown; invitationSecret?: unknown; startToken?: unknown;
+  appInvitationSecret?: unknown;
 };
 export type SignUpResult =
   | { ok: true; email: string }
@@ -36,11 +36,11 @@ export async function startTokenEmail(token: unknown) {
   const context = await auth.$context;
   const row = await context.internalAdapter.findVerificationValue(`${START_TOKEN_PREFIX}${parsed.data}`);
   if (!row || row.expiresAt <= new Date()) return undefined;
-  return registrationPolicy().allowList.has(row.value) ? row.value : undefined;
+  return registrationPolicy().admins.has(row.value) ? row.value : undefined;
 }
 
 /**
- * Account creation for every form. The proof comes from the link (invitation id or start token), and the address
+ * Account creation for every form. The proof comes from the link (household or app invitation, or start token), and the address
  * comes from the proof, never from the form, so knowing an address is not enough. Only open registration
  * (development) takes the address from the form.
  */
@@ -58,6 +58,9 @@ export async function signUpWithProof(input: SignUpInput): Promise<SignUpResult>
     const secret = secretSchema.safeParse(input.invitationSecret);
     email = id.success ? await pendingInvitationEmail(id.data) : undefined;
     if (id.success && secret.success && email) proof = { kind: "invitation", invitationId: id.data, secret: secret.data, email };
+  } else if (input.appInvitationSecret !== undefined) {
+    email = await appInvitationEmail(input.appInvitationSecret);
+    if (email) proof = { kind: "app-invitation", secret: String(input.appInvitationSecret), email };
   } else if (input.startToken !== undefined) {
     email = await startTokenEmail(input.startToken);
     if (email) proof = { kind: "start", token: String(input.startToken), email };
@@ -82,18 +85,13 @@ export async function signUpWithProof(input: SignUpInput): Promise<SignUpResult>
   return { ok: true, email };
 }
 
-async function accountExists(email: string) {
-  const [existing] = await authDb.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
-  return Boolean(existing);
-}
-
 /**
- * Issues a start link for an address on the start list that has no account yet; for any other address nothing.
+ * Issues a start link for an administrator's address (ADMIN_EMAILS) that has no account yet; for any other address nothing.
  * Returns the token so tests can follow the link; callers facing the public never show it.
  */
 export async function issueStartToken(email: string) {
   const normalized = normalizeEmail(email);
-  if (!registrationPolicy().allowList.has(normalized) || await accountExists(normalized)) return undefined;
+  if (!registrationPolicy().admins.has(normalized) || await accountExists(normalized)) return undefined;
   const token = randomBytes(32).toString("base64url");
   const context = await auth.$context;
   await context.internalAdapter.createVerificationValue({
@@ -126,11 +124,11 @@ const startLinkLimiter = createRateLimiter([{ max: START_LINKS_PER_WINDOW, windo
 
 /**
  * Whether to send a start link to this address now; the public answer is the same either way.
- * The start list is checked first, so only listed addresses ever take a slot: the limiter's state is bounded by the list.
+ * ADMIN_EMAILS is checked first, so only listed addresses ever take a slot: the limiter's state is bounded by the list.
  */
 export function startLinkWanted(email: string) {
   const normalized = normalizeEmail(email);
-  if (!registrationPolicy().allowList.has(normalized)) return false;
+  if (!registrationPolicy().admins.has(normalized)) return false;
   return startLinkLimiter.take(normalized).allowed;
 }
 
