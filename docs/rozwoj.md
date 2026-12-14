@@ -18,7 +18,7 @@ Przed testami:
 
 - Testy integracyjne i Playwright tworzą fikcyjne konta i dane. Używaj bazy przeznaczonej na testy.
 - Testy zaproszeń i odzyskiwania konta potrzebują działającego Mailpit. Domyślne API to `http://127.0.0.1:8025`. Przy innym porcie ustaw `MAILPIT_API_URL`.
-- Zwolnij port 3000, bo Playwright sam uruchamia zbudowaną aplikację.
+- Zwolnij porty 3000 i 3001, bo Playwright sam uruchamia zbudowaną aplikację dwa razy: z otwartą rejestracją i z zamkniętą ([Rejestracja](#rejestracja)).
 
 Playwright wczytuje `.env` i ustawia `LIFE_OS_DISABLE_RATE_LIMIT=1` dla swojego serwera. Better Auth bierze tę opcję pod uwagę tylko wtedy, gdy `BETTER_AUTH_URL` wskazuje lokalny adres HTTP (`localhost`, `127.0.0.1` albo `[::1]`). Limity w trybie produkcyjnym są domyślnie aktywne.
 
@@ -68,6 +68,25 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
 Nową migrację generuje `pnpm run db:generate`.
+
+## Rejestracja
+
+Konto zakłada się tylko z linku z maila: z zaproszenia albo z jednorazowego linku dla adresu z `REGISTRATION_EMAILS` (opis dla wdrożenia: [wdrozenie.md](wdrozenie.md#pierwsze-konto)). Sam adres nigdy nie wystarcza.
+
+- Dowód sprawdza kod serwera, zanim wywoła Better Auth: `signUpWithProof` (`src/modules/registration/service.ts`), wołany z Server Action formularzy na `/logowanie?zaproszenie=<id>#klucz=<sekret>` i `/logowanie/pierwsze-konto/<token>`. Adres konta pochodzi z zaproszenia albo tokenu, nie z formularza. Potem formularz loguje się tym samym hasłem.
+- Dowód trafia do Better Auth przez `AsyncLocalStorage` (`withRegistrationProof`, `src/lib/registration.ts`). Żyje tylko w pamięci procesu, w łańcuchu wywołań tej akcji, więc żadne żądanie HTTP nie może go podać.
+- Better Auth egzekwuje go w dwóch miejscach (`src/lib/auth.ts`):
+  - hook `before` na `/sign-up/email` działa przed walidacją body i przed odczytem tabeli użytkowników. Bez dowodu dla tego adresu odpowiedź jest zawsze ta sama (`403`, `REGISTRATION_NOT_ALLOWED`), więc publiczny endpoint nie jest wyrocznią zaproszeń ani kont,
+  - `databaseHooks.user.create.before` pod każdym zapisem użytkownika (także `auth.api.*`, adapter i przyszłe logowanie przez dostawców) **zużywa** dowód w transakcji rejestracji przez `consumeVerificationValue`. To działa na połączeniu tej transakcji: drugie połączenie z puli (np. `authDb`) w tym hooku zakleszcza pulę przy kilku równoległych rejestracjach. Wycofanie transakcji przywraca sekret. Konto ma od razu `emailVerified`, bo oba sekrety poszły tylko do tej skrzynki.
+- Sekrety (32 losowe bajty) są w tabeli `verification` Better Auth jako skrót (prefiksy `invitation-signup:` i `registration-start:`, jak tokeny resetu hasła), z terminem. Bez własnej tabeli i migracji, a zużycie jest atomowe (`DELETE … RETURNING`). Wiersz sekretu zaproszenia ma wartość `<id zaproszenia>:<adres>`.
+  - Sekret zaproszenia powstaje przy każdym wysłaniu (`issueInvitationSecret`) i zastępuje poprzedni, wygasa z zaproszeniem. Anulowanie i usunięcie domownika usuwają go. Anulowanie i rejestracja usuwają ten sam wiersz, więc wygrywa ta, która zatwierdzi się pierwsza: po anulowaniu konto nie powstanie, a anulowanie po rejestracji daje konto bez członkostwa.
+  - Sekret jest tylko we fragmencie adresu (`#klucz=`), więc nie trafia do serwera ani logów. Formularz logowania czyta go w przeglądarce, trzyma w `sessionStorage` karty (powrót z „Nie pamiętam hasła” go nie gubi) i usuwa z paska adresu.
+  - Token startowy jest ważny godzinę. Otwarcie strony z tokenem go nie zużywa. Formularz startowy zajmuje miejsce w limicie (3 na kwadrans) tylko dla adresu z listy, a przy pustej liście strona daje 404.
+- Przyjęcie zaproszenia: wystarcza id (Better Auth wymaga też tego samego adresu konta), bo konto na ten adres powstaje tylko z sekretu ze skrzynki. Konto bez linku nie pozna id, bo `listUserInvitations` wymaga potwierdzonego adresu.
+- `/verify-email` i `/send-verification-email` są wyłączone (`disabledPaths`): adresy potwierdzają tylko sekrety, a stare linki potwierdzające z wcześniejszych wersji nie działają.
+- Pula `AUTH_DATABASE_URL` ma `connectionTimeoutMillis: 10000`: żądanie bez wolnego połączenia kończy się błędem, zamiast czekać bez końca.
+- Lokalnie i w CI `REGISTRATION_OPEN=true` (`.env.example`, krok testów integracyjnych, serwer Playwright). Wtedy formularz bierze adres z pola. Drugi serwer Playwright (projekt `rejestracja-zamknieta`, port aplikacji + 1) działa bez niej, z jednym adresem na liście startowej, i sprawdza tryb zamknięty.
+- Na produkcji `REGISTRATION_OPEN=true` daje ostrzeżenie przy starcie (`src/instrumentation.ts`), ale nie blokuje.
 
 ## Kanał ICS kalendarza
 
@@ -276,7 +295,7 @@ Kolejność sprawdzeń:
 5. Aktywne członkostwo w gospodarstwie (`is_household_member`).
 6. `File.size`: plik niepusty i nie większy niż `receiptMaxBytes`, zanim serwer skopiuje bajty.
 7. Typ po pierwszych bajtach. Pusty typ z przeglądarki (zdarza się na Androidzie) nie przeszkadza: decydują bajty. PDF u dostawcy bez obsługi PDF (`openai-compatible`) jest odrzucany tutaj. Zły plik nie zużywa limitów.
-8. Limity: na osobę (10 na 10 minut, 50 na dobę) i dla całej instancji (`RECEIPT_DAILY_LIMIT`, domyślnie 200 na dobę), bo każdy może założyć konto i gospodarstwo. Próba liczy się w obu tylko wtedy, gdy oba mają miejsce.
+8. Limity: na osobę (10 na 10 minut, 50 na dobę) i dla całej instancji (`RECEIPT_DAILY_LIMIT`, domyślnie 200 na dobę), bo każde konto może założyć gospodarstwa i limity na osobę nie chronią przed wieloma kontami. Próba liczy się w obu tylko wtedy, gdy oba mają miejsce.
 9. `readReceiptDraft`. Odpowiedź JSON (`Cache-Control: no-store`) ma tylko tekst pól formularza (kwota przez `inputAmount`), ostrzeżenia i warszawski dzień odczytu. Szczegóły błędu dostawcy nie trafiają do przeglądarki.
 
 Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzebują bazy ani dostawcy.
@@ -321,7 +340,7 @@ Kolejność po `checkReceiptUpload`:
 
 ### Atrapa dostawcy w testach e2e
 
-`playwright.config.ts` uruchamia dwa serwery: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions) i aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Oba procesy dostają też puste stare `RECEIPT_PROVIDER/MODEL/API_KEY/BASE_URL`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
+`playwright.config.ts` uruchamia trzy procesy: `tests/e2e/receipt-provider.mjs` (mały serwer HTTP udający Chat Completions), drugą instancję aplikacji z zamkniętą rejestracją ([Rejestracja](#rejestracja)) i główną aplikację z `AI_PROVIDER=openai-compatible`, `AI_BASE_URL` wskazującym na atrapę, `AI_MODEL=test` i syntetycznym `AI_API_KEY`. Klucz z `.env` nigdy nie trafia do atrapy: aplikacja dostaje klucz testowy, atrapa przyjmuje tylko jego, a jej własny proces ma pusty `AI_API_KEY`. Oba procesy dostają też puste stare `RECEIPT_PROVIDER/MODEL/API_KEY/BASE_URL`. Port atrapy to port aplikacji + 1010 (zmienna `PLAYWRIGHT_RECEIPT_PORT`).
 
 - Porcje książek (schemat `cookbook_recipes`, sam tekst) dostają po jednym przepisie na każdą linię `PRZEPIS: <tytuł>`, ze stroną znacznika `[[strona N]]` nad nią. Pod tytułem linie zaczynające się cyfrą to składniki (`10 dag masła = masło` daje nazwę bazową po ` = `), `PORCJE: N` to porcje, a `KROK: …` krok. Tytuł `BŁĄD` daje błąd dostawcy (`tests/e2e/cookbook.spec.ts`, `tests/e2e/cookbook-import.spec.ts`). Odpowiedzi 429 ekran importu dostaje w teście z `page.route`, bo limiter jest w pamięci procesu i wspólny dla wszystkich plików testów.
 - Atrapa wybiera odpowiedź po wymiarach zmniejszonego zdjęcia i odrzuca obraz, który nie jest JPEG o dłuższym boku 2000 px, więc test sprawdza też zmniejszanie i orientację EXIF.

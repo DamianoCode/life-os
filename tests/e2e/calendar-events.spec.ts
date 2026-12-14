@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { mailLink } from "./mailpit";
+import { fillSignupEmail, invitationPage } from "./signup";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
-const verificationSubject = "Life OS — potwierdź adres e-mail";
 
 const addDays = (day: string, days: number) => {
   const date = new Date(`${day}T00:00:00Z`);
@@ -22,7 +22,7 @@ const dayLabel = (day: string) => {
 async function signup(page: Page, name: string, email: string) {
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await page.getByLabel("Imię").fill(name);
-  await page.getByLabel("Adres e-mail").fill(email);
+  await fillSignupEmail(page, email);
   await page.getByLabel("Hasło").fill(randomUUID());
   await page.getByRole("button", { name: "Utwórz konto" }).click();
 }
@@ -177,10 +177,7 @@ test("kalendarz: własne wydarzenia — dodawanie, kolejność, widoczność, ed
       const invitation = await mailLink(request, memberEmail, invitationSubject);
       await member.goto(invitation.url);
       await signup(member, "Olek testowy", memberEmail);
-      await expect(member).toHaveURL(invitation.url);
-      await member.getByRole("button", { name: "Wyślij link potwierdzający" }).click();
-      const verification = await mailLink(request, memberEmail, verificationSubject);
-      await member.goto(verification.url);
+      await expect(member).toHaveURL(invitationPage(invitation.url));
       await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
       await expect(member).not.toHaveURL(/zaproszenie/);
 

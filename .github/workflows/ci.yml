@@ -65,6 +65,9 @@ jobs:
       - name: Testy jednostkowe
         run: pnpm test
       - name: Testy integracyjne
+        # Testy zakładają konta bez zaproszeń; tryb zamknięty sprawdza tests/integration/registration.test.ts.
+        env:
+          REGISTRATION_OPEN: "true"
         run: pnpm run test:integration
       - name: Logi kontenerów
         if: failure()

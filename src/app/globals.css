@@ -261,6 +261,8 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .login-panel h1 { font-size: 2rem; margin-block: 1rem 1.35rem; }
 .login-switch { margin-top: .8rem; width: 100%; }
 .login-panel a.login-switch { width: fit-content; }
+.login-signup-note { margin-top: 1.1rem; color: var(--muted); font-size: .9rem; }
+.login-start-link { display: inline-block; margin-top: .6rem; }
 .login-recovery-link { justify-self: start; font-size: .9rem; }
 .invitation-copy { margin-bottom: .95rem; color: var(--muted); overflow-wrap: anywhere; }
 .invitation-footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .95rem; }

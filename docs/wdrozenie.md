@@ -90,10 +90,35 @@ Nazwy w panelu pochodzą z dokumentacji i kodu Dokploy z grudnia 2026 (v0.31). W
 Sprawdzenie, czy wszystko działa:
 
 1. `https://<APP_DOMAIN>/zdrowie` odpowiada `ok`. Status usług widać w panelu: `migrate` zakończony z kodem 0, `app` i `db` „healthy”.
-2. Na `https://<APP_DOMAIN>` załóż pierwsze konto („Utwórz konto”) i gospodarstwo. Rejestracja jest otwarta dla każdego, kto zna adres, a dane rozdzielają gospodarstwa.
+2. Załóż pierwsze konto ([Pierwsze konto](#pierwsze-konto)) i gospodarstwo.
 3. **Poczta:** wyślij zaproszenie na swój drugi adres albo użyj „Nie pamiętam hasła”. Wiadomość ma link `https://<APP_DOMAIN>/…`.
 4. **AI (jeśli skonfigurowane):** w Budżecie „Ze zdjęcia” z paragonem albo import kilku stron książki w Przepisach.
 5. **Kanał ICS:** w Kalendarzu utwórz link subskrypcji i pobierz go: `curl -sI https://<APP_DOMAIN>/kalendarz/ics/<token>.ics` daje `200` i `text/calendar`. Dodaj go w telefonie.
+
+### Pierwsze konto
+
+Rejestracja jest zamknięta. Konto zakłada się tylko z linku, który przyszedł mailem, więc sama znajomość czyjegoś adresu nie wystarcza. Są dwa takie linki:
+
+- link z maila zaproszenia do gospodarstwa (oczekującego, nieprzeterminowanego). Oprócz id zaproszenia niesie jednorazowy sekret, którego nie widzi nawet zapraszający. Konto dostaje zaproszony adres, nie da się go zmienić w formularzu,
+- jednorazowy link „załóż konto” dla adresu z `REGISTRATION_EMAILS`. Tylko na pustej instancji, gdzie nie ma jeszcze kto zapraszać.
+
+Pierwsze konto:
+
+1. W **Environment** ustaw `REGISTRATION_EMAILS=<twój adres>` (kilka adresów po przecinku, wielkość liter bez znaczenia) i kliknij **Deploy**. Poczta (`SMTP_URL`, `MAIL_FROM`) musi już działać.
+2. Na `https://<APP_DOMAIN>/logowanie` wybierz „Pierwsze konto na tej instancji” (adres `/logowanie/pierwsze-konto`; przy pustej liście ta strona nie istnieje) i podaj ten adres. Odpowiedź jest taka sama dla każdego adresu, a mail wychodzi tylko na adres z listy, który nie ma jeszcze konta (najwyżej 3 na kwadrans na adres).
+3. Otwórz link z wiadomości na dowolnym urządzeniu. Jest ważny godzinę i działa raz; samo otwarcie (także podgląd w programie pocztowym) go nie zużywa, dopiero zapis formularza. Ustaw imię i hasło, potem utwórz gospodarstwo.
+4. Wyczyść `REGISTRATION_EMAILS` i wdróż ponownie. Niewykorzystany link przestaje wtedy działać. Domowników zapraszasz z `/gospodarstwo`.
+
+Co to daje, a czego nie:
+
+- Publiczne `POST /api/auth/sign-up/email` bez linku zawsze odpowiada tak samo (`403`, kod `REGISTRATION_NOT_ALLOWED`), także przy błędnych danych. Nie zdradza, czy adres ma konto, zaproszenie albo jest na liście.
+- Kto ma link z maila zaproszenia, widzi zaproszony adres i dowie się, czy ma on już konto. Link jest jak klucz: nie przekazuj go dalej. Sam id zaproszenia (widzi go zapraszający) pozwala tylko przyjąć zaproszenie istniejącemu kontu z tym adresem, konta nie założy.
+- Sekret z maila zaproszenia trafia tylko do fragmentu adresu (`#klucz=…`), którego przeglądarka nie wysyła do serwera, więc nie ma go w logach ani w nagłówku Referer. Strona logowania usuwa go z paska adresu po otwarciu.
+- Gdy link mógł trafić w niepowołane ręce, wyślij zaproszenie ponownie na ten sam adres: nowy mail ma nowy sekret, a stary link przestaje zakładać konto. Anuluj zaproszenie, jeśli ta osoba nie ma dołączyć wcale.
+- Zamknięta rejestracja chroni przed obcymi bez konta. Każde konto może zakładać gospodarstwa i zapraszać do nich kolejne adresy, więc limity AI dzieli każdy, komu dałeś dostęp, i każdy, kogo on zaprosi.
+- Istniejące konta logują się, resetują hasło i zakładają gospodarstwa bez zmian.
+
+`REGISTRATION_OPEN=true` otwiera rejestrację dla każdego. Służy tylko do lokalnego rozwoju i testów. Na produkcji (`NODE_ENV=production`) aplikacja wypisuje wtedy ostrzeżenie przy starcie. `deploy/compose.yaml` tej zmiennej nie przekazuje.
 
 Gdy coś nie działa: logi usługi w panelu (zakładka **Logs**) albo `docker logs <kontener>` przez SSH. `migrate` z błędem `28P01` oznacza złe hasło roli, zwykle bazę zainicjowaną wcześniej innymi hasłami ([Zmiana hasła](#zmiana-hasła)).
 
@@ -220,6 +245,7 @@ W panelu wklejasz zmienne z `deploy/.env.example`. Compose składa z nich zmienn
 | `LIFE_MIGRATION_PASSWORD`, `LIFE_AUTH_PASSWORD`, `LIFE_APP_PASSWORD` | hasła trzech ról. Z nich powstają `MIGRATION_DATABASE_URL` (tylko `migrate`), `AUTH_DATABASE_URL` i `APP_DATABASE_URL` (tylko `app`) |
 | `SMTP_URL` | serwer poczty, np. `smtp://<login>:<hasło>@<serwer>:587` (STARTTLS) albo `smtps://…:465`. Popularni dostawcy poczty transakcyjnej mają darmowe plany na kilkadziesiąt–kilkaset maili dziennie. Wymagają potwierdzenia domeny nadawcy (rekordy SPF i DKIM) |
 | `MAIL_FROM` | nadawca z potwierdzonej domeny, np. `Life OS <life-os@<twoja-domena>>` |
+| `REGISTRATION_EMAILS` | adresy po przecinku, na które można wysłać jednorazowy link do założenia konta bez zaproszenia. Tylko na czas zakładania pierwszego konta, potem puste ([Pierwsze konto](#pierwsze-konto)) |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | dostawca AI ([rozwoj.md](rozwoj.md#dostawca-ai)). Puste `AI_PROVIDER` wyłącza funkcje AI |
 | `RECEIPT_DAILY_LIMIT`, `COOKBOOK_DAILY_LIMIT` | dobowe limity instancji. Puste: 200 i 400 |
 | `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS. Puste: `x-real-ip` |

@@ -6,6 +6,7 @@ import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
+import { fillSignupEmail, invitationPage } from "./signup";
 
 async function signUp(page: Page) {
   const email = `${randomUUID()}@example.test`;
@@ -13,7 +14,7 @@ async function signUp(page: Page) {
   await page.goto("/logowanie");
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await page.getByLabel("Imię").fill("Iga testowa");
-  await page.getByLabel("Adres e-mail").fill(email);
+  await fillSignupEmail(page, email);
   await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await expect(page).toHaveURL("/");
@@ -134,7 +135,7 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "goals"]);
   await page.locator(".shell-sidebar").getByRole("button", { name: "Wyloguj" }).click();
   await expect(page).toHaveURL(/\/logowanie$/);
-  await page.getByLabel("Adres e-mail").fill(email);
+  await fillSignupEmail(page, email);
   await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Zaloguj się" }).click();
   await expect(page).toHaveURL("/");
@@ -207,13 +208,10 @@ test("lista zakupów na pulpicie: domyślny skrót, szybkie dopisanie i pozycje 
     await member.goto(invitation.url);
     await member.getByRole("button", { name: "Utwórz konto" }).click();
     await member.getByLabel("Imię").fill("Olek testowy");
-    await member.getByLabel("Adres e-mail").fill(memberEmail);
+    await fillSignupEmail(member, memberEmail);
     await member.getByLabel("Hasło").fill(randomUUID());
     await member.getByRole("button", { name: "Utwórz konto" }).click();
-    await expect(member).toHaveURL(invitation.url);
-    await member.getByRole("button", { name: "Wyślij link potwierdzający" }).click();
-    const verification = await mailLink(request, memberEmail, "Life OS — potwierdź adres e-mail");
-    await member.goto(verification.url);
+    await expect(member).toHaveURL(invitationPage(invitation.url));
     await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
     await expect(member).not.toHaveURL(/zaproszenie/);
 

@@ -7,10 +7,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { invitation } from "@/db/auth-schema";
-import { auth, authDb } from "@/lib/auth";
+import { auth, authDb, revokeInvitationSecrets } from "@/lib/auth";
 import { requiredEnv } from "@/lib/env";
 import { sendMail } from "@/lib/mail";
-import { invitationIdSchema, invitationLoginPath, invitationPath } from "./invitation-link";
+import { issueInvitationSecret } from "@/modules/registration/service";
+import { invitationIdSchema, invitationLoginPath, invitationMailPath } from "./invitation-link";
 
 type FormState = { error?: string; notice?: string };
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
@@ -36,12 +37,15 @@ export async function inviteHouseholdMember(_: FormState, form: FormData): Promi
   if (!requestHeaders) return { error: "Zaproszenia może wysyłać właściciel gospodarstwa." };
 
   let id: string;
+  let secret: string;
   try {
     const invite = await auth.api.createInvitation({
       headers: requestHeaders,
       body: { organizationId: household.data, email: email.data, role: "member", resend: true },
     });
     id = invite.id;
+    // A new secret on every send; the previous e-mail's link no longer creates an account.
+    secret = await issueInvitationSecret(invite.id, email.data, new Date(invite.expiresAt));
   } catch (error) {
     if (isAPIError(error) && error.body?.code === "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION") {
       return { error: "Ta osoba już należy do gospodarstwa." };
@@ -51,11 +55,11 @@ export async function inviteHouseholdMember(_: FormState, form: FormData): Promi
   revalidatePath("/gospodarstwo");
 
   try {
-    const url = new URL(invitationPath(id), requiredEnv("BETTER_AUTH_URL"));
+    const url = new URL(invitationMailPath(id, secret), requiredEnv("BETTER_AUTH_URL"));
     await sendMail(
       email.data,
       "Life OS — zaproszenie do gospodarstwa",
-      `Otrzymujesz zaproszenie do wspólnego gospodarstwa w Life OS. Otwórz link i użyj tego adresu e-mail. Link jest ważny przez 48 godzin.\n\n${url.href}`,
+      `Otrzymujesz zaproszenie do wspólnego gospodarstwa w Life OS. Otwórz link i użyj tego adresu e-mail. Link jest ważny przez 48 godzin. Kto ma ten link, może założyć konto na ten adres, więc nie przekazuj go dalej. Każde ponowne wysłanie zaproszenia unieważnia poprzedni link.\n\n${url.href}`,
     );
     return { notice: "Wysłano zaproszenie." };
   } catch {
@@ -76,10 +80,11 @@ export async function cancelHouseholdInvitation(_: FormState, form: FormData): P
       eq(invitation.id, id),
       eq(invitation.organizationId, householdId),
       eq(invitation.status, "pending"),
-    )).returning({ id: invitation.id });
+    )).returning({ id: invitation.id, email: invitation.email });
     if (!canceled) {
       return { error: "Zaproszenie nie oczekuje już na przyjęcie." };
     }
+    await revokeInvitationSecrets([canceled]);
   } catch {
     return { error: "Nie udało się anulować zaproszenia. Odśwież stronę i spróbuj ponownie." };
   }

@@ -1,9 +1,18 @@
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
 const port = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
 const baseURL = `http://localhost:${port}`;
+// Second server on the same build and database with registration closed (tests/e2e/registration-closed.spec.ts).
+const closedPort = Number(process.env.PLAYWRIGHT_CLOSED_PORT ?? port + 1);
+const closedBaseURL = `http://localhost:${closedPort}`;
+// The closed-registration spec creates the inviting owner on the open server.
+process.env.PLAYWRIGHT_OPEN_BASE_URL = baseURL;
+// The closed server's start list: one fresh address per run (workers inherit it), so the start link works once.
+const startEmail = process.env.PLAYWRIGHT_START_EMAIL ??= `start-${randomUUID()}@example.test`;
+const closedSpec = /registration-closed\.spec\.ts$/;
 // Fake receipt reader (tests/e2e/receipt-provider.mjs): the app talks to it like to any OpenAI-compatible server.
 const receiptPort = Number(process.env.PLAYWRIGHT_RECEIPT_PORT ?? port + 1010);
 // Never a real key from .env: the app sends this one, and the fake provider accepts only it.
@@ -20,6 +29,10 @@ export default defineConfig({
     baseURL,
     launchOptions: chromiumPath ? { executablePath: chromiumPath } : {},
   },
+  projects: [
+    { name: "chromium", testIgnore: closedSpec },
+    { name: "rejestracja-zamknieta", testMatch: closedSpec, use: { baseURL: closedBaseURL } },
+  ],
   webServer: [
     {
       command: "node tests/e2e/receipt-provider.mjs",
@@ -39,6 +52,10 @@ export default defineConfig({
       env: {
         PORT: String(port),
         LIFE_OS_DISABLE_RATE_LIMIT: "1",
+        // Every other spec signs up freely; registration-closed.spec.ts runs against the server below.
+        REGISTRATION_OPEN: "true",
+        // No start list here: its start-link page must not exist (registration-closed.spec.ts checks).
+        REGISTRATION_EMAILS: "",
         ...legacyProviderEnv,
         AI_PROVIDER: "openai-compatible",
         AI_BASE_URL: `http://127.0.0.1:${receiptPort}/v1`,
@@ -50,6 +67,22 @@ export default defineConfig({
       },
       // Check the socket so a foreign listener is detected regardless of its HTTP response.
       port,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: "pnpm start",
+      env: {
+        PORT: String(closedPort),
+        BETTER_AUTH_URL: closedBaseURL,
+        LIFE_OS_DISABLE_RATE_LIMIT: "1",
+        // Explicitly closed, whatever the developer's or CI's .env says.
+        REGISTRATION_OPEN: "",
+        REGISTRATION_EMAILS: startEmail,
+        ...legacyProviderEnv,
+        AI_PROVIDER: "",
+      },
+      port: closedPort,
       reuseExistingServer: false,
       timeout: 60_000,
     },

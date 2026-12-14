@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { mailLink } from "./mailpit";
+import { fillSignupEmail, invitationPage } from "./signup";
 import { openExpenseSheet } from "./expense-sheet";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
-const verificationSubject = "Life OS — potwierdź adres e-mail";
 
 async function signup(page: Page, name: string, email: string) {
   await page.getByRole("button", { name: "Utwórz konto" }).click();
   await page.getByLabel("Imię").fill(name);
-  await page.getByLabel("Adres e-mail").fill(email);
+  await fillSignupEmail(page, email);
   await page.getByLabel("Hasło").fill(randomUUID());
   await page.getByRole("button", { name: "Utwórz konto" }).click();
 }
@@ -70,19 +70,14 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     const member = await memberContext.newPage();
     await member.goto(first.url);
     await expect(member).toHaveURL(/\/logowanie\?zaproszenie=/);
-    const invitationLogin = member.url();
+    // The sign-up secret travels in the fragment, which the page takes out of the address bar (and keeps for the tab).
+    const invitationLogin = member.url().split("#")[0];
     await member.getByRole("link", { name: "Nie pamiętam hasła" }).click();
     await expect(member).toHaveURL(/\/logowanie\/odzyskaj-haslo\?zaproszenie=/);
     await member.getByRole("link", { name: "Wróć do logowania" }).click();
     await expect(member).toHaveURL(invitationLogin);
     await signup(member, "Olek testowy", memberEmail);
-    await expect(member).toHaveURL(first.url);
-    await expect(member.getByRole("button", { name: "Dołącz do gospodarstwa" })).toHaveCount(0);
-    await member.getByRole("button", { name: "Wyślij link potwierdzający" }).click();
-    await expect(member.getByRole("status")).toContainText("Sprawdź pocztę");
-    const verification = await mailLink(request, memberEmail, verificationSubject);
-    await member.goto(verification.url);
-    await expect(member).toHaveURL(first.url);
+    await expect(member).toHaveURL(invitationPage(first.url));
     await expect(member.getByText("Nasz dom testowy")).toBeVisible();
     expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await member.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
