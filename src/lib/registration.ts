@@ -48,6 +48,9 @@ export function registrationWarnings(env: Record<string, string | undefined> = p
   if (env.REGISTRATION_EMAILS !== undefined) {
     warnings.push("[auth] REGISTRATION_EMAILS jest przestarzała i nie działa. Przenieś adresy do ADMIN_EMAILS i usuń REGISTRATION_EMAILS.");
   }
+  if (env.NODE_ENV === "production" && adminEmails(env).size === 0) {
+    warnings.push("[auth] ADMIN_EMAILS jest puste: nikt nie może zapraszać do aplikacji ani założyć pierwszego konta. Ustaw ADMIN_EMAILS=<twój adres>.");
+  }
   if (env.NODE_ENV === "production" && env.REGISTRATION_OPEN === "true") {
     warnings.push("[auth] REGISTRATION_OPEN=true: każdy może założyć konto bez zaproszenia. Wyłącz to na publicznej instancji.");
   }
@@ -70,12 +73,12 @@ export function currentRegistrationProof() {
 
 /**
  * The one decision, made before anything is read about the address or the body is validated:
- * open registration, or a proof for exactly this address. Server code has already checked the proof itself;
- * the database hook checks it again inside the sign-up transaction.
+ * a proof for exactly this address, or, without a proof, open registration. Server code has already checked the proof
+ * itself; the database hook checks and spends it inside the sign-up transaction, in open registration too.
  */
 export function signUpAdmitted(policy: RegistrationPolicy, proof: RegistrationProof | undefined, email: unknown) {
-  if (policy.open) return true;
-  return Boolean(proof) && typeof email === "string" && normalizeEmail(email) === proof?.email;
+  if (proof) return typeof email === "string" && normalizeEmail(email) === proof.email;
+  return policy.open;
 }
 
 export const REGISTRATION_DENIED = "REGISTRATION_NOT_ALLOWED";

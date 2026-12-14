@@ -122,11 +122,17 @@ Administrator zaprasza osobę do korzystania z Life OS, a nie do swojego gospoda
 4. Zaproszona osoba otwiera link z maila (`/logowanie/zaproszenie#klucz=…`), podaje imię i hasło (adres jest z zaproszenia), a potem tworzy gospodarstwo.
 
 - Link jest ważny 7 dni i działa raz. Wygasły, zużyty albo anulowany daje komunikat „Link jest nieprawidłowy, wygasł albo został już użyty”.
-- Link przestaje działać także wtedy, gdy adres administratora, który go wysłał, zniknie z `ADMIN_EMAILS`.
-- Jeden administrator wysyła najwyżej 20 zaproszeń na dobę (ponowne wysłanie się liczy), żeby przejęte konto nie rozsyłało spamu. Licznik jest w pamięci procesu, więc restart aplikacji go zeruje.
+- „Anuluj” unieważnia wszystkie linki wysłane na ten adres.
+- Link nie działa, dopóki adresu administratora, który go wysłał, nie ma w `ADMIN_EMAILS`. Odebranie roli nie usuwa jednak jego zaproszeń: gdy adres wróci na listę, stare linki znów działają do swojego terminu. Jeśli wycofanie ma być trwałe, przed odebraniem roli anuluj oczekujące zaproszenia.
+- Jeden administrator ma 20 prób wysłania na 24 godziny (ponowne wysłanie i nieudana wysyłka maila też się liczą), żeby przejęte konto nie rozsyłało spamu. Licznik jest w pamięci procesu, więc restart aplikacji go zeruje.
 - Lista oczekujących jest wspólna dla wszystkich administratorów instancji.
 
-**Aktualizacja ze starszej wersji (`REGISTRATION_EMAILS`):** zmienna `REGISTRATION_EMAILS` jest przestarzała i nie działa. Przenieś jej adres do `ADMIN_EMAILS`, usuń ją z **Environment** i wdróż ponownie. `deploy/compose.yaml` jej już nie przekazuje, więc w Dokploy aplikacja jej nie zobaczy i nie ostrzeże; ostrzeżenie przy starcie pojawia się tylko tam, gdzie zmienna trafia do procesu (np. lokalny `.env`). Jeśli Twoje konto powstało przy otwartej rejestracji i nie ma potwierdzonego adresu, ekran zaproszeń się nie pokaże. Potwierdź adres przez SSH: `docker exec <projekt>-db-1 psql -U postgres -d life_os -c "update \"user\" set email_verified = true where email = '<twój adres>'"`.
+**Aktualizacja ze starszej wersji (`REGISTRATION_EMAILS`):** zmienna `REGISTRATION_EMAILS` jest przestarzała i nie działa.
+
+1. Najpierw w **Environment** ustaw `ADMIN_EMAILS=<twój adres>`. Zrób to także wtedy, gdy `REGISTRATION_EMAILS` jest puste albo już usunięte (dawna instrukcja kazała ją wyczyścić po założeniu pierwszego konta). Bez tego po aktualizacji nikt nie jest administratorem.
+2. Usuń `REGISTRATION_EMAILS` i dopiero wtedy wdróż nową wersję.
+
+`deploy/compose.yaml` nie przekazuje starej zmiennej, więc w Dokploy nie będzie o niej ostrzeżenia (pojawia się tylko tam, gdzie zmienna trafia do procesu, np. lokalny `.env`). Gdy `ADMIN_EMAILS` jest puste, aplikacja na produkcji ostrzega przy starcie: „nikt nie może zapraszać do aplikacji ani założyć pierwszego konta”. Jeśli Twoje konto powstało przy otwartej rejestracji i nie ma potwierdzonego adresu, ekran zaproszeń się nie pokaże. Potwierdź adres przez SSH: `docker exec <projekt>-db-1 psql -U postgres -d life_os -c "update \"user\" set email_verified = true where email = '<twój adres>'"`.
 
 Co to daje, a czego nie:
 

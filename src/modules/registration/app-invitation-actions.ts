@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { auth } from "../../lib/auth";
 import { APP_INVITATIONS_PATH } from "./app-invitation-link";
 import { cancelAppInvitation, sendAppInvitation, type SendResult } from "./app-invitations";
 
@@ -31,16 +31,22 @@ export async function inviteToAppAction(_: FormState, form: FormData): Promise<F
   return send(form.get("email"), "Wysłano zaproszenie.");
 }
 
-/** A new secret replaces the previous one: the link from the earlier e-mail stops working. */
-export async function resendAppInvitationAction(_: FormState, form: FormData): Promise<FormState> {
-  return send(form.get("email"), "Wysłano zaproszenie ponownie. Poprzedni link już nie działa.");
-}
+export type RowState = FormState & { intent?: "resend" | "cancel" };
 
-export async function cancelAppInvitationAction(_: FormState, form: FormData): Promise<FormState> {
-  const result = await cancelAppInvitation(await signedInUser(), form.get("email"));
+/**
+ * „Wyślij ponownie” and „Anuluj” of a pending invitation (the button's `intent`). One action for the whole list, so its
+ * last result is shown in one place above the list, which stays when the row goes away.
+ */
+export async function appInvitationRowAction(_: RowState, form: FormData): Promise<RowState> {
+  const email = form.get("email");
+  if (form.get("intent") === "resend") {
+    // A new secret replaces the previous one: the link from the earlier e-mail stops working.
+    return { intent: "resend", ...await send(email, `Wysłano zaproszenie ponownie na ${String(email)}. Poprzedni link już nie działa.`) };
+  }
+  const result = await cancelAppInvitation(await signedInUser(), email);
   if (!result.ok) {
-    return { error: result.reason === "forbidden" ? sendErrors.forbidden : "To zaproszenie nie oczekuje już na przyjęcie." };
+    return { intent: "cancel", error: result.reason === "forbidden" ? sendErrors.forbidden : "To zaproszenie nie oczekuje już na przyjęcie." };
   }
   revalidatePath(APP_INVITATIONS_PATH);
-  return { notice: "Anulowano zaproszenie." };
+  return { intent: "cancel", notice: `Anulowano zaproszenie dla ${String(email)}.` };
 }

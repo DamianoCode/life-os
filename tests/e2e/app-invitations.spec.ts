@@ -26,6 +26,7 @@ async function expectNoAdminScreen(page: Page) {
 test("administrator zaprasza do aplikacji, zaproszona osoba zakłada konto i własne gospodarstwo", async ({ page: admin, browser, request }) => {
   test.setTimeout(90_000);
   const invitedEmail = `nowa-${randomUUID()}@example.test`;
+  const adminPassword = randomUUID();
 
   // The administrator's own account, from the start link.
   await admin.goto("/logowanie/pierwsze-konto");
@@ -35,7 +36,7 @@ test("administrator zaprasza do aplikacji, zaproszona osoba zakłada konto i wł
   const start = await mailLink(request, adminEmail!, startSubject);
   await admin.goto(start.url);
   await admin.getByLabel("Imię").fill("Administrator");
-  await admin.getByLabel("Hasło").fill(randomUUID());
+  await admin.getByLabel("Hasło").fill(adminPassword);
   await admin.getByRole("button", { name: "Utwórz konto" }).click();
   await expect(admin).toHaveURL(/\/gospodarstwo/);
 
@@ -59,7 +60,7 @@ test("administrator zaprasza do aplikacji, zaproszona osoba zakłada konto i wł
 
   // Resending replaces the link.
   await pending.getByRole("button", { name: `Wyślij ponownie — ${invitedEmail}` }).click();
-  await expect(admin.getByText("Wysłano zaproszenie ponownie.")).toBeVisible();
+  await expect(admin.getByText(`Wysłano zaproszenie ponownie na ${invitedEmail}.`)).toBeVisible();
   const second = await mailLink(request, invitedEmail, inviteSubject, first.id);
   expect(second.url).not.toBe(first.url);
 
@@ -105,6 +106,30 @@ test("administrator zaprasza do aplikacji, zaproszona osoba zakłada konto i wł
     await invitedContext.close();
   }
 
+  // A browser signed in to another account opening an invitation link: told who is signed in, with a way out.
+  // After signing out the same link shows its form; the secret from the fragment waited in the tab.
+  const laterEmail = `pozniej-${randomUUID()}@example.test`;
+  await emailField.fill(laterEmail);
+  await admin.getByRole("button", { name: "Wyślij zaproszenie" }).click();
+  const later = await mailLink(request, laterEmail, inviteSubject);
+  const signedInContext = await browser.newContext();
+  try {
+    const page = await signedInContext.newPage();
+    await page.goto("/logowanie");
+    await page.getByLabel("Adres e-mail").fill(adminEmail!);
+    await page.getByLabel("Hasło").fill(adminPassword);
+    await page.getByRole("button", { name: "Zaloguj się" }).click();
+    await expect(page).not.toHaveURL(/\/logowanie/);
+    await page.goto(later.url);
+    await expect(page.getByText("Jesteś zalogowany jako Administrator", { exact: false })).toBeVisible();
+    await expect(page).toHaveURL(/\/logowanie\/zaproszenie$/);
+    await page.getByRole("button", { name: "Wyloguj" }).click();
+    await expect(page.getByLabel("Adres e-mail")).toHaveValue(laterEmail);
+    await expect(page).toHaveURL(/\/logowanie\/zaproszenie$/);
+  } finally {
+    await signedInContext.close();
+  }
+
   // The used invitation left the list (instance-wide: other administrators' invitations may be there too); a canceled one does too.
   await admin.reload();
   await expect(admin.getByText(invitedEmail)).toHaveCount(0);
@@ -112,7 +137,10 @@ test("administrator zaprasza do aplikacji, zaproszona osoba zakłada konto i wł
   await emailField.fill(canceledEmail);
   await admin.getByRole("button", { name: "Wyślij zaproszenie" }).click();
   await admin.getByRole("button", { name: `Anuluj — ${canceledEmail}` }).click();
-  await expect(admin.getByText(canceledEmail)).toHaveCount(0);
+  // The result stays above the list after the row is gone, and focus lands on the list's heading.
+  await expect(admin.getByRole("status").filter({ hasText: `Anulowano zaproszenie dla ${canceledEmail}.` })).toBeVisible();
+  await expect(admin.getByRole("heading", { name: "Oczekujące zaproszenia" })).toBeFocused();
+  await expect(admin.getByRole("listitem").filter({ hasText: canceledEmail })).toHaveCount(0);
   await admin.reload();
   await expect(admin.getByRole("heading", { name: "Zaproszenia do aplikacji" })).toBeVisible();
   await expect(admin.getByText(canceledEmail)).toHaveCount(0);

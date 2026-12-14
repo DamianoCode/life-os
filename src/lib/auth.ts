@@ -173,8 +173,10 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (user, context) => {
-          if (registrationPolicy().open) return;
           const proof = currentRegistrationProof();
+          // Open registration (development) skips the gate only for sign-ups without a link. A link's proof is always
+          // checked and spent, so a secret works once and only a spent secret confirms the address.
+          if (!proof && registrationPolicy().open) return;
           if (!proof || !(await consumeProof(proof, normalizeEmail(user.email), context))) throw registrationDenied();
           // Every secret went to this mailbox alone (never the invitation id, which the owner knows), so the address is confirmed.
           return { data: { ...user, emailVerified: true } };

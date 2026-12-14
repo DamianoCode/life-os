@@ -50,17 +50,33 @@ describe("registrationWarnings", () => {
       expect(registrationWarnings({ REGISTRATION_EMAILS: value })).toEqual([expect.stringContaining("ADMIN_EMAILS")]);
     }
     expect(registrationWarnings({ ADMIN_EMAILS: "ala@example.test" })).toEqual([]);
+    expect(registrationWarnings({ NODE_ENV: "production", ADMIN_EMAILS: "ala@example.test", REGISTRATION_EMAILS: "" })).toHaveLength(1);
   });
 
   it("warns about open registration in production only", () => {
-    expect(registrationWarnings({ NODE_ENV: "production", REGISTRATION_OPEN: "true" })).toHaveLength(1);
+    expect(registrationWarnings({ NODE_ENV: "production", ADMIN_EMAILS: "ala@example.test", REGISTRATION_OPEN: "true" })).toEqual([
+      expect.stringContaining("REGISTRATION_OPEN=true"),
+    ]);
     expect(registrationWarnings({ NODE_ENV: "development", REGISTRATION_OPEN: "true" })).toEqual([]);
+  });
+
+  it("warns in production when ADMIN_EMAILS is empty: nobody can invite or create the first account", () => {
+    for (const value of [undefined, "", " , "]) {
+      expect(registrationWarnings({ NODE_ENV: "production", ADMIN_EMAILS: value })).toEqual([expect.stringContaining("ADMIN_EMAILS jest puste")]);
+    }
+    expect(registrationWarnings({ NODE_ENV: "production", ADMIN_EMAILS: "ala@example.test" })).toEqual([]);
+    expect(registrationWarnings({ NODE_ENV: "development" })).toEqual([]);
   });
 });
 
 describe("signUpAdmitted", () => {
-  it("lets everyone in when registration is open", () => {
+  it("lets everyone without a link in when registration is open", () => {
     expect(signUpAdmitted({ ...closed, open: true }, undefined, "ktos@example.test")).toBe(true);
+  });
+
+  it("holds a link's proof to its own address even when registration is open", () => {
+    expect(signUpAdmitted({ ...closed, open: true }, invited, "inna@example.test")).toBe(false);
+    expect(signUpAdmitted({ ...closed, open: true }, invited, "zaproszona@example.test")).toBe(true);
   });
 
   it("refuses without a proof, even an administrator's address", () => {

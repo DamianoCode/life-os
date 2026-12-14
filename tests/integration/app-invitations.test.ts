@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { user, verification } from "../../src/db/auth-schema";
 import { auth, authDb } from "../../src/lib/auth";
 import { withRegistrationProof } from "../../src/lib/registration";
@@ -9,7 +9,7 @@ import {
   type Actor, APP_INVITATION_TTL_SECONDS, APP_INVITATIONS_PER_DAY, appInvitationEmail, cancelAppInvitation, issueAppInvitation,
   listAppInvitations, sendAppInvitation,
 } from "../../src/modules/registration/app-invitations";
-import { issueStartToken, signUpWithProof } from "../../src/modules/registration/service";
+import { issueInvitationSecret, issueStartToken, signUpWithProof } from "../../src/modules/registration/service";
 
 const saved = { open: process.env.REGISTRATION_OPEN, admins: process.env.ADMIN_EMAILS };
 const address = (label: string) => `${label}-${randomUUID()}@example.test`;
@@ -129,6 +129,34 @@ describe("invitations to the app, with Better Auth and PostgreSQL", () => {
 
     it("sends the e-mail through the configured SMTP", async () => {
       expect(await sendAppInvitation(admin, address("mail"))).toEqual({ ok: true, email: expect.any(String) });
+    });
+
+    it("a failed delivery is logged without the address or the link, and the invitation stays for a resend", async () => {
+      const email = address("bez-poczty");
+      const smtp = process.env.SMTP_URL;
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      process.env.SMTP_URL = "smtp://127.0.0.1:1";
+      try {
+        expect(await sendAppInvitation(await createAdmin(admins), email)).toEqual({ ok: false, reason: "mail" });
+        expect(logged.mock.calls).toEqual([["[auth] App invitation e-mail delivery failed"]]);
+      } finally {
+        process.env.SMTP_URL = smtp;
+        logged.mockRestore();
+      }
+      expect(await invitationRows(email)).toHaveLength(1);
+    });
+
+    it("two sends to one address at the same time leave exactly one working link", async () => {
+      const racer = await createAdmin(admins);
+      for (let round = 0; round < 5; round += 1) {
+        const email = address("wyscig");
+        const issued = await Promise.all([1, 2, 3].map(() => issueAppInvitation(racer, email)));
+        const secrets = issued.map((result) => (result.ok ? result.secret : undefined));
+        expect(secrets.every(Boolean)).toBe(true);
+        expect(await invitationRows(email)).toHaveLength(1);
+        const working = await Promise.all(secrets.map((secret) => appInvitationEmail(secret)));
+        expect(working.filter(Boolean)).toEqual([email]);
+      }
     });
 
     it("tells the administrator that an address already has an account, and invites nobody", async () => {
@@ -257,6 +285,74 @@ describe("invitations to the app, with Better Auth and PostgreSQL", () => {
       expect(await publicSignUp({ name: "Ktoś", email, password: randomUUID(), appInvitationSecret: "x".repeat(43) })).toEqual(denied);
       expect(await userRow(email)).toBeUndefined();
       expect(await invitationRows(email)).toHaveLength(1);
+    });
+
+    it("with REGISTRATION_OPEN=true a link's secret is still checked, spent once, and confirms the address", async () => {
+      const email = address("otwarta");
+      const secret = await invite(email);
+      process.env.REGISTRATION_OPEN = "true";
+      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), appInvitationSecret: secret })).toEqual({ ok: true, email });
+      expect(await userRow(email)).toMatchObject({ emailVerified: true });
+      expect(await invitationRows(email)).toEqual([]);
+      expect(await signUpWithProof({ name: "Ola", password: randomUUID(), appInvitationSecret: secret })).toEqual({ ok: false, reason: "denied" });
+
+      // A canceled secret is refused where the user is written, open registration or not.
+      const late = address("otwarta-anulowana");
+      const lateSecret = await invite(late);
+      await cancelAppInvitation(admin, late);
+      await expect(withRegistrationProof({ kind: "app-invitation", secret: lateSecret, email: late }, () => auth.api.signUpEmail({
+        body: { name: "Ola", email: late, password: randomUUID() },
+      }))).rejects.toMatchObject({ statusCode: 403 });
+      expect(await userRow(late)).toBeUndefined();
+
+      // The start link too: the administrator gets a confirmed account (and the screen) in local development.
+      const start = address("otwarty-admin");
+      process.env.ADMIN_EMAILS = [...admins, start].join(",");
+      const startToken = await issueStartToken(start);
+      expect(await signUpWithProof({ name: "Admin", password: randomUUID(), startToken })).toEqual({ ok: true, email: start });
+      expect(await userRow(start)).toMatchObject({ emailVerified: true });
+    });
+
+    it("a secret of one kind never works as another kind", async () => {
+      // A household with an invitation, from an owner who signed up openly.
+      process.env.REGISTRATION_OPEN = "true";
+      const ownerEmail = address("wlasciciel");
+      const owner = await auth.api.signUpEmail({ body: { name: "Właściciel", email: ownerEmail, password: randomUUID() }, returnHeaders: true });
+      process.env.REGISTRATION_OPEN = "";
+      const ownerHeaders = new Headers({ cookie: owner.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ") });
+      const household = await auth.api.createOrganization({ headers: ownerHeaders, body: { name: "Dom krzyżowy", slug: randomUUID() } });
+      const invited = address("krzyzowa");
+      const invitation = await auth.api.createInvitation({
+        headers: ownerHeaders, body: { organizationId: household!.id, email: invited, role: "member" },
+      });
+      const householdSecret = await issueInvitationSecret(invitation.id, invited, new Date(invitation.expiresAt));
+      const startEmail = address("start-krzyzowy");
+      process.env.ADMIN_EMAILS = [...admins, startEmail].join(",");
+      const startToken = await issueStartToken(startEmail);
+      const appEmail = address("aplikacja-krzyzowa");
+      const appSecret = await invite(appEmail);
+
+      const deny = { ok: false, reason: "denied" };
+      const password = randomUUID();
+      expect(await signUpWithProof({ name: "X", password, appInvitationSecret: startToken })).toEqual(deny);
+      expect(await signUpWithProof({ name: "X", password, appInvitationSecret: householdSecret })).toEqual(deny);
+      expect(await signUpWithProof({ name: "X", password, startToken: appSecret })).toEqual(deny);
+      expect(await signUpWithProof({ name: "X", password, invitationId: invitation.id, invitationSecret: appSecret })).toEqual(deny);
+      // In the hook as well, past the server's own lookup.
+      for (const proof of [
+        { kind: "app-invitation" as const, secret: startToken!, email: startEmail },
+        { kind: "start" as const, token: appSecret, email: appEmail },
+      ]) {
+        await expect(withRegistrationProof(proof, () => auth.api.signUpEmail({
+          body: { name: "X", email: proof.email, password },
+        }))).rejects.toMatchObject({ statusCode: 403 });
+      }
+      for (const email of [invited, startEmail, appEmail]) expect(await userRow(email)).toBeUndefined();
+      // None of them was spent by the wrong use.
+      expect(await appInvitationEmail(appSecret)).toBe(appEmail);
+      expect(await signUpWithProof({ name: "X", password, startToken })).toEqual({ ok: true, email: startEmail });
+      expect(await signUpWithProof({ name: "X", password, invitationId: invitation.id, invitationSecret: householdSecret }))
+        .toEqual({ ok: true, email: invited });
     });
 
     it("a made-up or malformed secret is refused", async () => {

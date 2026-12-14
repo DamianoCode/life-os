@@ -36,8 +36,9 @@ Zaproszenie do gospodarstwa wpuszcza do wspólnej przestrzeni. Zaproszenie do ap
 3. Zaproszona osoba otwiera link z maila, podaje imię i hasło, a potem tworzy własne gospodarstwo.
 
 - Link jest ważny 7 dni i działa raz. Nie przekazuj go dalej: kto go ma, założy konto na zaproszony adres.
-- „Wyślij ponownie” wysyła nowy link, a stary przestaje działać. „Anuluj” usuwa zaproszenie.
-- Najwyżej 20 wysyłek na dobę na administratora.
+- „Wyślij ponownie” wysyła nowy link, a stary przestaje działać. „Anuluj” unieważnia wszystkie linki wysłane na ten adres.
+- Najwyżej 20 prób wysłania w ciągu 24 godzin na administratora.
+- Jeśli link otworzy przeglądarka zalogowana na inne konto, strona pokaże, kto jest zalogowany, i zaproponuje wylogowanie.
 
 ## Zarządzanie domownikami
 

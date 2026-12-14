@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { isAPIError } from "better-auth/api";
 import { z } from "zod";
 import {
@@ -12,10 +11,9 @@ import {
 } from "../../lib/registration";
 import { invitationIdSchema } from "../households/invitation-link";
 import { accountExists, appInvitationEmail } from "./app-invitations";
+import { issueSignUpSecret, signUpSecretSchema as secretSchema } from "./secrets";
 
 export const START_LINK_TTL_SECONDS = 60 * 60;
-// 32 random bytes in base64url: start tokens and invitation sign-up secrets.
-const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const nameSchema = z.string().trim().min(1).max(64);
 // The same limits Better Auth checks (minPasswordLength 12, default max 128): reported before anything is spent.
@@ -92,14 +90,7 @@ export async function signUpWithProof(input: SignUpInput): Promise<SignUpResult>
 export async function issueStartToken(email: string) {
   const normalized = normalizeEmail(email);
   if (!registrationPolicy().admins.has(normalized) || await accountExists(normalized)) return undefined;
-  const token = randomBytes(32).toString("base64url");
-  const context = await auth.$context;
-  await context.internalAdapter.createVerificationValue({
-    identifier: `${START_TOKEN_PREFIX}${token}`,
-    value: normalized,
-    expiresAt: new Date(Date.now() + START_LINK_TTL_SECONDS * 1000),
-  });
-  return token;
+  return issueSignUpSecret(START_TOKEN_PREFIX, normalized, new Date(Date.now() + START_LINK_TTL_SECONDS * 1000));
 }
 
 export function startLinkPath(token: string) {
@@ -144,12 +135,5 @@ export function startLinkLimiterSize() {
 export async function issueInvitationSecret(invitationId: string, email: string, expiresAt: Date) {
   const normalized = normalizeEmail(email);
   await revokeInvitationSecrets([{ id: invitationId, email: normalized }]);
-  const secret = randomBytes(32).toString("base64url");
-  const context = await auth.$context;
-  await context.internalAdapter.createVerificationValue({
-    identifier: `${INVITATION_SECRET_PREFIX}${secret}`,
-    value: invitationSecretValue(invitationId, normalized),
-    expiresAt,
-  });
-  return secret;
+  return issueSignUpSecret(INVITATION_SECRET_PREFIX, invitationSecretValue(invitationId, normalized), expiresAt);
 }

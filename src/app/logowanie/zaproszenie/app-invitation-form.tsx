@@ -4,45 +4,31 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { APP_INVITATION_SECRET_PARAM } from "@/modules/registration/app-invitation-link";
 import { appInvitationEmailAction, signUpAction } from "../actions";
+import { forgetFragmentSecret, useFragmentSecret } from "../fragment-secret";
 import { finishSignUp } from "../sign-up-client";
 
-const storageKey = "zaproszenie-do-aplikacji";
+/** Where this tab keeps the secret from the link (also across signing out first). */
+export const APP_INVITATION_STORAGE_KEY = "zaproszenie-do-aplikacji";
 type InvitationLink = { state: "loading" } | { state: "invalid" } | { state: "ready"; secret: string; email: string };
 
-/**
- * The invitation e-mail carries the secret in the URL fragment, which never reaches the server. Kept for this tab only
- * (a reload does not lose it) and removed from the address bar; the server tells which address it is for.
- */
+/** The secret from the link's fragment, and the address it is for, which the server tells (reading spends nothing). */
 function useAppInvitation() {
+  const secret = useFragmentSecret(APP_INVITATION_SECRET_PARAM, APP_INVITATION_STORAGE_KEY);
   const [link, setLink] = useState<InvitationLink>({ state: "loading" });
   useEffect(() => {
-    let current = 0;
-    const read = () => {
-      const call = ++current;
-      const fromLink = new URLSearchParams(window.location.hash.slice(1)).get(APP_INVITATION_SECRET_PARAM);
-      if (fromLink) {
-        sessionStorage.setItem(storageKey, fromLink);
-        history.replaceState(history.state, "", window.location.pathname + window.location.search);
-      }
-      const secret = fromLink ?? sessionStorage.getItem(storageKey);
-      if (!secret) {
-        setLink({ state: "invalid" });
-        return;
-      }
-      setLink({ state: "loading" });
-      appInvitationEmailAction(secret).then(
-        (email) => { if (call === current) setLink(email ? { state: "ready", secret, email } : { state: "invalid" }); },
-        () => { if (call === current) setLink({ state: "invalid" }); },
-      );
-    };
-    read();
-    // Another invitation link opened in this tab changes only the fragment, which does not reload the page.
-    window.addEventListener("hashchange", read);
-    return () => {
-      current = -1;
-      window.removeEventListener("hashchange", read);
-    };
-  }, []);
+    if (secret === undefined) return;
+    if (secret === null) {
+      setLink({ state: "invalid" });
+      return;
+    }
+    let current = true;
+    setLink({ state: "loading" });
+    appInvitationEmailAction(secret).then(
+      (email) => { if (current) setLink(email ? { state: "ready", secret, email } : { state: "invalid" }); },
+      () => { if (current) setLink({ state: "invalid" }); },
+    );
+    return () => { current = false; };
+  }, [secret]);
   return [link, setLink] as const;
 }
 
@@ -75,11 +61,11 @@ export function AppInvitationForm() {
       const result = await signUpAction({ name: String(form.get("name")), password, appInvitationSecret: secret });
       if (!result.ok && result.reason === "denied") {
         // The link ran out, was used or canceled while the form was open.
-        sessionStorage.removeItem(storageKey);
+        forgetFragmentSecret(APP_INVITATION_STORAGE_KEY);
         setLink({ state: "invalid" });
         return;
       }
-      if (result.ok) sessionStorage.removeItem(storageKey);
+      if (result.ok) forgetFragmentSecret(APP_INVITATION_STORAGE_KEY);
       // A new account has no household yet: that page starts with creating one.
       setError(await finishSignUp(result, password, "/gospodarstwo") ?? "");
     } catch {

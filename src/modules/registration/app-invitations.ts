@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { user, verification } from "../../db/auth-schema";
@@ -10,6 +10,7 @@ import { sendMail } from "../../lib/mail";
 import { createRateLimiter } from "../../lib/rate-limit";
 import { isInstanceAdmin, registrationPolicy } from "../../lib/registration";
 import { appInvitationMailPath } from "./app-invitation-link";
+import { newSignUpSecret, signUpSecretSchema, storedSecretIdentifier } from "./secrets";
 
 /**
  * Invitations to the app: an instance administrator (ADMIN_EMAILS) lets someone create an account and a household of
@@ -23,7 +24,6 @@ export const APP_INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
 export const APP_INVITATIONS_PER_DAY = 20;
 const inviteLimiter = createRateLimiter([{ max: APP_INVITATIONS_PER_DAY, windowMs: 24 * 60 * 60_000 }]);
 
-const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 
 /** The signed-in user as the session gives it; only an instance administrator gets past each function's first line. */
@@ -42,6 +42,19 @@ export async function accountExists(email: string) {
 /** Rows of one address (any administrator): the value is `<tag><address> <admin>`, and addresses have no spaces. */
 function rowsOf(email: string) {
   return sql`starts_with(${verification.value}, ${`${APP_INVITATION_VALUE_PREFIX}${email} `})`;
+}
+
+type Transaction = Parameters<Parameters<typeof authDb.transaction>[0]>[0];
+
+/**
+ * Changes to one address's invitation, one at a time: a transaction-scoped PostgreSQL advisory lock on the address
+ * orders concurrent sends and cancels, so an address never ends up with two live secrets, even when it had none.
+ */
+function withAddressLock<T>(email: string, change: (tx: Transaction) => Promise<T>) {
+  return authDb.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${APP_INVITATION_VALUE_PREFIX}${email}`}))`);
+    return change(tx);
+  });
 }
 
 /**
@@ -81,14 +94,17 @@ export async function issueAppInvitation(actor: Actor, emailInput: unknown): Pro
   if (await accountExists(email)) return { ok: false, reason: "exists" };
   if (!inviteLimiter.take(actor.id).allowed) return { ok: false, reason: "limit" };
 
-  await authDb.delete(verification).where(rowsOf(email));
-  const secret = randomBytes(32).toString("base64url");
+  const secret = newSignUpSecret();
   const expiresAt = new Date(Date.now() + APP_INVITATION_TTL_SECONDS * 1000);
-  const context = await auth.$context;
-  await context.internalAdapter.createVerificationValue({
-    identifier: `${APP_INVITATION_SECRET_PREFIX}${secret}`,
-    value: appInvitationValue(email, actor.email.trim().toLowerCase()),
-    expiresAt,
+  // Replace in one transaction: if the insert fails, the previous link keeps working; the e-mail goes after the commit.
+  await withAddressLock(email, async (tx) => {
+    await tx.delete(verification).where(rowsOf(email));
+    await tx.insert(verification).values({
+      id: randomUUID(),
+      identifier: storedSecretIdentifier(APP_INVITATION_SECRET_PREFIX, secret),
+      value: appInvitationValue(email, actor.email.trim().toLowerCase()),
+      expiresAt,
+    });
   });
   return { ok: true, email, secret, expiresAt };
 }
@@ -107,6 +123,8 @@ export async function sendAppInvitation(actor: Actor, emailInput: unknown): Prom
         + `${url.href}\n\nJeśli nie spodziewasz się tego zaproszenia, zignoruj tę wiadomość.`,
     );
   } catch {
+    // Neither the address nor the link: the secret must not reach the logs.
+    console.error("[auth] App invitation e-mail delivery failed");
     return { ok: false, reason: "mail" };
   }
   return { ok: true, email: issued.email };
@@ -117,7 +135,7 @@ export async function cancelAppInvitation(actor: Actor, emailInput: unknown): Pr
   if (!isInstanceAdmin(actor)) return { ok: false, reason: "forbidden" };
   const parsed = emailSchema.safeParse(emailInput);
   if (!parsed.success) return { ok: false, reason: "missing" };
-  const deleted = await authDb.delete(verification).where(rowsOf(parsed.data)).returning({ id: verification.id });
+  const deleted = await withAddressLock(parsed.data, (tx) => tx.delete(verification).where(rowsOf(parsed.data)).returning({ id: verification.id }));
   return deleted.length > 0 ? { ok: true } : { ok: false, reason: "missing" };
 }
 
@@ -126,7 +144,7 @@ export async function cancelAppInvitation(actor: Actor, emailInput: unknown): Pr
  * spend it (a mail preview may open the link); sign-up spends it in its own transaction.
  */
 export async function appInvitationEmail(secret: unknown) {
-  const parsed = secretSchema.safeParse(secret);
+  const parsed = signUpSecretSchema.safeParse(secret);
   if (!parsed.success) return undefined;
   const context = await auth.$context;
   const row = await context.internalAdapter.findVerificationValue(`${APP_INVITATION_SECRET_PREFIX}${parsed.data}`);
