@@ -273,7 +273,7 @@ W panelu wklejasz zmienne z `deploy/.env.example`. Compose składa z nich zmienn
 | `MAIL_FROM` | nadawca z potwierdzonej domeny, np. `Life OS <life-os@<twoja-domena>>` |
 | `ADMIN_EMAILS` | administratorzy instancji, adresy po przecinku. Administrator bez konta dostaje jednorazowy link do założenia konta, a z kontem zaprasza nowe osoby do aplikacji ([Pierwsze konto](#pierwsze-konto), [Zapraszanie do aplikacji](#zapraszanie-do-aplikacji)). Zastępuje przestarzałą `REGISTRATION_EMAILS` |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | dostawca AI ([rozwoj.md](rozwoj.md#dostawca-ai)). Puste `AI_PROVIDER` wyłącza funkcje AI |
-| `RECEIPT_DAILY_LIMIT`, `COOKBOOK_DAILY_LIMIT` | dobowe limity instancji. Puste: 200 i 400 |
+| `RECEIPT_DAILY_LIMIT`, `COOKBOOK_DAILY_LIMIT`, `RECIPE_LINK_AI_DAILY_LIMIT` | dobowe limity instancji (paragony, porcje książek, odczyty przepisów z linku przez AI). Puste: 200, 400 i 200 |
 | `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS. Puste: `x-real-ip` |
 
 Hasła zmieniasz według [Zmiany hasła](#zmiana-hasła), nie samą zmienną.
@@ -374,5 +374,6 @@ Lokalnie (Docker Desktop, Traefik v3.8 w konfiguracji jak w Dokploy z Isolated D
 - kanał ICS z limitem i `TRUST_PROXY`, import PDF w przeglądarce, odczyt porcji trwający 170 s, upload 15 MiB, access log bez ścieżek,
 - zatrzymanie w trakcie żądania (opis wyżej), zmiana haseł ról według procedury,
 - kopia skryptem do lokalnego S3 (także błąd wysyłki z lokalną rotacją), pobranie i odtworzenie na pustej bazie z testem odbiorczym.
+- PWA z obrazu produkcyjnego: manifest (`application/manifest+json`) i ikony 192, 512 i maskable 512 bez logowania, `apple-touch-icon`, a Chromium nie zgłasza błędów instalowalności (`Page.getInstallabilityErrors` puste).
 
-Tylko na prawdziwym serwerze: certyfikat Let's Encrypt, interfejs Dokploy (domena w zakładce Domains, Isolated Deployments, Registry), adresy klientów IPv4/IPv6 widziane przez Traefika, wysyłka przez prawdziwy SMTP, R2 i monitor heartbeat.
+Tylko na prawdziwym serwerze: certyfikat Let's Encrypt, interfejs Dokploy (domena w zakładce Domains, Isolated Deployments, Registry), adresy klientów IPv4/IPv6 widziane przez Traefika, wysyłka przez prawdziwy SMTP, R2 i monitor heartbeat. Instalacja aplikacji i „Udostępnij → Life OS” na telefonie (PWA wymaga HTTPS; opis w [kuchnia.md](kuchnia.md)).
