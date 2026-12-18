@@ -46,6 +46,7 @@ Gotowe (opis w [kuchnia.md](kuchnia.md#przepis-z-linku) i [rozwoj.md](rozwoj.md#
 - Porównanie modeli i promptów dla nazw zakupowych (`baseName`), wspólne dla importu książek i przepisu z linku: jeden zestaw testowy (fragment wymyślonej książki i kilka zapisanych stron) z oczekiwanymi nazwami, uruchamiany ręcznie na kilku modelach i wersjach promptu. Prompt książek na razie zostaje bez zmian. Przypadki z ręcznego sprawdzenia PR #59 (Haiku):
   - „1 pierś z kaczki” dało „pierś”, więc na liście zakupów może się połączyć z piersią z kurczaka;
   - „2 cm kawałek imbiru” dało „imbir” z ilością 2, bo „cm” nie jest jednostką słownika, a „cm kawałek” nie jest na liście miar bez nazwy zakupowej.
+  - dodatki do wyboru dostają zbyt ogólną nazwę (kwestiasmaku.com, naleśniki, po scaleniu #59): „np. bita śmietana lub serek homogenizowany” dało „śmietana”, a „owoce sezonowe np. maliny (jagody, pokrojone truskawki)” dało „owoce”. Linia z „lub” albo z „np.” to wybór domownika, więc lepiej bez nazwy zakupowej (albo z pierwszą opcją, „bita śmietana”) niż z nazwą, która połączy się na liście zakupów z inną śmietaną. Do sprawdzenia, czy wystarczy reguła w prompcie, czy kod ma pomijać `baseName` dla linii z „lub” i „np.”.
 - Pamięć odczytów: ten sam link wczytany drugi raz w ciągu doby bez ponownego zapytania do AI (dziś każde wczytanie to nowe zapytanie i miejsce w limicie).
 
 ## Zapasy a jadłospis
