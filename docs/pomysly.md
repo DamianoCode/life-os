@@ -38,9 +38,9 @@ Import z e-booka PDF działa (opis w [kuchnia.md](kuchnia.md#import-z-książki-
 
 ## Przepis z linku
 
-Krok 1 działa (opis w [kuchnia.md](kuchnia.md#przepis-z-linku) i [rozwoj.md](rozwoj.md#przepis-z-linku)): odczyt z danych schema.org/Recipe, bez AI. Dalej:
+Krok 1 działa (opis w [kuchnia.md](kuchnia.md#przepis-z-linku) i [rozwoj.md](rozwoj.md#przepis-z-linku)): odczyt z danych schema.org/Recipe (JSON-LD i mikrodane), bez AI. Dalej:
 
-- **Krok 2: AI dla stron bez JSON-LD.** Gdy dostawca AI jest skonfigurowany, kolejny czytnik w `recipePageReaders` wysyła oczyszczony tekst strony do modelu (jak porcję książki) i zwraca ten sam szkic. Bez AI zostaje dzisiejsze 422.
+- **Krok 2: AI dla stron bez danych przepisu.** Gdy dostawca AI jest skonfigurowany, kolejny czytnik w `recipePageReaders` wysyła oczyszczony tekst strony do modelu (jak porcję książki) i zwraca ten sam szkic. Bez AI zostaje dzisiejsze 422. Dotyczy to też kwestiasmaku.com i mojewypieki.com, które w mikrodanych podają tylko tytuł.
 - **Krok 2: nazwy zakupowe (`shoppingName`).** Gdy AI jest włączone, jedno małe zapytanie tylko o mianownik nazw składników („masła” → „masło”), także dla przepisów z JSON-LD. Bez AI przepis zapisuje się bez nazw zakupowych, jak dziś z formularza.
 - Udostępnianie linku z telefonu prosto do „Nowy przepis” (PWA share target, `?link=`).
 - Zdjęcie przepisu z JSON-LD (`image`). Dziś przepis nie ma pola zdjęcia.

@@ -155,6 +155,23 @@ describe("POST /przepisy/import/link", () => {
     expect(deps.findExisting).not.toHaveBeenCalled();
   });
 
+  it("answers 422, not 500, when a reader throws, and logs only the code and host", async () => {
+    const deps = dependencies({ readers: [vi.fn(async () => { throw new RangeError("Maximum call stack size exceeded"); })] });
+    const { status, body: result } = await call(post(body({ url: "https://przepisy.example/k?token=sekret" })), deps);
+    expect(status).toBe(422);
+    expect(result).toEqual({ ok: false, error: linkMessages.noRecipe, code: "no_recipe" });
+    expect(deps.log).toHaveBeenCalledWith("[przepis-z-linku] reader_error host=przepisy.example");
+  });
+
+  it("reads microdata when the page has no JSON-LD", async () => {
+    const html = `<div itemscope itemtype="https://schema.org/Recipe"><h1 itemprop="name">Placki z mikrodanych</h1>
+<ul><li itemprop="recipeIngredient">2 jajka</li></ul><div itemprop="recipeInstructions"><p>Smaż.</p></div></div>`;
+    const deps = dependencies({ fetchPage: vi.fn(async () => ({ url: "https://przepisy.example/placki", html })) });
+    const { status, body: result } = await call(post(body()), deps);
+    expect(status).toBe(200);
+    expect(result.recipe).toMatchObject({ title: "Placki z mikrodanych", instructions: "Smaż." });
+  });
+
   it("tries the readers in order and takes the first answer", async () => {
     const second = vi.fn(async () => null);
     const first = vi.fn(async () => null);
