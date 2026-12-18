@@ -43,6 +43,38 @@ Co warto wiedzieć:
 - Aplikacja otwiera tylko publiczne strony (bez adresów sieci domowej) i czeka na stronę najwyżej 10 sekund. Jedna osoba może wczytać do 30 linków na dobę. Odczyty z pomocą AI mają dodatkowo wspólny dzienny limit dla całej aplikacji, ustawiany przez jej właściciela. Gdy się skończy, strony w formacie schema.org dalej się wczytują (bez nazw do listy zakupów), a pozostałe trzeba dodać ręcznie albo spróbować później.
 - Strona nie jest zapisywana. Zapisuje się tylko przepis, który zatwierdzisz, z adresem w polu „Źródło”. Przy odczycie przez AI tekst strony (bez menu i komentarzy) trafia do dostawcy AI wybranego przez właściciela aplikacji, a przy nazwach do listy zakupów tylko nazwy składników. Nie trafia tam adres strony ani nic o Tobie.
 
+### Przepis z telefonu („Udostępnij”)
+
+Oglądasz przepis w przeglądarce telefonu? Wyślij go do Life OS przez „Udostępnij”. Otworzy się „Nowy przepis” z tym linkiem i formularz wypełni się sam, jak po „Wczytaj”. Dalej wszystko jest jak wyżej: sprawdzasz pola i zapisujesz. Nic nie zapisuje się samo.
+
+Gdy nie jesteś zalogowany, najpierw zobaczysz logowanie. Po zalogowaniu wrócisz do „Nowy przepis” z linkiem w polu, a „Wczytaj” wybierasz sam. Jeśli masz kilka gospodarstw, przepis trafi do pierwszego z listy. Inne wybierzesz w menu gospodarstwa, a link zostanie w polu.
+
+Link do `…/przepisy/nowy?link=…` kliknięty na innej stronie internetowej tylko wpisze się w pole. Wczytanie zaczyna się dopiero po „Wczytaj”, bo otwiera stronę i może zużyć zapytanie do AI z dziennego limitu. Taki link otwarty z wiadomości (SMS, poczta, komunikator) wygląda dla przeglądarki jak udostępnienie i wczyta się sam, więc otwieraj go tylko od zaufanych osób. Nic się wtedy nie zapisze, zużyje się co najwyżej jedno miejsce w limicie.
+
+#### Android (Chrome, Edge)
+
+1. Otwórz Life OS w Chrome i zaloguj się.
+2. Z menu przeglądarki (trzy kropki) wybierz „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”, a potem „Zainstaluj”. Na ekranie pojawi się ikona Life OS i aplikacja otworzy się we własnym oknie.
+3. Na stronie z przepisem wybierz „Udostępnij” (w menu przeglądarki albo przyciskiem na stronie). W arkuszu udostępniania znajdź „Life OS” (czasem trzeba przewinąć albo wybrać „Więcej”).
+
+Life OS pojawia się w „Udostępnij” dopiero po instalacji z punktu 2. Zwykła zakładka albo skrót na ekranie tego nie dają.
+
+#### iPhone (Safari)
+
+Safari nie pozwala stronom pojawić się w „Udostępnij”, więc na iPhonie służy do tego skrót w aplikacji Skróty. Robisz go raz:
+
+1. Otwórz aplikację **Skróty** i dotknij **+**, żeby utworzyć nowy skrót.
+2. Otwórz szczegóły skrótu (ikona informacji w edytorze), włącz **W arkuszu udostępniania** i dotknij **Gotowe**. W polu z typami danych, które skrót odbiera, zostaw tylko **Adresy URL** i **Witryny Safari**.
+3. Dodaj akcję **Pobierz adresy URL z danych wejściowych** (po angielsku *Get URLs from Input*) dla danych wejściowych skrótu.
+4. Dodaj akcję kodowania adresu (po angielsku *URL Encode*; wpisz w wyszukiwarce akcji „URL” albo „koduj”) dla wyniku poprzedniego kroku.
+5. Dodaj akcję **Tekst** i wpisz `https://<twoja-domena>/przepisy/nowy?link=`, a zaraz za znakiem `=` wstaw wynik kroku 4 jako zmienną. `<twoja-domena>` to adres, pod którym otwierasz Life OS.
+6. Dodaj akcję **Otwórz adresy URL** z tym tekstem.
+7. Nazwij skrót **Life OS — przepis** i zapisz.
+
+Od teraz na stronie z przepisem w Safari dotknij przycisku udostępniania i wybierz **Life OS — przepis**. Safari otworzy „Nowy przepis” z linkiem, a formularz wypełni się sam. Jeśli tylko wpisze link w pole, dotknij „Wczytaj”. Nazwy akcji z kroków 3 i 4 mogą się różnić między wersjami iOS, dlatego w nawiasach są nazwy angielskie.
+
+Life OS na ekranie głównym iPhone'a: otwórz Life OS w Safari, dotknij **Udostępnij** i wybierz **Do ekranu głównego** (gdy go nie ma, przewiń w dół i dodaj go w **Edytuj czynności**). Jeśli widzisz opcję **Otwórz jako aplikację www**, zostaw ją włączoną. Zostaw nazwę „Life OS” i dotknij **Dodaj**. Ikona otwiera aplikację bez pasków Safari. Skrót do przepisów otwiera Life OS w Safari, a nie w tej ikonie.
+
 ### Lista i strona przepisu
 
 - Lista przepisów pokazuje porcje, czas, liczbę składników i książkę ze stroną („Kuchnia domowa, s. 42”), jeśli jest.

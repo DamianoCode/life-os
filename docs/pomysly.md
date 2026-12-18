@@ -38,9 +38,10 @@ Import z e-booka PDF działa (opis w [kuchnia.md](kuchnia.md#import-z-książki-
 
 ## Przepis z linku
 
-Gotowe (opis w [kuchnia.md](kuchnia.md#przepis-z-linku) i [rozwoj.md](rozwoj.md#przepis-z-linku)): odczyt z danych schema.org/Recipe, odczyt przez AI stron bez nich i nazwy zakupowe z AI. Dalej:
+Gotowe (opis w [kuchnia.md](kuchnia.md#przepis-z-linku) i [rozwoj.md](rozwoj.md#przepis-z-linku)): odczyt z danych schema.org/Recipe, odczyt przez AI stron bez nich, nazwy zakupowe z AI i link z „Udostępnij” na telefonie (Android: instalowalna aplikacja, iPhone: skrót). Dalej:
 
-- Udostępnianie linku z telefonu prosto do „Nowy przepis” (PWA share target, `?link=`): link z „Udostępnij” w przeglądarce telefonu od razu wczytany w formularzu.
+- Udostępnianie zdjęcia przepisu (zrzut ekranu, zdjęcie strony z książki) do Life OS: `share_target` z plikami (`POST`, `multipart/form-data`) i odczyt zdjęcia przez AI, jak paragon. Wymaga obsługi `POST` w trasie udostępniania (dziś tylko `GET` z linkiem) i limitu jak przy paragonach.
+- Life OS w „Udostępnij” na iPhonie bez skrótu: tylko jeśli Safari zacznie obsługiwać Web Share Target.
 - Zdjęcie przepisu z JSON-LD (`image`, a przy odczycie przez AI `og:image`). Dziś przepis nie ma pola zdjęcia, więc to też migracja i miejsce na plik.
 - Odczyt przez AI stron, które budują treść dopiero w przeglądarce (JavaScript): dziś serwer widzi pusty szablon i odpowiada „nie znalazłem przepisu”. Wymagałoby to przeglądarki na serwerze, więc tylko jeśli takich stron będzie dużo.
 - Porównanie modeli i promptów dla nazw zakupowych (`baseName`), wspólne dla importu książek i przepisu z linku: jeden zestaw testowy (fragment wymyślonej książki i kilka zapisanych stron) z oczekiwanymi nazwami, uruchamiany ręcznie na kilku modelach i wersjach promptu. Prompt książek na razie zostaje bez zmian. Przypadki z ręcznego sprawdzenia PR #59 (Haiku):

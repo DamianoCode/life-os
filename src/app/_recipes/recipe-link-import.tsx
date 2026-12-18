@@ -27,15 +27,16 @@ const useHydrated = () => useSyncExternalStore(subscribeNothing, () => true, () 
  * "Link do przepisu" above the "Nowy przepis" form: reads the page's recipe on the server and fills the
  * form for the person to check and save. Only with JavaScript (without it the form works as before).
  * `aiReading`: an AI provider is configured, so a slow read says that AI is reading the page.
+ * `initialLink` fills the field (from `?link=`); with `autoRead` it is read once, right after the page loads.
  */
-export function RecipeLinkImport({ householdId, form, aiReading }: {
-  householdId: string; form: RefObject<RecipeFormHandle | null>; aiReading: boolean;
+export function RecipeLinkImport({ householdId, form, aiReading, initialLink = "", autoRead = false }: {
+  householdId: string; form: RefObject<RecipeFormHandle | null>; aiReading: boolean; initialLink?: string; autoRead?: boolean;
 }) {
   const hydrated = useHydrated();
   const inputId = useId();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialLink);
   const [reading, setReading] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -45,6 +46,8 @@ export function RecipeLinkImport({ householdId, form, aiReading }: {
   const filled = useRef<LinkSnapshot | null>(null);
   // The read in flight; aborted when the page goes away or with "Przerwij", so a late answer fills nothing.
   const inFlight = useRef<AbortController | null>(null);
+  // `autoRead` starts one read per mount, even if effects run twice (React's development checks).
+  const autoStarted = useRef(false);
   // Shows `recipeLinkAiNotice` once the read takes a while; cleared when the read ends.
   const aiNotice = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearAiNotice = () => {
@@ -60,6 +63,17 @@ export function RecipeLinkImport({ householdId, form, aiReading }: {
   // "Dodaj z linku" on the list leads here with `#link`.
   useEffect(() => {
     if (hydrated && window.location.hash === `#${recipeLinkAnchor}`) inputRef.current?.focus();
+  }, [hydrated]);
+
+  // `?link=` opened from the share sheet or a shortcut: read it as if "Wczytaj" was clicked. Runs once after
+  // hydration (the form's handle exists by then); if the page goes away, the cleanup above aborts the read.
+  useEffect(() => {
+    if (!hydrated || !autoRead || autoStarted.current) return;
+    autoStarted.current = true;
+    void read(initialLink);
+    // React's development checks unmount and mount again; the aborted read then starts once more.
+    return () => { autoStarted.current = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the props of the first render decide, once.
   }, [hydrated]);
 
   if (!hydrated) return null;
@@ -78,9 +92,13 @@ export function RecipeLinkImport({ householdId, form, aiReading }: {
     setStatus("Przerwano wczytywanie. Formularz został bez zmian.");
   }
 
-  async function read(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const link = url.trim();
+    void read(url);
+  }
+
+  async function read(value: string) {
+    const link = value.trim();
     if (!link) return fail("Wklej link do strony z przepisem.");
     inFlight.current?.abort();
     const request = new AbortController();
@@ -142,7 +160,7 @@ export function RecipeLinkImport({ householdId, form, aiReading }: {
   return (
     <section className="panel recipe-link" aria-labelledby={`${inputId}-heading`}>
       <h2 id={`${inputId}-heading`} className="sr-only">Przepis z linku</h2>
-      <form className="recipe-link-form" onSubmit={read} noValidate>
+      <form className="recipe-link-form" onSubmit={submit} noValidate>
         <label htmlFor={recipeLinkAnchor}>Link do przepisu</label>
         <div className="recipe-link-row">
           <input ref={inputRef} id={recipeLinkAnchor} type="url" inputMode="url" autoComplete="off" maxLength={2000}
