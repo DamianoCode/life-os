@@ -1,6 +1,8 @@
 import { createRateLimiter, type RateWindow } from "../../../lib/rate-limit";
-import { formatRetryAfter } from "../../ai/rate-limit";
-import { linkBusyRetryMs, linkConcurrentInstance, linkConcurrentPerUser, linkRateLimits } from "./limits";
+import { createAiLimits, formatRetryAfter, readDailyLimit } from "../../ai/rate-limit";
+import {
+  linkAiInstanceDailyLimit, linkAiRateLimits, linkBusyRetryMs, linkConcurrentInstance, linkConcurrentPerUser, linkRateLimits,
+} from "./limits";
 
 export type LinkLimitDecision = { allowed: true } | { allowed: false; error: string; retryAfterMs: number };
 export type LinkSlotDecision = { allowed: true; release: () => void } | { allowed: false; error: string; retryAfterMs: number };
@@ -18,6 +20,26 @@ export function createLinkLimits({ perUser = linkRateLimits, now = Date.now }: {
       return decision.allowed ? decision : { allowed: false, error: linkRateLimitMessage(decision.retryAfterMs), retryAfterMs: decision.retryAfterMs };
     },
   };
+}
+
+export const linkAiRateLimitMessage = (retryAfterMs: number) =>
+  `Wykorzystano dzienny limit odczytu przepisów przez AI. Spróbuj ponownie ${formatRetryAfter(retryAfterMs)} albo dodaj przepis ręcznie.`;
+export const linkAiInstanceLimitMessage = (retryAfterMs: number) =>
+  `Wykorzystano dzienny limit odczytu przepisów przez AI w tej aplikacji. Spróbuj ponownie ${formatRetryAfter(retryAfterMs)} albo dodaj przepis ręcznie.`;
+
+/**
+ * AI requests of "Przepis z linku", per person and for the whole instance; counters separate from the
+ * link limit, the cookbook import and receipts.
+ */
+export function createLinkAiLimits({ perUser = linkAiRateLimits, instanceDaily = linkAiInstanceDailyLimit, now = Date.now }: {
+  perUser?: readonly RateWindow[]; instanceDaily?: number; now?: () => number;
+} = {}) {
+  return createAiLimits({ perUser, instanceDaily, now, personMessage: linkAiRateLimitMessage, instanceMessage: linkAiInstanceLimitMessage });
+}
+
+/** `RECIPE_LINK_AI_DAILY_LIMIT`: AI requests per day for the whole instance; a positive whole number, otherwise the default. */
+export function readLinkAiDailyLimit(env: Record<string, string | undefined> = process.env) {
+  return readDailyLimit(env, "RECIPE_LINK_AI_DAILY_LIMIT", linkAiInstanceDailyLimit);
 }
 
 /** Reads running at once, per person and for the process; a slot is given back once the read ends (`release`, once). */
@@ -49,6 +71,7 @@ export function createLinkInFlight({ perUser = linkConcurrentPerUser, instance =
 const shared = globalThis as typeof globalThis & {
   lifeOsLinkLimits?: ReturnType<typeof createLinkLimits>;
   lifeOsLinkInFlight?: ReturnType<typeof createLinkInFlight>;
+  lifeOsLinkAiLimits?: ReturnType<typeof createLinkAiLimits>;
 };
 
 /**
@@ -57,3 +80,4 @@ const shared = globalThis as typeof globalThis & {
  */
 export const linkLimits = shared.lifeOsLinkLimits ??= createLinkLimits();
 export const linkInFlight = shared.lifeOsLinkInFlight ??= createLinkInFlight();
+export const linkAiLimits = shared.lifeOsLinkAiLimits ??= createLinkAiLimits({ instanceDaily: readLinkAiDailyLimit() });

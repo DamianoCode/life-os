@@ -33,12 +33,15 @@ Przepis ze strony internetowej nie trzeba przepisywać. Działa z JavaScriptem; 
 
 Co warto wiedzieć:
 
-- Działa ze stronami, które publikują przepis w formacie schema.org (robi to większość serwisów i blogów kulinarnych). Gdy strona go nie ma, aplikacja powie „Na tej stronie nie znalazłem przepisu…” i przepis trzeba dodać ręcznie.
+- Najpewniej działa ze stronami, które publikują przepis w formacie schema.org (robi to większość serwisów i blogów kulinarnych).
+- Gdy strona tego formatu nie ma (np. kwestiasmaku.com, mojewypieki.com), a w aplikacji jest włączone AI, przepis z treści strony odczyta AI. Trwa to dłużej, do minuty: po kilku sekundach pod polem pojawi się „Czytam stronę przez AI…”. W „Uwagach z odczytu” zobaczysz wtedy „Przepis odczytało AI…”. **Sprawdź nazwę, składniki i kroki przed zapisem**, bo AI może coś pominąć albo źle przepisać.
+- Bez AI na takiej stronie aplikacja powie „Na tej stronie nie znalazłem przepisu…” i przepis trzeba dodać ręcznie.
+- Gdy AI jest włączone, składniki dostają też nazwy do listy zakupów w mianowniku („10 dag masła” trafi na listę jako „masło”). Nie widać ich w formularzu. Gdy zmienisz nazwę składnika przed zapisem, ten składnik trafi na listę pod nową nazwą. Składniki mierzone ząbkami, garściami czy pęczkami („2 ząbki czosnku”) trafiają na listę tak, jak są zapisane.
 - Gdy strona podaje same nazwy składników bez ilości, „Uwagi z odczytu” poproszą o ich uzupełnienie.
 - Pola, które zmienisz przed wczytaniem (albo po poprzednim wczytaniu), zostają bez zmian. Komunikat mówi, których pól to dotyczy.
 - Gdy masz już przepis z tego samego adresu albo o tej samej nazwie, pod polem linku pojawi się „Ten przepis już masz: …” z odnośnikiem. To tylko podpowiedź: możesz zapisać kolejną wersję.
-- Aplikacja otwiera tylko publiczne strony (bez adresów sieci domowej) i czeka na stronę najwyżej 10 sekund. Jedna osoba może wczytać do 30 linków na dobę.
-- Strona nie jest zapisywana. Zapisuje się tylko przepis, który zatwierdzisz, z adresem w polu „Źródło”.
+- Aplikacja otwiera tylko publiczne strony (bez adresów sieci domowej) i czeka na stronę najwyżej 10 sekund. Jedna osoba może wczytać do 30 linków na dobę. Odczyty z pomocą AI mają dodatkowo wspólny dzienny limit dla całej aplikacji, ustawiany przez jej właściciela. Gdy się skończy, strony w formacie schema.org dalej się wczytują (bez nazw do listy zakupów), a pozostałe trzeba dodać ręcznie albo spróbować później.
+- Strona nie jest zapisywana. Zapisuje się tylko przepis, który zatwierdzisz, z adresem w polu „Źródło”. Przy odczycie przez AI tekst strony (bez menu i komentarzy) trafia do dostawcy AI wybranego przez właściciela aplikacji, a przy nazwach do listy zakupów tylko nazwy składników. Nie trafia tam adres strony ani nic o Tobie.
 
 ### Lista i strona przepisu
 

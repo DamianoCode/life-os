@@ -1,3 +1,4 @@
+import { aiEnabled } from "@/modules/ai/config";
 import { BackLink, NoHouseholdNote, recipeSession, recipesHref } from "../../_recipes/recipe-page";
 import { NewRecipeForm } from "../../_recipes/new-recipe-form";
 import { AppShell } from "../../app-shell";
@@ -22,7 +23,7 @@ export default async function NewRecipePage({ searchParams }: { searchParams: Pr
           </div>
           {wanted && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
         </header>
-        {household ? <NewRecipeForm householdId={household.id} cancelHref={recipesHref(household)} /> : <NoHouseholdNote />}
+        {household ? <NewRecipeForm householdId={household.id} cancelHref={recipesHref(household)} aiReading={aiEnabled()} /> : <NoHouseholdNote />}
       </main>
     </AppShell>
   );

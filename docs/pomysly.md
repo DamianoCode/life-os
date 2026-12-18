@@ -38,12 +38,15 @@ Import z e-booka PDF działa (opis w [kuchnia.md](kuchnia.md#import-z-książki-
 
 ## Przepis z linku
 
-Krok 1 działa (opis w [kuchnia.md](kuchnia.md#przepis-z-linku) i [rozwoj.md](rozwoj.md#przepis-z-linku)): odczyt z danych schema.org/Recipe, bez AI. Dalej:
+Gotowe (opis w [kuchnia.md](kuchnia.md#przepis-z-linku) i [rozwoj.md](rozwoj.md#przepis-z-linku)): odczyt z danych schema.org/Recipe, odczyt przez AI stron bez nich i nazwy zakupowe z AI. Dalej:
 
-- **Krok 2: AI dla stron bez JSON-LD.** Gdy dostawca AI jest skonfigurowany, kolejny czytnik w `recipePageReaders` wysyła oczyszczony tekst strony do modelu (jak porcję książki) i zwraca ten sam szkic. Bez AI zostaje dzisiejsze 422. Dotyczy to m.in. kwestiasmaku.com i mojewypieki.com: w mikrodanych schema.org oznaczają tylko tytuł, opis i zdjęcie, a składniki i kroki mają w zwykłym HTML, więc obsłuży je dopiero odczyt przez AI (bez reguł pod konkretne strony).
-- **Krok 2: nazwy zakupowe (`shoppingName`).** Gdy AI jest włączone, jedno małe zapytanie tylko o mianownik nazw składników („masła” → „masło”), także dla przepisów z JSON-LD. Bez AI przepis zapisuje się bez nazw zakupowych, jak dziś z formularza.
-- Udostępnianie linku z telefonu prosto do „Nowy przepis” (PWA share target, `?link=`).
-- Zdjęcie przepisu z JSON-LD (`image`). Dziś przepis nie ma pola zdjęcia.
+- Udostępnianie linku z telefonu prosto do „Nowy przepis” (PWA share target, `?link=`): link z „Udostępnij” w przeglądarce telefonu od razu wczytany w formularzu.
+- Zdjęcie przepisu z JSON-LD (`image`, a przy odczycie przez AI `og:image`). Dziś przepis nie ma pola zdjęcia, więc to też migracja i miejsce na plik.
+- Odczyt przez AI stron, które budują treść dopiero w przeglądarce (JavaScript): dziś serwer widzi pusty szablon i odpowiada „nie znalazłem przepisu”. Wymagałoby to przeglądarki na serwerze, więc tylko jeśli takich stron będzie dużo.
+- Porównanie modeli i promptów dla nazw zakupowych (`baseName`), wspólne dla importu książek i przepisu z linku: jeden zestaw testowy (fragment wymyślonej książki i kilka zapisanych stron) z oczekiwanymi nazwami, uruchamiany ręcznie na kilku modelach i wersjach promptu. Prompt książek na razie zostaje bez zmian. Przypadki z ręcznego sprawdzenia PR #59 (Haiku):
+  - „1 pierś z kaczki” dało „pierś”, więc na liście zakupów może się połączyć z piersią z kurczaka;
+  - „2 cm kawałek imbiru” dało „imbir” z ilością 2, bo „cm” nie jest jednostką słownika, a „cm kawałek” nie jest na liście miar bez nazwy zakupowej.
+- Pamięć odczytów: ten sam link wczytany drugi raz w ciągu doby bez ponownego zapytania do AI (dziś każde wczytanie to nowe zapytanie i miejsce w limicie).
 
 ## Zapasy a jadłospis
 

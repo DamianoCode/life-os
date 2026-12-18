@@ -33,9 +33,9 @@ describe("readJsonLdRecipe", () => {
       title: "Zupa z dyni próbnej", servings: 4, prepMinutes: 70, sourceUrl: null, sourceBook: null, sourcePage: null,
       instructions: "Pokrój dynię w kostkę.\nPodsmaż cebulę na oliwie.\nGotuj 30 minut i zmiksuj.",
       ingredients: [
-        { quantity: 500, unit: "g", name: "dyni", note: null, usuallyAtHome: false },
-        { quantity: 2, unit: "lyzka", name: "oliwy", note: null, usuallyAtHome: false },
-        { quantity: 1, unit: null, name: "cebula", note: null, usuallyAtHome: false },
+        { quantity: 500, unit: "g", name: "dyni", note: null, usuallyAtHome: false, shoppingName: null },
+        { quantity: 2, unit: "lyzka", name: "oliwy", note: null, usuallyAtHome: false, shoppingName: null },
+        { quantity: 1, unit: null, name: "cebula", note: null, usuallyAtHome: false, shoppingName: null },
         expect.objectContaining({ quantity: null, name: "sól" }),
       ],
     });
