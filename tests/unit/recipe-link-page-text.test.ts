@@ -89,6 +89,22 @@ describe("mainPageText", () => {
     }
   });
 
+  // Siblings, not nested: each element used to search the rest of the page again (40k "<nav></nav>": 6.5 s).
+  it.each([
+    "<nav></nav>", "<aside></aside>", "<form></form>", "<footer></footer>", "<header></header>", "<article></article>", "<main></main>",
+    "<h1></h1>", "<script></script>", "<style></style>", "<div role=\"menu\"></div>", "<div class=\"comments\"></div>", "<!-- x -->",
+    "<nav><!-- x --></nav>", "<p>x</p>",
+  ])("reads a 2 MB page of sibling %s quickly, also for the title", (element) => {
+    const html = `<body>${element.repeat(Math.floor(2_000_000 / element.length))}<article>${recipe}</article></body>`;
+    for (const read of [mainPageText, pageTitleHint]) {
+      const started = performance.now();
+      read(html);
+      const ms = performance.now() - started;
+      console.log(`${read.name} siblings ${element}: ${(html.length / 1e6).toFixed(1)} MB, ${ms.toFixed(0)} ms`);
+      expect(ms).toBeLessThan(500);
+    }
+  });
+
   it("ends a script at its first closing tag, so a script that writes a script does not swallow the page", () => {
     const html = `<html><head><script>document.write('<script src="https://reklama.example/a.js"><\\/script>');</script></head>
 <body>${recipe}</body></html>`;

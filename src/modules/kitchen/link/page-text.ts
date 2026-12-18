@@ -64,31 +64,53 @@ function occurrences(lower: string, pattern: string) {
 }
 
 /**
+ * The searches of one pass over one document, shared by every `elementEnd` of the pass: one
+ * `occurrences` per pattern, so many sibling elements (thousands of `<nav></nav>`) do not each search
+ * the rest of the page again for a pattern that is not there. Positions asked for only grow within a pass.
+ */
+type Scanner = { lower: string; bracket: (from: number) => number; find: (pattern: string) => (from: number) => number };
+
+function createScanner(lower: string): Scanner {
+  const searches = new Map<string, (from: number) => number>();
+  return {
+    lower,
+    bracket: closingBrackets(lower),
+    find(pattern) {
+      let search = searches.get(pattern);
+      if (!search) searches.set(pattern, search = occurrences(lower, pattern));
+      return search;
+    },
+  };
+}
+
+/**
  * Index just after the element whose content starts at `from`: its matching `</name …>`, with nested
  * elements of the same name counted and HTML comments skipped (a `<div>` in a comment is not one). In a
  * raw-text element (`script`, `style`…) the first `</name` ends it. An unclosed element (or comment) runs
- * to the end of the text. Linear: each of `<!--`, `<name` and `</name` is searched for over each part of
- * the page at most once (`occurrences`).
+ * to the end of the text. Linear over the whole pass: each of `<!--`, `-->`, `<name` and `</name` is
+ * searched for over each part of the page at most once (`Scanner`).
  */
-function elementEnd(lower: string, name: string, from: number, nextBracket = closingBrackets(lower)): { contentEnd: number; end: number } {
+function elementEnd(scanner: Scanner, name: string, from: number): { contentEnd: number; end: number } {
+  const { lower } = scanner;
   const close = `</${name}`;
+  const nextClose = scanner.find(close);
   const rest = { contentEnd: lower.length, end: lower.length };
   const closeTag = (at: number) => {
-    const tagEnd = nextBracket(at);
+    const tagEnd = scanner.bracket(at);
     return { contentEnd: at, end: tagEnd < 0 ? lower.length : tagEnd + 1 };
   };
   if (rawTextElements.has(name)) {
     let index = from;
     while (true) {
-      const closeAt = lower.indexOf(close, index);
-      if (closeAt < 0) return rest;
+      const closeAt = nextClose(index);
+      if (closeAt === lower.length) return rest;
       if (nameEnds(lower, closeAt + close.length)) return closeTag(closeAt);
       index = closeAt + close.length;
     }
   }
-  const nextOpen = occurrences(lower, `<${name}`);
-  const nextClose = occurrences(lower, close);
-  const nextComment = occurrences(lower, "<!--");
+  const nextOpen = scanner.find(`<${name}`);
+  const nextComment = scanner.find("<!--");
+  const nextCommentEnd = scanner.find("-->");
   let depth = 1;
   let index = from;
   while (true) {
@@ -98,8 +120,8 @@ function elementEnd(lower: string, name: string, from: number, nextBracket = clo
     const at = Math.min(open, closeAt, comment);
     if (at === lower.length) return rest;
     if (at === comment) {
-      const commentEnd = lower.indexOf("-->", comment + 4);
-      if (commentEnd < 0) return rest;
+      const commentEnd = nextCommentEnd(comment + 4);
+      if (commentEnd === lower.length) return rest;
       index = commentEnd + 3;
     } else if (at === closeAt) {
       if (!nameEnds(lower, closeAt + close.length)) {
@@ -123,7 +145,7 @@ type Span = { start: number; contentStart: number; contentEnd: number; end: numb
 function topLevel(lower: string, name: string, limit = maxCandidates): Span[] {
   const spans: Span[] = [];
   const open = `<${name}`;
-  const nextBracket = closingBrackets(lower);
+  const scanner = createScanner(lower);
   let index = 0;
   while (spans.length < limit) {
     const start = lower.indexOf(open, index);
@@ -132,9 +154,9 @@ function topLevel(lower: string, name: string, limit = maxCandidates): Span[] {
       index = start + open.length;
       continue;
     }
-    const tagEnd = nextBracket(start);
+    const tagEnd = scanner.bracket(start);
     if (tagEnd < 0) break;
-    const { contentEnd, end } = elementEnd(lower, name, tagEnd + 1, nextBracket);
+    const { contentEnd, end } = elementEnd(scanner, name, tagEnd + 1);
     spans.push({ start, contentStart: tagEnd + 1, contentEnd, end });
     index = end;
   }
@@ -147,7 +169,7 @@ function topLevel(lower: string, name: string, limit = maxCandidates): Span[] {
  */
 function dropElements(html: string, names: ReadonlySet<string>, dropMarked: boolean): string {
   const lower = asciiLower(html);
-  const nextBracket = closingBrackets(lower);
+  const scanner = createScanner(lower);
   let out = "";
   let index = 0;
   while (index < html.length) {
@@ -158,18 +180,18 @@ function dropElements(html: string, names: ReadonlySet<string>, dropMarked: bool
     }
     out += html.slice(index, open);
     if (lower.startsWith("<!--", open)) {
-      const end = lower.indexOf("-->", open + 4);
-      if (end < 0) break;
+      const end = scanner.find("-->")(open + 4);
+      if (end === lower.length) break;
       index = end + 3;
       continue;
     }
     const name = /^<([a-z][a-z\d-]{0,15})(?=[\s/>]|$)/.exec(lower.slice(open, open + 18))?.[1];
-    const tagEnd = name ? nextBracket(open) : -1;
+    const tagEnd = name ? scanner.bracket(open) : -1;
     const tag = tagEnd < 0 ? "" : html.slice(open, Math.min(tagEnd + 1, open + maxTagLength));
     const marked = name !== undefined && markedContainers.has(name) && (commentMarker.test(tag) || furnitureRole.test(tag));
     if (name && tagEnd >= 0 && (names.has(name) || (dropMarked && marked))) {
       // A self-closing `<svg … />` has no content to skip.
-      index = html[tagEnd - 1] === "/" ? tagEnd + 1 : elementEnd(lower, name, tagEnd + 1, nextBracket).end;
+      index = html[tagEnd - 1] === "/" ? tagEnd + 1 : elementEnd(scanner, name, tagEnd + 1).end;
       continue;
     }
     out += "<";
