@@ -85,11 +85,12 @@ describe("mainPageText", () => {
       read(html);
       const ms = performance.now() - started;
       console.log(`${read.name} ${_}: ${(html.length / 1e6).toFixed(1)} MB, ${ms.toFixed(0)} ms`);
-      expect(ms).toBeLessThan(1_000);
+      expect(ms).toBeLessThan(2_000);
     }
   });
 
   // Siblings, not nested: each element used to search the rest of the page again (40k "<nav></nav>": 6.5 s).
+  // Limits are generous (2 s, as for nested pages above) so a slow CI runner does not fail; a quadratic scan takes minutes.
   it.each([
     "<nav></nav>", "<aside></aside>", "<form></form>", "<footer></footer>", "<header></header>", "<article></article>", "<main></main>",
     "<h1></h1>", "<script></script>", "<style></style>", "<div role=\"menu\"></div>", "<div class=\"comments\"></div>", "<!-- x -->",
@@ -101,7 +102,7 @@ describe("mainPageText", () => {
       read(html);
       const ms = performance.now() - started;
       console.log(`${read.name} siblings ${element}: ${(html.length / 1e6).toFixed(1)} MB, ${ms.toFixed(0)} ms`);
-      expect(ms).toBeLessThan(500);
+      expect(ms).toBeLessThan(2_000);
     }
   });
 
