@@ -18,7 +18,7 @@ Adres: `/przepisy`.
 
 1. Wybierz „Dodaj przepis”.
 2. Wpisz nazwę, porcje, czas, źródło i przygotowanie (każda linia to jeden krok). Źródłem może być adres strony albo książka i numer strony.
-3. Wklej listę składników, np. „200 g mąki”, „2 łyżki oliwy”, „sól do smaku”. Aplikacja rozpozna ilość, jednostkę, nazwę i uwagi.
+3. Wklej listę składników, np. „200 g mąki”, „2 łyżki oliwy”, „2 i 1/2 szklanki mleka”, „sól do smaku”. Aplikacja rozpozna ilość, jednostkę, nazwę i uwagi.
 4. Popraw, przesuń albo usuń wiersze i zapisz.
 
 Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Edytuj” otwiera ten sam formularz. „Usuń” trwale usuwa przepis po potwierdzeniu.

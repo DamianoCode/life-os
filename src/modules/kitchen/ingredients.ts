@@ -52,10 +52,11 @@ const fractions: Record<string, number> = {
 const fractionChars = Object.keys(fractions).join("");
 
 /**
- * One amount: "1 1/2", "1½", "½", "1/2", "0,5", "0.5", "2", or a range "2-3" (the upper end, so the list buys enough).
- * The calling patterns capture the whole amount.
+ * One amount: "1 1/2", "2 i 1/2", "1½", "2 i ½", "½", "1/2", "0,5", "0.5", "2", or a range "2-3" (the upper end, so the
+ * list buys enough). The "i" form takes only a whole number and a fraction, so "2 imbiry" and "1/2 i 1/2" stay as they
+ * were. The calling patterns capture the whole amount.
  */
-const amount = String.raw`(?:\d+\s+\d+\s*/\s*\d+|\d+\s*[${fractionChars}]|[${fractionChars}]|\d+\s*/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)`;
+const amount = String.raw`(?:\d+\s*[iI]\s*(?:\d+\s*/\s*\d+|[${fractionChars}])|\d+\s+\d+\s*/\s*\d+|\d+\s*[${fractionChars}]|[${fractionChars}]|\d+\s*/\s*\d+|\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?)`;
 const leadingAmount = (sign: string) => new RegExp(String.raw`^(${sign}${amount})(?![\d/])\s*`);
 /** "mleko 2 l", "jajka 10", "jajka x10": amount and an optional unit at the very end. */
 const trailingAmount = (sign: string) => new RegExp(String.raw`\s+(?:x\s*)?(${sign}${amount})\s*(\p{L}+\.?)?$`, "u");
@@ -73,6 +74,9 @@ const strictPatterns = {
 function amountValue(text: string): number {
   const value = text.replace(/\s+/g, " ").trim();
   if (value.startsWith("-") || value.startsWith("−")) return -amountValue(value.slice(1));
+  // "2 i 1/2", "2i½": the whole number plus the fraction.
+  const joined = value.match(/^(\d+) ?i ?(.+)$/i);
+  if (joined) return Number(joined[1]) + amountValue(joined[2]);
   const range = value.match(/^(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)$/);
   if (range) return Math.max(decimal(range[1]), decimal(range[2]));
   const mixed = value.match(/^(\d+) (\d+) ?\/ ?(\d+)$/);
@@ -93,6 +97,11 @@ const vagueAmount = /\s+(do smaku|wg uznania|według uznania|opcjonalnie|do poda
 const recipeUse = /\s+(do smażenia|do posypania|do posmarowania|do skropienia|do obtoczenia|do wysmarowania formy)$/i;
 /** Amounts written as words in cookbooks: "pół szklanki mleka", "półtorej szklanki wody", "ćwierć kostki masła". */
 const wordAmounts: Record<string, number> = { "pół": 0.5, "ćwierć": 0.25, "półtora": 1.5, "półtorej": 1.5 };
+/**
+ * "2 i pół szklanki", "1 i ćwierć kostki": a whole number joined with a word fraction, read after the number.
+ * Not "2 i pół na pół".
+ */
+const andWordFraction = /^i\s+(pół|ćwierć)\s+(?!na\s)(?=\p{L})/iu;
 // Not "pół na pół" (a product, not half of something).
 const wordAmount = new RegExp(String.raw`^(${Object.keys(wordAmounts).join("|")})\s+(?!na\s)(?=\p{L})`, "iu");
 /** "ok. 200 g sera": an approximate amount is still the amount; "około" goes to the note. */
@@ -164,6 +173,11 @@ export function parseIngredientLine(line: string, options?: IngredientParseOptio
   if (leading || spelled) {
     quantity = leading ? amountValue(leading[1]) : wordAmounts[spelled![1].toLocaleLowerCase("pl-PL")];
     name = text.slice((leading ?? spelled)![0].length);
+    const andWord = recipeLine && leading && /^\d+$/.test(leading[1]) ? name.match(andWordFraction) : null;
+    if (andWord) {
+      quantity = quantity! + wordAmounts[andWord[1].toLocaleLowerCase("pl-PL")];
+      name = name.slice(andWord[0].length);
+    }
     // "200g mąki", "2 łyżki oliwy", "1 opak. makaronu", "1 płaska łyżeczka cynamonu"
     const modifier = name.match(/^(\p{L}+)\s+(?=\p{L})/u);
     const afterModifier = recipeLine && modifier && unitModifiers.has(itemNameKey(modifier[1])) ? name.slice(modifier[0].length) : null;
