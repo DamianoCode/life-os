@@ -2,7 +2,8 @@
  * The main text of a recipe page for the AI reader: the part of the page a person reads, without menus,
  * sidebars, forms, footers and comments, with headings and list items on their own lines. Plain string
  * work like `html-text.ts`: every scan moves forward with `indexOf` (no backtracking patterns over the
- * page), so a hostile page of 2 MB is read in milliseconds. Pure and client-safe.
+ * page) and never searches the same part of the page twice for the same pattern, so a hostile page of
+ * 2 MB is read in milliseconds. Pure and client-safe.
  */
 import { decodeEntities, htmlToText } from "./html-text";
 import { linkAiPageTextMaxChars } from "./limits";
@@ -44,34 +45,75 @@ function closingBrackets(lower: string) {
 /** Whether the tag name at `end` (just after `<name`) really ends there (`<header` is not `<head`). */
 const nameEnds = (lower: string, end: number) => end >= lower.length || /[\s/>]/.test(lower[end]);
 
+/** Elements whose content is raw text: the first `</name` ends them, a `<name` inside is not nesting. */
+const rawTextElements = new Set(["script", "style", "noscript", "iframe", "textarea", "xmp", "title"]);
+
+/**
+ * `indexOf(pattern, from)` for calls with growing `from`, with `lower.length` as the sentinel for "none
+ * left". The answer is reused while it is still ahead and never searched for again once it is the
+ * sentinel, so every part of the page is scanned for the pattern at most once.
+ */
+function occurrences(lower: string, pattern: string) {
+  let found = -1;
+  return (from: number) => {
+    if (found >= from || found === lower.length) return found;
+    const at = lower.indexOf(pattern, from);
+    found = at < 0 ? lower.length : at;
+    return found;
+  };
+}
+
 /**
  * Index just after the element whose content starts at `from`: its matching `</name …>`, with nested
- * elements of the same name counted. An unclosed element runs to the end of the text. Linear: the next
- * opening tag is found once and reused, so each tag of the name is looked at a bounded number of times.
+ * elements of the same name counted and HTML comments skipped (a `<div>` in a comment is not one). In a
+ * raw-text element (`script`, `style`…) the first `</name` ends it. An unclosed element (or comment) runs
+ * to the end of the text. Linear: each of `<!--`, `<name` and `</name` is searched for over each part of
+ * the page at most once (`occurrences`).
  */
 function elementEnd(lower: string, name: string, from: number, nextBracket = closingBrackets(lower)): { contentEnd: number; end: number } {
-  const open = `<${name}`;
   const close = `</${name}`;
+  const rest = { contentEnd: lower.length, end: lower.length };
+  const closeTag = (at: number) => {
+    const tagEnd = nextBracket(at);
+    return { contentEnd: at, end: tagEnd < 0 ? lower.length : tagEnd + 1 };
+  };
+  if (rawTextElements.has(name)) {
+    let index = from;
+    while (true) {
+      const closeAt = lower.indexOf(close, index);
+      if (closeAt < 0) return rest;
+      if (nameEnds(lower, closeAt + close.length)) return closeTag(closeAt);
+      index = closeAt + close.length;
+    }
+  }
+  const nextOpen = occurrences(lower, `<${name}`);
+  const nextClose = occurrences(lower, close);
+  const nextComment = occurrences(lower, "<!--");
   let depth = 1;
   let index = from;
-  let nextOpen = -1;
   while (true) {
-    const closeAt = lower.indexOf(close, index);
-    if (closeAt < 0) return { contentEnd: lower.length, end: lower.length };
-    if (!nameEnds(lower, closeAt + close.length)) {
-      index = closeAt + close.length;
-      continue;
+    const open = nextOpen(index);
+    const closeAt = nextClose(index);
+    const comment = nextComment(index);
+    const at = Math.min(open, closeAt, comment);
+    if (at === lower.length) return rest;
+    if (at === comment) {
+      const commentEnd = lower.indexOf("-->", comment + 4);
+      if (commentEnd < 0) return rest;
+      index = commentEnd + 3;
+    } else if (at === closeAt) {
+      if (!nameEnds(lower, closeAt + close.length)) {
+        index = closeAt + close.length;
+        continue;
+      }
+      depth -= 1;
+      const tag = closeTag(closeAt);
+      if (depth === 0) return tag;
+      index = tag.end;
+    } else {
+      if (nameEnds(lower, open + name.length + 1)) depth += 1;
+      index = open + name.length + 1;
     }
-    if (nextOpen < index) nextOpen = lower.indexOf(open, index);
-    while (nextOpen >= 0 && nextOpen < closeAt) {
-      if (nameEnds(lower, nextOpen + open.length)) depth += 1;
-      nextOpen = lower.indexOf(open, nextOpen + open.length);
-    }
-    depth -= 1;
-    const tagEnd = nextBracket(closeAt);
-    const end = tagEnd < 0 ? lower.length : tagEnd + 1;
-    if (depth === 0) return { contentEnd: closeAt, end };
-    index = end;
   }
 }
 
@@ -192,6 +234,8 @@ export function cutPageText(text: string, max = linkAiPageTextMaxChars): string 
     start = lineStart < 0 ? 0 : lineStart + 1;
   }
   const window = text.slice(start, start + max);
+  // A window that reaches the end of the text keeps its last line (often the recipe's last step).
+  if (start + max >= text.length) return window;
   const lineEnd = window.lastIndexOf("\n");
   return lineEnd > max / 2 ? window.slice(0, lineEnd) : window;
 }
@@ -233,10 +277,15 @@ function metaContent(html: string, lower: string, key: string): string | null {
  */
 export function pageTitleHint(html: string): string | null {
   const lower = asciiLower(html);
+  const fromOpenGraph = metaContent(html, lower, "og:title");
+  if (fromOpenGraph) return fromOpenGraph.slice(0, 200);
+  // A "<h1>" written in a script or comment is not the page's heading.
+  const page = dropElements(html, new Set(droppedEverywhere), false);
+  const pageLower = asciiLower(page);
   const fromElement = (name: string) => {
-    const [span] = topLevel(lower, name, 1);
-    return span ? htmlToText(html.slice(span.contentStart, Math.min(span.contentEnd, span.contentStart + 2_000))).replace(/\s+/g, " ").trim() : "";
+    const [span] = topLevel(pageLower, name, 1);
+    return span ? htmlToText(page.slice(span.contentStart, Math.min(span.contentEnd, span.contentStart + 2_000))).replace(/\s+/g, " ").trim() : "";
   };
-  const title = metaContent(html, lower, "og:title") || fromElement("h1") || fromElement("title");
+  const title = fromElement("h1") || fromElement("title");
   return title ? title.slice(0, 200) : null;
 }

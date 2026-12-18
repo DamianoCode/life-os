@@ -68,6 +68,53 @@ describe("mainPageText", () => {
     }
   });
 
+  // Nested, then closed: every "</name" used to search the rest of the page for another "<name" (14 s for 880 KB).
+  it.each([
+    ["nav", (n: number) => `<body>${"<nav>".repeat(n)}${"</nav>".repeat(n)}${recipe}</body>`],
+    ["article", (n: number) => `<body>${"<article>".repeat(n)}${"x ".repeat(n)}${"</article>".repeat(n)}</body>`],
+    ["main", (n: number) => `<body>${"<main>".repeat(n)}${"</main>".repeat(n)}</body>`],
+    ["h1", (n: number) => `<body>${"<h1>".repeat(n)}${"</h1>".repeat(n)}</body>`],
+    ["script", (n: number) => `<head>${"<script>".repeat(n)}${"</script>".repeat(n)}</head><body>${recipe}</body>`],
+    ["div with comments", (n: number) => `<body><div class="comments">${"<div>".repeat(n)}${"</div>".repeat(n)}</div>${recipe}</body>`],
+    ["div in comments", (n: number) => `<body><div class="comments">${"<!-- <div> -->".repeat(n)}</div>${recipe}</body>`],
+  ] as const)("reads a 2 MB page of %s nested and then closed quickly, also for the title", (_, page) => {
+    const html = page(Math.floor(2_000_000 / (page(1000).length / 1000)));
+    expect(html.length).toBeGreaterThan(1_900_000);
+    for (const read of [mainPageText, pageTitleHint]) {
+      const started = performance.now();
+      read(html);
+      const ms = performance.now() - started;
+      console.log(`${read.name} ${_}: ${(html.length / 1e6).toFixed(1)} MB, ${ms.toFixed(0)} ms`);
+      expect(ms).toBeLessThan(1_000);
+    }
+  });
+
+  it("ends a script at its first closing tag, so a script that writes a script does not swallow the page", () => {
+    const html = `<html><head><script>document.write('<script src="https://reklama.example/a.js"><\\/script>');</script></head>
+<body>${recipe}</body></html>`;
+    expect(mainPageText(html)).toMatch(/^Placki próbne\n/);
+    expect(mainPageText(html)).toContain("Smaż na złoto.");
+  });
+
+  it("does not count tags inside HTML comments as nesting", () => {
+    const html = `<body><div class="comment-list"><!-- <div class="x"> --><p>Komentarz</p></div>${recipe}</body>`;
+    const text = mainPageText(html);
+    expect(text).not.toContain("Komentarz");
+    expect(text).toContain("Smaż na złoto.");
+    expect(pageTitleHint(`<body><!-- <h1>Stary tytuł</h1> --><script>var h = "<h1>Skrypt</h1>";</script><h1>Placki</h1></body>`)).toBe("Placki");
+  });
+
+  it("keeps the last line when the moved window reaches the end of the text", () => {
+    const story = Array.from({ length: 300 }, (_, index) => `Akapit historii numer ${index} o wakacjach.`).join("\n");
+    const steps = Array.from({ length: 100 }, (_, index) => `Krok ${index + 1}: mieszaj.`).join("\n");
+    const text = `${story}\nSkładniki\n2 jajka\n${steps}\nOSTATNI KROK: podawaj ciepłe.`;
+    expect(text.length).toBeGreaterThan(12_000);
+    const cut = cutPageText(text);
+    expect(cut.length).toBeLessThanOrEqual(12_000);
+    expect(cut).toContain("Składniki\n2 jajka");
+    expect(cut.endsWith("OSTATNI KROK: podawaj ciepłe.")).toBe(true);
+  });
+
   it("drops an unclosed comment section to the end instead of reading it", () => {
     expect(mainPageText(`<body>${recipe}<div class="comment-list"><p>Komentarz bez końca`)).not.toContain("Komentarz");
   });
