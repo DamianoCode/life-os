@@ -56,7 +56,7 @@ Wszystko przez SSH jako `root` albo z `sudo`. Na komputerze z Windows `ssh` jest
 
 **Rekord AAAA (IPv6).** Dodaj go dopiero po sprawdzeniu, że aplikacja widzi prawdziwe adresy klientów IPv6 ([Limit kanału ICS](#limit-kanału-ics-i-trust_proxy)). Inaczej wszyscy klienci IPv6 mogą dzielić jeden limit kanału ICS.
 
-**Cloudflare przed serwerem.** Przy pomarańczowej chmurce (proxy) Cloudflare kończy żądanie, gdy serwer nie odpowie w ciągu 125 s (dokumentacja Cloudflare z grudnia 2026; podnieść to może tylko plan Enterprise). Import książki czeka na porcję do ok. 190 s, więc rekord aplikacji ustaw na **DNS only** (szara chmurka). Cloudflare może dalej obsługiwać DNS.
+**Cloudflare przed serwerem.** Przy pomarańczowej chmurce (proxy) Cloudflare kończy żądanie, gdy serwer nie odpowie w ciągu 125 s (dokumentacja Cloudflare z grudnia 2026; podnieść to może tylko plan Enterprise). Import książki czeka na porcję do ok. 190 s (przepis z linku przez AI mieści się: do ok. 70 s), więc rekord aplikacji ustaw na **DNS only** (szara chmurka). Cloudflare może dalej obsługiwać DNS.
 
 ## 4. Pierwsze wdrożenie
 

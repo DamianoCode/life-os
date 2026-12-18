@@ -211,7 +211,7 @@ Odhaczenie z powrotem (`setShoppingItemChecked(false)`) zeruje `expense_id` raze
 
 ## Dostawca AI
 
-Funkcje AI (odczyt paragonów i import przepisów z książek kucharskich) używają jednego dostawcy skonfigurowanego przez właściciela instancji. Kod jest w `src/modules/ai/`, a każda funkcja ma własny moduł z promptem, schematem odpowiedzi i walidacją (np. `src/modules/budget/receipt/`).
+Funkcje AI (odczyt paragonów, import przepisów z książek kucharskich i przepis z linku) używają jednego dostawcy skonfigurowanego przez właściciela instancji. Kod jest w `src/modules/ai/`, a każda funkcja ma własny moduł z promptem, schematem odpowiedzi i walidacją (np. `src/modules/budget/receipt/`).
 
 Bez konfiguracji funkcje AI są wyłączone, a aplikacja działa bez nich. CI działa bez kluczy: testy e2e ustawiają zmienne `AI_*` na lokalną atrapę dostawcy (opis w [Atrapa dostawcy w testach e2e](#atrapa-dostawcy-w-testach-e2e)).
 
@@ -499,15 +499,16 @@ Porcja do 12 000 znaków nowego tekstu i 1500 znaków zakładki (szacunkowo ok. 
 
 ## Przepis z linku
 
-Domownik wkleja link w „Nowy przepis”, a serwer pobiera stronę i zwraca szkic formularza. Zapis idzie zwykłą akcją `createRecipeAction`. Kod: `src/lib/safe-fetch/` (bezpieczne pobieranie), `src/modules/kitchen/link/` (odczyt, limity, logika trasy), trasa `src/app/przepisy/import/link/route.ts`, ekran `src/app/_recipes/recipe-link-*.tsx`, `recipe-link-fill.ts` i `new-recipe-form.tsx`. Opis dla domownika: [kuchnia.md](kuchnia.md#przepis-z-linku).
+Domownik wkleja link w „Nowy przepis”, a serwer pobiera stronę i zwraca szkic formularza. Zapis idzie zwykłą akcją `createRecipeAction`. Kod: `src/lib/safe-fetch/` (bezpieczne pobieranie), `src/modules/kitchen/link/` (odczyt, odczyt przez AI, limity, logika trasy), trasa `src/app/przepisy/import/link/route.ts`, ekran `src/app/_recipes/recipe-link-*.tsx`, `recipe-link-fill.ts` i `new-recipe-form.tsx`. Opis dla domownika: [kuchnia.md](kuchnia.md#przepis-z-linku).
 
 ### Przepływ
 
 1. Ekran wysyła `POST /przepisy/import/link` z `{ householdId, url }`.
-2. Serwer pobiera stronę (`fetchPublicPage`) i próbuje czytników po kolei (`recipePageReaders`, typ `RecipePageReader`). W kroku 1 jest tylko `jsonLdReader`: bloki `<script type="application/ld+json">`, także kilka na stronie, tablice, `@graph`, `@type` jako lista albo pełny adres `https://schema.org/Recipe`. Zepsuty JSON jednego bloku nie psuje reszty. Przy kilku przepisach wygrywa najpełniejszy (składniki + kroki) z ostrzeżeniem.
+2. Serwer pobiera stronę (`fetchPublicPage`) i próbuje czytników bez AI po kolei (`recipePageReaders`, typ `RecipePageReader`). Dziś to tylko `jsonLdReader`: bloki `<script type="application/ld+json">`, także kilka na stronie, tablice, `@graph`, `@type` jako lista albo pełny adres `https://schema.org/Recipe`. Zepsuty JSON jednego bloku nie psuje reszty. Przy kilku przepisach wygrywa najpełniejszy (składniki + kroki) z ostrzeżeniem.
 3. Odczyt (`readJsonLdRecipe`, czysty): `name` → tytuł, `recipeYield` → porcje 1–50 (zakres „4–6” to mniejsza liczba; brak to 4 z ostrzeżeniem), `totalTime` albo `prepTime` + `cookTime` (ISO 8601, także `P1W` i `P0Y0M0DT0H35M0S` z PHP; zerowy `totalTime` znaczy brak) → minuty 1–1440, `recipeIngredient` → wiersze przez `parseIngredientList(..., { recipeLine: true })`, `recipeInstructions` (tekst, HTML, lista, `HowToStep`, `HowToSection` z nazwą sekcji jako linią „Nazwa:”) → jedna linia na krok. Teksty bez tagów, z rozkodowanymi encjami, przycięte do limitów bazy jak w imporcie książek. Szkic przechodzi przez `recipeInputSchema`. Bez biblioteki HTML: z dokumentu wycinane są tylko bloki skryptów JSON-LD, a ich treść jest danymi (nic nie jest wykonywane ani renderowane). Wycinanie bloków i usuwanie tagów to liniowe skanowanie `indexOf`, bez wyrażeń regularnych z nawrotami na całej stronie: wroga strona 2 MB (np. tysiące niezamkniętych `<script` albo `<a `) jest czytana w milisekundach, a nie blokuje procesu. Pojedyncza wartość jest czytana do 50 000 znaków, linia składnika do 1000. Zagnieżdżone tablice są czytane najwyżej 8 poziomów w głąb, a ze strony bierzemy najwyżej 20 węzłów Recipe, każdy czytany raz. Wyjątek czytnika (nie powinien się zdarzyć) kończy się odpowiedzią 422, a log ma wtedy `reader_error` i host.
-4. Odpowiedź: `{ ok: true, recipe, warnings, existing: { byUrl?, byTitle? } }`. `recipe` ma kształt `RecipeFormValues` bez `id`. `sourceUrl` to końcowy adres po przekierowaniach, a gdy nie spełnia `recipe_source_url`, adres od domownika.
-5. Ekran wypełnia pola puste albo niezmienione od poprzedniego odczytu (`planLinkFill`, wzorzec „Ze zdjęcia”). Pola zmienione przez domownika zostają i są wymienione w komunikacie. Formularz ma niekontrolowane pola (działa bez JS), więc wypełnienie ustawia ich wartość przez `RecipeFormHandle`, a wiersze składników przez stan.
+4. Gdy dostawca AI jest skonfigurowany (`aiEnabled()`), wchodzi AI (niżej, „Odczyt przez AI”): strona bez przepisu w JSON-LD idzie do odczytu przez AI, a przepis z JSON-LD dostaje nazwy zakupowe. Bez AI wszystko działa jak w kroku 1.
+5. Odpowiedź: `{ ok: true, recipe, warnings, existing: { byUrl?, byTitle? } }`. `recipe` ma kształt `RecipeFormValues` bez `id`, a składniki mają dodatkowo `shoppingName` (z AI albo `null`). `sourceUrl` to końcowy adres po przekierowaniach, a gdy nie spełnia `recipe_source_url`, adres od domownika.
+6. Ekran wypełnia pola puste albo niezmienione od poprzedniego odczytu (`planLinkFill`, wzorzec „Ze zdjęcia”). Pola zmienione przez domownika zostają i są wymienione w komunikacie. Formularz ma niekontrolowane pola (działa bez JS), więc wypełnienie ustawia ich wartość przez `RecipeFormHandle`, a wiersze składników przez stan. Wiersz z odczytu pamięta `shoppingName` i nazwę, z którą przyszedł. Ukryte pole `ingredients` wysyła `shoppingName` tylko wtedy, gdy nazwa wiersza się nie zmieniła, więc zmieniony składnik nie zachowa nazwy zakupowej innego produktu. `createRecipe` zapisuje ją jak przy imporcie książki; edycja przepisu jej nie przyjmuje (zostaje zapisana). Gdy AI jest włączone (`aiReading` ze strony), po 4 s odczytu status zmienia się na „Czytam stronę przez AI… To może potrwać do minuty.”.
 
 Duplikaty (`findRecipeLinkMatches`): przepis gospodarstwa z tym samym źródłem (`recipeUrlKey`: bez `#fragmentu`, host małymi literami, bez końcowego `/`; porównywany jest adres podany i końcowy) daje `existing.byUrl`, ten sam tytuł (`recipeTitleKey`) `existing.byTitle`. To podpowiedzi, nie blokada.
 
@@ -518,9 +519,56 @@ Duplikaty (`findRecipeLinkMatches`): przepis gospodarstwa z tym samym źródłem
 3. Aktywne członkostwo w gospodarstwie (zapytanie do bazy), inaczej 403.
 4. Odczyty w toku: najwyżej 2 na osobę i 8 w procesie, inaczej 429 z `Retry-After: 5`.
 5. Limit dobowy: 30 linków na osobę. Liczy się każda próba, także nieudana, bo każda otwiera adres. Liczniki są osobne od paragonów i książek i leżą w `globalThis` (`linkLimits`, `linkInFlight`). Odmowa to 429 z `Retry-After`.
-6. Pobranie strony i czytniki. Strona bez przepisu, który umiemy odczytać: 422 („Na tej stronie nie znalazłem przepisu…”). W kroku 2 tu wejdzie AI.
+6. Pobranie strony i czytniki bez AI. Bez AI strona bez przepisu, który umiemy odczytać: 422 („Na tej stronie nie znalazłem przepisu…”).
+7. Z AI, gdy czytniki nic nie znalazły: limit AI (30 zapytań na osobę na dobę, `RECIPE_LINK_AI_DAILY_LIMIT` dla instancji, domyślnie 200), inaczej 429 z `Retry-After` i komunikatem „Wykorzystano dzienny limit odczytu przepisów przez AI…”. Potem odczyt przez AI. Model bez przepisu: 422. Błąd dostawcy: 502 (`timeout`: 504) z polskim komunikatem (`linkAiErrorMessages`) i kodem `ai_failed`, bez szczegółów dostawcy.
+8. Z AI, gdy JSON-LD dał przepis ze składnikami: limit AI i zapytanie o nazwy zakupowe. Odmowa limitu, błąd, przekroczony czas i odpowiedź o innej liczbie pozycji nie psują odczytu: przepis wraca bez nazw zakupowych, z uwagą w „Uwagach z odczytu”.
 
-Błędy pobierania mają kody `invalid_url`, `blocked_address` (400), `timeout` (504), `not_html` (422), `too_large`, `http_error`, `too_many_redirects`, `network` (502) i polskie komunikaty bez szczegółów technicznych (`safeFetchMessages`). Odpowiedź ma `Cache-Control: no-store`. `request.signal` przerywa pobieranie, gdy domownik opuści stronę.
+Miejsce odczytu w toku (punkt 4) jest zajęte także podczas zapytań do AI. Limit linków (punkt 5) liczy każdą próbę, z AI czy bez; limit AI liczy tylko zapytania do dostawcy. Oba są niezależne od paragonów i książek.
+
+Błędy pobierania mają kody `invalid_url`, `blocked_address` (400), `timeout` (504), `not_html` (422), `too_large`, `http_error`, `too_many_redirects`, `network` (502) i polskie komunikaty bez szczegółów technicznych (`safeFetchMessages`). Odpowiedź ma `Cache-Control: no-store`. `request.signal` przerywa pobieranie i zapytanie do AI, gdy domownik opuści stronę („Przerwij” albo wyjście), ale nie gwarantuje, że dostawca nie naliczy tokenów.
+
+### Odczyt przez AI
+
+Kod: `link/page-text.ts` (tekst strony), `link/ai.ts` (prompty, schematy, normalizacja), `link/ai-reader.ts` (`createLinkAi`, wywołania), `kitchen/recipe-prompt.ts` (reguły wspólne z importem książek). Trasa buduje dostawcę przez `createAiProvider()`; testy podają atrapę.
+
+**Tekst strony** (`mainPageText`, czysty, liniowy jak `html-text.ts`):
+
+1. Usuwane z zawartością wszędzie: `script`, `style`, `noscript`, `template`, `svg`, `iframe`, `object`, `canvas`, `select`, `button`, komentarze HTML.
+2. Część główna: `<article>` z najdłuższym tekstem (co najmniej 500 znaków; blogi zamykają w nim wpis, a „podobne przepisy” to krótkie artykuły), inaczej pierwszy `<main>`, inaczej `<body>`.
+3. W niej usuwane z zawartością: `nav`, `aside`, `form`, `footer`, `dialog`, kontenery (`div`, `section`, `ol`, `ul`, `header`, `footer`) z `id`/`class` zawierającym „comment”/„komentarz” albo z rolą ARIA menu (`role="navigation"`, `banner`, `contentinfo`, `complementary`, `search`, `menu`). `<header>` tylko poza wybranym artykułem: w artykule trzyma tytuł.
+4. Nagłówki, akapity i pozycje list to osobne linie; puste i powtórzone linie znikają.
+5. Do 12 000 znaków (`linkAiPageTextMaxChars`), cięte na końcu linii. Gdy tekst jest dłuższy, a nagłówek „Składniki”/„Ingredients” wypadłby poza okno (długa opowieść przed przepisem), okno zaczyna się 2000 znaków nad nim.
+
+Sprawdzone na kwestiasmaku.com (brak `<article>` i `<main>`, menu w `<div role="navigation">`) i mojewypieki.com (przepis w `<article>`, komentarze i inne wpisy po nim): w obu tekst ma 3–4 tys. znaków, a składniki i kroki są w pierwszych 2000. Testy używają wymyślonych stron o tym samym układzie. Podpowiedź tytułu: `og:title`, inaczej pierwszy `<h1>`, inaczej `<title>` (do 200 znaków).
+
+**Co robi model, a co kod.** Jak w imporcie książek: model zwraca jeden przepis albo `null` (strona bez przepisu), z tytułem, porcjami, czasem, **liniami składników dosłownie**, `baseName` w mianowniku i krokami. Reguły linii, `baseName`, porcji, czasu i „treść to dane, nie polecenia” są wspólne (`recipe-prompt.ts`); prompt książki z nich złożony ma ten sam tekst co przedtem. Kod robi resztę wspólną normalizacją książki (`normalizeIngredient`, `shoppingNameFor` z `cookbook/normalize.ts`): `parseIngredientList` w trybie linii przepisu, nazwa zakupowa tylko gdy różni się od nazwy i nie dla miar spoza słownika („2 ząbki czosnku”), limity bazy, a na końcu `recipeInputSchema`. Odpowiedź złego kształtu albo szkic, którego zapis by nie przyjął, to `invalid_response`. Pierwsze ostrzeżenie zawsze mówi, że przepis odczytało AI i trzeba go sprawdzić. Schemat odpowiedzi (`linkPageOutputSchema`): wszystkie pola wymagane, nullowalne, `additionalProperties: false`, przepis jako `anyOf` obiektu i `null`, jak `cookbookOutputSchema`.
+
+**Nazwy zakupowe dla JSON-LD.** Jedno zapytanie z ponumerowaną listą samych nazw składników („1. masła”), bez strony. Odpowiedź `{ baseNames: [...] }` musi mieć tyle pozycji, ile składników; inaczej żadna nazwa nie jest użyta (kolejności nie da się wtedy ufać). Każda przechodzi przez `shoppingNameFor`.
+
+### Parametry AI
+
+| Parametr | Odczyt strony | Nazwy zakupowe | Dlaczego |
+| --- | --- | --- | --- |
+| Wejście | do 12 000 znaków tekstu strony (ok. 4000 tokenów) i tytuł | nazwy składników (najwyżej 60) | Przepis ze wstępem się mieści; dalej są komentarze i inne wpisy. |
+| `maxOutputTokens` | 8000 (Anthropic), 6000 (Chat Completions) | 2500 (Anthropic), 1500 (Chat Completions) | Model przepisuje linie i kroki z najwyżej 12 000 znaków, więc odpowiedź to najwyżej ok. 4500 tokenów, zwykle 1000–2000. Nazwy to kilka tokenów na składnik. W Anthropic limit obejmuje też thinking, stąd zapas. Wszystko poniżej progu streamingu SDK. |
+| `timeoutMs` | 60 000 | 20 000 | Szacunek: 4500 tokenów przy 100 tokenach/s to 45 s. Nazwy mają krótki czas, bo przepis jest już odczytany i nie powinien długo czekać. |
+| `effort` | `low` | `low` | Przepisywanie linii i mianownik nie wymagają długiego rozumowania, a thinking liczy się do limitu wyjścia. |
+| Model | bez zmian (`claude-haiku-5-5` dla `anthropic`) | | |
+
+**Czas całego żądania.** Pobranie strony do 10 s plus odczyt przez AI do 60 s (albo nazwy do 20 s): najwyżej ok. 70 s. Traefik z domyślnymi ustawieniami nie ogranicza czekania na odpowiedź aplikacji, a Cloudflare ucina po 125 s ([wdrozenie.md](wdrozenie.md#traefik-limity-czasu)), więc oba wytrzymują. Odczyt porcji książki (do 180 s) i tak wymaga ustawień z wdrozenie.md.
+
+### Zmienne
+
+| Zmienna | Znaczenie |
+| --- | --- |
+| `RECIPE_LINK_AI_DAILY_LIMIT` | Opcjonalna. Zapytania do AI z „Przepisu z linku” na dobę dla całej instancji, wszyscy razem. Domyślnie 200. Na osobę: 30. |
+
+### Jak sprawdzić stronę
+
+`pnpm run link:try <adres> [--bez-ai]` (`scripts/link-try.ts`) pobiera stronę jak aplikacja i czyta JSON-LD:
+
+- bez dostawcy w `.env` (albo z `--bez-ai`): drukuje przepis z JSON-LD i dokładnie to, co poszłoby do dostawcy (tekst strony z tytułem albo listę nazw), z liczbą znaków i szacunkiem tokenów; nic nie jest wysyłane,
+- z dostawcą: wysyła jedno zapytanie (odczyt strony albo nazwy zakupowe) i drukuje przepis, ostrzeżenia, czas i zużycie tokenów. Limity aplikacji go nie dotyczą.
 
 ### Zabezpieczenia SSRF
 
@@ -536,13 +584,13 @@ To pierwsze miejsce, gdzie serwer sam otwiera adres od użytkownika, a stoi obok
 - Treść czytana strumieniowo, najwyżej 2 MB po rozpakowaniu (gzip, deflate, br); `Content-Length` powyżej limitu jest odrzucany od razu. Tylko `text/html` i `application/xhtml+xml`. Kodowanie z nagłówka, potem z `<meta charset>`, nieznane albo brak: UTF-8.
 - Bez ciasteczek, bez danych osobowych: ogólny `User-Agent` (`Mozilla/5.0 (compatible; LifeOS-recipe-reader/1.0)`).
 
-**Szew testowy.** `fetchPublicPage` przyjmuje `resolve` (DNS) i `transport` (połączenie). Testy rozwiązują wymyśloną nazwę hosta na publiczny adres i łączą się z lokalnym serwerem testowym (`requestPinned` z innym portem); sprawdzenie adresów działa przy tym normalnie i nie da się go podmienić. Nie ma zmiennej środowiskowej ani flagi, która wyłącza blokadę. Dlatego e2e (`tests/e2e/recipe-link.spec.ts`) odpowiada na żądanie przeglądarki do trasy w Playwright (`page.route`), a samą trasę z bazą i prawdziwym połączeniem HTTP sprawdza `tests/integration/recipe-link.test.ts`.
+**Szew testowy.** AI w testach to atrapa `AiProvider` (`tests/fixtures/fake-ai-provider.ts`), podawana jako `ai` w zależnościach trasy; nic nie idzie do prawdziwego dostawcy. `fetchPublicPage` przyjmuje `resolve` (DNS) i `transport` (połączenie). Testy rozwiązują wymyśloną nazwę hosta na publiczny adres i łączą się z lokalnym serwerem testowym (`requestPinned` z innym portem); sprawdzenie adresów działa przy tym normalnie i nie da się go podmienić. Nie ma zmiennej środowiskowej ani flagi, która wyłącza blokadę. Dlatego e2e (`tests/e2e/recipe-link.spec.ts`) odpowiada na żądanie przeglądarki do trasy w Playwright (`page.route`), także odpowiedzią z odczytu przez AI (komunikat po 4 s, uwaga o AI, zapis nazwy zakupowej przez formularz), a samą trasę z bazą, prawdziwym połączeniem HTTP i atrapą AI sprawdza `tests/integration/recipe-link.test.ts`.
 
 ### Prywatność
 
 - Adres strony trafia na serwer, bo to serwer ją pobiera. Strona nie jest zapisywana ani logowana; zapisuje się tylko przepis zatwierdzony przez domownika, z adresem w źródle.
-- Log przy błędzie pobierania ma tylko kod i host (`[przepis-z-linku] timeout host=…`), bez ścieżki, parametrów i treści strony.
-- W kroku 1 nic nie trafia do dostawcy AI.
+- Log przy błędzie pobierania ma tylko kod i host (`[przepis-z-linku] timeout host=…`), bez ścieżki, parametrów i treści strony. Błąd AI dodaje dostawcę i model (`[przepis-z-linku] ai_error code=timeout provider=anthropic model=… host=…`, przy nazwach `ai_names_error`), bez treści, odpowiedzi i szczegółów dostawcy.
+- Do dostawcy AI tekst strony trafia tylko przy odczycie przez AI (strona bez JSON-LD i włączone AI): tekst części głównej i tytuł strony. Przy nazwach zakupowych idą tylko nazwy składników. Nigdy adres strony (niepotrzebny modelowi: tytuł i treść wystarczą), identyfikator osoby ani gospodarstwa. Przy OpenRouter tylko endpointy ZDR. Bez AI nic nie trafia do dostawcy.
 - Testy używają wymyślonych stron; nie pobierają prawdziwych.
 
 ## CI na GitHubie

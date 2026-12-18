@@ -20,7 +20,8 @@
     "test:integration": "vitest run tests/integration",
     "setup:env": "node scripts/setup-env.mjs",
     "receipt:try": "node --import tsx scripts/receipt-try.ts",
-    "cookbook:try": "node --import tsx scripts/cookbook-try.ts"
+    "cookbook:try": "node --import tsx scripts/cookbook-try.ts",
+    "link:try": "node --import tsx scripts/link-try.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",
