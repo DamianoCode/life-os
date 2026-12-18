@@ -1123,6 +1123,23 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-step-list p { max-width: 65ch; padding-top: .15rem; font-size: 1.08rem; line-height: 1.6; overflow-wrap: anywhere; }
 
 .recipe-form { display: grid; gap: 1rem; max-width: 60rem; }
+.recipe-link { display: grid; gap: .5rem; max-width: 60rem; margin-bottom: 1rem; }
+.recipe-link-form { display: grid; gap: .4rem; }
+.recipe-link-form > label { font-size: .9rem; font-weight: 600; }
+.recipe-link-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.recipe-link-row > input {
+  flex: 1 1 16rem; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--control-line); border-radius: 8px;
+  font: inherit; font-size: 1rem; color: var(--ink); background: var(--surface);
+}
+.recipe-link-row > input[aria-invalid="true"] { border-color: var(--error); }
+.recipe-link-hint { color: var(--muted); font-size: .8125rem; }
+.recipe-link > :where(.form-error, .form-notice, .recipe-link-existing) { margin: 0; }
+.recipe-link-status:empty { display: none; }
+.recipe-link-existing p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+.recipe-link-existing a { color: var(--accent); font-weight: 650; }
+.recipe-link-warnings { padding: .65rem .8rem; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-soft); font-size: .875rem; overflow-wrap: anywhere; }
+.recipe-link-warnings > p { margin: 0 0 .25rem; color: var(--warn); font-weight: 650; }
+.recipe-link-warnings > ul { margin: 0; padding-left: 1.1rem; }
 .recipe-form-fields { display: grid; gap: 1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .recipe-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .recipe-form-book { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
@@ -1905,7 +1922,7 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
 }
 
 /* Przepisy: import z książki (e-book PDF czytany w przeglądarce). */
-.cookbook-import-link { display: inline-flex; align-items: center; gap: .4rem; padding-left: .7rem; text-decoration: none; }
+.cookbook-import-link, .recipe-link-button { display: inline-flex; align-items: center; gap: .4rem; padding-left: .7rem; text-decoration: none; }
 .recipes-header-note { margin: 0; color: var(--muted); font-size: .875rem; }
 .recipe-card-meta > .recipe-card-book { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
 .recipe-card-meta > .recipe-card-book::before { content: none; }

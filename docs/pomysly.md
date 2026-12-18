@@ -36,6 +36,15 @@ Import z e-booka PDF działa (opis w [kuchnia.md](kuchnia.md#import-z-książki-
 - postęp przerwanego importu w IndexedDB zamiast `sessionStorage`, żeby przetrwał zamknięcie karty (dziś znika razem z nią; tekstu książki i tak nie przechowujemy),
 - edycja składników i kroków w podglądzie (dziś tylko tytuł; resztę poprawia się po zapisie w „Edytuj”).
 
+## Przepis z linku
+
+Krok 1 działa (opis w [kuchnia.md](kuchnia.md#przepis-z-linku) i [rozwoj.md](rozwoj.md#przepis-z-linku)): odczyt z danych schema.org/Recipe, bez AI. Dalej:
+
+- **Krok 2: AI dla stron bez JSON-LD.** Gdy dostawca AI jest skonfigurowany, kolejny czytnik w `recipePageReaders` wysyła oczyszczony tekst strony do modelu (jak porcję książki) i zwraca ten sam szkic. Bez AI zostaje dzisiejsze 422. Dotyczy to m.in. kwestiasmaku.com i mojewypieki.com: w mikrodanych schema.org oznaczają tylko tytuł, opis i zdjęcie, a składniki i kroki mają w zwykłym HTML, więc obsłuży je dopiero odczyt przez AI (bez reguł pod konkretne strony).
+- **Krok 2: nazwy zakupowe (`shoppingName`).** Gdy AI jest włączone, jedno małe zapytanie tylko o mianownik nazw składników („masła” → „masło”), także dla przepisów z JSON-LD. Bez AI przepis zapisuje się bez nazw zakupowych, jak dziś z formularza.
+- Udostępnianie linku z telefonu prosto do „Nowy przepis” (PWA share target, `?link=`).
+- Zdjęcie przepisu z JSON-LD (`image`). Dziś przepis nie ma pola zdjęcia.
+
 ## Zapasy a jadłospis
 
 Moduł Zapasy jest kompletny w wersji 1: ekran, przegląd, przenoszenie z listy zakupów i karta na Pulpicie (opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#zapasy)).

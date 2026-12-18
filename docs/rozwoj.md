@@ -497,6 +497,54 @@ Porcja do 12 000 znaków nowego tekstu i 1500 znaków zakładki (szacunkowo ok. 
 - Log serwera zawiera dostawcę, model, identyfikator gospodarstwa i kod błędu, nigdy tekstu książki ani odpowiedzi.
 - Repozytorium nie zawiera treści prawdziwych książek: PDF-y testowe to wymyślone strony wydrukowane przez Chromium (`tests/fixtures/make-cookbook-pdf.mjs`).
 
+## Przepis z linku
+
+Domownik wkleja link w „Nowy przepis”, a serwer pobiera stronę i zwraca szkic formularza. Zapis idzie zwykłą akcją `createRecipeAction`. Kod: `src/lib/safe-fetch/` (bezpieczne pobieranie), `src/modules/kitchen/link/` (odczyt, limity, logika trasy), trasa `src/app/przepisy/import/link/route.ts`, ekran `src/app/_recipes/recipe-link-*.tsx`, `recipe-link-fill.ts` i `new-recipe-form.tsx`. Opis dla domownika: [kuchnia.md](kuchnia.md#przepis-z-linku).
+
+### Przepływ
+
+1. Ekran wysyła `POST /przepisy/import/link` z `{ householdId, url }`.
+2. Serwer pobiera stronę (`fetchPublicPage`) i próbuje czytników po kolei (`recipePageReaders`, typ `RecipePageReader`). W kroku 1 jest tylko `jsonLdReader`: bloki `<script type="application/ld+json">`, także kilka na stronie, tablice, `@graph`, `@type` jako lista albo pełny adres `https://schema.org/Recipe`. Zepsuty JSON jednego bloku nie psuje reszty. Przy kilku przepisach wygrywa najpełniejszy (składniki + kroki) z ostrzeżeniem.
+3. Odczyt (`readJsonLdRecipe`, czysty): `name` → tytuł, `recipeYield` → porcje 1–50 (zakres „4–6” to mniejsza liczba; brak to 4 z ostrzeżeniem), `totalTime` albo `prepTime` + `cookTime` (ISO 8601, także `P1W` i `P0Y0M0DT0H35M0S` z PHP; zerowy `totalTime` znaczy brak) → minuty 1–1440, `recipeIngredient` → wiersze przez `parseIngredientList(..., { recipeLine: true })`, `recipeInstructions` (tekst, HTML, lista, `HowToStep`, `HowToSection` z nazwą sekcji jako linią „Nazwa:”) → jedna linia na krok. Teksty bez tagów, z rozkodowanymi encjami, przycięte do limitów bazy jak w imporcie książek. Szkic przechodzi przez `recipeInputSchema`. Bez biblioteki HTML: z dokumentu wycinane są tylko bloki skryptów JSON-LD, a ich treść jest danymi (nic nie jest wykonywane ani renderowane). Wycinanie bloków i usuwanie tagów to liniowe skanowanie `indexOf`, bez wyrażeń regularnych z nawrotami na całej stronie: wroga strona 2 MB (np. tysiące niezamkniętych `<script` albo `<a `) jest czytana w milisekundach, a nie blokuje procesu. Pojedyncza wartość jest czytana do 50 000 znaków, linia składnika do 1000. Zagnieżdżone tablice są czytane najwyżej 8 poziomów w głąb, a ze strony bierzemy najwyżej 20 węzłów Recipe, każdy czytany raz. Wyjątek czytnika (nie powinien się zdarzyć) kończy się odpowiedzią 422, a log ma wtedy `reader_error` i host.
+4. Odpowiedź: `{ ok: true, recipe, warnings, existing: { byUrl?, byTitle? } }`. `recipe` ma kształt `RecipeFormValues` bez `id`. `sourceUrl` to końcowy adres po przekierowaniach, a gdy nie spełnia `recipe_source_url`, adres od domownika.
+5. Ekran wypełnia pola puste albo niezmienione od poprzedniego odczytu (`planLinkFill`, wzorzec „Ze zdjęcia”). Pola zmienione przez domownika zostają i są wymienione w komunikacie. Formularz ma niekontrolowane pola (działa bez JS), więc wypełnienie ustawia ich wartość przez `RecipeFormHandle`, a wiersze składników przez stan.
+
+Duplikaty (`findRecipeLinkMatches`): przepis gospodarstwa z tym samym źródłem (`recipeUrlKey`: bez `#fragmentu`, host małymi literami, bez końcowego `/`; porównywany jest adres podany i końcowy) daje `existing.byUrl`, ten sam tytuł (`recipeTitleKey`) `existing.byTitle`. To podpowiedzi, nie blokada.
+
+### Kolejność sprawdzeń
+
+1. Ta sama strona (403), sesja (401), `Content-Length` do 4 KiB (413), JSON (400) — `guardPost`.
+2. Kształt `{ householdId, url }` i sam adres (`checkPageUrl`) bez bazy: 400 z polskim komunikatem.
+3. Aktywne członkostwo w gospodarstwie (zapytanie do bazy), inaczej 403.
+4. Odczyty w toku: najwyżej 2 na osobę i 8 w procesie, inaczej 429 z `Retry-After: 5`.
+5. Limit dobowy: 30 linków na osobę. Liczy się każda próba, także nieudana, bo każda otwiera adres. Liczniki są osobne od paragonów i książek i leżą w `globalThis` (`linkLimits`, `linkInFlight`). Odmowa to 429 z `Retry-After`.
+6. Pobranie strony i czytniki. Strona bez przepisu, który umiemy odczytać: 422 („Na tej stronie nie znalazłem przepisu…”). W kroku 2 tu wejdzie AI.
+
+Błędy pobierania mają kody `invalid_url`, `blocked_address` (400), `timeout` (504), `not_html` (422), `too_large`, `http_error`, `too_many_redirects`, `network` (502) i polskie komunikaty bez szczegółów technicznych (`safeFetchMessages`). Odpowiedź ma `Cache-Control: no-store`. `request.signal` przerywa pobieranie, gdy domownik opuści stronę.
+
+### Zabezpieczenia SSRF
+
+To pierwsze miejsce, gdzie serwer sam otwiera adres od użytkownika, a stoi obok Postgresa i Dokploya. `fetchPublicPage` (`src/lib/safe-fetch/fetch.ts`):
+
+- Adres: tylko `http:` i `https:` z domyślnym portem (80, 443), bez nazwy użytkownika i hasła, do 2000 znaków. Adres IP wpisany w URL (także `2130706433`, `0x7f.1`, `[::ffff:127.0.0.1]`, które parser URL zamienia na zwykłą postać) jest sprawdzany od razu.
+- DNS: wszystkie adresy A i AAAA hosta (`dns.lookup` z `all: true`). Jeden niepubliczny wystarcza do odmowy. Połączenie idzie na pierwszy adres IPv4 (serwer albo kontener często nie ma trasy IPv6), a bez IPv4 na pierwszy IPv6.
+- Blokowane IPv4 (`isPublicAddress`, `address.ts`): 0.0.0.0/8, 10/8, 100.64/10 (CGNAT), 127/8, 169.254/16 (link-local, metadane chmury), 172.16/12, 192.0.0/24, 192.0.2/24, 192.31.196/24, 192.52.193/24, 192.88.99/24, 192.168/16, 192.175.48/24, 198.18/15, 198.51.100/24, 203.0.113/24, 224/4 (multicast), 240/4 (zarezerwowane i 255.255.255.255).
+- IPv6: przechodzi tylko globalny unicast 2000::/3, z wyjątkiem 2001::/23 (m.in. Teredo), 2001:db8::/32 i 3fff::/20 (dokumentacja) oraz 2002::/16 (6to4). Wszystko spoza 2000::/3 jest blokowane: `::`, `::1`, ULA fc00::/7, link-local fe80::/10, multicast, NAT64 64:ff9b::/96 i 64:ff9b:1::/48. Adresy IPv4-mapped (`::ffff:a.b.c.d`), -compatible (`::a.b.c.d`) i -translated są oceniane po osadzonym IPv4. Adres ze strefą (`%eth0`) jest odrzucany.
+- Pinning: połączenie idzie dokładnie na sprawdzony adres, bez drugiego zapytania DNS (ochrona przed DNS rebinding). `requestPinned` (`transport.ts`) używa `node:http`/`node:https` z własnym `lookup`, który zwraca sprawdzony adres (w obu kształtach, o które pyta Node). Nagłówek `Host`, SNI i weryfikacja certyfikatu zostają przy nazwie hosta. Każde żądanie ma własne połączenie (`agent: false`). `fetch` z Node (undici) nie pozwala przypiąć adresu bez pakietu `undici`, a nowej zależności nie dodajemy.
+- Przekierowania ręcznie: najwyżej 5. Każde (także względne) jest sprawdzane od nowa jak adres początkowy: URL, DNS, adresy, pinning.
+- Jeden termin 10 s na całość: DNS (nie da się go przerwać, więc wyścig z terminem), wszystkie przekierowania i treść. Sygnał żądania (`request.signal`) jest dołączony.
+- Treść czytana strumieniowo, najwyżej 2 MB po rozpakowaniu (gzip, deflate, br); `Content-Length` powyżej limitu jest odrzucany od razu. Tylko `text/html` i `application/xhtml+xml`. Kodowanie z nagłówka, potem z `<meta charset>`, nieznane albo brak: UTF-8.
+- Bez ciasteczek, bez danych osobowych: ogólny `User-Agent` (`Mozilla/5.0 (compatible; LifeOS-recipe-reader/1.0)`).
+
+**Szew testowy.** `fetchPublicPage` przyjmuje `resolve` (DNS) i `transport` (połączenie). Testy rozwiązują wymyśloną nazwę hosta na publiczny adres i łączą się z lokalnym serwerem testowym (`requestPinned` z innym portem); sprawdzenie adresów działa przy tym normalnie i nie da się go podmienić. Nie ma zmiennej środowiskowej ani flagi, która wyłącza blokadę. Dlatego e2e (`tests/e2e/recipe-link.spec.ts`) odpowiada na żądanie przeglądarki do trasy w Playwright (`page.route`), a samą trasę z bazą i prawdziwym połączeniem HTTP sprawdza `tests/integration/recipe-link.test.ts`.
+
+### Prywatność
+
+- Adres strony trafia na serwer, bo to serwer ją pobiera. Strona nie jest zapisywana ani logowana; zapisuje się tylko przepis zatwierdzony przez domownika, z adresem w źródle.
+- Log przy błędzie pobierania ma tylko kod i host (`[przepis-z-linku] timeout host=…`), bez ścieżki, parametrów i treści strony.
+- W kroku 1 nic nie trafia do dostawcy AI.
+- Testy używają wymyślonych stron; nie pobierają prawdziwych.
+
 ## CI na GitHubie
 
 Workflow `CI` (`.github/workflows/ci.yml`) rusza przy każdym pull requeście i wypchnięciu na `main`. Można go też włączyć ręcznie w zakładce Actions. Przebieg trwa ok. 2,5 minuty.

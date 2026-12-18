@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { FormMessage } from "@/app/forms";
 import { createRecipeAction, updateRecipeAction, type FormState } from "@/modules/kitchen/actions";
 import { parseIngredientLine, parseIngredientList } from "@/modules/kitchen/ingredients";
 import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitchen/vocabulary";
+import type { LinkRecipeDraft } from "@/modules/kitchen/link/types";
+import { draftRows, ingredientRowsKey, type LinkField, type LinkSnapshot } from "./recipe-link-fill";
 import { ingredientCountLabel, ingredientLine, quantityText } from "./recipe-text";
 
 export type RecipeFormValues = {
@@ -18,6 +20,13 @@ export type RecipeFormValues = {
   sourceBook: string | null;
   sourcePage: number | null;
   ingredients: { quantity: number | null; unit: IngredientUnit | null; name: string; note: string | null; usuallyAtHome: boolean }[];
+};
+
+/** What "Przepis z linku" needs from the form: its current values and a way to fill some of them. */
+export type RecipeFormHandle = {
+  snapshot: () => LinkSnapshot;
+  fill: (fields: readonly LinkField[], recipe: LinkRecipeDraft) => void;
+  focusTitle: () => void;
 };
 
 type Row = { key: number; quantity: string; unit: IngredientUnit | ""; name: string; note: string; usuallyAtHome: boolean };
@@ -49,10 +58,12 @@ function ArrowIcon({ path }: { path: string }) {
  * Without JavaScript the same form shows one plain text field (`ingredientsText`, one ingredient per line)
  * that the server parses.
  */
-export function RecipeForm({ householdId, recipe, cancelHref }: {
+export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
   householdId: string;
   recipe?: RecipeFormValues;
   cancelHref: string;
+  /** Only "Nowy przepis" passes it, for filling the form from a link. */
+  ref?: Ref<RecipeFormHandle>;
 }) {
   const [state, action, pending] = useActionState(recipe ? updateRecipeAction : createRecipeAction, {});
   const nextKey = useRef(0);
@@ -66,10 +77,52 @@ export function RecipeForm({ householdId, recipe, cancelHref }: {
   const [quantityError, setQuantityError] = useState<number | null>(null);
   const pasteRef = useRef<HTMLDetailsElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const rowsRef = useRef(rows);
   const errors = state.fieldErrors ?? {};
 
   // The editor replaces the plain text field only once React runs in the browser.
   useEffect(() => setEnhanced(true), []);
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+
+  // The basic fields are uncontrolled (the form also works without JavaScript), so a fill sets them in the DOM.
+  useImperativeHandle(ref, () => {
+    const field = (name: string) => formRef.current?.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+    return {
+      snapshot: () => ({
+        title: field("title")?.value ?? "",
+        servings: field("servings")?.value ?? "",
+        prepMinutes: field("prepMinutes")?.value ?? "",
+        sourceUrl: field("sourceUrl")?.value ?? "",
+        instructions: field("instructions")?.value ?? "",
+        ingredients: ingredientRowsKey(rowsRef.current),
+      }),
+      fill(fields, draft) {
+        const text: Record<Exclude<LinkField, "ingredients">, string> = {
+          title: draft.title,
+          servings: String(draft.servings),
+          prepMinutes: draft.prepMinutes === null ? "" : String(draft.prepMinutes),
+          sourceUrl: draft.sourceUrl ?? "",
+          instructions: draft.instructions,
+        };
+        for (const name of fields) {
+          if (name === "ingredients") continue;
+          const element = field(name);
+          if (element) element.value = text[name];
+        }
+        if (fields.includes("ingredients")) {
+          const next = draftRows(draft).map((row) => ({ ...row, key: nextKey.current++, unit: row.unit as Row["unit"] }));
+          rowsRef.current = next;
+          setRows(next);
+          setQuantityError(null);
+          setPasteNotice("");
+        }
+      },
+      focusTitle: () => field("title")?.focus(),
+    };
+  }, []);
 
   const invalid = (field: Field) => errors[field] ? { "aria-invalid": true, "aria-describedby": `recipe-${field}-error` } : {};
   const update = (key: number, patch: Partial<Row>) => {
@@ -127,7 +180,7 @@ export function RecipeForm({ householdId, recipe, cancelHref }: {
   const pasteOpen = rows.length === 0;
 
   return (
-    <form className="recipe-form" action={action} onSubmit={enhanced ? submit : undefined} noValidate={enhanced}
+    <form ref={formRef} className="recipe-form" action={action} onSubmit={enhanced ? submit : undefined} noValidate={enhanced}
       aria-label={recipe ? "Edytuj przepis" : "Nowy przepis"}>
       <input type="hidden" name="householdId" value={householdId} />
       {recipe && <input type="hidden" name="id" value={recipe.id} />}
