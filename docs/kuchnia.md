@@ -33,7 +33,7 @@ Przepis ze strony internetowej nie trzeba przepisywać. Działa z JavaScriptem; 
 
 Co warto wiedzieć:
 
-- Działa ze stronami, które opisują przepis w formacie schema.org dla wyszukiwarek (JSON-LD albo mikrodane). Robi to większość serwisów i blogów kulinarnych. Gdy strona go nie ma albo podaje w nim tylko tytuł, aplikacja powie „Na tej stronie nie znalazłem przepisu…” i przepis trzeba dodać ręcznie. Tak jest dziś np. z kwestiasmaku.com i mojewypieki.com.
+- Działa ze stronami, które publikują przepis w formacie schema.org (robi to większość serwisów i blogów kulinarnych). Gdy strona go nie ma, aplikacja powie „Na tej stronie nie znalazłem przepisu…” i przepis trzeba dodać ręcznie.
 - Gdy strona podaje same nazwy składników bez ilości, „Uwagi z odczytu” poproszą o ich uzupełnienie.
 - Pola, które zmienisz przed wczytaniem (albo po poprzednim wczytaniu), zostają bez zmian. Komunikat mówi, których pól to dotyczy.
 - Gdy masz już przepis z tego samego adresu albo o tej samej nazwie, pod polem linku pojawi się „Ten przepis już masz: …” z odnośnikiem. To tylko podpowiedź: możesz zapisać kolejną wersję.

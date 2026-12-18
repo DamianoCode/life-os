@@ -283,7 +283,7 @@ export function readJsonLdRecipe(html: string): LinkRecipeRead | null {
 const richness = ({ recipe }: LinkRecipeRead) => recipe.ingredients.length + (recipe.instructions ? recipe.instructions.split("\n").length : 0);
 
 /**
- * The fullest of the Recipe nodes (schema.org shape, from JSON-LD or microdata), the first of equals, with a
+ * The fullest of the Recipe nodes (schema.org shape), the first of equals, with a
  * warning naming it when the page has several. Each node is read once (at most `linkMaxRecipeNodes`).
  */
 export function readRecipeNodes(nodes: readonly JsonObject[]): LinkRecipeRead | null {

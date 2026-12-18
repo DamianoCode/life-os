@@ -163,15 +163,6 @@ describe("POST /przepisy/import/link", () => {
     expect(deps.log).toHaveBeenCalledWith("[przepis-z-linku] reader_error host=przepisy.example");
   });
 
-  it("reads microdata when the page has no JSON-LD", async () => {
-    const html = `<div itemscope itemtype="https://schema.org/Recipe"><h1 itemprop="name">Placki z mikrodanych</h1>
-<ul><li itemprop="recipeIngredient">2 jajka</li></ul><div itemprop="recipeInstructions"><p>Smaż.</p></div></div>`;
-    const deps = dependencies({ fetchPage: vi.fn(async () => ({ url: "https://przepisy.example/placki", html })) });
-    const { status, body: result } = await call(post(body()), deps);
-    expect(status).toBe(200);
-    expect(result.recipe).toMatchObject({ title: "Placki z mikrodanych", instructions: "Smaż." });
-  });
-
   it("tries the readers in order and takes the first answer", async () => {
     const second = vi.fn(async () => null);
     const first = vi.fn(async () => null);
