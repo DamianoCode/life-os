@@ -149,8 +149,11 @@ test("przepis z linku przez AI: komunikat o dłuższym odczycie, uwaga o AI i na
   const title = `Placki próbne ${tag}`;
   const aiWarning = "Przepis odczytało AI z treści strony. Sprawdź nazwę, składniki i kroki przed zapisem — AI może się pomylić.";
   // The app runs with the fake AI provider configured (playwright.config.ts), so the screen expects slow reads.
+  // The answer waits until the test has seen the "AI" notice, so nothing depends on timing.
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => { answer = resolve; });
   await page.route(linkPath, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    await answered;
     await route.fulfill({
       status: 200, contentType: "application/json", headers: { "cache-control": "no-store" },
       body: JSON.stringify({
@@ -174,8 +177,9 @@ test("przepis z linku przez AI: komunikat o dłuższym odczycie, uwaga o AI i na
   await page.getByRole("button", { name: "Wczytaj" }).click();
   const status = page.locator(".recipe-link-status");
   await expect(status).toHaveText("Wczytuję przepis…");
-  await expect(status).toHaveText("Czytam stronę przez AI… To może potrwać do minuty.", { timeout: 4_900 });
-  await expect(status).toHaveText("Wypełniono pola z linku. Sprawdź je i uwagi przed zapisem.", { timeout: 10_000 });
+  await expect(status).toHaveText("Czytam stronę przez AI… To może potrwać do minuty.", { timeout: 10_000 });
+  answer();
+  await expect(status).toHaveText("Wypełniono pola z linku. Sprawdź je i uwagi przed zapisem.");
   await expect(page.locator(".recipe-link-warnings")).toContainText(aiWarning);
   await shoot(page, "ai");
 

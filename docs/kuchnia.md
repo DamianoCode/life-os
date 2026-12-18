@@ -40,7 +40,7 @@ Co warto wiedzieć:
 - Gdy strona podaje same nazwy składników bez ilości, „Uwagi z odczytu” poproszą o ich uzupełnienie.
 - Pola, które zmienisz przed wczytaniem (albo po poprzednim wczytaniu), zostają bez zmian. Komunikat mówi, których pól to dotyczy.
 - Gdy masz już przepis z tego samego adresu albo o tej samej nazwie, pod polem linku pojawi się „Ten przepis już masz: …” z odnośnikiem. To tylko podpowiedź: możesz zapisać kolejną wersję.
-- Aplikacja otwiera tylko publiczne strony (bez adresów sieci domowej) i czeka na stronę najwyżej 10 sekund. Jedna osoba może wczytać do 30 linków na dobę, w tym do 30 z pomocą AI. Gdy limit AI się skończy, strony w formacie schema.org dalej się wczytują (bez nazw do listy zakupów), a pozostałe trzeba dodać ręcznie albo spróbować następnego dnia.
+- Aplikacja otwiera tylko publiczne strony (bez adresów sieci domowej) i czeka na stronę najwyżej 10 sekund. Jedna osoba może wczytać do 30 linków na dobę. Odczyty z pomocą AI mają dodatkowo wspólny dzienny limit dla całej aplikacji, ustawiany przez jej właściciela. Gdy się skończy, strony w formacie schema.org dalej się wczytują (bez nazw do listy zakupów), a pozostałe trzeba dodać ręcznie albo spróbować później.
 - Strona nie jest zapisywana. Zapisuje się tylko przepis, który zatwierdzisz, z adresem w polu „Źródło”. Przy odczycie przez AI tekst strony (bez menu i komentarzy) trafia do dostawcy AI wybranego przez właściciela aplikacji, a przy nazwach do listy zakupów tylko nazwy składników. Nie trafia tam adres strony ani nic o Tobie.
 
 ### Lista i strona przepisu
