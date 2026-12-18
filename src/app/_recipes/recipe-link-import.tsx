@@ -12,6 +12,9 @@ export const recipeLinkPath = "/przepisy/import/link";
 /** The list's "Dodaj z linku" opens "Nowy przepis" with this anchor and focus on the link field. */
 export const recipeLinkAnchor = "link";
 const genericFailure = "Nie udało się wczytać przepisu. Spróbuj ponownie albo dodaj go ręcznie.";
+/** After this long a read is most likely going through AI (a page without schema.org data), which takes longer. */
+export const recipeLinkAiNoticeMs = 4_000;
+export const recipeLinkAiNotice = "Czytam stronę przez AI… To może potrwać do minuty.";
 
 type ReadBody =
   | { ok: true; recipe: LinkRecipeDraft; warnings: string[]; existing: LinkExisting }
@@ -23,8 +26,11 @@ const useHydrated = () => useSyncExternalStore(subscribeNothing, () => true, () 
 /**
  * "Link do przepisu" above the "Nowy przepis" form: reads the page's recipe on the server and fills the
  * form for the person to check and save. Only with JavaScript (without it the form works as before).
+ * `aiReading`: an AI provider is configured, so a slow read says that AI is reading the page.
  */
-export function RecipeLinkImport({ householdId, form }: { householdId: string; form: RefObject<RecipeFormHandle | null> }) {
+export function RecipeLinkImport({ householdId, form, aiReading }: {
+  householdId: string; form: RefObject<RecipeFormHandle | null>; aiReading: boolean;
+}) {
   const hydrated = useHydrated();
   const inputId = useId();
   const hintId = useId();
@@ -39,8 +45,17 @@ export function RecipeLinkImport({ householdId, form }: { householdId: string; f
   const filled = useRef<LinkSnapshot | null>(null);
   // The read in flight; aborted when the page goes away or with "Przerwij", so a late answer fills nothing.
   const inFlight = useRef<AbortController | null>(null);
+  // Shows `recipeLinkAiNotice` once the read takes a while; cleared when the read ends.
+  const aiNotice = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearAiNotice = () => {
+    if (aiNotice.current !== null) clearTimeout(aiNotice.current);
+    aiNotice.current = null;
+  };
 
-  useEffect(() => () => inFlight.current?.abort(), []);
+  useEffect(() => () => {
+    inFlight.current?.abort();
+    clearAiNotice();
+  }, []);
 
   // "Dodaj z linku" on the list leads here with `#link`.
   useEffect(() => {
@@ -56,6 +71,7 @@ export function RecipeLinkImport({ householdId, form }: { householdId: string; f
   }
 
   function cancel() {
+    clearAiNotice();
     inFlight.current?.abort();
     inFlight.current = null;
     setReading(false);
@@ -75,6 +91,12 @@ export function RecipeLinkImport({ householdId, form }: { householdId: string; f
     setExisting({});
     setStatus("Wczytuję przepis…");
     setReading(true);
+    clearAiNotice();
+    if (aiReading) {
+      aiNotice.current = setTimeout(() => {
+        if (inFlight.current === request) setStatus(recipeLinkAiNotice);
+      }, recipeLinkAiNoticeMs);
+    }
     try {
       let response: Response;
       try {
@@ -109,6 +131,7 @@ export function RecipeLinkImport({ householdId, form }: { householdId: string; f
     } finally {
       if (inFlight.current === request) {
         inFlight.current = null;
+        clearAiNotice();
         setReading(false);
       }
     }

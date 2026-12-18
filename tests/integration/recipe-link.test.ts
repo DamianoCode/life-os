@@ -10,12 +10,18 @@ import { fetchPublicPage, requestPinned, type ResolveHost, type Transport } from
 import { handleRecipeLinkPost, type RecipeLinkHttpDependencies } from "../../src/modules/kitchen/link/http";
 import { createLinkInFlight, createLinkLimits } from "../../src/modules/kitchen/link/rate-limit";
 import { recipePageReaders } from "../../src/modules/kitchen/link/readers";
-import { createRecipe, findRecipeLinkMatches, KitchenAccessError } from "../../src/modules/kitchen/recipes";
+import { createRecipe, findRecipeLinkMatches, getRecipe, KitchenAccessError } from "../../src/modules/kitchen/recipes";
+import { AiError } from "../../src/modules/ai/errors";
+import { linkAiWarnings } from "../../src/modules/kitchen/link/ai";
+import { createLinkAi } from "../../src/modules/kitchen/link/ai-reader";
+import { createLinkAiLimits } from "../../src/modules/kitchen/link/rate-limit";
+import { parseRecipeForm } from "../../src/modules/kitchen/recipe-form";
+import { createFakeAiProvider, fakeNamesAnswer, fakePageAnswer } from "../fixtures/fake-ai-provider";
 
 // The Route Handler's logic end to end: real sessions, membership and recipes in Postgres, a real HTTP request
 // to a local test server. The server stands in for a made-up public host through the fetch's test seam (the
 // resolver answers a public address, the transport connects to localhost); the address check itself is not
-// replaced. The pages are made up.
+// replaced. The pages are made up. AI is a fake provider (`tests/fixtures/fake-ai-provider.ts`): no request leaves the machine.
 
 async function account(name: string) {
   const email = `${randomUUID()}@example.test`;
@@ -174,5 +180,97 @@ describe("POST /przepisy/import/link", () => {
 
   it("asks to sign in without a session", async () => {
     expect((await call("", { householdId: home, url: "http://blog-probny.test/o-mnie" })).status).toBe(401);
+  });
+
+  describe("with AI", () => {
+    // Shaped like a blog without schema.org/Recipe data: menu, the post, comments, footer.
+    const plainPage = (title: string) => `<!doctype html><html><head><meta charset="utf-8"><meta property="og:title" content="${title}"></head>
+<body><header><nav><a href="/">Start</a><a href="/ciasta">Ciasta</a></nav></header><div class="post"><h1>${title}</h1>
+<h2>Składniki</h2><ul><li>10 dag masła</li><li>2 ząbki czosnku</li><li>3 jajka</li></ul><h2>Przygotowanie</h2><p>Wymieszaj.</p><p>Smaż.</p></div>
+<div id="comments"><p>Super przepis!</p></div><footer>© Blog próbny</footer></body></html>`;
+    const names = { makaronu: "makaron", "ząbki czosnku": "czosnek", oliwa: "oliwa" };
+
+    function withAi(options: { fail?: boolean; perUser?: number } = {}) {
+      const provider = createFakeAiProvider((request) => {
+        if (options.fail) throw new AiError("provider", "HTTP 503");
+        if (request.output.name === "recipe_shopping_names") return fakeNamesAnswer(request, names);
+        const title = /^Tytuł strony: (.+)$/m.exec(request.text ?? "")?.[1] ?? "?";
+        return fakePageAnswer(title, ["10 dag masła = masło", "2 ząbki czosnku = czosnek", "3 jajka = jajka"]);
+      });
+      const ai = createLinkAi(provider, createLinkAiLimits({ perUser: [{ max: options.perUser ?? 10, windowMs: 86_400_000 }] }));
+      return { provider, deps: dependencies({ ai }) };
+    }
+
+    it("reads a page without JSON-LD by AI into a draft with the AI warning, and the form saves its shopping names", async () => {
+      const tag = randomUUID().slice(0, 8);
+      pages[`blog-probny.test/placki-${tag}?ref=sekret`] = html(plainPage(`Placki ${tag}`));
+      const { provider, deps } = withAi();
+      const { status, body } = await call(owner.cookie, { householdId: home, url: `http://blog-probny.test/placki-${tag}?ref=sekret` }, deps);
+      expect(status).toBe(200);
+      expect(body.warnings[0]).toBe(linkAiWarnings.aiRead);
+      expect(body.recipe).toMatchObject({ title: `Placki ${tag}`, sourceUrl: `http://blog-probny.test/placki-${tag}?ref=sekret`, instructions: "Wymieszaj.\nSmaż." });
+      // Only the page's main text and title went to the provider.
+      expect(provider.requests).toHaveLength(1);
+      expect(provider.requests[0].text).toBe(`Tytuł strony: Placki ${tag}\n\nTreść strony:\n\nPlacki ${tag}\nSkładniki\n10 dag masła\n2 ząbki czosnku\n3 jajka\nPrzygotowanie\nWymieszaj.\nSmaż.`);
+
+      // The form sends the rows as JSON (`recipe-form.tsx`); the save keeps the shopping name.
+      const form = new FormData();
+      form.set("title", body.recipe.title);
+      form.set("servings", String(body.recipe.servings));
+      form.set("instructions", body.recipe.instructions);
+      form.set("ingredients", JSON.stringify(body.recipe.ingredients.map(({ quantity, ...row }: { quantity: number | null }) => ({ ...row, quantity: quantity === null ? "" : String(quantity) }))));
+      const input = parseRecipeForm(form);
+      if (!input.success) throw new Error(JSON.stringify(input.fieldErrors));
+      const saved = await getRecipe(owner.id, await createRecipe(owner.id, home, input.data));
+      expect(saved.ingredients.map(({ name, shoppingName }) => [name, shoppingName])).toEqual([["masła", "masło"], ["ząbki czosnku", null], ["jajka", null]]);
+    });
+
+    it("adds shopping names to a JSON-LD recipe from a second, small request", async () => {
+      const tag = randomUUID().slice(0, 8);
+      pages[`blog-probny.test/makaron-ai-${tag}`] = html(recipePage(`Makaron ${tag}`));
+      const { provider, deps } = withAi();
+      const { status, body } = await call(owner.cookie, { householdId: home, url: `http://blog-probny.test/makaron-ai-${tag}` }, deps);
+      expect(status).toBe(200);
+      expect(body.warnings).toEqual([]);
+      expect(body.recipe.ingredients.map(({ name, shoppingName }: { name: string; shoppingName: string | null }) => [name, shoppingName]))
+        .toEqual([["makaronu", "makaron"], ["ząbki czosnku", null], ["oliwa", null]]);
+      expect(provider.requests.map(({ text }) => text)).toEqual(["Składniki (3):\n1. makaronu\n2. ząbki czosnku\n3. oliwa"]);
+    });
+
+    it("answers 422 as in step 1 when AI is off", async () => {
+      const tag = randomUUID().slice(0, 8);
+      pages[`blog-probny.test/bez-ai-${tag}`] = html(plainPage(`Bez AI ${tag}`));
+      const { status, body } = await call(owner.cookie, { householdId: home, url: `http://blog-probny.test/bez-ai-${tag}` }, dependencies({ ai: null }));
+      expect(status).toBe(422);
+      expect(body.code).toBe("no_recipe");
+    });
+
+    it("with the AI limit used up: JSON-LD without shopping names, a page without JSON-LD gets 429", async () => {
+      const tag = randomUUID().slice(0, 8);
+      pages[`blog-probny.test/jsonld-${tag}`] = html(recipePage(`Limit AI ${tag}`));
+      pages[`blog-probny.test/zwykla-${tag}`] = html(plainPage(`Zwykła ${tag}`));
+      const { provider, deps } = withAi({ perUser: 1 });
+      expect((await call(owner.cookie, { householdId: home, url: `http://blog-probny.test/jsonld-${tag}` }, deps)).body.recipe.ingredients[0].shoppingName).toBe("makaron");
+      const plain = await call(owner.cookie, { householdId: home, url: `http://blog-probny.test/jsonld-${tag}` }, deps);
+      expect(plain.status).toBe(200);
+      expect(plain.body.recipe.ingredients.map(({ shoppingName }: { shoppingName: string | null }) => shoppingName)).toEqual([null, null, null]);
+      expect(plain.body.warnings).toEqual([linkAiWarnings.namesLimit]);
+      const refused = await call(owner.cookie, { householdId: home, url: `http://blog-probny.test/zwykla-${tag}` }, deps);
+      expect(refused.status).toBe(429);
+      expect(refused.body.error).toMatch(/^Wykorzystano dzienny limit odczytu przepisów przez AI\./);
+      expect(Number(refused.retryAfter)).toBeGreaterThan(0);
+      expect(provider.requests).toHaveLength(1);
+    });
+
+    it("answers a provider error with a Polish message without its details", async () => {
+      const tag = randomUUID().slice(0, 8);
+      pages[`blog-probny.test/blad-${tag}`] = html(plainPage(`Błąd ${tag}`));
+      const log = vi.fn();
+      const { deps } = withAi({ fail: true });
+      const { status, body } = await call(owner.cookie, { householdId: home, url: `http://blog-probny.test/blad-${tag}` }, { ...deps, log });
+      expect(status).toBe(502);
+      expect(body).toEqual({ ok: false, error: "Nie udało się odczytać przepisu przez AI. Spróbuj ponownie później albo dodaj go ręcznie.", code: "ai_failed" });
+      expect(log).toHaveBeenCalledWith("[przepis-z-linku] ai_error code=provider provider=anthropic model=fake host=blog-probny.test");
+    });
   });
 });

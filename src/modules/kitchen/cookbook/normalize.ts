@@ -109,7 +109,24 @@ const measureNouns = new Set([
 
 const startsWithMeasure = (name: string) => measureNouns.has(itemNameKey(name).split(" ")[0] ?? "");
 
-function normalizeIngredient(line: string, baseName: string | null): { ingredient: CookbookIngredientDraft | null; cut: boolean } {
+/**
+ * The model's `baseName` as the ingredient's shopping name: only when it says something the name does not
+ * (compared without case and Polish letters), cut to 120 characters, and never for an ingredient measured
+ * outside the database's units ("2 ząbki czosnku", see `measureNouns`). Shared with "Przepis z linku".
+ */
+export function shoppingNameFor(ingredient: { name: string; unit: IngredientUnit | null }, baseName: string | null): string | null {
+  const base = baseName === null ? "" : truncateText(oneLine(baseName), cookbookIngredientNameMaxLength);
+  // "2 ząbki czosnku" keeps its measure in the name; an alias "czosnek" would add it up with "1 główka czosnku".
+  const measured = ingredient.unit === null && startsWithMeasure(ingredient.name);
+  return !measured && itemNameKey(base) && itemNameKey(base) !== itemNameKey(ingredient.name) ? base : null;
+}
+
+/**
+ * One ingredient line of a model's answer: parsed in the recipe-line mode, cut to the database's limits,
+ * with its shopping name (`shoppingNameFor`). `null` for a sub-heading or a line without a name; `cut`
+ * when the name or note had to be shortened. Shared with "Przepis z linku".
+ */
+export function normalizeIngredient(line: string, baseName: string | null): { ingredient: CookbookIngredientDraft | null; cut: boolean } {
   const text = oneLine(line);
   // Sub-headings ("Ciasto:") are not ingredients, even when the model kept them.
   if (!text || /:$/.test(text)) return { ingredient: null, cut: false };
@@ -120,10 +137,7 @@ function normalizeIngredient(line: string, baseName: string | null): { ingredien
   const note = parsed.note ? truncateText(parsed.note, cookbookNoteMaxLength) : null;
   const rounded = parsed.quantity === null ? null : Math.round(parsed.quantity * 1000) / 1000;
   const quantity = rounded !== null && rounded > 0 && rounded <= maxQuantity ? rounded : null;
-  const base = baseName === null ? "" : truncateText(oneLine(baseName), cookbookIngredientNameMaxLength);
-  // "2 ząbki czosnku" keeps its measure in the name; an alias "czosnek" would add it up with "1 główka czosnku".
-  const measured = parsed.unit === null && startsWithMeasure(name);
-  const shoppingName = !measured && itemNameKey(base) && itemNameKey(base) !== itemNameKey(name) ? base : null;
+  const shoppingName = shoppingNameFor({ name, unit: parsed.unit }, baseName);
   return {
     ingredient: { name, quantity, unit: quantity === null && parsed.quantity !== null ? null : parsed.unit, note: note || null, shoppingName, line: text },
     cut: name.length < parsed.name.trim().length || (note?.length ?? 0) < (parsed.note?.length ?? 0),

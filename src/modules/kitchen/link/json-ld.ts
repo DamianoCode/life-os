@@ -214,7 +214,9 @@ function readIngredients(node: JsonObject, warnings: string[]): LinkIngredientDr
     const note = parsed.note ? truncateText(parsed.note.trim(), linkNoteMaxLength) : "";
     cut ||= name.length < parsed.name.trim().length || note.length < (parsed.note?.trim().length ?? 0);
     const quantity = parsed.quantity !== null && parsed.quantity > 0 && parsed.quantity <= maxQuantity ? parsed.quantity : null;
-    ingredients.push({ quantity, unit: quantity === null && parsed.quantity !== null ? null : parsed.unit, name, note: note || null, usuallyAtHome: false });
+    ingredients.push({
+      quantity, unit: quantity === null && parsed.quantity !== null ? null : parsed.unit, name, note: note || null, usuallyAtHome: false, shoppingName: null,
+    });
   }
   if (cut) warnings.push(linkWarnings.linesCut);
   if (ingredients.length === 0) warnings.push(linkWarnings.noIngredients);

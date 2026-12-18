@@ -29,7 +29,14 @@ export type RecipeFormHandle = {
   focusTitle: () => void;
 };
 
-type Row = { key: number; quantity: string; unit: IngredientUnit | ""; name: string; note: string; usuallyAtHome: boolean };
+/**
+ * `shoppingName` comes only from a link read ("masło" for "masła"); it is saved while the row's name is
+ * still `shoppingFor` (the name it was read with), so a renamed row never keeps another product's alias.
+ */
+type Row = {
+  key: number; quantity: string; unit: IngredientUnit | ""; name: string; note: string; usuallyAtHome: boolean;
+  shoppingName: string | null; shoppingFor: string;
+};
 type Field = keyof NonNullable<FormState["fieldErrors"]>;
 
 /** A typed amount: "2", "0,5", "1/2", "1 1/2", "½". `undefined` when it is not a number. */
@@ -67,8 +74,9 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
 }) {
   const [state, action, pending] = useActionState(recipe ? updateRecipeAction : createRecipeAction, {});
   const nextKey = useRef(0);
-  const toRow = (item: Omit<Row, "key" | "quantity" | "unit" | "note"> & { quantity: number | null; unit: IngredientUnit | null; note: string | null }): Row => ({
+  const toRow = (item: Omit<Row, "key" | "quantity" | "unit" | "note" | "shoppingName" | "shoppingFor"> & { quantity: number | null; unit: IngredientUnit | null; note: string | null }): Row => ({
     key: nextKey.current++, quantity: quantityText(item.quantity), unit: item.unit ?? "", name: item.name, note: item.note ?? "", usuallyAtHome: item.usuallyAtHome,
+    shoppingName: null, shoppingFor: "",
   });
   const [rows, setRows] = useState<Row[]>(() => (recipe?.ingredients ?? []).map(toRow));
   const [enhanced, setEnhanced] = useState(false);
@@ -113,7 +121,7 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
           if (element) element.value = text[name];
         }
         if (fields.includes("ingredients")) {
-          const next = draftRows(draft).map((row) => ({ ...row, key: nextKey.current++, unit: row.unit as Row["unit"] }));
+          const next = draftRows(draft).map((row) => ({ ...row, key: nextKey.current++, unit: row.unit as Row["unit"], shoppingFor: row.name }));
           rowsRef.current = next;
           setRows(next);
           setQuantityError(null);
@@ -162,6 +170,7 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
     name: row.name.trim(),
     note: row.note.trim() || null,
     usuallyAtHome: row.usuallyAtHome,
+    ...(row.shoppingName && row.name.trim() === row.shoppingFor.trim() ? { shoppingName: row.shoppingName } : {}),
   }));
 
   function submit(event: FormEvent<HTMLFormElement>) {

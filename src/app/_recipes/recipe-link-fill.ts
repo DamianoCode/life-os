@@ -27,9 +27,12 @@ export function ingredientRowsKey(rows: readonly IngredientRowText[]): string {
     .map((row) => [row.quantity.trim(), row.unit, row.name.trim(), row.note.trim(), row.usuallyAtHome]));
 }
 
-export function draftRows(recipe: LinkRecipeDraft): IngredientRowText[] {
-  return recipe.ingredients.map(({ quantity, unit, name, note, usuallyAtHome }) => ({
-    quantity: quantityText(quantity), unit: unit ?? "", name, note: note ?? "", usuallyAtHome,
+/** A row of the read with its shopping name, which the form keeps only while the name stays as read. */
+export type DraftRowText = IngredientRowText & { shoppingName: string | null };
+
+export function draftRows(recipe: LinkRecipeDraft): DraftRowText[] {
+  return recipe.ingredients.map(({ quantity, unit, name, note, usuallyAtHome, shoppingName }) => ({
+    quantity: quantityText(quantity), unit: unit ?? "", name, note: note ?? "", usuallyAtHome, shoppingName,
   }));
 }
 

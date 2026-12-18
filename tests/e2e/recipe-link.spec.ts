@@ -141,3 +141,50 @@ test("przepis z linku: wypełnia formularz, zostawia pola zmienione ręcznie, po
     await context.close();
   });
 });
+
+test("przepis z linku przez AI: komunikat o dłuższym odczycie, uwaga o AI i nazwy zakupowe w zapisie", async ({ page }) => {
+  test.setTimeout(60_000);
+  const householdId = await signUpWithHousehold(page);
+  const tag = randomUUID().slice(0, 6);
+  const title = `Placki próbne ${tag}`;
+  const aiWarning = "Przepis odczytało AI z treści strony. Sprawdź nazwę, składniki i kroki przed zapisem — AI może się pomylić.";
+  // The app runs with the fake AI provider configured (playwright.config.ts), so the screen expects slow reads.
+  await page.route(linkPath, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    await route.fulfill({
+      status: 200, contentType: "application/json", headers: { "cache-control": "no-store" },
+      body: JSON.stringify({
+        ok: true,
+        recipe: {
+          title, servings: 4, prepMinutes: null, sourceUrl: `https://przepisy.example/placki-${tag}`, sourceBook: null, sourcePage: null,
+          instructions: "Wymieszaj.\nSmaż.",
+          ingredients: [
+            { quantity: 100, unit: "g", name: "masła", note: null, usuallyAtHome: false, shoppingName: "masło" },
+            { quantity: 1, unit: null, name: "cebuli", note: null, usuallyAtHome: false, shoppingName: "cebula" },
+          ],
+        },
+        warnings: [aiWarning],
+        existing: {},
+      }),
+    });
+  });
+
+  await page.goto(`/przepisy/nowy?dom=${encodeURIComponent(householdId)}`);
+  await page.getByLabel("Link do przepisu").fill(`https://przepisy.example/placki-${tag}`);
+  await page.getByRole("button", { name: "Wczytaj" }).click();
+  const status = page.locator(".recipe-link-status");
+  await expect(status).toHaveText("Wczytuję przepis…");
+  await expect(status).toHaveText("Czytam stronę przez AI… To może potrwać do minuty.", { timeout: 4_900 });
+  await expect(status).toHaveText("Wypełniono pola z linku. Sprawdź je i uwagi przed zapisem.", { timeout: 10_000 });
+  await expect(page.locator(".recipe-link-warnings")).toContainText(aiWarning);
+  await shoot(page, "ai");
+
+  // A renamed row loses the shopping name it was read with: it would belong to another product.
+  await page.getByLabel("Składnik 2", { exact: true }).fill("cebuli czerwonej");
+  await page.getByRole("button", { name: "Zapisz przepis" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.getByText("Dodaj do listy zakupów", { exact: true }).click();
+  const sheet = page.getByRole("form", { name: "Dodaj do listy zakupów" });
+  await expect(sheet.getByLabel("Nazwa na liście: masła")).toHaveValue("masło");
+  await expect(sheet.getByLabel("Nazwa na liście: cebuli czerwonej")).toHaveValue("cebuli czerwonej");
+});

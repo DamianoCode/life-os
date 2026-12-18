@@ -5,8 +5,14 @@ import { handleRecipeLinkPost, type RecipeLinkHttpDependencies } from "../../src
 import { linkMaxRequestBytes } from "../../src/modules/kitchen/link/limits";
 import { createLinkInFlight, createLinkLimits } from "../../src/modules/kitchen/link/rate-limit";
 import { recipePageReaders } from "../../src/modules/kitchen/link/readers";
-import { linkMessages } from "../../src/modules/kitchen/link/request";
+import { linkAiErrorMessages, linkMessages } from "../../src/modules/kitchen/link/request";
 import type { LinkRecipeDraft } from "../../src/modules/kitchen/link/types";
+import { AiError, type AiErrorCode } from "../../src/modules/ai/errors";
+import type { AiRequest } from "../../src/modules/ai/provider";
+import { linkAiWarnings } from "../../src/modules/kitchen/link/ai";
+import { createLinkAi } from "../../src/modules/kitchen/link/ai-reader";
+import { createLinkAiLimits } from "../../src/modules/kitchen/link/rate-limit";
+import { createFakeAiProvider, fakeNamesAnswer, fakePageAnswer } from "../fixtures/fake-ai-provider";
 
 const recipePage = `<html><head><script type="application/ld+json">${JSON.stringify({
   "@context": "https://schema.org", "@type": "Recipe", name: "Kotlety próbne", recipeYield: 2, totalTime: "PT40M",
@@ -59,8 +65,8 @@ describe("POST /przepisy/import/link", () => {
         title: "Kotlety próbne", servings: 2, prepMinutes: 40, instructions: "Wymieszaj.\nSmaż.", sourceUrl: "https://przepisy.example/kotlety/",
         sourceBook: null, sourcePage: null,
         ingredients: [
-          { quantity: 300, unit: "g", name: "mięsa mielonego", note: null, usuallyAtHome: false },
-          { quantity: 1, unit: null, name: "jajko", note: null, usuallyAtHome: false },
+          { quantity: 300, unit: "g", name: "mięsa mielonego", note: null, usuallyAtHome: false, shoppingName: null },
+          { quantity: 1, unit: null, name: "jajko", note: null, usuallyAtHome: false, shoppingName: null },
         ],
       },
       warnings: [],
@@ -184,10 +190,130 @@ describe("POST /przepisy/import/link", () => {
   });
 });
 
+describe("POST /przepisy/import/link with AI", () => {
+  const plainPage = `<html><head><meta property="og:title" content="Placki próbne"></head><body><nav>Menu</nav><article>
+<h1>Placki próbne</h1><h2>Składniki</h2><ul><li>10 dag masła</li><li>3 jajka</li></ul><h2>Przygotowanie</h2><p>Smaż.</p></article></body></html>`;
+  const pageAnswer = fakePageAnswer("Placki próbne", ["10 dag masła = masło", "3 jajka = jajka"]);
+
+  /** A fake provider that answers a page read and shopping names; `fail` makes every request throw that code. */
+  function withAi(html: string, options: { fail?: AiErrorCode; perUser?: number; page?: (request: AiRequest) => unknown } = {}) {
+    const provider = createFakeAiProvider((request) => {
+      if (options.fail) throw new AiError(options.fail, "HTTP 500 secret detail");
+      if (request.output.name === "recipe_shopping_names") return fakeNamesAnswer(request, { "mięsa mielonego": "mięso mielone" });
+      return options.page ? options.page(request) : pageAnswer;
+    });
+    const aiLimits = createLinkAiLimits({ perUser: [{ max: options.perUser ?? 5, windowMs: 86_400_000 }] });
+    const deps = dependencies({
+      fetchPage: vi.fn(async () => ({ url: "https://przepisy.example/placki", html })),
+      limits: createLinkLimits(),
+      ai: createLinkAi(provider, aiLimits),
+      signal: new AbortController().signal,
+    });
+    return { deps, provider };
+  }
+
+  it("reads a page without JSON-LD by AI: a draft with the AI warning and shopping names", async () => {
+    const { deps, provider } = withAi(plainPage);
+    const { status, body: result } = await call(post(body({ url: "https://przepisy.example/placki?utm=sekret" })), deps);
+    expect(status).toBe(200);
+    expect(result.warnings[0]).toBe(linkAiWarnings.aiRead);
+    expect(result.recipe).toMatchObject({ title: "Placki próbne", servings: 4, sourceUrl: "https://przepisy.example/placki" });
+    expect(result.recipe.ingredients.map(({ name, shoppingName }: { name: string; shoppingName: string | null }) => [name, shoppingName]))
+      .toEqual([["masła", "masło"], ["jajka", null]]);
+    // One request: the page's text and title, never the address, the person or the household.
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0].text).not.toMatch(/przepisy\.example|sekret|ala|dom-1|Menu/);
+    expect(provider.requests[0].signal).toBeInstanceOf(AbortSignal);
+    expect(provider.requests[0].signal).toBe(deps.signal);
+  });
+
+  it("adds shopping names to a JSON-LD recipe with one small request of the names only", async () => {
+    const { deps, provider } = withAi(recipePage);
+    const { status, body: result } = await call(post(body()), deps);
+    expect(status).toBe(200);
+    expect(result.warnings).toEqual([]);
+    expect(result.recipe.ingredients.map(({ shoppingName }: { shoppingName: string | null }) => shoppingName)).toEqual(["mięso mielone", null]);
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0].output.name).toBe("recipe_shopping_names");
+    expect(provider.requests[0].text).toBe("Składniki (2):\n1. mięsa mielonego\n2. jajko");
+  });
+
+  it("answers 422 as before when AI is off", async () => {
+    const deps = dependencies({ fetchPage: vi.fn(async () => ({ url: "https://przepisy.example/placki", html: plainPage })), ai: null });
+    expect(await call(post(body()), deps)).toMatchObject({ status: 422, body: { error: linkMessages.noRecipe, code: "no_recipe" } });
+  });
+
+  it("answers 422 when the model finds no recipe on the page", async () => {
+    const { deps } = withAi(plainPage, { page: () => ({ recipe: null }) });
+    expect(await call(post(body()), deps)).toMatchObject({ status: 422, body: { error: linkMessages.aiNoRecipe, code: "no_recipe" } });
+  });
+
+  it("with the AI limit used up: JSON-LD without shopping names, a page without JSON-LD 429", async () => {
+    const jsonLd = withAi(recipePage, { perUser: 1 });
+    expect((await call(post(body()), jsonLd.deps)).body.recipe.ingredients[0].shoppingName).toBe("mięso mielone");
+    const second = await call(post(body()), jsonLd.deps);
+    expect(second.status).toBe(200);
+    expect(second.body.recipe.ingredients.every(({ shoppingName }: { shoppingName: string | null }) => shoppingName === null)).toBe(true);
+    expect(second.body.warnings).toEqual([linkAiWarnings.namesLimit]);
+    expect(jsonLd.provider.requests).toHaveLength(1);
+
+    const plain = withAi(plainPage, { perUser: 1 });
+    expect((await call(post(body()), plain.deps)).status).toBe(200);
+    const refused = await call(post(body()), plain.deps);
+    expect(refused.status).toBe(429);
+    expect(refused.body.error).toMatch(/^Wykorzystano dzienny limit odczytu przepisów przez AI\. Spróbuj ponownie za 24 godz\./);
+    expect(Number(refused.retryAfter)).toBeGreaterThan(80_000);
+    expect(plain.provider.requests).toHaveLength(1);
+  });
+
+  it("counts AI reads apart from the link limit: a refused link sends nothing to AI", async () => {
+    const { deps, provider } = withAi(plainPage);
+    deps.limits = createLinkLimits({ perUser: [{ max: 1, windowMs: 86_400_000 }] });
+    expect((await call(post(body()), deps)).status).toBe(200);
+    expect((await call(post(body()), deps)).status).toBe(429);
+    expect(provider.requests).toHaveLength(1);
+  });
+
+  it.each([
+    ["timeout", 504], ["provider", 502], ["invalid_response", 502], ["output_too_long", 502], ["input_too_long", 502], ["refused", 502],
+  ] as const)("answers a failed AI read (%s) in Polish (%i), logging only provider, model, code and host", async (code, status) => {
+    const { deps } = withAi(plainPage, { fail: code });
+    const { status: actual, body: result } = await call(post(body({ url: "https://przepisy.example/placki?token=sekret" })), deps);
+    expect(actual).toBe(status);
+    expect(result).toEqual({ ok: false, error: linkAiErrorMessages[code], code: "ai_failed" });
+    expect(result.error).not.toMatch(/HTTP|secret/);
+    expect(deps.log).toHaveBeenCalledWith(`[przepis-z-linku] ai_error code=${code} provider=anthropic model=fake host=przepisy.example`);
+  });
+
+  it("keeps a JSON-LD recipe when the names request fails or does not fit, with a warning", async () => {
+    const failing = withAi(recipePage, { fail: "timeout" });
+    const failed = await call(post(body()), failing.deps);
+    expect(failed.status).toBe(200);
+    expect(failed.body.recipe.title).toBe("Kotlety próbne");
+    expect(failed.body.warnings).toEqual([linkAiWarnings.namesFailed]);
+    expect(failing.deps.log).toHaveBeenCalledWith("[przepis-z-linku] ai_names_error code=timeout provider=anthropic model=fake host=przepisy.example");
+
+    const provider = createFakeAiProvider(() => ({ baseNames: ["mięso mielone"] }));
+    const deps = dependencies({ ai: createLinkAi(provider, createLinkAiLimits()) });
+    const mismatch = await call(post(body()), deps);
+    expect(mismatch.body.recipe.ingredients.every(({ shoppingName }: { shoppingName: string | null }) => shoppingName === null)).toBe(true);
+    expect(mismatch.body.warnings).toEqual([linkAiWarnings.namesFailed]);
+  });
+
+  it("holds the read slot during the AI read and gives it back after a failure", async () => {
+    const { deps } = withAi(plainPage, { fail: "provider" });
+    const inFlight = createLinkInFlight({ perUser: 1 });
+    deps.inFlight = inFlight;
+    expect((await call(post(body()), deps)).status).toBe(502);
+    const slot = inFlight.acquire("ala");
+    expect(slot.allowed).toBe(true);
+  });
+});
+
 describe("planLinkFill", () => {
   const draft: LinkRecipeDraft = {
     title: "Kotlety", servings: 2, prepMinutes: 40, instructions: "Smaż.", sourceUrl: "https://przepisy.example/k", sourceBook: null, sourcePage: null,
-    ingredients: [{ quantity: 1, unit: null, name: "jajko", note: null, usuallyAtHome: false }],
+    ingredients: [{ quantity: 1, unit: null, name: "jajko", note: null, usuallyAtHome: false, shoppingName: null }],
   };
   const next = draftSnapshot(draft);
 
