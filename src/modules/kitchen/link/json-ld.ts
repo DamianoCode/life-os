@@ -21,6 +21,8 @@ const maxQuantity = 9_999_999.999;
 const maxDepth = 8;
 /** Nodes visited at most, so a huge or odd block cannot keep the server busy. */
 const maxNodes = 20_000;
+/** Recipe nodes read at most from one page; real pages have one, a few with related recipes. */
+export const linkMaxRecipeNodes = 20;
 /** Longest text read from one value; longer is not a recipe's title, line or steps (as in the cookbook import). */
 const rawTextMaxLength = 50_000;
 /** Longest ingredient line handed to the parser; the name and note are cut to the database's limits anyway. */
@@ -32,6 +34,7 @@ export const linkWarnings = {
   servingsOutOfRange: `Liczba porcji spoza zakresu 1–${maxServings} — sprawdź.`,
   prepOutOfRange: "Czas przygotowania spoza zakresu 1–1440 minut — pominięto go.",
   noIngredients: "Nie odczytano składników. Dopisz je.",
+  noQuantities: "Strona nie podaje ilości składników — uzupełnij je.",
   noInstructions: "Nie odczytano przygotowania. Dopisz kroki.",
   tooManyIngredients: `Przepis ma więcej niż ${linkMaxIngredients} składników — pominięto resztę.`,
   titleCut: `Nazwę skrócono do ${linkTitleMaxLength} znaków.`,
@@ -41,7 +44,7 @@ export const linkWarnings = {
 } as const;
 
 type Json = unknown;
-type JsonObject = Record<string, Json>;
+export type JsonObject = Record<string, Json>;
 const isObject = (value: Json): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const jsonLdType = /\btype\s*=\s*(["']?)\s*application\/ld\+json\b[^"'>]{0,100}\1/i;
@@ -87,7 +90,7 @@ export function parseJsonLd(block: string): Json | undefined {
 }
 
 /** `Recipe`, `schema:Recipe`, `https://schema.org/Recipe`; `@type` may be a list (`["Recipe", "NewsArticle"]`). */
-function isRecipeNode(node: JsonObject) {
+export function isRecipeNode(node: JsonObject) {
   const types = Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]];
   return types.some((type) => typeof type === "string" && /^(?:(?:https?:\/\/)?(?:www\.)?schema\.org\/|schema:)?Recipe$/i.test(type.trim()));
 }
@@ -107,7 +110,7 @@ export function findRecipeNodes(values: readonly Json[]): JsonObject[] {
     }
     const node = value as JsonObject;
     if (isRecipeNode(node)) {
-      found.push(node);
+      if (found.length < linkMaxRecipeNodes) found.push(node);
       return;
     }
     for (const child of Object.values(node)) walk(child, depth + 1);
@@ -116,33 +119,41 @@ export function findRecipeNodes(values: readonly Json[]): JsonObject[] {
   return found;
 }
 
-/** A string property, or the first string of a list; HTML removed, on one line. */
-function textOf(value: Json): string {
+/** A string property, or the first string of a list (nested at most `maxDepth` deep); HTML removed, on one line. */
+function textOf(value: Json, depth = 0): string {
   if (typeof value === "string") return oneLine(htmlToText(capped(value)));
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  if (Array.isArray(value)) {
+  if (Array.isArray(value) && depth < maxDepth) {
     for (const item of value) {
-      const text = textOf(item);
+      const text = textOf(item, depth + 1);
       if (text) return text;
     }
   }
   return "";
 }
 
-/** ISO 8601 duration (`PT1H30M`, `P1DT2H`, `PT90M`, `PT0.5H`) → whole minutes, rounded; `null` when unreadable. */
+const durationNumber = "(\\d+(?:[.,]\\d+)?)";
+const isoDuration = new RegExp(
+  `^\\s*P(?:${durationNumber}Y)?(?:${durationNumber}M)?(?:${durationNumber}W)?(?:${durationNumber}D)?` +
+  `(?:T(?:${durationNumber}H)?(?:${durationNumber}M)?(?:${durationNumber}S)?)?\\s*$`, "i");
+
+/**
+ * ISO 8601 duration (`PT1H30M`, `P1DT2H`, `PT90M`, `PT0.5H`, `P1W`, PHP's `P0Y0M0DT0H35M0S`) → whole minutes,
+ * rounded; `null` when unreadable. A year or month counts as 365 or 30 days, far above any recipe's limit.
+ */
 export function isoDurationMinutes(value: Json): number | null {
-  if (typeof value !== "string") return null;
-  const match = /^\s*P(?:(\d+(?:[.,]\d+)?)D)?(?:T(?:(\d+(?:[.,]\d+)?)H)?(?:(\d+(?:[.,]\d+)?)M)?(?:(\d+(?:[.,]\d+)?)S)?)?\s*$/i.exec(value);
+  if (typeof value !== "string" || value.length > 100) return null;
+  const match = isoDuration.exec(value);
   if (!match || !match.slice(1).some(Boolean)) return null;
-  const [days, hours, minutes, seconds] = match.slice(1).map((part) => part ? Number(part.replace(",", ".")) : 0);
-  return Math.round(days * 1440 + hours * 60 + minutes + seconds / 60);
+  const [years, months, weeks, days, hours, minutes, seconds] = match.slice(1).map((part) => part ? Number(part.replace(",", ".")) : 0);
+  return Math.round((years * 365 + months * 30 + weeks * 7 + days) * 1440 + hours * 60 + minutes + seconds / 60);
 }
 
 /**
  * `recipeYield` → servings: a number, "4", "4 porcje", "4-6 osób" (the smaller number), "Serves 4", or a
  * list of these (the first that has a number). `null` when nothing has a number.
  */
-export function yieldServings(value: Json): number | null {
+export function yieldServings(value: Json, depth = 0): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? Math.floor(value) : null;
   if (typeof value === "string") {
     const numbers = [...value.matchAll(/\d+/g)].map(([number]) => Number(number));
@@ -150,9 +161,9 @@ export function yieldServings(value: Json): number | null {
     // "4-6" or "4 do 6" is a range: take the smaller end.
     return /\d\s*(?:-|–|—|do|to)\s*\d/i.test(value) ? Math.min(numbers[0], numbers[1]) : numbers[0];
   }
-  if (Array.isArray(value)) {
+  if (Array.isArray(value) && depth < maxDepth) {
     for (const item of value) {
-      const servings = yieldServings(item);
+      const servings = yieldServings(item, depth + 1);
       if (servings !== null) return servings;
     }
   }
@@ -190,11 +201,6 @@ function ingredientStrings(node: JsonObject): string[] {
     .filter((line) => line && !/:$/.test(line));
 }
 
-/** How much of a recipe a node has: used to pick among several. */
-function richness(node: JsonObject) {
-  return ingredientStrings(node).length + instructionLines(node.recipeInstructions).length;
-}
-
 function readIngredients(node: JsonObject, warnings: string[]): LinkIngredientDraft[] {
   const ingredients: LinkIngredientDraft[] = [];
   let cut = false;
@@ -212,6 +218,8 @@ function readIngredients(node: JsonObject, warnings: string[]): LinkIngredientDr
   }
   if (cut) warnings.push(linkWarnings.linesCut);
   if (ingredients.length === 0) warnings.push(linkWarnings.noIngredients);
+  // Some sites list only names ("mąka", "mleko").
+  else if (ingredients.every(({ quantity }) => quantity === null)) warnings.push(linkWarnings.noQuantities);
   return ingredients;
 }
 
@@ -231,7 +239,8 @@ function readServings(node: JsonObject, warnings: string[]) {
 function readPrepMinutes(node: JsonObject, warnings: string[]) {
   const total = isoDurationMinutes(node.totalTime);
   const parts = [isoDurationMinutes(node.prepTime), isoDurationMinutes(node.cookTime)].filter((part) => part !== null);
-  const minutes = total ?? (parts.length > 0 ? parts.reduce((sum, part) => sum + part, 0) : null);
+  // A total of 0 ("PT0M" next to real parts) means the page left it empty.
+  const minutes = total || (parts.length > 0 ? parts.reduce((sum, part) => sum + part, 0) : null);
   if (minutes === null || minutes === 0) return null;
   if (minutes > maxPrepMinutes) {
     warnings.push(linkWarnings.prepOutOfRange);
@@ -267,12 +276,22 @@ export function recipeFromNode(node: JsonObject): LinkRecipeRead | null {
  */
 export function readJsonLdRecipe(html: string): LinkRecipeRead | null {
   const values = jsonLdBlocks(html).map(parseJsonLd).filter((value) => value !== undefined);
-  const nodes = findRecipeNodes(values);
-  const reads = nodes.map((node) => ({ node, read: recipeFromNode(node) }))
-    .filter((entry): entry is { node: JsonObject; read: LinkRecipeRead } => entry.read !== null);
+  return readRecipeNodes(findRecipeNodes(values));
+}
+
+/** How much of a recipe a draft has: ingredients plus steps. */
+const richness = ({ recipe }: LinkRecipeRead) => recipe.ingredients.length + (recipe.instructions ? recipe.instructions.split("\n").length : 0);
+
+/**
+ * The fullest of the Recipe nodes (schema.org shape, from JSON-LD or microdata), the first of equals, with a
+ * warning naming it when the page has several. Each node is read once (at most `linkMaxRecipeNodes`).
+ */
+export function readRecipeNodes(nodes: readonly JsonObject[]): LinkRecipeRead | null {
+  const reads = nodes.slice(0, linkMaxRecipeNodes).map(recipeFromNode).filter((read) => read !== null)
+    .map((read) => ({ read, richness: richness(read) }));
   if (reads.length === 0) return null;
   let best = reads[0];
-  for (const entry of reads.slice(1)) if (richness(entry.node) > richness(best.node)) best = entry;
+  for (const entry of reads.slice(1)) if (entry.richness > best.richness) best = entry;
   const distinct = new Set(reads.map(({ read }) => itemNameKey(read.recipe.title)));
   return distinct.size > 1
     ? { recipe: best.read.recipe, warnings: [...best.read.warnings, linkWarnings.severalRecipes(best.read.recipe.title)] }

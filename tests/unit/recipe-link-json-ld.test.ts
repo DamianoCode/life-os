@@ -127,6 +127,10 @@ describe("readJsonLdRecipe", () => {
 
   it("adds prep and cook time without a total, and skips a time out of range", () => {
     expect(readJsonLdRecipe(page({ ...soup, totalTime: undefined, prepTime: "PT15M", cookTime: "PT1H" }))!.recipe.prepMinutes).toBe(75);
+    const year = readJsonLdRecipe(page({ ...soup, totalTime: "P1Y" }))!;
+    expect(year.recipe.prepMinutes).toBeNull();
+    expect(year.warnings).toContain(linkWarnings.prepOutOfRange);
+    expect(readJsonLdRecipe(page({ ...soup, totalTime: "P0Y0M0DT0H35M0S" }))!.recipe.prepMinutes).toBe(35);
     const long = readJsonLdRecipe(page({ ...soup, totalTime: "P2DT1H" }))!;
     expect(long.recipe.prepMinutes).toBeNull();
     expect(long.warnings).toContain(linkWarnings.prepOutOfRange);
@@ -170,6 +174,33 @@ describe("readJsonLdRecipe", () => {
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 
+  it("reads each of many Recipe nodes once and at most 20 (one huge recipe among thousands of small ones)", () => {
+    const huge = { ...soup, name: "Duży", recipeInstructions: Array.from({ length: 26 }, () => "Mieszaj. ".repeat(5_500)) };
+    const small = Array.from({ length: 20_000 }, () => ({ "@type": "Recipe", name: "a" }));
+    const started = performance.now();
+    const read = readJsonLdRecipe(page([huge, ...small]));
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(read?.recipe.title).toBe("Duży");
+  });
+
+  it("survives arrays nested 200 000 levels deep in any field", () => {
+    const deep = (inner: string) => `${"[".repeat(200_000)}${inner}${"]".repeat(200_000)}`;
+    for (const field of ["name", "recipeYield", "recipeIngredient", "recipeInstructions"]) {
+      const node = `{"@type":"Recipe","name":"Głęboki","recipeIngredient":["1 jajko"],"${field}":${deep('"4"')}}`;
+      expect(() => readJsonLdRecipe(page(node)), field).not.toThrow();
+    }
+  });
+
+  it("warns when no ingredient has an amount (names only)", () => {
+    const names = readJsonLdRecipe(page({ ...soup, recipeIngredient: ["mąka", "mleko", "jajka"] }))!;
+    expect(names.warnings).toContain(linkWarnings.noQuantities);
+    expect(readJsonLdRecipe(page(soup))!.warnings).not.toContain(linkWarnings.noQuantities);
+  });
+
+  it("adds prep and cook time when the total is zero", () => {
+    expect(readJsonLdRecipe(page({ ...soup, totalTime: "PT0M", prepTime: "PT10M", cookTime: "PT20M" }))!.recipe.prepMinutes).toBe(30);
+  });
+
   it("does not loop on shared or deep structures", () => {
     const deep: Record<string, unknown> = { "@type": "Thing" };
     let cursor = deep;
@@ -194,7 +225,8 @@ describe("yieldServings", () => {
 describe("isoDurationMinutes", () => {
   it.each([
     ["PT1H30M", 90], ["PT90M", 90], ["PT45S", 1], ["PT0.5H", 30], ["P1DT2H", 1560], ["P0DT0H20M", 20], ["pt20m", 20], ["PT", null], ["P", null],
-    ["30 minut", null], [30, null],
+    ["30 minut", null], [30, null], ["P0Y0M0DT0H35M0S", 35], ["P1W", 10_080], ["P0Y0M1DT1H", 1500], ["P1M", 43_200], ["P1Y", 525_600],
+    ["P0Y0M0D", 0], ["PT20M1H", null],
   ])("reads %j as %j", (value, minutes) => {
     expect(isoDurationMinutes(value)).toBe(minutes);
   });

@@ -88,7 +88,13 @@ export async function readRecipeLinkForImport(userId: string, body: unknown, dep
       return failure(safeFetchMessages[code], fetchStatus[code], { code });
     }
     for (const reader of dependencies.readers) {
-      read = await reader(page, { signal: dependencies.signal });
+      try {
+        read = await reader(page, { signal: dependencies.signal });
+      } catch {
+        // A page the reader cannot cope with (it should not happen: the readers have limits) is "no recipe", not a 500.
+        dependencies.log?.(`[przepis-z-linku] reader_error host=${requested.hostname}`);
+        read = null;
+      }
       if (read) break;
     }
   } finally {
