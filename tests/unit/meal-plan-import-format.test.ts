@@ -57,6 +57,20 @@ describe("weekly meal-plan JSON format", () => {
     });
   });
 
+  it("reads a mixed amount joined with „i” like „2 1/2”, but not „2 i pół” (word amounts are recipe-line only)", () => {
+    const result = parseMealPlanImport(JSON.stringify({
+      ...document(freeMeal),
+      recipes: [{ ...recipe, ingredients: ["2 i 1/2 szklanki mąki", "1 i ½ kg ziemniaków", "2 jajka i 1 żółtko", "2 i pół szklanki mleka"] }],
+    }));
+    if (!result.ok) throw new Error(result.errors.join("\n"));
+    expect(result.plan.recipes[0].ingredients).toEqual([
+      { name: "mąki", quantity: 2.5, unit: "szklanka" },
+      { name: "ziemniaków", quantity: 1.5, unit: "kg" },
+      { name: "jajka i 1 żółtko", quantity: 2, unit: null },
+      { name: "i pół szklanki mleka", quantity: 2, unit: null },
+    ]);
+  });
+
   it("accepts a UTF-8 BOM and enforces the inclusive limit in bytes", () => {
     expect(parseMealPlanImport(`\uFEFF${raw}`)).toEqual(parseMealPlanImport(raw));
     const padded = raw.padEnd(mealPlanImportMaxBytes - (Buffer.byteLength(raw) - raw.length), " ");

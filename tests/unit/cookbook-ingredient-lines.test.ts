@@ -82,6 +82,75 @@ describe("cookbook ingredient lines (recipe-line mode)", () => {
   });
 });
 
+describe("mixed amounts joined with „i”", () => {
+  it.each([
+    ["2 i 1/2 szklanki mąki pszennej (np. tortowej)", 2.5, "szklanka", "mąki pszennej", "np. tortowej"],
+    ["1 i 1/4 łyżeczki soli", 1.25, "lyzeczka", "soli", null],
+    ["2 i ½ szklanki mleka", 2.5, "szklanka", "mleka", null],
+    ["2i1/2 szklanki wody", 2.5, "szklanka", "wody", null],
+    ["2I½ szklanki wody", 2.5, "szklanka", "wody", null],
+    ["2   i   1 / 2 szklanki wody", 2.5, "szklanka", "wody", null],
+    ["2 I 1/2 szklanki wody", 2.5, "szklanka", "wody", null],
+    ["ok. 2 i 1/2 szklanki mąki", 2.5, "szklanka", "mąki", "około"],
+    ["2 i pół szklanki mąki", 2.5, "szklanka", "mąki", null],
+    ["2 I PÓŁ szklanki mąki", 2.5, "szklanka", "mąki", null],
+    ["1 i ćwierć kostki masła", 1.25, null, "kostki masła", null],
+    ["ok. 2 i pół szklanki mąki", 2.5, "szklanka", "mąki", "około"],
+    ["3 i pół jabłka", 3.5, null, "jabłka", null],
+  ])("„%s” → %j %j %j (%j)", (line, quantity, unit, name, note) => {
+    expect(recipe(line)).toEqual({ quantity, unit, name, note });
+  });
+
+  it("reads the digit forms the same as „2 1/2” in every mode", () => {
+    for (const options of [undefined, { preserveInvalidValues: true }, { recipeLine: true }]) {
+      expect(parseIngredientLine("2 i 1/2 szklanki mąki", options)).toMatchObject({ quantity: 2.5, unit: "szklanka", name: "mąki" });
+      expect(parseIngredientLine("2 i ½ kg mąki", options)).toMatchObject({ quantity: 2.5, unit: "kg", name: "mąki" });
+      expect(parseIngredientLine("mąka 2 i 1/2 kg", options)).toMatchObject({ quantity: 2.5, unit: "kg", name: "mąka" });
+    }
+    expect(parseIngredientLine("-2 i 1/2 kg mąki", { preserveInvalidValues: true })).toMatchObject({ quantity: -2.5, name: "mąki" });
+  });
+
+  it.each([
+    ["2-3 ząbki czosnku", 3, null, "ząbki czosnku", null],
+    ["2 jajka i 1 żółtko", 2, null, "jajka i 1 żółtko", null],
+    ["2 imbiry", 2, null, "imbiry", null],
+    ["2 i 1 żółtko", 2, null, "i 1 żółtko", null],
+    ["2 i półtorej szklanki", 2, null, "i półtorej szklanki", null],
+    ["2 i pół na pół", 2, null, "i pół na pół", null],
+    ["sól i pieprz", null, null, "sól i pieprz", null],
+    ["1/2 i 1/2 szklanki", 0.5, null, "i 1/2 szklanki", null],
+    ["1,5 i 1/2 szklanki", 1.5, null, "i 1/2 szklanki", null],
+  ])("leaves „%s” as before", (line, quantity, unit, name, note) => {
+    expect(recipe(line)).toEqual({ quantity, unit, name, note });
+    expect(parseIngredientLine(line)).toMatchObject({ quantity, unit, name });
+  });
+
+  it("keeps word fractions after „i” to recipe lines, like „pół” itself", () => {
+    expect(parseIngredientLine("2 i pół szklanki mąki")).toMatchObject({ quantity: 2, unit: null, name: "i pół szklanki mąki" });
+    expect(parseShoppingTextForm(form({ householdId: "dom-1", text: "2 i 1/2 kg mąki" })).data?.items)
+      .toEqual([{ name: "mąki", quantity: 2.5, unit: "kg" }]);
+    expect(parsePantryTextForm(form({ householdId: "dom-1", text: "2 i 1/2 kg mąki" })).data?.items)
+      .toMatchObject([{ name: "mąki", quantity: 2.5, unit: "kg" }]);
+  });
+
+  it("stays fast on long hostile lines full of „i” and fractions", () => {
+    const hostile = [
+      `${"1 i 1/2 i ".repeat(20_000)}mąki`,
+      `${"1".repeat(50_000)} i ${"1".repeat(50_000)} / ${"1".repeat(50_000)}x`,
+      `mąka ${"2 i 1/ ".repeat(20_000)}`,
+      `mąka ${"2i".repeat(30_000)}½ ${"i".repeat(30_000)}`,
+      `${"2 i ".repeat(30_000)}pół`,
+    ];
+    const started = performance.now();
+    for (const line of hostile) {
+      parseIngredientLine(line);
+      parseIngredientLine(line, { recipeLine: true });
+      parseIngredientLine(line, { preserveInvalidValues: true });
+    }
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
 describe("quick adds keep the earlier reading", () => {
   it.each([
     ["olej do smażenia", null, null, "olej do smażenia"],
