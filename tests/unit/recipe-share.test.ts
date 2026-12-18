@@ -21,6 +21,10 @@ describe("pickSharedLink", () => {
     expect(pickSharedLink({ text: "HTTPS://PRZEPISY.EXAMPLE/Zupa" })).toBe("HTTPS://PRZEPISY.EXAMPLE/Zupa");
   });
 
+  it("keeps positions right after letters whose lowercase is longer", () => {
+    expect(pickSharedLink({ text: "İmam bayıldı İİİ https://przepisy.example/imam" })).toBe("https://przepisy.example/imam");
+  });
+
   it("takes the first of several addresses", () => {
     expect(pickSharedLink({ text: "https://pierwszy.example/a i https://drugi.example/b" })).toBe("https://pierwszy.example/a");
   });

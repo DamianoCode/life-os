@@ -105,6 +105,14 @@ test("udostępniony link: wejście z systemu wczytuje sam, link z obcej strony t
   const sent = await fakeRead(page, title);
   const link = page.getByLabel("Link do przepisu");
 
+  // A second household, later in the alphabet: "Nowy przepis" without `dom` opens the first one.
+  await page.goto("/gospodarstwo");
+  const create = page.locator("#nowe-gospodarstwo");
+  await create.getByLabel("Nazwa gospodarstwa").fill("Zapasowe mieszkanie");
+  await create.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
+  await expect(page).toHaveURL(/\/\?dom=/);
+  const secondId = new URL(page.url()).searchParams.get("dom") ?? "";
+
   await test.step("Wejście jak z „Udostępnij”: przekierowanie i automatyczne wczytanie", async () => {
     // `page.goto` is a navigation the browser makes on its own, like the share sheet or an iOS shortcut.
     await page.goto("/przepisy/udostepnij?text=Jajecznica%20https://example.test/x");
@@ -113,9 +121,31 @@ test("udostępniony link: wejście z systemu wczytuje sam, link z obcej strony t
     await expect(page.getByRole("status").filter({ hasText: "Wypełniono pola z linku" })).toBeVisible();
     await expect(page.getByLabel("Nazwa przepisu")).toHaveValue(title);
     expect(sent).toEqual([{ householdId, url: "https://example.test/x" }]);
-    // The household switch keeps the link.
-    await expect(page.locator(".shell-household").first().locator("a", { hasText: "Mieszkanie udostępnień" }))
-      .toHaveAttribute("href", `/przepisy/nowy?dom=${encodeURIComponent(householdId)}&link=https%3A%2F%2Fexample.test%2Fx`);
+  });
+
+  await test.step("Zmiana gospodarstwa zostawia link i formularz, bez drugiego wczytania", async () => {
+    const switcher = page.locator(".shell-household:visible");
+    await switcher.locator("summary").click();
+    await switcher.getByRole("link", { name: "Zapasowe mieszkanie" }).click();
+    await expect(page).toHaveURL(`${baseURL}/przepisy/nowy?dom=${encodeURIComponent(secondId)}&link=https%3A%2F%2Fexample.test%2Fx`);
+    await expect(page.locator(".page-title")).toContainText("Zapasowe mieszkanie");
+    await expect(link).toHaveValue("https://example.test/x");
+    await expect(page.getByLabel("Nazwa przepisu")).toHaveValue(title);
+    await page.waitForTimeout(500);
+    expect(sent).toHaveLength(1);
+  });
+
+  await test.step("Powrót przyciskiem „Wstecz” nie wczytuje drugi raz", async () => {
+    await page.getByRole("link", { name: "Przepisy", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/przepisy\?dom=/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/przepisy\/nowy\?dom=/);
+    await expect(link).toHaveValue("https://example.test/x");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/przepisy\/nowy\?link=/);
+    await expect(link).toHaveValue("https://example.test/x");
+    await page.waitForTimeout(500);
+    expect(sent).toHaveLength(1);
   });
 
   await test.step("Udostępnienie bez linku pokazuje komunikat", async () => {

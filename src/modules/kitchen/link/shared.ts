@@ -66,7 +66,8 @@ function trimTrailing(candidate: string) {
 export function firstWebAddress(input: string): string | null {
   const truncated = input.length > sharedFieldMaxChars;
   const text = truncated ? input.slice(0, sharedFieldMaxChars) : input;
-  const lower = text.toLowerCase();
+  // ASCII only: full lowercasing can change the length ("İ" becomes two characters) and shift the positions.
+  const lower = text.replace(/[A-Z]/g, (char) => char.toLowerCase());
   let from = 0;
   while (from < text.length) {
     const start = lower.indexOf("http", from);

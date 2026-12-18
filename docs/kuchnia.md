@@ -49,7 +49,7 @@ Oglądasz przepis w przeglądarce telefonu? Wyślij go do Life OS przez „Udost
 
 Gdy nie jesteś zalogowany, najpierw zobaczysz logowanie. Po zalogowaniu wrócisz do „Nowy przepis” z linkiem w polu, a „Wczytaj” wybierasz sam. Jeśli masz kilka gospodarstw, przepis trafi do pierwszego z listy. Inne wybierzesz w menu gospodarstwa, a link zostanie w polu.
 
-Link, który otworzysz z innej strony albo z wiadomości (np. ktoś przyśle Ci adres `…/przepisy/nowy?link=…`), tylko wpisze się w pole. Wczytanie zaczyna się dopiero po „Wczytaj”, bo otwiera stronę i może zużyć zapytanie do AI z dziennego limitu.
+Link do `…/przepisy/nowy?link=…` kliknięty na innej stronie internetowej tylko wpisze się w pole. Wczytanie zaczyna się dopiero po „Wczytaj”, bo otwiera stronę i może zużyć zapytanie do AI z dziennego limitu. Taki link otwarty z wiadomości (SMS, poczta, komunikator) wygląda dla przeglądarki jak udostępnienie i wczyta się sam, więc otwieraj go tylko od zaufanych osób. Nic się wtedy nie zapisze, zużyje się co najwyżej jedno miejsce w limicie.
 
 #### Android (Chrome, Edge)
 
@@ -64,16 +64,16 @@ Life OS pojawia się w „Udostępnij” dopiero po instalacji z punktu 2. Zwyk�
 Safari nie pozwala stronom pojawić się w „Udostępnij”, więc na iPhonie służy do tego skrót w aplikacji Skróty. Robisz go raz:
 
 1. Otwórz aplikację **Skróty** i dotknij **+**, żeby utworzyć nowy skrót.
-2. Dotknij **ⓘ** (informacje o skrócie) i włącz **Pokaż w arkuszu udostępniania**. Na górze skrótu w polu „Odbiera” zostaw tylko **Adresy URL** i **Strony Safari**.
-3. Dodaj akcję **Pobierz adresy URL z danych wejściowych** (*Get URLs from Input*) z „Danymi wejściowymi skrótu”.
-4. Dodaj akcję **Zakoduj URL** (*URL Encode*), żeby zakodować wynik poprzedniego kroku.
-5. Dodaj akcję **Tekst** i wpisz: `https://<twoja-domena>/przepisy/nowy?link=`, a zaraz za znakiem `=` wstaw zmienną **Zakodowany URL** (wynik kroku 4). `<twoja-domena>` to adres, pod którym otwierasz Life OS.
-6. Dodaj akcję **Otwórz adresy URL** (*Open URLs*) z tym tekstem.
+2. Otwórz szczegóły skrótu (ikona informacji w edytorze), włącz **W arkuszu udostępniania** i dotknij **Gotowe**. W polu z typami danych, które skrót odbiera, zostaw tylko **Adresy URL** i **Witryny Safari**.
+3. Dodaj akcję **Pobierz adresy URL z danych wejściowych** (po angielsku *Get URLs from Input*) dla danych wejściowych skrótu.
+4. Dodaj akcję kodowania adresu (po angielsku *URL Encode*; wpisz w wyszukiwarce akcji „URL” albo „koduj”) dla wyniku poprzedniego kroku.
+5. Dodaj akcję **Tekst** i wpisz `https://<twoja-domena>/przepisy/nowy?link=`, a zaraz za znakiem `=` wstaw wynik kroku 4 jako zmienną. `<twoja-domena>` to adres, pod którym otwierasz Life OS.
+6. Dodaj akcję **Otwórz adresy URL** z tym tekstem.
 7. Nazwij skrót **Life OS — przepis** i zapisz.
 
-Od teraz na stronie z przepisem w Safari dotknij **Udostępnij** i wybierz **Life OS — przepis**. Safari otworzy „Nowy przepis” z linkiem i formularz wypełni się sam. Nazwy akcji mogą się nieco różnić w zależności od wersji iOS; w nawiasach są nazwy angielskie.
+Od teraz na stronie z przepisem w Safari dotknij przycisku udostępniania i wybierz **Life OS — przepis**. Safari otworzy „Nowy przepis” z linkiem, a formularz wypełni się sam. Jeśli tylko wpisze link w pole, dotknij „Wczytaj”. Nazwy akcji z kroków 3 i 4 mogą się różnić między wersjami iOS, dlatego w nawiasach są nazwy angielskie.
 
-Life OS na ekranie początkowym iPhone'a: otwórz Life OS w Safari, dotknij **Udostępnij**, wybierz **Do ekranu początkowego**, zostaw nazwę „Life OS” i dotknij **Dodaj**. Ikona otwiera aplikację bez pasków Safari. Skrót do przepisów otwiera Life OS w Safari, a nie w tej ikonie.
+Life OS na ekranie głównym iPhone'a: otwórz Life OS w Safari, dotknij **Udostępnij** i wybierz **Do ekranu głównego** (gdy go nie ma, przewiń w dół i dodaj go w **Edytuj czynności**). Jeśli widzisz opcję **Otwórz jako aplikację www**, zostaw ją włączoną. Zostaw nazwę „Life OS” i dotknij **Dodaj**. Ikona otwiera aplikację bez pasków Safari. Skrót do przepisów otwiera Life OS w Safari, a nie w tej ikonie.
 
 ### Lista i strona przepisu
 
