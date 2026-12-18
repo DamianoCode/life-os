@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth, pendingInvitationEmail } from "@/lib/auth";
 import { registrationPolicy } from "@/lib/registration";
+import { RETURN_PARAM, safeReturnPath } from "@/lib/return-path";
 import { invitationIdSchema, invitationPath } from "@/modules/households/invitation-link";
 import { LoginForm } from "./login-form";
 import { recoveryPaths } from "./recovery-paths";
@@ -10,10 +11,12 @@ import { recoveryPaths } from "./recovery-paths";
 export const metadata = { referrer: "no-referrer" as const };
 
 export default async function LoginPage({ searchParams }: {
-  searchParams: Promise<{ zaproszenie?: string | string[] }>;
+  searchParams: Promise<{ zaproszenie?: string | string[]; [RETURN_PARAM]?: string | string[] }>;
 }) {
-  const invite = invitationIdSchema.safeParse((await searchParams).zaproszenie);
-  const returnTo = invite.success ? invitationPath(invite.data) : "/";
+  const params = await searchParams;
+  const invite = invitationIdSchema.safeParse(params.zaproszenie);
+  // An invitation wins; otherwise `?powrot=` when it is one of the app's returnable pages.
+  const returnTo = invite.success ? invitationPath(invite.data) : safeReturnPath(params[RETURN_PARAM]) ?? "/";
   const session = await auth.api.getSession({ headers: await headers() });
   if (session) redirect(returnTo);
 

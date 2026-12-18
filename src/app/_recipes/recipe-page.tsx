@@ -3,15 +3,19 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { auth } from "@/lib/auth";
+import { loginPath } from "@/lib/return-path";
 import { ModuleIcon } from "../icons";
 
 export type Household = { id: string; name: string };
 
-/** The signed-in user and their households (alphabetical), or a redirect to sign in. */
-export async function recipeSession() {
+/**
+ * The signed-in user and their households (alphabetical), or a redirect to sign in. `returnTo`: the page to come
+ * back to after signing in (one of `returnablePaths`).
+ */
+export async function recipeSession(returnTo?: string) {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
-  if (!session) redirect("/logowanie");
+  if (!session) redirect(returnTo ? loginPath(returnTo) : "/logowanie");
   const households: Household[] = (await auth.api.listOrganizations({ headers: requestHeaders }))
     .map(({ id, name }) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
