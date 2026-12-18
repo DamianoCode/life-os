@@ -18,14 +18,19 @@ export type LinkAi = {
   readonly provider: string;
   readonly model: string;
   limits: { take(userId: string): AiLimitDecision };
-  /** The page read by AI: its main text and title go to the model. `read: null` when it finds no recipe. */
-  readPage(html: string, signal?: AbortSignal): Promise<{ read: LinkRecipeRead | null; usage: AiUsage | null }>;
+  /**
+   * The page read by AI: its main text and title (`linkPageRequestText`, computed by the caller first, so
+   * a page without text costs no AI limit) go to the model. `read: null` when it finds no recipe.
+   */
+  readPage(input: LinkPageInput, signal?: AbortSignal): Promise<{ read: LinkRecipeRead | null; usage: AiUsage | null }>;
   /** Shopping names for a recipe's ingredients: only their names go to the model. `recipe: null` when the answer does not fit. */
   shoppingNames(recipe: LinkRecipeDraft, signal?: AbortSignal): Promise<{ recipe: LinkRecipeDraft | null; usage: AiUsage | null }>;
 };
 
+export type LinkPageInput = { text: string; titleHint: string | null; prompt: string };
+
 /** What the page request sends (the system prompt aside); also printed by `pnpm run link:try` without a provider. */
-export function linkPageRequestText(html: string) {
+export function linkPageRequestText(html: string): LinkPageInput {
   const text = mainPageText(html);
   const titleHint = pageTitleHint(html);
   return { text, titleHint, prompt: linkPageUserPrompt(text, titleHint) };
@@ -40,8 +45,7 @@ export function createLinkAi(ai: AiProvider, limits: LinkAi["limits"]): LinkAi {
     provider: ai.provider,
     model: ai.model,
     limits,
-    async readPage(html, signal) {
-      const { text, prompt } = linkPageRequestText(html);
+    async readPage({ text, prompt }, signal) {
       // A page without text (only images, or a script that builds it in the browser) is not worth a request.
       if (!text.trim()) return { read: null, usage: null };
       const result = await ai.generate({

@@ -300,6 +300,52 @@ describe("POST /przepisy/import/link with AI", () => {
     expect(mismatch.body.warnings).toEqual([linkAiWarnings.namesFailed]);
   });
 
+  describe("uses the AI limit only for a request that is really sent", () => {
+    function counted(html: string, signal?: AbortSignal) {
+      const provider = createFakeAiProvider((request) =>
+        request.output.name === "recipe_shopping_names" ? fakeNamesAnswer(request, {}) : pageAnswer);
+      // One AI request per person: a wasted one would refuse the next.
+      const aiLimits = createLinkAiLimits({ perUser: [{ max: 1, windowMs: 86_400_000 }], instanceDaily: 1 });
+      const take = vi.spyOn(aiLimits, "take");
+      const deps = dependencies({
+        fetchPage: vi.fn(async () => ({ url: "https://przepisy.example/placki", html })),
+        limits: createLinkLimits(), ai: createLinkAi(provider, aiLimits), signal,
+      });
+      return { deps, provider, take, aiLimits };
+    }
+
+    it("a page without text: 422, nothing sent, nothing counted", async () => {
+      const { deps, provider, take, aiLimits } = counted("<html><body><script>render()</script><img src=a.jpg><nav>Menu</nav></body></html>");
+      expect(await call(post(body()), deps)).toMatchObject({ status: 422, body: { error: linkMessages.noRecipe, code: "no_recipe" } });
+      expect(take).not.toHaveBeenCalled();
+      expect(provider.requests).toHaveLength(0);
+      expect(aiLimits.take("ala").allowed).toBe(true);
+    });
+
+    it("a read the person has already stopped: nothing sent, nothing counted", async () => {
+      const stopped = new AbortController();
+      stopped.abort();
+      for (const html of [plainPage, recipePage]) {
+        const { deps, provider, take, aiLimits } = counted(html, stopped.signal);
+        const { body: result } = await call(post(body()), deps);
+        if (html === plainPage) expect(result).toEqual({ ok: false, error: linkAiErrorMessages.cancelled, code: "ai_failed" });
+        else expect(result.warnings).toEqual([]);
+        expect(take).not.toHaveBeenCalled();
+        expect(provider.requests).toHaveLength(0);
+        expect(aiLimits.take("ala").allowed).toBe(true);
+      }
+    });
+
+    it("a JSON-LD recipe without ingredients: no names request, nothing counted", async () => {
+      const empty = recipePage.replace('"recipeIngredient":["300 g mięsa mielonego","1 jajko"],', "");
+      expect(empty).not.toContain("recipeIngredient");
+      const { deps, provider, take } = counted(empty);
+      expect((await call(post(body()), deps)).status).toBe(200);
+      expect(take).not.toHaveBeenCalled();
+      expect(provider.requests).toHaveLength(0);
+    });
+  });
+
   it("holds the read slot during the AI read and gives it back after a failure", async () => {
     const { deps } = withAi(plainPage, { fail: "provider" });
     const inFlight = createLinkInFlight({ perUser: 1 });

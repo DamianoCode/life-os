@@ -86,7 +86,8 @@ async function main() {
   }
 
   console.log("\nDane schema.org/Recipe (JSON-LD): brak. Aplikacja bez AI odpowie 422, z AI odczyta stronę.");
-  const { text, titleHint, prompt } = linkPageRequestText(page.html);
+  const input = linkPageRequestText(page.html);
+  const { text, titleHint, prompt } = input;
   console.log(`Tytuł strony (podpowiedź): ${titleHint ?? "brak"}`);
   console.log(`Tekst dla AI: ${text.length} znaków (ok. ${Math.round(prompt.length / 3)} tokenów wejścia poza promptem systemowym)`);
   if (!ai) {
@@ -95,7 +96,7 @@ async function main() {
   }
   const at = Date.now();
   try {
-    const { read, usage } = await createLinkAi(ai, noLimits).readPage(page.html);
+    const { read, usage } = await createLinkAi(ai, noLimits).readPage(input);
     console.log(`Odczyt przez AI: ${((Date.now() - at) / 1000).toFixed(1)} s, ${tokens(usage)}`);
     if (read) printRead(read);
     else console.log("Model nie znalazł przepisu na tej stronie (aplikacja odpowie 422).");

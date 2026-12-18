@@ -3,7 +3,7 @@ import { checkPageUrl, SafeFetchError, safeFetchMessages, type FetchedPage, type
 import { AiError, type AiErrorCode } from "../../ai/errors";
 import { householdIdSchema, recipeInputSchema } from "../validation";
 import { linkAiWarnings } from "./ai";
-import type { LinkAi } from "./ai-reader";
+import { linkPageRequestText, type LinkAi } from "./ai-reader";
 import { linkUrlMaxLength } from "./limits";
 import type { LinkLimitDecision, LinkSlotDecision } from "./rate-limit";
 import type { LinkRecipeDraft, LinkRecipeRead, RecipePageReader } from "./types";
@@ -87,7 +87,8 @@ function sourceUrl(finalUrl: string, requested: URL): string | null {
 async function withShoppingNames(
   userId: string, read: LinkRecipeRead, ai: LinkAi, signal: AbortSignal | undefined, logAi: (event: string, error: unknown) => void,
 ): Promise<LinkRecipeRead> {
-  if (read.recipe.ingredients.length === 0) return read;
+  // No request, no limit used: nothing to name, or the person has already left.
+  if (read.recipe.ingredients.length === 0 || signal?.aborted) return read;
   if (!ai.limits.take(userId).allowed) return { ...read, warnings: [...read.warnings, linkAiWarnings.namesLimit] };
   try {
     const { recipe } = await ai.shoppingNames(read.recipe, signal);
@@ -151,10 +152,15 @@ export async function readRecipeLinkForImport(userId: string, body: unknown, dep
       // Shopping names are a bonus: the recipe is already read, so a refusal or a failure only adds a warning.
       read = await withShoppingNames(userId, read, ai, dependencies.signal, logAi);
     } else if (!read && ai) {
+      // The AI limit counts paid requests only: a page without text or a read the person has already
+      // stopped sends nothing, so it uses up nothing.
+      const input = linkPageRequestText(page.html);
+      if (!input.text.trim()) return failure(linkMessages.noRecipe, 422, { code: "no_recipe" });
+      if (dependencies.signal?.aborted) return failure(linkAiErrorMessages.cancelled, 502, { code: "ai_failed" });
       const decision = ai.limits.take(userId);
       if (!decision.allowed) return failure(decision.error, 429, { retryAfterMs: decision.retryAfterMs });
       try {
-        read = (await ai.readPage(page.html, dependencies.signal)).read;
+        read = (await ai.readPage(input, dependencies.signal)).read;
       } catch (error) {
         logAi("ai_error", error);
         const code = aiErrorCode(error);

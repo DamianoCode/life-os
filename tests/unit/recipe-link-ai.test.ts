@@ -5,7 +5,7 @@ import {
   applyShoppingNames, linkAiWarnings, linkNamesOutputSchema, linkNamesSystemPrompt, linkNamesUserPrompt, linkPageOutputSchema,
   linkPageSystemPrompt, linkPageUserPrompt, normalizeLinkPageAnswer,
 } from "../../src/modules/kitchen/link/ai";
-import { createLinkAi } from "../../src/modules/kitchen/link/ai-reader";
+import { createLinkAi, linkPageRequestText } from "../../src/modules/kitchen/link/ai-reader";
 import { linkWarnings } from "../../src/modules/kitchen/link/json-ld";
 import {
   linkAiNamesTimeoutMs, linkAiPageMaxOutputTokens, linkAiPageTextMaxChars, linkAiPageTimeoutMs,
@@ -152,7 +152,7 @@ describe("createLinkAi", () => {
   it("sends the page's main text with low effort, its limits and the caller's signal; nothing else", async () => {
     const ai = createFakeAiProvider(() => fakePageAnswer("Placki próbne", ["10 dag masła = masło"]));
     const signal = new AbortController().signal;
-    const { read, usage } = await createLinkAi(ai, limits).readPage(page, signal);
+    const { read, usage } = await createLinkAi(ai, limits).readPage(linkPageRequestText(page), signal);
     expect(read?.recipe.ingredients[0].shoppingName).toBe("masło");
     expect(usage).toEqual({ inputTokens: 100, outputTokens: 50 });
     const [request] = ai.requests;
@@ -167,13 +167,13 @@ describe("createLinkAi", () => {
   it("cuts the page text to the input limit", async () => {
     const ai = createFakeAiProvider(() => ({ recipe: null }));
     const long = `<body>${"<p>Bardzo długi akapit bez przepisu, tylko opowieść.</p>".repeat(1000)}</body>`;
-    expect((await createLinkAi(ai, limits).readPage(long)).read).toBeNull();
+    expect((await createLinkAi(ai, limits).readPage(linkPageRequestText(long))).read).toBeNull();
     expect(ai.requests[0].text!.length).toBeLessThanOrEqual(linkAiPageTextMaxChars + 20);
   });
 
   it("sends nothing for a page without text", async () => {
     const ai = createFakeAiProvider(() => { throw new Error("must not be called"); });
-    expect(await createLinkAi(ai, limits).readPage("<body><script>app()</script><img src=a.jpg></body>")).toEqual({ read: null, usage: null });
+    expect(await createLinkAi(ai, limits).readPage(linkPageRequestText("<body><script>app()</script><img src=a.jpg></body>"))).toEqual({ read: null, usage: null });
     expect(ai.requests).toHaveLength(0);
   });
 
@@ -188,7 +188,7 @@ describe("createLinkAi", () => {
 
   it("passes the provider's errors on", async () => {
     const ai = createFakeAiProvider(() => { throw new AiError("timeout"); });
-    await expect(createLinkAi(ai, limits).readPage(page)).rejects.toMatchObject({ code: "timeout" });
+    await expect(createLinkAi(ai, limits).readPage(linkPageRequestText(page))).rejects.toMatchObject({ code: "timeout" });
   });
 });
 
