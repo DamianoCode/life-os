@@ -96,6 +96,8 @@ describe("readJsonLdRecipe", () => {
     expect(read.recipe.ingredients.map(({ name }) => name)).toEqual(["mąki", "mleka & wody", "sól"]);
     expect(decodeEntities("&oacute;&#xF3;&#243;&amp;lt;&nieznana;")).toBe("óóó&lt;&nieznana;");
     expect(htmlToText("<script>alert(1)</script>Tekst<!-- ukryty -->")).toBe("Tekst");
+    expect(htmlToText("<STYLE>p{}</Style>Gotuj < 100°C, potem <b>mieszaj</b>")).toBe("Gotuj < 100°C, potem mieszaj");
+    expect(htmlToText("Tekst <a href=\"x\" bez końca")).toBe("Tekst <a href=\"x\" bez końca");
   });
 
   it("drops ingredient sub-headings and keeps at most 60 ingredients", () => {
@@ -152,6 +154,20 @@ describe("readJsonLdRecipe", () => {
 <SCRIPT TYPE='application/ld+json; charset=utf-8'>${JSON.stringify({ ...soup, name: "Wielkie litery" })}</SCRIPT>`;
     expect(jsonLdBlocks(html)).toHaveLength(1);
     expect(readJsonLdRecipe(html)?.recipe.title).toBe("Wielkie litery");
+  });
+
+  it("stays fast on hostile 2 MB pages (no backtracking over the page)", () => {
+    const size = 2 * 1024 * 1024;
+    const hostile = [
+      '<script type="application/ld+json">'.repeat(size / 35),
+      "<script ".repeat(size / 8),
+      `<script${" a".repeat(size / 2)}`,
+      page({ ...soup, recipeIngredient: [`1 ${"a ".repeat(size / 4)}`], recipeInstructions: "<p ".repeat(size / 6), recipeYield: `1${" ".repeat(size / 4)}x` }),
+    ];
+    const started = performance.now();
+    for (const html of hostile) readJsonLdRecipe(html);
+    for (const text of ["<a ".repeat(size / 3), "<!--".repeat(size / 4), "<script>".repeat(size / 8), "&".repeat(size), "&lt;p ".repeat(size / 6)]) htmlToText(text);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   it("does not loop on shared or deep structures", () => {

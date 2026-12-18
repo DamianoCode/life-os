@@ -21,6 +21,11 @@ const maxQuantity = 9_999_999.999;
 const maxDepth = 8;
 /** Nodes visited at most, so a huge or odd block cannot keep the server busy. */
 const maxNodes = 20_000;
+/** Longest text read from one value; longer is not a recipe's title, line or steps (as in the cookbook import). */
+const rawTextMaxLength = 50_000;
+/** Longest ingredient line handed to the parser; the name and note are cut to the database's limits anyway. */
+const rawLineMaxLength = 1_000;
+const capped = (value: string) => value.slice(0, rawTextMaxLength);
 
 export const linkWarnings = {
   noServings: `Strona nie podaje liczby porcji — przyjęto ${linkDefaultServings}. Sprawdź.`,
@@ -39,14 +44,33 @@ type Json = unknown;
 type JsonObject = Record<string, Json>;
 const isObject = (value: Json): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The text of every JSON-LD script block, in page order (at most `linkMaxJsonLdBlocks`). */
+const jsonLdType = /\btype\s*=\s*(["']?)\s*application\/ld\+json\b[^"'>]{0,100}\1/i;
+/** Longer attributes than this are not a real `<script>` tag. */
+const maxScriptAttributes = 1000;
+
+/**
+ * The text of every JSON-LD script block, in page order (at most `linkMaxJsonLdBlocks`). A linear scan
+ * with `indexOf` (no backtracking patterns over the page), so a hostile page cannot stall the server;
+ * an unclosed `<script>` ends the scan.
+ */
 export function jsonLdBlocks(html: string): string[] {
   const blocks: string[] = [];
-  const script = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-  for (const [, attributes, body] of html.matchAll(script)) {
-    if (!/\btype\s*=\s*(["']?)\s*application\/ld\+json\b[^"'>]*\1/i.test(attributes)) continue;
-    blocks.push(body);
-    if (blocks.length === linkMaxJsonLdBlocks) break;
+  // ASCII only, so the indexes match `html`.
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+  let index = 0;
+  while (blocks.length < linkMaxJsonLdBlocks) {
+    const open = lower.indexOf("<script", index);
+    if (open < 0) break;
+    const tagEnd = lower.indexOf(">", open);
+    if (tagEnd < 0) break;
+    const close = lower.indexOf("</script", tagEnd);
+    if (close < 0) break;
+    const attributes = html.slice(open + 7, tagEnd);
+    // "<scripts>" or "<script-x>" is another tag.
+    if ((attributes === "" || /^[\s/]/.test(attributes)) && attributes.length <= maxScriptAttributes && jsonLdType.test(attributes)) {
+      blocks.push(html.slice(tagEnd + 1, close));
+    }
+    index = close + 8;
   }
   return blocks;
 }
@@ -94,7 +118,7 @@ export function findRecipeNodes(values: readonly Json[]): JsonObject[] {
 
 /** A string property, or the first string of a list; HTML removed, on one line. */
 function textOf(value: Json): string {
-  if (typeof value === "string") return oneLine(htmlToText(value));
+  if (typeof value === "string") return oneLine(htmlToText(capped(value)));
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   if (Array.isArray(value)) {
     for (const item of value) {
@@ -142,7 +166,7 @@ export function yieldServings(value: Json): number | null {
  */
 export function instructionLines(value: Json, depth = 0): string[] {
   if (depth > maxDepth) return [];
-  if (typeof value === "string") return htmlToText(value).split(/\r?\n/).map(oneLine).filter(Boolean);
+  if (typeof value === "string") return htmlToText(capped(value)).split(/\r?\n/).map(oneLine).filter(Boolean);
   if (Array.isArray(value)) return value.flatMap((item) => instructionLines(item, depth + 1));
   if (!isObject(value)) return [];
   const types = (Array.isArray(value["@type"]) ? value["@type"] : [value["@type"]]).map(String);
@@ -159,8 +183,9 @@ export function instructionLines(value: Json, depth = 0): string[] {
 function ingredientStrings(node: JsonObject): string[] {
   const raw = node.recipeIngredient ?? node.ingredients;
   const items = Array.isArray(raw) ? raw : raw === undefined ? [] : [raw];
-  return items.flatMap((item) => typeof item === "string" ? htmlToText(item).split(/\r?\n/) : textOf(item) ? [textOf(item)] : [])
-    .map(oneLine)
+  return items.slice(0, linkMaxIngredients * 4)
+    .flatMap((item) => typeof item === "string" ? htmlToText(capped(item)).split(/\r?\n/) : textOf(item) ? [textOf(item)] : [])
+    .map((line) => oneLine(line.slice(0, rawLineMaxLength)))
     // Sub-headings ("Ciasto:") are not ingredients.
     .filter((line) => line && !/:$/.test(line));
 }

@@ -32,6 +32,24 @@ async function signUpWithHousehold(page: Page) {
   return new URL(page.url()).searchParams.get("dom") ?? "";
 }
 
+test("przepis z linku przez HTTP: ta sama strona, sesja i tylko publiczne adresy", async ({ page, baseURL }) => {
+  const anonymous = await page.request.post("/przepisy/import/link", { data: { householdId: "dom", url: "https://przepisy.example/" }, headers: { origin: baseURL ?? "" } });
+  expect(anonymous.status()).toBe(401);
+  expect(anonymous.headers()["cache-control"]).toBe("no-store");
+  const householdId = await signUpWithHousehold(page);
+  const post = (url: string, origin = baseURL ?? "") => page.request.post("/przepisy/import/link", { data: { householdId, url }, headers: { origin } });
+  expect((await post("https://przepisy.example/", "https://zly.example")).status()).toBe(403);
+  // The real route and the system resolver: an IP written in the link, and a name that resolves to loopback.
+  for (const url of ["http://127.0.0.1/", "http://[::1]/", "http://localhost/", `http://localhost:${new URL(baseURL ?? "http://localhost").port}/`]) {
+    const refused = await post(url);
+    expect(refused.status(), url).toBe(400);
+    expect(await refused.json(), url).toEqual({ ok: false, error: "Tego adresu nie mogę otworzyć. Wklej link do publicznej strony z przepisem.", code: "blocked_address" });
+  }
+  const invalid = await post("file:///etc/passwd");
+  expect(invalid.status()).toBe(400);
+  expect((await invalid.json()).code).toBe("invalid_url");
+});
+
 test("przepis z linku: wypełnia formularz, zostawia pola zmienione ręcznie, pokazuje uwagi i duplikat", async ({ page, browser }) => {
   test.setTimeout(60_000);
   const householdId = await signUpWithHousehold(page);

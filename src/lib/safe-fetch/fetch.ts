@@ -83,7 +83,8 @@ async function checkedAddress(url: URL, resolve: ResolveHost, signal: AbortSigna
   if (answers.length === 0) throw new SafeFetchError("network", "dns");
   // One private address is enough to refuse: a later connection might pick it.
   if (answers.some(({ address }) => !isPublicAddress(address))) throw new SafeFetchError("blocked_address", "dns");
-  return answers[0];
+  // IPv4 first: a server (or container) often has no IPv6 route, and every answer is public anyway.
+  return answers.find(({ family }) => family === 4) ?? answers[0];
 }
 
 /** Rejects once the signal aborts. Only for `Promise.race`; marked handled, so a race already won leaves no unhandled rejection. */

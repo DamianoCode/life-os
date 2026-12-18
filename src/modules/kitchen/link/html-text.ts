@@ -1,7 +1,8 @@
 /**
  * Text out of HTML fragments found in a page's data (recipe steps often come as `<p>…</p>`): tags
  * removed, block tags turned into line breaks, entities decoded. Plain string work, nothing is rendered
- * or run. Pure and client-safe.
+ * or run. Every function here is linear in its input (scans with `indexOf`, no backtracking patterns),
+ * so a hostile page of 2 MB cannot stall the server. Pure and client-safe.
  */
 
 /** Named entities seen in recipe pages; any other `&name;` is left as it is. */
@@ -35,21 +36,69 @@ export function decodeEntities(text: string): string {
   });
 }
 
-const blockTags = /<\/?(?:p|div|li|ul|ol|br|h[1-6]|section|article|tr|table|blockquote)\b[^>]*>/gi;
+/** Tags that end a line of text. */
+const blockTags = new Set(["p", "div", "li", "ul", "ol", "br", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "tr", "table", "blockquote"]);
+/** Inline tags that are dropped when a page encoded its HTML twice. */
+const inlineTags = new Set(["a", "b", "i", "u", "em", "strong", "span", "small", "sup", "sub", "mark"]);
+const tagName = /^<\/?([a-z][a-z\d]{0,15})(?=[\s/>]|$)/i;
+
+/**
+ * One pass over the text: tags become nothing (or a line break for block tags). `only` limits which tags
+ * are removed (anything else stays as text). Comments and `<script>`/`<style>` with their content are
+ * dropped; an unclosed one drops the rest. An unclosed tag stays as text.
+ */
+function stripTags(html: string, only?: ReadonlySet<string>): string {
+  let out = "";
+  let index = 0;
+  // The next ">" at or after the current "<", found once and reused: the scan stays linear even with many "<".
+  let nextClose = -1;
+  while (index < html.length) {
+    const open = html.indexOf("<", index);
+    if (open < 0) {
+      out += html.slice(index);
+      break;
+    }
+    out += html.slice(index, open);
+    if (!only && html.startsWith("<!--", open)) {
+      const end = html.indexOf("-->", open + 4);
+      if (end < 0) break;
+      index = end + 3;
+      continue;
+    }
+    if (nextClose < open) nextClose = html.indexOf(">", open);
+    if (nextClose < 0) {
+      // No ">" anywhere after this point: the rest is text.
+      out += html.slice(open);
+      break;
+    }
+    const close = nextClose;
+    const name = tagName.exec(html.slice(open, open + 20))?.[1]?.toLowerCase();
+    if (!name || (only && !only.has(name))) {
+      out += "<";
+      index = open + 1;
+      continue;
+    }
+    if (!only && (name === "script" || name === "style") && html[open + 1] !== "/") {
+      let end = html.indexOf("</", close);
+      while (end >= 0 && html.slice(end + 2, end + 2 + name.length).toLowerCase() !== name) end = html.indexOf("</", end + 2);
+      if (end < 0) break;
+      const after = html.indexOf(">", end);
+      index = after < 0 ? html.length : after + 1;
+      continue;
+    }
+    if (blockTags.has(name)) out += "\n";
+    index = close + 1;
+  }
+  return out;
+}
 
 /**
  * HTML → plain text: comments, scripts and styles dropped with their content, block tags become line
  * breaks, other tags vanish, entities decoded. A string without tags only gets its entities decoded.
  */
 export function htmlToText(html: string): string {
-  const text = decodeEntities(html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(blockTags, "\n")
-    .replace(/<\/?[a-z][^>]*>/gi, ""));
+  const text = decodeEntities(stripTags(html));
   // Some pages encode their HTML twice ("&lt;p&gt;Krok&lt;/p&gt;"): only well-known tags are removed the
   // second time, so a "<" that is really text ("< 100°C") stays.
-  return text.replace(blockTags, "\n").replace(inlineTags, "");
+  return text.includes("<") ? stripTags(text, new Set([...blockTags, ...inlineTags])) : text;
 }
-
-const inlineTags = /<\/?(?:a|b|i|u|em|strong|span|small|sup|sub|mark)\b[^>]*>/gi;
