@@ -23,6 +23,22 @@ Adres: `/przepisy`.
 
 Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Edytuj” otwiera ten sam formularz. „Usuń” trwale usuwa przepis po potwierdzeniu.
 
+### Przepis z linku
+
+Przepis ze strony internetowej nie trzeba przepisywać. Działa z JavaScriptem; bez niego formularz działa jak zwykle.
+
+1. Na liście przepisów wybierz „Dodaj z linku” albo w „Dodaj przepis” wklej adres do pola „Link do przepisu”.
+2. Wybierz „Wczytaj”. Aplikacja otworzy stronę i wypełni nazwę, porcje, czas, składniki, przygotowanie i źródło.
+3. Sprawdź pola i „Uwagi z odczytu” (np. „przyjęto 4 porcje”, gdy strona ich nie podaje), popraw, co trzeba, i zapisz jak zwykły przepis. Nic nie zapisuje się samo.
+
+Co warto wiedzieć:
+
+- Działa ze stronami, które publikują przepis w formacie schema.org (robi to większość serwisów i blogów kulinarnych). Gdy strona go nie ma, aplikacja powie „Na tej stronie nie znalazłem przepisu…” i przepis trzeba dodać ręcznie.
+- Pola, które zmienisz przed wczytaniem (albo po poprzednim wczytaniu), zostają bez zmian. Komunikat mówi, których pól to dotyczy.
+- Gdy masz już przepis z tego samego adresu albo o tej samej nazwie, pod polem linku pojawi się „Ten przepis już masz: …” z odnośnikiem. To tylko podpowiedź: możesz zapisać kolejną wersję.
+- Aplikacja otwiera tylko publiczne strony (bez adresów sieci domowej) i czeka na stronę najwyżej 10 sekund. Jedna osoba może wczytać do 30 linków na dobę.
+- Strona nie jest zapisywana. Zapisuje się tylko przepis, który zatwierdzisz, z adresem w polu „Źródło”.
+
 ### Lista i strona przepisu
 
 - Lista przepisów pokazuje porcje, czas, liczbę składników i książkę ze stroną („Kuchnia domowa, s. 42”), jeśli jest.

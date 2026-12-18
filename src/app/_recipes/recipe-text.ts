@@ -1,5 +1,5 @@
-import { unitAbbreviations } from "@/modules/kitchen/ingredients";
-import type { IngredientUnit } from "@/modules/kitchen/vocabulary";
+import { unitAbbreviations } from "../../modules/kitchen/ingredients";
+import type { IngredientUnit } from "../../modules/kitchen/vocabulary";
 
 /** Polish plural: 1 porcja, 2–4 porcje, 5+ porcji (12–14 always the last form). */
 export function plural(count: number, one: string, few: string, many: string): string {

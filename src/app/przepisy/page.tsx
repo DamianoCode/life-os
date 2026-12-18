@@ -7,6 +7,7 @@ import { cookbookImportEnabled } from "@/modules/kitchen/cookbook/config";
 import { AddToListSheet } from "../_recipes/add-to-list-sheet";
 import { CookbookImportLink } from "../_recipes/cookbook-import-link";
 import { PantryMatches } from "../_recipes/pantry-matches";
+import { RecipeLinkButton } from "../_recipes/recipe-link-button";
 import { NoHouseholdNote, recipeSession, recipesHref, type Household } from "../_recipes/recipe-page";
 import { bookSourceLabel, ingredientCountLabel, prepTimeLabel, servingsLabel } from "../_recipes/recipe-text";
 import { AppShell } from "../app-shell";
@@ -105,6 +106,7 @@ export default async function RecipesPage({ searchParams }: {
               <noscript><p className="recipes-header-note">Import z książki wymaga JavaScriptu.</p></noscript>
             </>
           )}
+          {household && <RecipeLinkButton href={`${newHref}#link`} />}
           {household && (
             // In "Z tego, co mam" the phone's floating button would cover the cards' actions; the header keeps it on wide screens.
             <Link className={`primary recipe-add-button${view === "z-zapasow" ? " recipe-add-button-header-only" : ""}`} href={newHref}>

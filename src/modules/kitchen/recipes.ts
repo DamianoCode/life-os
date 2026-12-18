@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, exists, getTableColumns, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, getTableColumns, isNotNull, or, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
 import { recipeIngredients, recipes } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
+import { recipeUrlKey } from "./link/url-key";
 import { itemNameKey } from "./merge";
 import { recipeInputSchema, type RecipeInput } from "./validation";
 
@@ -104,6 +105,29 @@ export function matchRecipeTitles(userId: string, householdId: string, titles: r
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
     return findRecipesByTitleKey(tx, householdId, new Set(titles.map(recipeTitleKey)));
+  });
+}
+
+export type RecipeLinkMatches = { byUrl?: { id: string; title: string }; byTitle?: { id: string; title: string } };
+
+/**
+ * Recipes of the household a link may repeat ("Przepis z linku"): the oldest one whose source has one
+ * of `urlKeys` (`recipeUrlKey`), and the oldest one with the same title. Hints, not a refusal.
+ * Throws `KitchenAccessError` without membership.
+ */
+export function findRecipeLinkMatches(userId: string, householdId: string, { urlKeys, title }: { urlKeys: ReadonlySet<string>; title: string }) {
+  return asKitchenUser(userId, async (tx): Promise<RecipeLinkMatches> => {
+    await requireKitchenMembership(tx, householdId);
+    const sources = await tx.select({ id: recipes.id, title: recipes.title, sourceUrl: recipes.sourceUrl }).from(recipes)
+      .where(and(eq(recipes.householdId, householdId), isNotNull(recipes.sourceUrl)))
+      .orderBy(asc(recipes.createdAt), asc(recipes.id));
+    const byUrl = sources.find(({ sourceUrl }) => urlKeys.has(recipeUrlKey(sourceUrl ?? "") ?? ""));
+    const key = recipeTitleKey(title);
+    const byTitle = key ? (await findRecipesByTitleKey(tx, householdId, new Set([key]))).get(key) : undefined;
+    return {
+      ...(byUrl ? { byUrl: { id: byUrl.id, title: byUrl.title } } : {}),
+      ...(byTitle ? { byTitle: { id: byTitle.recipeId, title: byTitle.title } } : {}),
+    };
   });
 }
 
