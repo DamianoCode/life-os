@@ -103,6 +103,7 @@ services:
       AI_BASE_URL: ${AI_BASE_URL:-}
       RECEIPT_DAILY_LIMIT: ${RECEIPT_DAILY_LIMIT:-}
       COOKBOOK_DAILY_LIMIT: ${COOKBOOK_DAILY_LIMIT:-}
+      RECIPE_LINK_AI_DAILY_LIMIT: ${RECIPE_LINK_AI_DAILY_LIMIT:-}
       # Traefik nadpisuje X-Real-Ip adresem, z którego przyszło połączenie (docs/wdrozenie.md, „Limit kanału ICS”).
       TRUST_PROXY: ${TRUST_PROXY:-x-real-ip}
       # Dłużej niż Traefik trzyma bezczynne połączenie do aplikacji (90 s), żeby nie wysłał żądania na zamknięte.
