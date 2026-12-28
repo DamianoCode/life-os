@@ -107,7 +107,7 @@ export function isVerb(raw: string): boolean {
   if (notVerbs.has(word) || (isEventWord(word) && !word.endsWith("c"))) return false;
   if (raw.length > 2 && raw.toLowerCase().endsWith("ć")) return !/(?:o|y)ść$/i.test(raw) || startsWithAny(word, verbStems);
   // "kupiłem", "odebrała": done already.
-  if (/[aeiyuo]l(?:em|am|es|as|ismy|ysmy|iscie|a|o|i|y)?$/.test(word)) return false;
+  if (/^(?:kupion|zaplacon|oplacon)/.test(word) || /[aeiyuo]l(?:em|am|es|as|ismy|ysmy|iscie|a|o|i|y)?$/.test(word)) return false;
   return startsWithAny(word, verbStems) && !/^(?:zadzwonil|zaplacil|oplaty?|oplat|przelew(?:y|u|em|ow)?$|zamowieni|podpisany|odbior|naprawa|naprawy|wymiana|wymiany|umowa$|umowy$|umowe$|zmian[aey]$|ustawa)/.test(word);
 }
 
@@ -117,7 +117,7 @@ const eventStems = [
   "masaz", "wizyt", "spotkani", "zebrani", "wywiadowk", "urodzin", "imienin", "rocznic", "slub", "wesel", "chrzcin", "komuni", "pogrzeb",
   "koncert", "teatr", "mecz", "trening", "basen", "silowni", "joga", "jogi", "lekcj", "korepetycj", "angielski", "zajeci", "egzamin", "sprawdzian",
   "kartkowk", "klasowk", "szczepieni", "badani", "samolot", "pociag", "wyjazd", "wycieczk", "wakacj", "urlop", "ferie", "delegacj",
-  "konferencj", "szkoleni", "webinar", "randk", "imprez", "kolacj", "obiad", "lunch", "grill", "wigili", "sylwest", "przedstawieni", "jaselk",
+  "konferencj", "szkoleni", "webinar", "randk", "imprez", "kolacj", "obiad", "lunch", "grill", "wigili", "sylwest", "pilates", "zumb", "logoped", "ortoptyst", "rezonans", "maraton", "turniej", "przedstawieni", "jaselk",
   "narad", "telekonferencj", "przeglad", "dyzur", "warsztat", "wystaw", "festyn", "polkoloni", "koloni",
 ];
 const eventWords = new Set(["kino", "kina", "lot", "bal", "call", "meeting", "kurs", "msza", "usg", "rtg", "rezonans", "autobus", "spektakl", "wf"]);
@@ -135,6 +135,9 @@ export function isProduct(name: string): boolean {
 }
 
 const nominatives: Record<string, string> = {
+  malin: "maliny", truskawek: "truskawki", borowek: "borówki", wisni: "wiśnie", czeresni: "czereśnie", sliwek: "śliwki", gruszek: "gruszki",
+  pieczarek: "pieczarki", kajzerek: "kajzerki", rzodkiewek: "rzodkiewki", twarogu: "twaróg", kefiru: "kefir", boczku: "boczek", kurczaka: "kurczak",
+  kaszy: "kasza", soli: "sól", miodu: "miód", winogron: "winogrona", pomaranczy: "pomarańcze", mandarynek: "mandarynki", kielbasy: "kiełbasa",
   mleka: "mleko", jajek: "jajka", jaj: "jajka", chleba: "chleb", masla: "masło", maki: "mąka", cukru: "cukier", ryzu: "ryż", sera: "ser",
   wody: "woda", ziemniakow: "ziemniaki", pomidorow: "pomidory", jablek: "jabłka", bananow: "banany", bulek: "bułki", cebuli: "cebula",
   smietany: "śmietana", jogurtow: "jogurty", kawy: "kawa", herbaty: "herbata", soku: "sok", miesa: "mięso", cytryn: "cytryny",
@@ -150,28 +153,52 @@ export function listName(name: string, counted: boolean): string {
   const known = counted && rest.every((word) => /^[\d,.%]+$/.test(word)) ? nominatives[fold(first)] : undefined;
   if (known) return [known, ...rest].join(" ");
   if (!/\p{L}ę(?!\p{L})/u.test(name) || /(?:^|\s)(?:imię|się|zwierzę|cielę|prosię|jagnię)(?:\s|$)/iu.test(name)) return name;
-  return name.replace(/(\p{L}{2,})ę(?!\p{L})/gu, "$1a").replace(/(\p{L}{2,})ą(?!\p{L})/gu, "$1a");
+  // "zeszyt w kratkę", "bułki z szynką": what follows a preposition is already as it should be.
+  const [thing] = name.split(/\s(?=(?:w|we|na|do|dla|z|ze|od|bez|pod|po|przez)\s)/iu);
+  return thing.replace(/(\p{L}{2,})ę(?!\p{L})/gu, "$1a").replace(/(\p{L}{2,})ą(?!\p{L})/gu, "$1a") + name.slice(thing.length);
 }
 
+/** A stem ending with a space is the whole word: "obi" is a shop, "obiad" is not. */
 const categoryStems: Record<CategoryCode, readonly string[]> = {
-  transport: ["paliw", "benzyn", "diesel", "tankow", "ropa", "lpg", "bilet", "parking", "taxi", "taksow", "uber", "bolt", "autostrad", "winiet", "mechanik", "opony", "opon", "myjni", "pkp", "autobus", "pociag", "warsztat"],
-  bills: ["prad", "gaz", "internet", "telefon", "abonament", "netflix", "spotify", "rachun", "ogrzewani", "smieci", "ubezpieczen", "polisa", "polisy", "energi"],
-  housing: ["czynsz", "kredyt", "remont", "ikea", "mebl", "castorama", "leroy", "obi", "farb", "hydraulik", "elektryk", "wynajem"],
-  food: ["biedronk", "lidl", "zabk", "auchan", "kaufland", "carrefour", "netto", "aldi", "dino", "spozywcz", "jedzeni", "piekarni", "obiad", "kolacj", "sniadani", "lunch", "restauracj", "pizz", "kebab", "sushi", "lody", "warzywniak", "miesn", "kaw"],
-  other: ["fryzjer", "dentyst", "lekarz", "aptek", "lekarstw", "leki", "ubran", "buty", "butow", "prezent", "kwiat", "ksiazk", "zabawk", "kino", "teatr", "koncert", "kosmety", "rossmann", "weterynarz", "wycieczk", "przedszkol", "szkol"],
+  transport: [
+    "paliw", "benzyn", "diesel", "tankow", "ropa ", "ropy ", "rope ", "lpg ", "parking", "parkomat", "taxi", "taksow", "uber ", "ubera ", "uberem ", "bolt ", "autostrad", "winiet",
+    "mechanik", "opony", "opon ", "myjni", "autobus", "pociag", "tramwaj", "metro ", "samolot", "warsztat", "miesieczn", "orlen", "lotos", "bp ", "shell", "circle ",
+    "moya ", "amic ", "avia ", "pkp ", "intercity", "polregio", "mpk ", "ztm ", "flixbus", "hulajnog",
+  ],
+  bills: [
+    "prad ", "pradu ", "gaz ", "gazu ", "internet", "abonament", "netflix", "spotify", "hbo ", "disney", "rachun", "ogrzewani", "smieci ", "ubezpieczen", "polisa", "polise",
+    "polisy", "energi", "tauron", "enea ", "energa", "pge ", "pgnig", "veolia", "orange ", "play ", "netia", "vectra", "upc ",
+  ],
+  housing: ["czynsz", "kredyt", "remont", "ikea", "ikei", "mebl", "castoram", "leroy", "obi ", "jysk", "bricomarche", "farba ", "farby ", "farbe ", "hydraulik", "elektryk", "wynajem"],
+  food: [
+    "biedronk", "lidl", "zabka ", "zabce ", "zabki ", "zabke ", "auchan", "kaufland", "carrefour", "netto ", "aldi ", "dino ", "stokrotk", "lewiatan", "polomarket", "spar ", "intermarche",
+    "makro ", "selgros", "delikates", "frisco", "spozywcz", "jedzeni", "piekarni", "cukierni", "obiad", "kolacj", "sniadani", "lunch", "restauracj", "pizz", "kebab", "sushi",
+    "lody ", "lodow", "warzywniak", "miesny ", "kawa ", "kawy ", "kawe ", "kawiarni", "mcdonald", "kfc ", "starbucks", "pyszne", "glovo", "wolt ", "bulk",
+  ],
+  other: [
+    "kino ", "kina ", "kinie ", "teatr", "koncert", "mecz ", "meczu ", "muzeum", "zoo ", "basen", "aquapark", "silowni", "karnet", "fryzjer", "dentyst", "lekarz", "aptek", "lekarstw", "pralni",
+    "leki ", "lekow ", "ubran", "buty ", "butow ", "prezent", "kwiat", "ksiazk", "zabawk", "kosmety", "rossmann", "hebe ", "pepco", "action ", "decathlon", "empik", "smyk ",
+    "ccc ", "reserved", "weterynarz", "wycieczk", "przedszkol", "szkol", "gazet", "karma ", "karme ", "zwirek", "korepetycj",
+  ],
 };
+/** Words that fit more than one category: a phone bill or a new phone, water from a tap or a bottle. */
+const openWords = /^(?:telefon\w*|wod[aeyo]\w*|bilet\w*|mieszkani\w*|kawalerk\w*|sprzet\w*)$/;
 
-/** The budget category the words point to, `null` when nothing does. */
-export function guessCategory(text: string): CategoryCode | null {
+/**
+ * The budget category the words point to; `null` when nothing does. `sure`: they point to one only. "bilet" alone says
+ * nothing: a bus or a cinema.
+ */
+export function guessCategory(text: string): { code: CategoryCode; sure: boolean } | null {
   const words = fold(text).split(/[^a-z0-9]+/).filter(Boolean);
-  // "bilety do teatru" are the theatre, "bilet" alone is a bus.
-  words.sort((a, b) => Number(a.startsWith("bilet")) - Number(b.startsWith("bilet")));
-  for (const word of words) {
-    const code = categoryCodes.find((category) => startsWithAny(word, categoryStems[category]));
-    if (code) return code;
-  }
+  const found = new Set(words.flatMap((word) => {
+    const code = categoryCodes.find((category) => categoryStems[category].some((stem) => `${word} `.startsWith(stem)));
+    return code ? [code] : [];
+  }));
+  const [first] = found;
+  if (first) return { code: first, sure: found.size === 1 };
+  if (words.some((word) => openWords.test(word))) return words.some((word) => /^(?:telefon|wod)/.test(word)) ? { code: "bills", sure: false } : null;
   if (!isProduct(text)) return null;
-  return guessAisle(text) === "chemia" ? "other" : "food";
+  return { code: guessAisle(text) === "chemia" ? "other" : "food", sure: true };
 }
 
 export const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase("pl-PL") + text.slice(1);

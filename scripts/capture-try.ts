@@ -28,6 +28,7 @@ function differences(expected: ExpectedEntry, got: Partial<ExpectedEntry> | unde
   if (!got) return [`brak: ${expected.kind} „${expected.text}”`];
   const names = new Set([...Object.keys(expected), ...Object.keys(got)] as (keyof ExpectedEntry)[]);
   names.delete("category");
+  names.delete("check");
   return [...names].filter((name) => name === "text"
     ? !fold(got.text ?? "").includes(fold(expected.text).slice(0, 4)) : String(expected[name] ?? "") !== String(got[name] ?? ""))
     .map((name) => `${name}: ${expected[name] ?? "—"} → ${got[name] ?? "—"}`);

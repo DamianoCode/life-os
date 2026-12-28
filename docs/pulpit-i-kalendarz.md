@@ -29,10 +29,12 @@ Najszybszy sposób na dodanie czegokolwiek: „jutro 17 dentysta, kup mleko i ch
 
 Zasady:
 
-- **Daty i godziny:** dziś, jutro, pojutrze, w piątek, za tydzień, 10.01, 10 stycznia, o 17, 17:30, 12-14, za pięć dwunasta, co wtorek, co 2 tygodnie, co miesiąc 10. „W piątek” wpisane w piątek oznacza następny i jest zaznaczone do sprawdzenia.
+- **Daty i godziny:** dziś, jutro, pojutrze, w piątek, za tydzień, 10.01, 10 stycznia, o 17, 17:30, 12-14, za pięć dwunasta, co wtorek, co 2 tygodnie, co miesiąc 10, pierwszego każdego miesiąca. „Ostatniego dnia miesiąca” zaczyna się w ostatnim dniu tego miesiąca i jest zaznaczone, bo kalendarz pomija miesiące bez 31. dnia. „W piątek” wpisane w piątek oznacza następny i jest zaznaczone do sprawdzenia.
 - **Wydatek** nigdy nie zgaduje, kto płaci. Wybierasz to na karcie, a urządzenie pamięta ostatni wybór w tym gospodarstwie. Kwota przy czymś do zrobienia („zapłacić 200 zł za prąd do piątku”) to zadanie.
 - **Widoczność** jest jak w formularzach modułów: nowe zadanie prywatne, wydarzenie wspólne. Imię domownika na początku („Ania odbierze paczkę”) proponuje osobę, a zadanie staje się wspólne.
 - **Przypomnienie** mają zadania i wydarzenia z godziną, domyślnie takie jak w ich formularzach. Zmienisz je w szczegółach karty.
+- **Urodziny, imieniny i rocznica** z datą proponują powtarzanie co rok.
+- **Pożyczka, zwrot i przelew** („pożyczyłem Markowi 100 zł”) to nie wydatek domu: karta proponuje zadanie do sprawdzenia.
 - **Zakup z terminem** („kup prezent do soboty”) to zadanie, bo lista zakupów nie ma dni.
 - **Gdy jeden wpis się nie zapisze**, pozostałe się zapisują, a ten zostaje z powodem. Ponowny zapis po zerwanym połączeniu niczego nie dubluje.
 - **Szkic** (tekst i karty) zostaje na urządzeniu, osobno dla konta i gospodarstwa, aż go zapiszesz albo się wylogujesz.

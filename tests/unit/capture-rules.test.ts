@@ -12,7 +12,7 @@ function shown(proposal: Proposal, expected?: ExpectedEntry): ExpectedEntry {
     kind, text, day, time, end: endTime, repeat: repeat && [repeat.frequency, repeat.interval, repeat.weekdays?.join("") ?? ""].join(":"),
     person: personId, amount, category: expected?.category ? category : null, quantity, unit, location, expiresOn,
   };
-  return Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== null)) as ExpectedEntry;
+  return Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== null)) as unknown as ExpectedEntry;
 }
 
 describe("examples", () => {
@@ -21,12 +21,17 @@ describe("examples", () => {
   });
   it.each(captureExamples.filter(({ rules }) => rules !== "ask"))("reads on the device: $text", ({ text, expect: expected }) => {
     const { proposals, ask } = read(text);
-    expect(proposals.map((proposal, index) => shown(proposal, expected[index]))).toEqual(expected);
+    expect(proposals.map((proposal, index) => shown(proposal, expected[index]))).toEqual(expected.map(({ check: _, ...entry }) => entry));
+    expected.forEach(({ check = [] }, index) => expect(proposals[index].unsure).toEqual(expect.arrayContaining(check)));
     expect(ask).toBe(false);
   });
-  it.each(captureExamples.filter(({ rules }) => rules === "ask"))("leaves to the model, and marks what it shows meanwhile: $text", ({ text }) => {
+  it.each(captureExamples.filter(({ rules }) => rules === "ask"))("leaves to the model, and marks what it shows meanwhile: $text", ({ text, expect: expected }) => {
     const { proposals, ask } = read(text);
     expect(ask).toBe(true);
+    // Without a model nothing else would say that something was left out or guessed.
+    const marks = proposals.flatMap(({ unsure }) => unsure);
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks).toEqual(expect.arrayContaining(expected.flatMap(({ check = [] }) => check)));
     expect(proposals.length).toBeGreaterThan(0);
     // Whatever stays is never lost: a task with the words, or an entry the person sees marked.
     for (const { text: words } of proposals) expect(words).not.toBe("");

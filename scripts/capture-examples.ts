@@ -1,7 +1,7 @@
 import type { CategoryCode } from "../src/modules/budget/plan";
 import type { IngredientUnit } from "../src/modules/kitchen/vocabulary";
 import type { PantryLocation } from "../src/modules/pantry/vocabulary";
-import type { CaptureContext, CaptureKind } from "../src/modules/capture/types";
+import type { CaptureContext, CaptureField, CaptureKind } from "../src/modules/capture/types";
 
 /**
  * Polish sentences for "Dodaj cokolwiek" with what they should become. The rules are tested on them (`capture-rules.test.ts`)
@@ -22,6 +22,8 @@ export type ExpectedEntry = {
   unit?: IngredientUnit;
   location?: PantryLocation;
   expiresOn?: string;
+  /** Fields the card must mark "sprawdź" when the rules read it; other marks are allowed. For the model they do not count. */
+  check?: CaptureField[];
 };
 export type CaptureExample = { text: string; expect: ExpectedEntry[]; rules?: "ask" };
 
@@ -88,7 +90,7 @@ export const captureExamples: CaptureExample[] = [
   { text: "w piątek o 18 trening", expect: [{ kind: "event", text: "Trening", day: friday, time: "18:00" }] },
   { text: "fryzjer w pt 16", expect: [{ kind: "event", text: "Fryzjer", day: friday, time: "16:00" }] },
   { text: "10 stycznia o 12 obiad u mamy", expect: [{ kind: "event", text: "Obiad u mamy", day: "2027-01-10", time: "12:00" }] },
-  { text: "10.01 urodziny babci", expect: [{ kind: "event", text: "Urodziny babci", day: "2027-01-10" }] },
+  { text: "10.01 urodziny babci", expect: [{ kind: "event", text: "Urodziny babci", day: "2027-01-10", repeat: "yearly:1:" }] },
   { text: "za tydzień wizyta u ortodonty 15:30", expect: [{ kind: "event", text: "Wizyta u ortodonty", day: "2027-01-13", time: "15:30" }] },
   { text: "jturo dentysta o 8", expect: [{ kind: "event", text: "Dentysta", day: tomorrow, time: "08:00" }] },
   { text: "jutro lekarz o ósmej rano", expect: [{ kind: "event", text: "Lekarz", day: tomorrow, time: "08:00" }] },
@@ -142,4 +144,56 @@ export const captureExamples: CaptureExample[] = [
     text: "jutro o 17 mam dentystę a potem trzeba jeszcze kupić chleb i odebrać dzieci ze szkoły bo Ania pracuje",
     expect: [{ kind: "event", text: "Dentysta", day: tomorrow, time: "17:00" }, { kind: "shopping", text: "chleb" }, { kind: "task", text: "Odebrać dzieci ze szkoły", day: tomorrow }], rules: "ask",
   },
+  // From the review of the first version: words lost, or one of a few meanings chosen, without a word about it.
+  { text: "weterynarz pojutrze 16:15 i kup karmę dla kota", expect: [{ kind: "event", text: "Weterynarz", day: friday, time: "16:15" }, { kind: "shopping", text: "karma dla kota" }] },
+  { text: "pediatra 7 stycznia 12:10 i odebrać receptę", expect: [{ kind: "event", text: "Pediatra", day: thursday, time: "12:10" }, { kind: "task", text: "Odebrać receptę", check: ["day"] }] },
+  { text: "fryzjer w piątek o 12 i manicure w sobotę o 15", expect: [{ kind: "event", text: "Fryzjer", day: friday, time: "12:00" }, { kind: "event", text: "Manicure", day: saturday, time: "15:00" }] },
+  { text: "basen 25 zł i lody 18 zł", expect: [{ kind: "expense", text: "Basen", amount: "25", category: "other", day: today }, { kind: "expense", text: "Lody", amount: "18", category: "food", day: today }] },
+  { text: "2 bilety do kina 56 zł", expect: [{ kind: "expense", text: "2 bilety do kina", amount: "56", category: "other", day: today }] },
+  { text: "bilet na festiwal 280 zł", expect: [{ kind: "expense", text: "Bilet na festiwal", amount: "280", category: "other", day: today, check: ["category"] }] },
+  { text: "obiad 45 zł", expect: [{ kind: "expense", text: "Obiad", amount: "45", category: "food", day: today }] },
+  { text: "gazeta 12 zł", expect: [{ kind: "expense", text: "Gazeta", amount: "12", category: "other", day: today }] },
+  { text: "telefon 1200 zł", expect: [{ kind: "expense", text: "Telefon", amount: "1200", category: "bills", day: today, check: ["category"] }] },
+  { text: "orlen 250 zł, bp 180 zł", expect: [{ kind: "expense", text: "Orlen", amount: "250", category: "transport", day: today }, { kind: "expense", text: "Bp", amount: "180", category: "transport", day: today }] },
+  { text: "shell 200 zł, circle k 90 zł", expect: [{ kind: "expense", text: "Shell", amount: "200", category: "transport", day: today }, { kind: "expense", text: "Circle k", amount: "90", category: "transport", day: today }] },
+  { text: "zapłacone 60 zł za angielski", expect: [{ kind: "expense", text: "Angielski", amount: "60", day: today }] },
+  { text: "pożyczyłem Markowi 100 zł", expect: [{ kind: "task", text: "Pożyczyłem Markowi 100 zł", check: ["kind"] }], rules: "ask" },
+  { text: "oddałem Markowi 50 zł", expect: [{ kind: "task", text: "Oddałem Markowi 50 zł", check: ["kind"] }], rules: "ask" },
+  { text: "przelałem 200 zł na konto", expect: [{ kind: "task", text: "Przelałem 200 zł na konto", check: ["kind"] }], rules: "ask" },
+  { text: "dałem synowi 30 zł", expect: [{ kind: "task", text: "Dałem synowi 30 zł", check: ["kind"] }], rules: "ask" },
+  { text: "pożyczyć Oli 20 zł", expect: [{ kind: "task", text: "Pożyczyć Oli 20 zł" }] },
+  { text: "dałam 40 zł za korki z angielskiego", expect: [{ kind: "expense", text: "Korki z angielskiego", amount: "40", day: today }] },
+  { text: "kup choinkę za 150 zł", expect: [{ kind: "task", text: "Kup choinkę za 150 zł", check: ["kind"] }], rules: "ask" },
+  { text: "czynsz 1450 zł do 10 stycznia", expect: [{ kind: "task", text: "Czynsz 1450 zł", day: "2027-01-10", check: ["kind"] }], rules: "ask" },
+  {
+    text: "kup 3 jogurty naturalne, 20 dag szynki i 1,5 kg jabłek",
+    expect: [{ kind: "shopping", text: "jogurty naturalne", quantity: 3 }, { kind: "shopping", text: "szynka", quantity: 200, unit: "g" }, { kind: "shopping", text: "jabłka", quantity: 1.5, unit: "kg" }],
+  },
+  { text: "kup 40 dkg sera i 6 kajzerek", expect: [{ kind: "shopping", text: "ser", quantity: 400, unit: "g" }, { kind: "shopping", text: "kajzerki", quantity: 6 }] },
+  { text: "trzy opakowania makaronu", expect: [{ kind: "shopping", text: "makaron", quantity: 3, unit: "opak" }] },
+  { text: "kup zeszyty w kratkę 5 sztuk", expect: [{ kind: "shopping", text: "zeszyty w kratkę", quantity: 5, unit: "szt" }] },
+  { text: "kup lek na kaszel i termometr", expect: [{ kind: "shopping", text: "lek na kaszel", check: ["text"] }, { kind: "shopping", text: "termometr", check: ["text"] }], rules: "ask" },
+  { text: "kup mleko albo śmietankę", expect: [{ kind: "shopping", text: "mleko albo śmietanka", check: ["text"] }], rules: "ask" },
+  { text: "do zamrażarki 1 kg malin", expect: [{ kind: "pantry", text: "maliny", quantity: 1, unit: "kg", location: "zamrazarka" }] },
+  { text: "w szafce kończy się ryż", expect: [{ kind: "shopping", text: "ryż" }], rules: "ask" },
+  { text: "pierwszego każdego miesiąca spisać licznik", expect: [{ kind: "task", text: "Spisać licznik", day: "2027-02-01", repeat: "monthly:1:" }] },
+  { text: "10. każdego miesiąca zapłacić czynsz", expect: [{ kind: "task", text: "Zapłacić czynsz", day: "2027-01-10", repeat: "monthly:1:" }] },
+  { text: "ostatniego dnia miesiąca wysłać raport", expect: [{ kind: "task", text: "Wysłać raport", day: "2027-01-31", repeat: "monthly:1:", check: ["repeat"] }] },
+  { text: "codziennie o 21 leki", expect: [{ kind: "task", text: "Leki", day: today, time: "21:00", repeat: "daily:1:" }] },
+  { text: "co rano wyprowadzić psa", expect: [{ kind: "task", text: "Wyprowadzić psa rano", day: today, repeat: "daily:1:" }] },
+  { text: "co tydzień w środę i piątek basen 18:30", expect: [{ kind: "event", text: "Basen", day: today, time: "18:30", repeat: "weekly:1:35" }] },
+  { text: "raz na dwa tygodnie sprzątać akwarium", expect: [{ kind: "task", text: "Sprzątać akwarium", day: today, repeat: "weekly:2:3" }] },
+  { text: "urodziny taty 3 marca", expect: [{ kind: "event", text: "Urodziny taty", day: "2027-03-03", repeat: "yearly:1:", check: ["repeat"] }] },
+  { text: "urodziny Kuby w sobotę o 15", expect: [{ kind: "event", text: "Urodziny Kuby", day: saturday, time: "15:00" }] },
+  { text: "spotkanie z Tomkiem o 18 albo 19", expect: [{ kind: "event", text: "Spotkanie z Tomkiem", day: today, time: "18:00", check: ["time"] }], rules: "ask" },
+  { text: "przedłużyć ubezpieczenie auta przed 20 stycznia", expect: [{ kind: "task", text: "Przedłużyć ubezpieczenie auta", day: "2027-01-19", check: ["day"] }] },
+  { text: "spotkanie rady 18 stycznia przeniesione na 25 stycznia", expect: [{ kind: "event", text: "Spotkanie rady", day: "2027-01-25", check: ["day"] }], rules: "ask" },
+  { text: "zadzwonić do Oli i jutro do Kasi", expect: [{ kind: "task", text: "Zadzwonić do Oli" }, { kind: "task", text: "Zadzwonić do Kasi", day: tomorrow, check: ["day"] }], rules: "ask" },
+  { text: "odwołane spotkanie 12.01", expect: [{ kind: "task", text: "Odwołane spotkanie", day: "2027-01-12", check: ["kind"] }], rules: "ask" },
+  { text: "przegląd auta do 28 lutego", expect: [{ kind: "task", text: "Przegląd auta", day: "2027-02-28", check: ["kind"] }], rules: "ask" },
+  { text: "trzynastego w piątek impreza", expect: [{ kind: "event", text: "Impreza", day: friday, check: ["day"] }], rules: "ask" },
+  { text: "wywiadówka czwartek siedemnasta trzydzieści", expect: [{ kind: "event", text: "Wywiadówka", day: thursday, time: "17:30" }] },
+  { text: "czekać na kuriera jutro 9-15", expect: [{ kind: "task", text: "Czekać na kuriera (do 15:00)", day: tomorrow, time: "09:00" }] },
+  { text: "spotkanie w sprawie działki 8 stycznia między 10 a 12", expect: [{ kind: "event", text: "Spotkanie w sprawie działki", day: friday, time: "10:00", end: "12:00" }] },
+  { text: "wycieczka do Krakowa 14.05-16.05", expect: [{ kind: "event", text: "Wycieczka do Krakowa 14.05-16.05", day: "2027-05-14", check: ["day"] }] },
 ];
