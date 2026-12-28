@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type { PgTransactionConfig } from "drizzle-orm/pg-core";
 import { Pool } from "pg";
 import { requiredEnv } from "../lib/env";
+import "./private-errors";
 
 export const appPool = new Pool({ connectionString: requiredEnv("APP_DATABASE_URL"), max: 5 });
 // An idle connection cut by the database (its restart) is replaced by the next query. Without a listener the event would end the process.
