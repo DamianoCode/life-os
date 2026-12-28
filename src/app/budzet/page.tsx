@@ -27,7 +27,7 @@ export const metadata = { title: "Budżet" };
 export const viewport = { viewportFit: "cover" };
 
 export default async function BudgetPage({ searchParams }: {
-  searchParams: Promise<{ dom?: string | string[]; miesiac?: string | string[]; platnik?: string | string[]; widok?: string | string[] }>;
+  searchParams: Promise<{ dom?: string | string[]; miesiac?: string | string[]; platnik?: string | string[]; widok?: string | string[]; wynik?: string | string[] }>;
 }) {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
@@ -63,7 +63,7 @@ export default async function BudgetPage({ searchParams }: {
       householdHref={(item) => `/budzet?dom=${encodeURIComponent(item.id)}&miesiac=${month}`}>
       <main className="page budget-page">
         {household && budget && overview && budget.trend && bills ? (
-          <BudgetTabs initialView={view} navigationKey={`${household.id}:${month}:${payerFilter ?? ""}`}
+          <BudgetTabs initialView={view} navigationKey={`${household.id}:${month}:${payerFilter ?? ""}:${query.wynik ?? ""}`}
             expenseCount={budget.expenses.filter(({ adjustments }) => !adjustments.some(({ kind }) => kind === "cancellation")).length} planWarning={budget.revision > 0 && overview.planBalanceMinor < 0n} canAdd={!future}
             hrefs={Object.fromEntries(budgetViews.map((name) => [name, viewHref(household.id, name)])) as Record<BudgetView, string>}
             header={<>

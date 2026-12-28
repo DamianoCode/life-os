@@ -14,7 +14,7 @@ import { validateCalendarRange } from "./range";
 import {
   applyChanges, carryExceptions, changedStart, dropToken, expandSeries, maskToWeekdays, maxOccurrencesPerRange, occurrenceOf,
   repeatLimits, ruleEndDay, ruleProblem, sameRule, shiftExceptions, splitRule,
-  weekdaysToMask, type Occurrence, type OccurrenceException, type OccurrenceFields, type RepeatRule,
+  nearestOccurrence, weekdaysToMask, type Occurrence, type OccurrenceException, type OccurrenceFields, type RepeatRule,
 } from "./recurrence";
 import { defaultReminder } from "../notifications/reminder";
 import type { CalendarItem } from "./types";
@@ -355,6 +355,26 @@ export async function loadEventCalendarItems(
     .map(({ row, shown }) => eventItem(row, shown, row.repeatFrequency === null ? null : shown.occurrence, householdId));
   const sorted = sortCalendarItems(items);
   return { items: sorted.slice(0, maxOccurrencesPerRange), truncated: sorted.length > maxOccurrencesPerRange };
+}
+
+/**
+ * For search results: where each of the events stands nearest to `today`, still to come before already past. In the
+ * caller's transaction (which set the user). `accepts` narrows a repeating event to occurrences changed on their own.
+ */
+export async function findNearestOccurrences(
+  tx: AppTransaction, ids: readonly string[], today: string, accepts: (event: { id: string } & OccurrenceFields) => boolean,
+): Promise<Map<string, Occurrence & { rule: RepeatRule | null; seriesDay: string }>> {
+  if (ids.length === 0) return new Map();
+  const rows = await tx.select().from(calendarEvents).where(inArray(calendarEvents.id, [...ids]));
+  const exceptions = Map.groupBy(await tx.select().from(calendarEventExceptions).where(inArray(calendarEventExceptions.eventId, [...ids])), ({ eventId }) => eventId);
+  return new Map(rows.flatMap((row) => {
+    const series = seriesOf(row);
+    const changes = (exceptions.get(row.id) ?? []).map(exceptionOf);
+    // Only a changed occurrence has what is looked for: that one, not the series' next.
+    const only = accepts({ id: row.id, ...series }) ? undefined : (shown: OccurrenceFields) => accepts({ id: row.id, ...shown });
+    const shown = nearestOccurrence(series, changes, today, only);
+    return shown ? [[row.id, { ...shown, rule: series.rule, seriesDay: row.day }]] : [];
+  }));
 }
 
 export type EventNotice = Pick<Occurrence, "day" | "startTime" | "endTime" | "title" | "location"> & {

@@ -15,7 +15,8 @@ const accountPrefix = (userId: string) => `${root}${encodeURIComponent(userId)}:
 export const captureDraftKey = (userId: string, householdId?: string) => `${accountPrefix(userId)}szkic:${encodeURIComponent(householdId ?? "")}`;
 const sourceKey = (userId: string, householdId: string) => `${accountPrefix(userId)}platnosc:${encodeURIComponent(householdId)}`;
 
-function keysWith(storage: KeyValueStorage, prefix: string): string[] {
+/** Stored keys that start with `prefix`. */
+export function keysWith(storage: KeyValueStorage, prefix: string): string[] {
   return Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter((key): key is string => key?.startsWith(prefix) ?? false);
 }
 

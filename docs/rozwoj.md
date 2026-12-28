@@ -71,6 +71,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0033_notifications`: powiadomienia, opis w [Powiadomienia](#powiadomienia). Tabele `push_subscriptions` (przeglądarki), `notification_settings` i `push_deliveries` (kolejka), każda z RLS „tylko własne wiersze”. Kolumny `tasks.reminder_minutes`, `assigned_at`, `assigned_by_user_id`, `scheduled_at` oraz `calendar_events.reminder_minutes` i `scheduled_at`, puste w istniejących wierszach. Funkcje `push_recipients()` i `release_push_endpoint()` (`SECURITY DEFINER`). Triggery `task_notices` i `calendar_event_schedule`.
 - `0034_capture_keys`: klucze wpisów zapisanych z „Dodaj cokolwiek” (`capture_keys`: osoba, identyfikator wpisu, rodzaj, SHA-256 treści), opis w [Dodaj cokolwiek](#dodaj-cokolwiek). RLS: osoba widzi i wstawia tylko własne klucze, `DELETE` dotyczy tylko kluczy starszych niż 90 dni, `UPDATE` nie ma. Starsza wersja aplikacji nie używa tej tabeli.
 - `0035_price_history`: ceny z paragonów, opis w [Historia cen](#historia-cen). Tabele `price_receipts`, `price_entries`, `price_products`, `price_product_names` i `price_shop_names`, klucze obce w obrębie gospodarstwa. RLS: członkowie gospodarstwa. Zapisanej ceny nie można zmienić, tylko usunąć. Funkcja `current_household_ids()` to ta sama reguła co `is_household_member`, ale jako zbiór: polityka pyta o członkostwo raz na zapytanie, a nie raz na wiersz (przy 20 tys. cen podpowiedź na liście trwała ponad sekundę, teraz ok. 50 ms). Same nowe obiekty, więc starsza wersja aplikacji działa bez zmian.
+- `0036_household_policies`: polityki odczytu `expenses`, `recipes`, `meal_plan_entries` i `calendar_events` pytają o członkostwo raz na zapytanie (`current_household_ids()`), a nie raz na wiersz. Zasada dostępu i `WITH CHECK` bez zmian. Powód i pomiar: [Wyszukiwarka](#wyszukiwarka).
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -995,6 +996,28 @@ Do tego 15 odczytów na osobę w 10 minut. Liczniki są w pamięci procesu, osob
 `scripts/capture-examples.ts` ma ponad 120 zdań z oczekiwanym wynikiem, liczonym od środy 6 stycznia 2027. Testy jednostkowe sprawdzają na nim reguły: przykład bez `rules: "ask"` musi dać dokładnie oczekiwany wynik, a przykład z `rules: "ask"` musi trafić do modelu i mieć „sprawdź”. `check` wymienia pola, które muszą być oznaczone. Poprawkę reguł zacznij od dopisania przykładu.
 
 `pnpm run capture:try` uruchamia zestaw na modelu z `.env`: **jedno płatne zapytanie na przykład**. `--trudne` bierze tylko te, które w aplikacji trafiają do modelu, `--ile N` pierwsze N, a `pnpm run capture:try "własny tekst"` jedno zdanie. Nie działa w CI. Testy e2e używają atrapy (`captureAnswer` w `tests/e2e/receipt-provider.mjs`).
+
+## Wyszukiwarka
+
+Kod: `src/modules/search`, ekran `src/app/_search` i `/szukaj`. Opis dla użytkownika: [Szukaj](pulpit-i-kalendarz.md#szukaj).
+
+**Źródła.** `sources/index.ts` to lista `SearchSource`. Nowy rodzaj wymaga nazwy w `searchKinds` i `searchKindLabels`, pliku w `sources/` i wiersza na tej liście. Duże tabele (zadania, wydarzenia, przepisy, jadłospis, wydatki) dopasowuje SQL (`sql.ts`), małe funkcja `score` w pamięci. Oba używają wzorców z `query.ts`.
+
+**Dopasowanie.** W pamięci tekst jest najpierw sprowadzany do małych liter bez znaków diakrytycznych. W SQL robi to sam wzorzec: „l” to `[lłLŁ]`. `translate()` na każdej notatce kosztował około dziesięć razy więcej niż dopasowanie. Odmiany pochodzą z `match-key.ts` i pasują tylko jako całe słowa. Literówki (jedna litera, słowa 5–12 liter, same tytuły) sprawdza drugie przejście, tylko gdy pierwsze nic nie znalazło.
+
+**Dostęp.** Wszystkie źródła czytają w jednej transakcji `asUser`, tylko do odczytu, jedno po drugim, więc wyszukanie zajmuje jedno z pięciu połączeń puli. Obce gospodarstwo daje `SearchAccessError` (403).
+
+**Prywatność.** Podczas pisania tekst idzie w treści `POST /szukaj/wyniki` (`no-store`), nie w adresie. Service worker nie dotyka tego żądania i nie zapisuje `/szukaj`. Błąd bazy z Drizzle zawiera parametry zapytania, dlatego `search` zamienia go na błąd z samym kodem. Tekst jest w adresie tylko na stronie `/szukaj?q=`, więc log dostępu proxy, jeśli go włączysz, zapisze ten adres.
+
+**Prowadzenie do rzeczy.** Ekrany z listami dostają `?wynik=<id elementu>#<id elementu>`. `RevealFound` w ramie rozwija sekcję, przewija, ustawia fokus i usuwa parametr z adresu. Ekran musi tylko nadać wierszom `id`. Zadania używają `?zadanie=`, jak powiadomienia; ukończone zadanie strona pokazuje osobno nad listą (`findTask`).
+
+**Szybkość.** Pomiar lokalny (Postgres 18 w Dockerze): konto z 5 tys. zadań (1250 z notatką, 5 tys. podpunktów), 5 tys. wydatków, 1 tys. przepisów po 12 składników, 2 tys. wydarzeń i 2 tys. dań, a w bazie drugie tyle zadań, wydatków i przepisów obcego domu. Mediana całego `search`: 81–136 ms, z literówką około 170 ms (dwa przejścia). Przed zmianami było 220–450 ms. Co pomogło:
+
+- wzorzec z klasami liter zamiast `translate()`,
+- `WITH … AS MATERIALIZED` przy podpunktach i składnikach: polityka sprawdza wtedy rodzica w tablicy haszującej, a nie osobno dla każdego wiersza (składniki: 161 ms → 33 ms w `EXPLAIN ANALYZE`),
+- migracja `0036`: 5 tys. wydatków 27 ms → 5 ms.
+
+**Dlaczego bez `pg_trgm`.** Rola migracji może założyć to rozszerzenie (jest zaufane, a rola jest właścicielem bazy), ale indeks nic nie daje. Pod RLS Postgres używa w indeksie tylko operatorów „leakproof”, a `LIKE` i `~` nimi nie są. Sprawdzone `EXPLAIN`: ten sam warunek używa indeksu jako superużytkownik, a jako `life_app` nie.
 
 ## CI na GitHubie
 

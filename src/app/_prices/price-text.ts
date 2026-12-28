@@ -1,6 +1,6 @@
-import { formatAmount, inputAmount } from "@/modules/budget/plan";
-import { baseLabels, type PriceBase } from "@/modules/kitchen/prices/package";
-import type { MeasuredRow, PriceTrend } from "@/modules/kitchen/prices/stats";
+import { formatAmount, inputAmount } from "../../modules/budget/plan";
+import { baseLabels, type PriceBase } from "../../modules/kitchen/prices/package";
+import type { MeasuredRow, PriceTrend } from "../../modules/kitchen/prices/stats";
 
 const dayFormat = new Intl.DateTimeFormat("pl-PL", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 export const dayText = (day: string) => dayFormat.format(new Date(`${day}T00:00:00Z`));

@@ -270,6 +270,40 @@ export function occurrenceOf(
   return { ...fields, day: occurrence, occurrence, changed: false };
 }
 
+/** How far to look at first: most events come back within a month, and expanding a daily one to 2100 is slow. */
+const nearDays = [31, 400];
+
+/**
+ * The occurrence nearest to `today`: the next one (today counts), or the last one when nothing is left. `only` picks among
+ * occurrences changed on their own. `null` when every occurrence was cancelled or none is accepted.
+ */
+export function nearestOccurrence(
+  series: OccurrenceFields & { rule: RepeatRule | null }, exceptions: readonly OccurrenceException[], today: string,
+  only?: (occurrence: OccurrenceFields) => boolean,
+): Occurrence | null {
+  if (only) {
+    const accepted = exceptions.flatMap((exception) => {
+      if (exception.cancelled || !only(exception)) return [];
+      return occurrenceOf(series, exceptions, exception.occurrenceDay) ?? [];
+    }).sort((left, right) => left.day.localeCompare(right.day));
+    return accepted.find(({ day }) => day >= today) ?? accepted.at(-1) ?? null;
+  }
+  const first = [series.day, ...exceptions.flatMap((item) => item.cancelled ? [] : [item.day])].sort()[0];
+  const clip = (day: string) => day > repeatLimits.lastDay ? repeatLimits.lastDay : day;
+  for (const days of [...nearDays, null]) {
+    const [next] = expandSeries(series, exceptions, today, days === null ? repeatLimits.lastDay : clip(addDays(today, days)), 1);
+    if (next) return next;
+  }
+  if (first >= today) return null;
+  for (const days of [...nearDays, null]) {
+    const from = days === null ? first : addDays(today, -days);
+    const last = expandSeries(series, exceptions, from < first ? first : from, addDays(today, -1)).at(-1);
+    if (last) return last;
+    if (from <= first) return null;
+  }
+  return null;
+}
+
 /** The fields the form changed against the occurrence it showed, put on the series' own values. */
 export function applyChanges(base: OccurrenceFields, shown: OccurrenceFields, edited: OccurrenceFields): Omit<OccurrenceFields, "day"> {
   const timesChanged = edited.startTime !== shown.startTime || edited.endTime !== shown.endTime;

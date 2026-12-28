@@ -45,7 +45,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <p>Twoje dane, hasło, urządzenia i powiadomienia</p>
         </div>
         <div className="account-layout">
-          <section className="panel" aria-labelledby="account-data-heading">
+          <section className="panel" id="dane" aria-labelledby="account-data-heading">
             <div className="panel-heading"><h2 id="account-data-heading">Dane</h2></div>
             <dl className="account-email household-note">
               <dt>Adres e-mail</dt>
@@ -53,11 +53,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             </dl>
             <NameForm name={session.user.name} />
           </section>
-          <section className="panel" aria-labelledby="account-password-heading">
+          <section className="panel" id="haslo" aria-labelledby="account-password-heading">
             <div className="panel-heading"><h2 id="account-password-heading">Hasło</h2></div>
             <PasswordForm email={session.user.email} />
           </section>
-          <section className="panel" aria-labelledby="account-devices-heading">
+          <section className="panel" id="urzadzenia" aria-labelledby="account-devices-heading">
             <div className="panel-heading"><h2 id="account-devices-heading">Urządzenia</h2></div>
             <p className="household-note">
               Urządzenia zalogowane na Twoje konto. Zgubiony telefon wyloguj od razu i zmień hasło. Ostatnią aktywność
@@ -87,7 +87,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               </p>
             )}
           </section>
-          <section className="panel" aria-labelledby="account-export-heading">
+          <section className="panel" id="eksport" aria-labelledby="account-export-heading">
             <div className="panel-heading"><h2 id="account-export-heading">Eksport danych</h2></div>
             <p className="household-note">
               Jeden plik JSON: Twoje prywatne zadania i wydarzenia oraz wspólne dane gospodarstw, do których należysz.

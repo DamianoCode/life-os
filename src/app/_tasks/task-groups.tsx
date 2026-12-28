@@ -8,18 +8,20 @@ import { TaskRow, type TaskRowData } from "./task-row";
 /** Groups whose heading already names the day, so rows there do not repeat it. */
 const headingNamesDay = new Set<TaskGroupId>(["today", "tomorrow"]);
 
-export function TaskRows({ rows, today, people, markShared, group }: {
+export function TaskRows({ rows, today, people, markShared, group, openId }: {
   rows: readonly TaskRowData[];
   today: string;
   people: readonly Person[];
   markShared: boolean;
   group?: TaskGroupId;
+  /** The task a link leads to: unfolded from the start, also without JavaScript. */
+  openId?: string;
 }) {
   const now = timeInWarsaw();
   return (
     <ul className="task-list">
       {rows.map((task) => (
-        <TaskRow key={task.id} task={task} people={people} today={today} shared={markShared && task.householdId !== null}
+        <TaskRow key={task.id} task={task} startOpen={task.id === openId} people={people} today={today} shared={markShared && task.householdId !== null}
           overdue={task.status !== "DONE" && task.plannedFor !== null && task.plannedFor < today}
           late={task.status !== "DONE" && task.plannedFor === today && task.plannedTime !== null && task.plannedTime < now}
           date={task.plannedFor && !(group && headingNamesDay.has(group)) ? taskDateLabel(task.plannedFor, today) : undefined} />
@@ -32,7 +34,7 @@ export function TaskRows({ rows, today, people, markShared, group }: {
  * The full task list in agenda sections (Zaległe … Ukończone), each with its own heading.
  * Empty sections are left out; finished tasks sit folded at the end with their full count, newest first, a page at a time.
  */
-export function TaskGroups({ rows, completed, today, people, markShared, empty }: {
+export function TaskGroups({ rows, completed, today, people, markShared, empty, openId }: {
   /** Every open task of the view. */
   rows: readonly TaskRowData[];
   /** Household calendar day, ISO `YYYY-MM-DD`. */
@@ -41,6 +43,7 @@ export function TaskGroups({ rows, completed, today, people, markShared, empty }
   /** Show a "Wspólne" marker on shared tasks (views mixing private and shared ones). */
   markShared: boolean;
   empty: string;
+  openId?: string;
   completed: {
     /** The most recently completed ones, out of `total`. */
     rows: readonly TaskRowData[];
@@ -62,7 +65,7 @@ export function TaskGroups({ rows, completed, today, people, markShared, empty }
             <h2 id={`task-group-${group.id}`}>{group.label}</h2>
             <span>{taskCount(group.tasks.length)}</span>
           </div>
-          <TaskRows rows={group.tasks} today={today} people={people} markShared={markShared} group={group.id} />
+          <TaskRows rows={group.tasks} today={today} people={people} markShared={markShared} group={group.id} openId={openId} />
         </section>
       ))}
       {completed.total > 0 && (

@@ -54,3 +54,16 @@ export function matchKey(name: string): string {
   while (words.length > 1 && measureWords.has(words[0])) words.shift();
   return words.map(wordKey).join(" ");
 }
+
+export { endings as inflectionEndings };
+
+/**
+ * The other forms one folded word may have in a text, for searching: the listed irregular ones ("maka" → "maki") and the
+ * stem that takes `inflectionEndings` ("mleko" → "mlek"). No stem when the word is too short to lose anything.
+ */
+export function wordForms(word: string): { listed: string[]; stem: string | null } {
+  const base = folded.get(word) ?? word;
+  const listed = [base, ...[...folded].filter(([, other]) => other === base).map(([form]) => form)].filter((form) => form !== word);
+  const stem = wordKey(word);
+  return { listed: [...new Set(listed)], stem: stem.length >= minStem ? stem : null };
+}
