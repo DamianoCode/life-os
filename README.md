@@ -4,7 +4,7 @@ Aplikacja webowa do prowadzenia domu: zadania, budżet, przepisy, jadłospis, za
 
 Interfejs jest po polsku i projektowany przede wszystkim pod telefon.
 
-> **Status: wersja 0.1.0, tylko do pracy lokalnej.** Aplikacja nie ma jeszcze konfiguracji produkcyjnej (hosting, prawdziwa poczta, kopie bazy). Nie trzymaj w niej prawdziwych danych osobistych na serwerze dostępnym z internetu.
+> **Status: wersja 0.1.0, jeszcze nigdzie nie wdrożona.** Konfiguracja wdrożenia na własnym serwerze jest gotowa ([docs/wdrozenie.md](docs/wdrozenie.md)), ale sprawdzona tylko lokalnie. Zanim wpiszesz prawdziwe dane osobiste na serwerze dostępnym z internetu, sprawdź na nim HTTPS, pocztę, dostęp do bazy i odtwarzanie kopii.
 
 ## Szybki start
 
@@ -29,7 +29,7 @@ Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.en
 | Moduł | Adres | W skrócie | Opis |
 | --- | --- | --- | --- |
 | Pulpit | `/` | Dzień na jednym ekranie: zadania na dziś i karty do wyboru | [docs/pulpit-i-kalendarz.md](docs/pulpit-i-kalendarz.md#pulpit) |
-| Kalendarz | `/kalendarz` | Zadania, dania, terminy z zapasów, wydatki i własne wydarzenia | [docs/pulpit-i-kalendarz.md](docs/pulpit-i-kalendarz.md#kalendarz) |
+| Kalendarz | `/kalendarz` | Zadania, dania, terminy z zapasów, wydatki i własne wydarzenia, także cykliczne, z subskrypcją w innym kalendarzu (ICS) | [docs/pulpit-i-kalendarz.md](docs/pulpit-i-kalendarz.md#kalendarz) |
 | Zadania | `/zadania` | Prywatne i wspólne zadania pogrupowane według terminu | [docs/zadania.md](docs/zadania.md) |
 
 **Kuchnia i dom**
@@ -55,8 +55,9 @@ Dwie zasady obowiązują wszędzie:
 
 ## Czego jeszcze nie ma
 
-- Wdrożenia produkcyjnego: hostingu, prawdziwej poczty, kopii zapasowych.
-- Wydarzeń cyklicznych, przypomnień i kanału ICS / Google Calendar.
+- Działającej instancji. `Dockerfile`, stos w `deploy/` i skrypt kopii bazy są gotowe, ale nie działały jeszcze na prawdziwym serwerze, z prawdziwą pocztą i kopiami poza nim.
+- Przypomnień o wydarzeniach.
+- Synchronizacji z Google Calendar w obie strony. Jest subskrypcja tylko do odczytu (kanał ICS).
 - PDF jadłospisu przechowywanego przy zaimportowanym tygodniu.
 - Układania jadłospisu pod produkty z bliskim terminem.
 
