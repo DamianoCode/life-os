@@ -94,7 +94,7 @@
  * --float: the floating buttons above it. Everything placed at the bottom is measured from these two.
  */
 :root {
-  --tab-label: min(.75rem, 3.9vw);
+  --tab-label: min(.75rem, 3.6vw);
   --tabbar-height: calc(42px + 1.3 * var(--tab-label));
   --dock: env(safe-area-inset-bottom);
   --float: 0px;
