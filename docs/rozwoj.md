@@ -931,7 +931,7 @@ Link do przepisu z telefonu. Kod: `src/app/manifest.ts`, ikony `src/app/icon.tsx
 
 ## CI na GitHubie
 
-Workflow `CI` (`.github/workflows/ci.yml`) rusza przy każdym pull requeście i wypchnięciu na `main`. Można go też włączyć ręcznie w zakładce Actions. Przebieg trwa ok. 2,5 minuty.
+Workflow `CI` (`.github/workflows/ci.yml`) rusza przy każdym pull requeście i wypchnięciu na `main`. Można go też włączyć ręcznie w zakładce Actions. Przebieg trwa ok. 4 minut.
 
 Joby (każdy ma własną bazę i Mailpit):
 
