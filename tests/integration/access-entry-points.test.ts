@@ -7,11 +7,14 @@ import type { AddressInfo } from "node:net";
 import { readdirSync, readFileSync } from "node:fs";
 import { join as path } from "node:path";
 import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
+import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { invitation, member, organization, session as sessions, user } from "../../src/db/auth-schema";
 import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
 import { addDays } from "../../src/lib/iso-day";
+import { themeCookie } from "../../src/lib/theme";
 import { weekOf } from "../../src/modules/meal-plan/week";
 import {
   applicationTables, fullHome, household, monday, month, password, person, queryAs, secret, today, type FullHome, type Person,
@@ -27,7 +30,8 @@ import {
 /** Whose request it is, for each probe on its own: the actions' probes run side by side. */
 const request = vi.hoisted(() => ({ as: undefined as unknown as AsyncLocalStorage<Headers> }));
 request.as = new AsyncLocalStorage();
-vi.mock("next/headers", () => ({ headers: async () => request.as.getStore(), cookies: async () => ({ set: () => {} }) }));
+const cookieStore = vi.hoisted(() => ({ set: vi.fn(), delete: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: vi.fn(async () => request.as.getStore()), cookies: async () => cookieStore }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`REDIRECT ${url}`); } }));
 vi.mock("../../src/lib/mail", () => ({ sendMail: async () => {} }));
@@ -127,6 +131,8 @@ const actions: Record<string, Probe> = {
   "modules/account/actions.ts#changeNameAction": fields(() => ({ name: text }), { own: true }),
   "modules/account/actions.ts#changePasswordAction": fields(() => ({ current: password, next: `nowe-${password}`, confirmation: `nowe-${password}`, revokeOthers: "on" }), { own: true }),
   "modules/account/actions.ts#revokeDevicesAction": fields(({ partner }) => ({ device: partner.sessionId }), { quiet: true }),
+  // No session on purpose: only a cookie of the device that asks. What it may write is tested below.
+  "modules/account/theme-action.ts#chooseThemeAction": { args: () => [form({ theme: "dark" })], own: true, quiet: true },
   "modules/budget/actions.ts#saveBudgetAction": fields(({ owner, partner }) => ({
     month, revision: "1", ...Object.fromEntries(["housing", "bills", "food", "transport", "other"].map((name) => [`limit:${name}`, "7"])),
     [`contribution:${owner.id}`]: "1", [`contribution:${partner.id}`]: "1",
@@ -248,6 +254,34 @@ describe("Server Actions", () => {
     expect(await snapshot(full), `something in the household changed: ${JSON.stringify(answers)}`).toBe(before);
     const answer = await request.as.run(full.owner.headers, () => outcome(() => action(...args)));
     if (!probe.quiet) expect(await snapshot(full), `the member's own call did nothing: ${answer}`).not.toBe(before);
+  });
+});
+
+describe("the choice of a theme, open to anyone", () => {
+  it("sets its cookie to \"light\" or \"dark\" only, clears it for anything else, and asks neither the session nor the database", async () => {
+    const { chooseThemeAction } = await import("../../src/modules/account/theme-action");
+    const database = [vi.spyOn(Pool.prototype, "connect"), vi.spyOn(Pool.prototype, "query")];
+    vi.mocked(headers).mockClear();
+    try {
+      for (const theme of ["light", "dark"]) {
+        cookieStore.set.mockClear();
+        cookieStore.delete.mockClear();
+        await chooseThemeAction(form({ theme }));
+        expect(cookieStore.set.mock.calls).toEqual([[themeCookie, theme, expect.objectContaining({ path: "/" })]]);
+        expect(cookieStore.delete).not.toHaveBeenCalled();
+      }
+      cookieStore.set.mockClear();
+      for (const fields of [{ theme: "" }, {}, { theme: "DARK" }, { theme: "dark; Domain=zly.example" }, { theme: "<script>" }, { theme: "x".repeat(10_000) }, { theme: photo() }] as Fields[]) {
+        cookieStore.delete.mockClear();
+        await chooseThemeAction(form(fields));
+        expect(cookieStore.delete.mock.calls).toEqual([[themeCookie]]);
+      }
+      expect(cookieStore.set).not.toHaveBeenCalled();
+      expect(headers).not.toHaveBeenCalled();
+      for (const call of database) expect(call).not.toHaveBeenCalled();
+    } finally {
+      for (const call of database) call.mockRestore();
+    }
   });
 });
 
