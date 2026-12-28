@@ -12,6 +12,9 @@ const offlinePrefix = "life-os-bez-sieci-";
 /** The saved list, written and removed only by the app's pages (`saved-list.ts`). */
 const listCache = "life-os-lista";
 const listAddress = "/zakupy/zapisana-lista";
+/** The theme chosen on this device, written by the app's pages (`saved-theme.ts`); missing when it is the system's. */
+const themeCache = "life-os-motyw";
+const themeAddress = "/konto/zapisany-motyw";
 /** How long `/zakupy` may take to start answering before the saved list opens instead. */
 const listTimeoutMs = 4_000;
 
@@ -83,7 +86,17 @@ async function hasList(url) {
 
 async function offline() {
   const [version] = await savedVersions();
-  return (version && await (await caches.open(version)).match(offlinePage)) || Response.error();
+  const page = version && await (await caches.open(version)).match(offlinePage);
+  if (!page) return Response.error();
+  const theme = await (await caches.match(themeAddress, { cacheName: themeCache }))?.text();
+  return theme === "light" || theme === "dark" ? new Response(inTheme(await page.text(), theme), { headers: page.headers }) : page;
+}
+
+/** The saved page is one for everyone; the theme goes into its HTML only here, so it shows at once and without a script. */
+function inTheme(html, theme) {
+  return html.replace("<html ", `<html data-theme="${theme}" `)
+    // Of the two `theme-color` the chosen one stays, whatever the system says.
+    .replace(/<meta name="theme-color"[^>]*>/g, (tag) => (tag.includes(`: ${theme})`) ? tag.replace(/ media="[^"]*"/, "") : ""));
 }
 
 /** Files named by their content, so a saved one is never old. Others go to the network and are not saved. */

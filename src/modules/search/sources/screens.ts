@@ -22,6 +22,7 @@ const screens: Screen[] = [
   { title: "Przepisy", path: "/przepisy", words: "książka kucharska dania gotowanie", about: "wspólna książka" },
   { title: "Co ugotować z tego, co mam", path: "/przepisy?widok=z-zapasow", words: "zapasy składniki pomysł", about: "Przepisy" },
   { title: "Konto", path: "/konto", hash: "dane", words: "profil imię e-mail email adres dane ustawienia", about: "imię i adres e-mail" },
+  { title: "Wygląd", path: "/konto", hash: "wyglad", words: "motyw ciemny jasny tryb nocny dark mode kolory ustawienia", about: "Konto" },
   { title: "Hasło", path: "/konto", hash: "haslo", words: "zmiana hasła zmień logowanie bezpieczeństwo ustawienia", about: "Konto" },
   { title: "Urządzenia", path: "/konto", hash: "urzadzenia", words: "sesje zalogowane wyloguj bezpieczeństwo ustawienia", about: "Konto" },
   { title: "Powiadomienia", path: "/konto", hash: "powiadomienia", words: "przypomnienia push cisza ustawienia", about: "Konto" },

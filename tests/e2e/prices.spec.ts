@@ -70,7 +70,8 @@ test("ceny z dwóch paragonów: porównanie, podpowiedź na liście, łączenie,
     await expect(page.locator(".shopping-estimate")).toHaveText("Szacowana suma: ok. 7 zł · bez cen: 1 pozycja");
     const saved = () => page.evaluate(async () => (await (await caches.open("life-os-lista")).match("/zakupy/zapisana-lista"))?.text() ?? "");
     await expect.poll(saved).toContain("gwoździe");
-    expect(await saved()).not.toMatch(/748|7,48|price/i);
+    // The amount as a value of its own: random ids and times may contain the same digits ("…-4748-…").
+    expect(await saved()).not.toMatch(/(?<![\w-])748(?![\w-])|7,48|price/i);
     await page.getByRole("button", { name: "mleko, 2 l", exact: true }).click();
     await expect(page.locator(".shopping-estimate")).toHaveCount(0);
     await allSent(page);
