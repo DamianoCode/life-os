@@ -139,10 +139,11 @@ export function parseIngredientLine(line: string, options?: IngredientParseOptio
   if (!text) return null;
 
   const notes: string[] = [];
+  // Brackets side by side leave runs of spaces; on those the patterns below would take quadratic time.
   text = text.replace(/\s*\(([^()]*)\)\s*/g, (_, inner: string) => {
     if (inner.trim()) notes.push(inner.trim());
     return " ";
-  }).trim();
+  }).replace(/\s+/g, " ").trim();
   const comma = firstNoteComma(text);
   if (comma >= 0) {
     const rest = text.slice(comma + 1).trim();
