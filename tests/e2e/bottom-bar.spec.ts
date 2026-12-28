@@ -212,6 +212,23 @@ test("dolny pasek: arkusze go zakrywają, a klawiatura ekranowa chowa", async ({
     await page.getByRole("button", { name: "Zapisz plan" }).click({ trial: true });
   });
 
+  await test.step("Komunikat o braku zasięgu w Zakupach stoi nad paskiem", async () => {
+    await page.goto(`/zakupy?dom=${dom}`);
+    await page.waitForLoadState("networkidle");
+    await page.locator(".shopping-quick-add input:not([type=hidden])").first().fill("mleko");
+    await page.keyboard.press("Enter");
+    const row = page.locator(".shopping-row-toggle");
+    await expect(row).toHaveCount(1);
+    await context.setOffline(true);
+    await row.click();
+    const line = page.locator(".shopping-sync-line:not([data-empty])");
+    await expect(line).toBeVisible();
+    const [message, navigation] = [(await line.boundingBox())!, (await bar(page).boundingBox())!];
+    expect(message.y + message.height).toBeLessThanOrEqual(navigation.y);
+    await context.setOffline(false);
+    await expect(line).toHaveCount(0, { timeout: 15_000 });
+  });
+
   await test.step("Przeglądarka, która zmniejsza stronę nad klawiaturą: pasek znika na czas pisania", async () => {
     await page.goto(`/zakupy?dom=${dom}`);
     // The full height is read once the page is hydrated.
