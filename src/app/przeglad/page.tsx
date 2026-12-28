@@ -27,6 +27,7 @@ import { WeekStep } from "../_review/week-step";
 import { AutoRefresh } from "../_shopping/auto-refresh";
 import { itemCount, ListEstimate } from "../_shopping/list-estimate";
 import { AppShell } from "../app-shell";
+import { householdStartLabel } from "../household-start";
 
 export const metadata = { title: "Przegląd tygodnia" };
 export const viewport = { viewportFit: "cover" };
@@ -89,7 +90,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     switch (step) {
       case "miniony": return <PastStep {...shared} />;
       case "tydzien": return <WeekStep {...shared} addHref={householdId ? `/dodaj?dom=${encodeURIComponent(householdId)}` : "/dodaj"} unlock={
-        !householdId ? { text: "Jadłospis i zakupy dołączą do przeglądu, gdy utworzysz gospodarstwo.", href: "/gospodarstwo", label: "Utwórz gospodarstwo" }
+        !householdId ? { text: "Jadłospis i zakupy dołączą do przeglądu, gdy będziesz mieć gospodarstwo.", href: "/gospodarstwo", label: await householdStartLabel() }
           : !overview.facts.meals ? { text: "Gdy dodasz pierwsze przepisy, przegląd zaproponuje też obiady i zakupy.", href: `/przepisy/nowy?dom=${encodeURIComponent(householdId)}`, label: "Dodaj przepis" }
             : null} />;
       case "jadlospis": return <MealsStep context={context} days={await readMeals(user.id, householdId!, week, today, review.rejections)} />;

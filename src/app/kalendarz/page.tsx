@@ -27,6 +27,7 @@ import { RememberKinds } from "../_calendar/remember-kinds";
 import { taskDateLabel } from "../_tasks/task-dates";
 import { QuickAddTask } from "../_tasks/quick-add-task";
 import { AppShell } from "../app-shell";
+import { householdStartLabel } from "../household-start";
 import { RepeatIcon, StrokeIcon } from "../icons";
 
 export const metadata = { title: "Kalendarz" };
@@ -114,7 +115,7 @@ export default async function CalendarPage({ searchParams }: {
     <p className="cal-note" role="note">
       {dom && !household ? "To gospodarstwo jest niedostępne. " : !household ? "" : "Nie masz już dostępu do tego gospodarstwa. "}
       Bez gospodarstwa kalendarz pokazuje tylko Twoje prywatne zadania i wydarzenia.{" "}
-      <Link href="/gospodarstwo">{households.length === 0 ? "Utwórz gospodarstwo" : "Przejdź do gospodarstw"}</Link>
+      <Link href="/gospodarstwo">{households.length === 0 ? await householdStartLabel() : "Przejdź do gospodarstw"}</Link>
       {", aby widzieć też wspólne zadania i wydarzenia, opłaty, jadłospis, terminy i wydatki."}
     </p>
   );

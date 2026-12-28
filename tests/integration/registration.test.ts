@@ -22,6 +22,19 @@ function setRegistration(open: boolean, emails = "") {
 
 const address = (label: string) => `${label}-${randomUUID()}@example.test`;
 
+/** Starting a household needs a right of its own (household-founders.test.ts); here it is only a setting for the invitations. */
+async function openHousehold(headers: Headers, name: string) {
+  const before = process.env.REGISTRATION_OPEN;
+  process.env.REGISTRATION_OPEN = "true";
+  try {
+    const created = await auth.api.createOrganization({ headers, body: { name, slug: randomUUID() } });
+    if (!created) throw new Error("Household not created");
+    return created;
+  } finally {
+    process.env.REGISTRATION_OPEN = before;
+  }
+}
+
 /** A sign-up as the public endpoint sees it: an HTTP request through Better Auth's router. */
 async function publicSignUp(body: Record<string, unknown>) {
   const baseURL = String(process.env.BETTER_AUTH_URL);
@@ -79,11 +92,7 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
   beforeAll(async () => {
     setRegistration(false);
     owner = await openSignUp(address("owner"));
-    const household = await auth.api.createOrganization({
-      headers: owner.headers, body: { name: "Dom rejestracji", slug: randomUUID() },
-    });
-    if (!household) throw new Error("Household not created");
-    householdId = household.id;
+    householdId = (await openHousehold(owner.headers, "Dom rejestracji")).id;
   });
 
   afterEach(() => setRegistration(false));
@@ -139,7 +148,7 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
       const email = address("cudza");
       const ours = await inviteWithSecret(email);
       const other = await openSignUp(address("inny-wlasciciel"));
-      const otherHousehold = await auth.api.createOrganization({ headers: other.headers, body: { name: "Inny dom", slug: randomUUID() } });
+      const otherHousehold = await openHousehold(other.headers, "Inny dom");
       const theirs = await inviteWithSecret(email, other.headers, otherHousehold!.id);
       for (const invitationId of [ours.invitationId, theirs.invitationId]) {
         expect(await signUpWithProof({ name: "Podszyty", password: randomUUID(), invitationId })).toEqual({ ok: false, reason: "denied" });
@@ -350,10 +359,11 @@ describe("registration needs the e-mailed link, with Better Auth and PostgreSQL"
       expect(await userRow(email)).toMatchObject({ id: account.id });
     });
 
-    it("keeps working for existing accounts: sign-in and a new household", async () => {
+    it("keeps working for existing accounts: sign-in and, with the right to it, a new household", async () => {
       const [row] = await authDb.select({ email: user.email }).from(user).where(eq(user.id, owner.id));
       const signedIn = await auth.api.signInEmail({ body: { email: row.email, password: owner.password } });
       expect(signedIn.user.id).toBe(owner.id);
+      await authDb.update(user).set({ canCreateHouseholds: true }).where(eq(user.id, owner.id));
       await expect(auth.api.createOrganization({
         headers: owner.headers, body: { name: "Drugi dom", slug: randomUUID() },
       })).resolves.toMatchObject({ id: expect.any(String) });

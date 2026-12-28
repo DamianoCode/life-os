@@ -1,3 +1,4 @@
+import { RowLimitError } from "../../../db/row-limit";
 import { guardPost, noStoreJson } from "../../../lib/guarded-post";
 import { errorSummary } from "../cookbook/save-http";
 import { parseChangesRequest, type ParsedChange } from "./input";
@@ -38,6 +39,8 @@ export async function handleShoppingChangesPost(request: Request, dependencies: 
   try {
     results = await dependencies.apply(guard.userId, input.householdId, input.changes);
   } catch (error) {
+    // Not a 5xx: the phone would send the same again and again. It keeps the changes and says that they did not go.
+    if (error instanceof RowLimitError) return json({ ok: false, error: error.message }, 409);
     (dependencies.log ?? console.error)(`[zakupy] zapis zmian nie powiódł się: ${errorSummary(error)}`);
     return json({ ok: false, error: "Nie udało się zapisać zmian. Spróbuj ponownie." }, 500);
   }

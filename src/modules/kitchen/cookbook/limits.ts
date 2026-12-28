@@ -83,5 +83,7 @@ export const cookbookInstanceDailyLimit = 400;
  * import screen checks the size before sending and asks to save fewer at once.
  */
 export const cookbookSaveMaxBytes = 16 * 1024 * 1024;
+/** Saves per person in 24 hours, repeats of the same save not counted. A book is one save, so this is far above a real day. */
+export const cookbookSavesPerDay = 20;
 /** Recipes in one save: far above a book (~200 chunks a day, rarely more than a few recipes each). */
 export const cookbookSaveMaxRecipes = 1_000;

@@ -267,6 +267,13 @@
       "when": 1798464080481,
       "tag": "0037_week_review",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798469203195,
+      "tag": "0038_security_decisions",
+      "breakpoints": true
     }
   ]
 }

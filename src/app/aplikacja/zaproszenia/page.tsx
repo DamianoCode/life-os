@@ -3,8 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { isInstanceAdmin } from "@/lib/registration";
 import { APP_INVITATIONS_PER_DAY, listAppInvitations } from "@/modules/registration/app-invitations";
+import { listFounders } from "@/modules/registration/household-founders";
 import { AppShell } from "../../app-shell";
-import { InviteToAppForm, PendingAppInvitations } from "./app-invitation-forms";
+import { HouseholdFounders, InviteToAppForm, PendingAppInvitations } from "./app-invitation-forms";
 
 export const metadata = { title: "Zaproszenia do aplikacji" };
 export const viewport = { viewportFit: "cover" };
@@ -23,9 +24,10 @@ export default async function AppInvitationsPage({ searchParams }: {
   if (!isInstanceAdmin(session.user)) notFound();
 
   const query = await searchParams;
-  const [organizations, pending = []] = await Promise.all([
+  const [organizations, pending = [], founders = []] = await Promise.all([
     auth.api.listOrganizations({ headers: requestHeaders }),
     listAppInvitations(session.user),
+    listFounders(session.user),
   ]);
   const households = organizations.sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
@@ -46,6 +48,14 @@ export default async function AppInvitationsPage({ searchParams }: {
           </p>
           <InviteToAppForm />
           <PendingAppInvitations invitations={pending.map(({ email, expiresAt }) => ({ email, until: until.format(expiresAt) }))} />
+        </section>
+        <section className="panel household-invites app-invitations" aria-labelledby="household-founders-heading">
+          <div className="panel-heading"><h2 id="household-founders-heading">Kto może zakładać gospodarstwa</h2></div>
+          <p className="household-note app-invitations-note">
+            Ty i osoby z Twojego zaproszenia do aplikacji. Osoba zaproszona do czyjegoś gospodarstwa własnego nie założy,
+            dopóki jej nie pozwolisz. Odebranie prawa nie zmienia gospodarstw, które już ma.
+          </p>
+          <HouseholdFounders founders={founders} />
         </section>
       </main>
     </AppShell>

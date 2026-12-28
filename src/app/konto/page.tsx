@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { householdTimeZone } from "@/lib/warsaw-date";
 import { offlineWorkerEnabled } from "@/lib/offline-worker";
 import { listDevices } from "@/modules/account/service";
+import { getCalendarFeedStatus } from "@/modules/calendar/feed/service";
 import { pushKeys } from "@/modules/notifications/config";
 import { getSettings } from "@/modules/notifications/settings";
 import { readTheme } from "../_theme/read-theme";
@@ -30,10 +31,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
   const query = await searchParams;
   const publicKey = pushKeys()?.publicKey;
-  const [organizations, devices, settings] = await Promise.all([
+  const [organizations, devices, settings, feed] = await Promise.all([
     auth.api.listOrganizations({ headers: requestHeaders }),
     listDevices(session.user.id, session.session.id),
     getSettings(session.user.id),
+    getCalendarFeedStatus(session.user.id),
   ]);
   const households = organizations.sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = households.find(({ id }) => id === query.dom) ?? households[0];
@@ -62,7 +64,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </section>
           <section className="panel" id="haslo" aria-labelledby="account-password-heading">
             <div className="panel-heading"><h2 id="account-password-heading">Hasło</h2></div>
-            <PasswordForm email={session.user.email} />
+            <PasswordForm email={session.user.email} calendarLink={feed !== null} />
           </section>
           <section className="panel" id="urzadzenia" aria-labelledby="account-devices-heading">
             <div className="panel-heading"><h2 id="account-devices-heading">Urządzenia</h2></div>
@@ -70,7 +72,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               Urządzenia zalogowane na Twoje konto. Zgubiony telefon wyloguj od razu i zmień hasło. Ostatnią aktywność
               zapisujemy najwyżej raz na dobę.
             </p>
-            <DeviceList devices={devices.map(({ id, name, current, signedInAt, lastActiveAt }) => ({
+            <DeviceList calendarLink={feed !== null} devices={devices.map(({ id, name, current, signedInAt, lastActiveAt }) => ({
               id, name, current, signedIn: time.format(signedInAt), lastActive: day.format(lastActiveAt),
             }))} />
           </section>

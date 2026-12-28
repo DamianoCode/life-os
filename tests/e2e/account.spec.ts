@@ -105,6 +105,51 @@ test("zmiana hasła: złe obecne hasło, wylogowanie innych urządzeń i mail", 
   await phone(browser, { ...person, password: next });
 });
 
+test("zmiana hasła i wylogowanie urządzeń proponują wyłączenie linku kalendarza", async ({ page, browser, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const person = await signUp(page);
+  const makeLink = async () => {
+    await page.goto("/kalendarz/subskrypcja");
+    await page.getByRole("button", { name: "Utwórz link" }).click();
+    return page.getByLabel("Adres kalendarza").inputValue();
+  };
+  await page.goto("/konto");
+  await expect(page.getByLabel("Wyłącz też link kalendarza")).toHaveCount(0);
+
+  const first = await makeLink();
+  await phone(browser, person);
+  await page.goto("/konto");
+  const password = page.getByRole("region", { name: "Hasło" });
+  const calendar = password.getByLabel("Wyłącz też link kalendarza");
+  await expect(calendar).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const next = randomUUID();
+  const change = async (current: string, wanted: string) => {
+    await page.getByLabel("Obecne hasło").fill(current);
+    await page.getByLabel("Nowe hasło", { exact: true }).fill(wanted);
+    await page.getByLabel("Powtórz nowe hasło").fill(wanted);
+    await page.getByRole("button", { name: "Zmień hasło" }).click();
+  };
+  // Left as it is, the link goes on working.
+  await change(person.password, next);
+  await expect(page.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.", { exact: true })).toBeVisible();
+  expect((await request.get(first)).status()).toBe(200);
+  await calendar.check();
+  await change(next, person.password);
+  await expect(page.getByText("Link kalendarza jest wyłączony.", { exact: false })).toBeVisible();
+  await expect(calendar).toHaveCount(0);
+  expect((await request.get(first)).status()).toBe(404);
+
+  const second = await makeLink();
+  await phone(browser, person);
+  await page.goto("/konto");
+  const list = page.getByRole("region", { name: "Urządzenia" });
+  await list.getByLabel("Wyłącz też link kalendarza").check();
+  await list.getByRole("button", { name: "Wyloguj pozostałe" }).click();
+  await expect(list.getByRole("status")).toHaveText("Wylogowano pozostałe urządzenia. Link kalendarza jest wyłączony.");
+  expect((await request.get(second)).status()).toBe(404);
+});
+
 test("eksport danych: plik JSON, z JavaScriptem i bez, tylko z własnej strony", async ({ page, browser }) => {
   const person = await signUp(page);
   await page.goto("/konto");

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { RowLimitError, rowLimitReached } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import { recordExpenseAdjustment } from "./expenses";
 import { householdDay, parseAmount } from "./plan";
@@ -43,7 +44,7 @@ export async function adjustExpenseAction(previous: AdjustmentState, form: FormD
   if (!scope.success) return failure("Otwórz ponownie formularz zakupu.");
 
   const { kind, ...purchase } = scope.data;
-  let result: Awaited<ReturnType<typeof recordExpenseAdjustment>>;
+  let result: Awaited<ReturnType<typeof recordExpenseAdjustment>> | RowLimitError;
   if (kind === "refund") {
     const amountMinor = parseAmount(form.get("amount"));
     const date = refundDateSchema.safeParse(form.get("date"));
@@ -55,12 +56,13 @@ export async function adjustExpenseAction(previous: AdjustmentState, form: FormD
         ...(!validDate && { date: dateError }),
       });
     }
-    result = await recordExpenseAdjustment(session.user.id, { ...purchase, kind, amountMinor, date: date.data });
+    result = await recordExpenseAdjustment(session.user.id, { ...purchase, kind, amountMinor, date: date.data }).catch(rowLimitReached);
   } else {
     const reason = cancellationReasonSchema.safeParse(form.get("reason"));
     if (!reason.success) return invalidFields({ reason: "Wpisz powód anulowania, maksymalnie 160 znaków." });
-    result = await recordExpenseAdjustment(session.user.id, { ...purchase, kind, reason: reason.data });
+    result = await recordExpenseAdjustment(session.user.id, { ...purchase, kind, reason: reason.data }).catch(rowLimitReached);
   }
+  if (result instanceof RowLimitError) return failure(result.message);
 
   switch (result) {
     case "saved":

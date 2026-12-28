@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
+import { RowLimitError } from "../../db/row-limit";
 import { auth } from "../../lib/auth";
 import { addShoppingItems, KitchenAccessError } from "../kitchen/shopping";
 import type { IngredientUnit } from "../kitchen/vocabulary";
@@ -83,6 +84,7 @@ async function applyPantryChange(
         conflict: { id, quantity, location, expiresOn, revision },
       };
     }
+    if (error instanceof RowLimitError) return { error: error.message };
     if (error instanceof ZodError) return { error: "Łączna ilość produktu jest za duża." };
     throw error;
   }
@@ -131,6 +133,7 @@ export async function savePantryReviewAction(prev: PantryReviewState, form: Form
     return { notice: `Zapisano przegląd: ${saved} ${changes}.`, requestKey };
   } catch (error) {
     if (error instanceof PantryAccessError) return { error: householdUnavailable, requestKey: review.requestKey };
+    if (error instanceof RowLimitError) return { error: error.message, requestKey: review.requestKey };
     if (error instanceof ZodError) return { error: "Łączna ilość produktu jest za duża.", requestKey: review.requestKey };
     throw error;
   }
@@ -172,6 +175,7 @@ export async function transferToPantryAction(prev: PantryTransferState, form: Fo
         stale: error.items.map(({ id }) => id),
       };
     }
+    if (error instanceof RowLimitError) return { error: error.message, requestKey: transfer.requestKey };
     if (error instanceof ZodError) return { error: "Łączna ilość produktu jest za duża.", requestKey: transfer.requestKey };
     throw error;
   }

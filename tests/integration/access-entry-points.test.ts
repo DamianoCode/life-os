@@ -218,6 +218,7 @@ const actions: Record<string, Probe> = {
   // Administrators of the instance only: app-invitation-actions.test.ts.
   "modules/registration/app-invitation-actions.ts#inviteToAppAction": fields(() => ({ email: `${randomUUID()}@example.test` }), { quiet: true }),
   "modules/registration/app-invitation-actions.ts#appInvitationRowAction": fields(() => ({ email: `${randomUUID()}@example.test`, intent: "cancel" }), { quiet: true }),
+  "modules/registration/app-invitation-actions.ts#householdRightAction": fields(({ partner }) => ({ email: partner.email, intent: "allow" }), { quiet: true }),
   "modules/week-review/actions.ts#completeStepAction": review(() => ({ step: "tydzien", next: "jadlospis" })),
   "modules/week-review/actions.ts#finishReviewAction": review(),
   "modules/week-review/actions.ts#dismissReviewAction": { ...review(), own: true },

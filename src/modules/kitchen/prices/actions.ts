@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { RowLimitError } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import { KitchenAccessError } from "../access";
 import { shopNameMax } from "./shops";
@@ -32,6 +33,7 @@ async function change(form: FormData, operation: (userId: string, productId: str
     return state;
   } catch (error) {
     if (error instanceof KitchenAccessError) return { error: unavailable };
+    if (error instanceof RowLimitError) return { error: error.message };
     throw error;
   }
 }

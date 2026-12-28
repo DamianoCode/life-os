@@ -37,6 +37,36 @@ async function expireResetLink(url: string) {
   }
 }
 
+test("reset hasła wyłącza link kalendarza i mówi, że trzeba go dodać od nowa", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const email = `kalendarz-${randomUUID()}@example.test`;
+  const newPassword = randomUUID();
+  await page.goto("/logowanie");
+  await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await page.getByLabel("Imię").fill("Iga testowa");
+  await page.getByLabel("Adres e-mail").fill(email);
+  await page.getByLabel("Hasło").fill(randomUUID());
+  await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
+  await page.goto("/kalendarz/subskrypcja");
+  await page.getByRole("button", { name: "Utwórz link" }).click();
+  const address = await page.getByLabel("Adres kalendarza").inputValue();
+  expect((await request.get(address)).status()).toBe(200);
+
+  await page.context().clearCookies();
+  await page.goto("/logowanie/odzyskaj-haslo");
+  await requestLink(page, email);
+  await page.goto((await mailLink(request, email, resetSubject)).url);
+  await page.getByLabel("Nowe hasło", { exact: true }).fill(newPassword);
+  await page.getByLabel("Powtórz nowe hasło").fill(newPassword);
+  await page.getByRole("button", { name: "Zapisz nowe hasło" }).click();
+  await expect(page.getByRole("heading", { name: "Hasło zmienione" })).toBeVisible();
+  await expect(page.getByText("Link kalendarza też przestał działać.", { exact: false })).toBeVisible();
+  expect((await request.get(address)).status()).toBe(404);
+  // The first address in the mail is where the new link is made.
+  expect((await mailLink(request, email, "Life OS — zmieniono hasło")).url).toMatch(/\/kalendarz\/subskrypcja$/);
+});
+
 test("odzyskanie konta przez Mailpit unieważnia sesje i wykorzystany lub wygasły link", async ({
   page: primary, browser, request,
 }) => {
@@ -81,6 +111,8 @@ test("odzyskanie konta przez Mailpit unieważnia sesje i wykorzystany lub wygas�
     await recovery.getByRole("button", { name: "Zapisz nowe hasło" }).click();
     await expect(recovery.getByRole("heading", { name: "Hasło zmienione" })).toBeVisible();
     await expect(recovery).toHaveURL(/\/logowanie\/nowe-haslo$/);
+    // No calendar link, so nothing about it.
+    await expect(recovery.getByText("Link kalendarza", { exact: false })).toHaveCount(0);
 
     for (const session of [primary, secondSession]) {
       await session.reload();

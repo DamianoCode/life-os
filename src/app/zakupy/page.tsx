@@ -11,6 +11,7 @@ import { guessLocation } from "@/modules/pantry/locations";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
 import { ShoppingList } from "../_shopping/shopping-list";
 import { AppShell } from "../app-shell";
+import { HouseholdStart } from "../household-start";
 import { ModuleIcon } from "../icons";
 
 export const metadata = { title: "Zakupy" };
@@ -51,8 +52,7 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
           <div className="panel recipe-empty">
             <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="zakupy" size={24} /></span>
             <h2>Lista zakupów jest wspólna dla gospodarstwa</h2>
-            <p>Utwórz gospodarstwo albo dołącz do istniejącego, a domownicy zobaczą tę samą listę i swoje zakupy na bieżąco.</p>
-            <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+            <HouseholdStart then="a domownicy zobaczą tę samą listę i swoje zakupy na bieżąco." />
           </div>
         ) : (
           <div className="shopping-layout">

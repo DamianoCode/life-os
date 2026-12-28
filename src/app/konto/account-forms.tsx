@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   changeNameAction, changePasswordAction, revokeDevicesAction, type AccountFormState,
 } from "@/modules/account/actions";
@@ -17,8 +17,26 @@ export function NameForm({ name }: { name: string }) {
   );
 }
 
+/**
+ * Offered next to signing out the other devices, while the person has a calendar link: the link needs no session, so
+ * whoever knows it would go on reading. Not ticked, because the person's own calendars stop with it.
+ */
+function DisableCalendarField() {
+  const note = useId();
+  return (
+    <div className="account-calendar">
+      <label className="account-check">
+        <input type="checkbox" name="disableCalendar" aria-describedby={note} />Wyłącz też link kalendarza
+      </label>
+      <small id={note}>
+        Link działa bez logowania: kto go zna, widzi Twoje wydarzenia. Po wyłączeniu utworzysz nowy i dodasz kalendarz od nowa.
+      </small>
+    </div>
+  );
+}
+
 /** The fields empty themselves after every answer (React resets the form), so no password stays in the page. */
-export function PasswordForm({ email }: { email: string }) {
+export function PasswordForm({ email, calendarLink }: { email: string; calendarLink: boolean }) {
   const [state, action, pending] = useActionState<AccountFormState, FormData>(changePasswordAction, {});
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -44,6 +62,7 @@ export function PasswordForm({ email }: { email: string }) {
         <input name="confirmation" type="password" autoComplete="new-password" maxLength={128} required {...invalid("confirmation")} />
       </label>
       <label className="account-check"><input type="checkbox" name="revokeOthers" defaultChecked />Wyloguj pozostałe urządzenia</label>
+      {calendarLink && <DisableCalendarField />}
       <div id="account-password-error"><FormMessage state={state} /></div>
       <button className="primary" disabled={pending}>{pending ? "Zapisywanie…" : "Zmień hasło"}</button>
     </form>
@@ -52,7 +71,7 @@ export function PasswordForm({ email }: { email: string }) {
 
 export type DeviceView = { id: string; name: string; current: boolean; signedIn: string; lastActive: string };
 
-export function DeviceList({ devices }: { devices: DeviceView[] }) {
+export function DeviceList({ devices, calendarLink }: { devices: DeviceView[]; calendarLink: boolean }) {
   const [state, action, pending] = useActionState<AccountFormState, FormData>(revokeDevicesAction, {});
   const status = useRef<HTMLDivElement>(null);
   // The pressed button leaves with its row, so the focus moves to the answer.
@@ -84,6 +103,7 @@ export function DeviceList({ devices }: { devices: DeviceView[] }) {
       {devices.some(({ current }) => !current) && (
         <form action={action} className="account-devices-others">
           <input type="hidden" name="others" value="1" />
+          {calendarLink && <DisableCalendarField />}
           <button className="secondary" disabled={pending}>Wyloguj pozostałe</button>
         </form>
       )}

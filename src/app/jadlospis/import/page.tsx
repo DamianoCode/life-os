@@ -1,8 +1,8 @@
 import { MealPlanImport } from "../../_meal-plan/plan-import";
 import { BackLink, recipeSession, type Household } from "../../_recipes/recipe-page";
 import { AppShell } from "../../app-shell";
+import { HouseholdStart } from "../../household-start";
 import { ModuleIcon } from "../../icons";
-import Link from "next/link";
 
 export const metadata = { title: "Import jadłospisu" };
 export const viewport = { viewportFit: "cover" };
@@ -33,8 +33,7 @@ export default async function MealPlanImportPage({ searchParams }: { searchParam
           <div className="panel recipe-empty">
             <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="jadlospis" size={24} /></span>
             <h2>Jadłospis jest wspólny dla gospodarstwa</h2>
-            <p>Utwórz gospodarstwo albo dołącz do istniejącego, a zaimportowany tydzień zobaczą wszyscy domownicy.</p>
-            <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+            <HouseholdStart then="a zaimportowany tydzień zobaczą wszyscy domownicy." />
           </div>
         )}
       </main>

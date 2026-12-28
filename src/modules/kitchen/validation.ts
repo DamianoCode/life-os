@@ -34,6 +34,9 @@ export const recipeIngredientSchema = z.strictObject({
   shoppingName: name.nullish(),
 });
 
+/** Ingredient lines of one recipe, whichever way it comes. */
+export const recipeIngredientsMax = 200;
+
 export const recipeInputSchema = z.strictObject({
   title: name,
   servings: recipeServingsSchema,
@@ -47,7 +50,7 @@ export const recipeInputSchema = z.strictObject({
    * Left out by the editor: an update then keeps the stored flag while the page stays the same.
    */
   sourcePageInFile: z.boolean().optional(),
-  ingredients: z.array(recipeIngredientSchema),
+  ingredients: z.array(recipeIngredientSchema).max(recipeIngredientsMax),
 });
 
 export const shoppingItemInputSchema = z.strictObject({

@@ -81,7 +81,7 @@ Dom i czas, do włączenia:
 ### Bez gospodarstwa
 
 - Karty „Najbliższe 7 dni” i „Najbliższe zadania” działają z samymi prywatnymi zadaniami i wydarzeniami.
-- Karty budżetu, zakupów, zapasów i jadłospisu się nie pokazują. Jeśli któraś z nich jest włączona, Pulpit pokazuje w ich miejscu jeden odnośnik „Utwórz gospodarstwo”.
+- Karty budżetu, zakupów, zapasów i jadłospisu się nie pokazują. Jeśli któraś z nich jest włączona, Pulpit pokazuje w ich miejscu jeden odnośnik „Utwórz gospodarstwo” (albo „Jak dołączyć do gospodarstwa”, gdy nie możesz założyć własnego).
 
 Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Zadań.
 
@@ -225,6 +225,8 @@ Zasady:
 - **Link działa jak hasło do odczytu.** Każdy, kto go zna, zobaczy Twoje wydarzenia, także prywatne. Nie udostępniaj go.
 - Adres widać tylko raz, zaraz po utworzeniu, bo Life OS go nie przechowuje. Jeśli go zgubisz albo wyciekł, wybierz „Utwórz nowy link” i potwierdź. Stary adres od razu przestaje działać, a subskrypcje na wszystkich urządzeniach trzeba dodać od nowa, z nowym adresem.
 - „Wyłącz link” (też z potwierdzeniem) odcina kolejne pobrania. Wydarzenia, które inny kalendarz już pobrał, zostają w nim, dopóki nie usuniesz tam subskrypcji.
+- Reset hasła przez „Nie pamiętam hasła” wyłącza link. Utwórz potem nowy i dodaj kalendarz od nowa. Strona po resecie i mail o tym przypominają, jeśli link był.
+- Zwykła zmiana hasła w Koncie linku nie rusza. Możesz go tam od razu wyłączyć, zaznaczając „Wyłącz też link kalendarza”.
 - Strona pokazuje, od kiedy link działa i kiedy ostatnio go pobrano. Odświeżenie strony zaraz po utworzeniu linku nie tworzy drugiego.
 
 ### Adres zapamiętuje widok

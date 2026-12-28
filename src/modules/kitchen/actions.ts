@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { RowLimitError } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import { parseRecipeForm, type RecipeFieldErrors } from "./recipe-form";
 import { createRecipe, deleteRecipe, getRecipe, KitchenAccessError, updateRecipe } from "./recipes";
@@ -46,6 +47,7 @@ export async function createRecipeAction(_: FormState, form: FormData): Promise<
     id = await createRecipe(userId, household.data, input.data);
   } catch (error) {
     if (error instanceof KitchenAccessError) return { error: householdUnavailable };
+    if (error instanceof RowLimitError) return { error: error.message };
     throw error;
   }
   revalidateRecipes(id);

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import type { IngredientUnit } from "@/modules/kitchen/vocabulary";
 import { getPantrySnapshot } from "@/modules/pantry/snapshot";
@@ -7,6 +6,7 @@ import type { PantryLocation } from "@/modules/pantry/vocabulary";
 import { PantryReview } from "../../_pantry/pantry-review";
 import { recipeSession, type Household } from "../../_recipes/recipe-page";
 import { AppShell } from "../../app-shell";
+import { HouseholdStart } from "../../household-start";
 import { ModuleIcon } from "../../icons";
 
 export const metadata = { title: "Przegląd zapasów" };
@@ -47,8 +47,8 @@ export default async function PantryReviewPage({ searchParams }: { searchParams:
           <div className="panel recipe-empty">
             <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="zapasy" size={24} /></span>
             <h2>Przegląd robi się dla gospodarstwa</h2>
-            <p>Zapasy są wspólne dla domowników. Utwórz gospodarstwo albo dołącz do istniejącego, a potem sprawdźcie razem, co jest w domu.</p>
-            <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+            <p>Zapasy są wspólne dla domowników.</p>
+            <HouseholdStart then="a potem sprawdźcie razem, co jest w domu." />
           </div>
         ) : !snapshot ? (
           <p className="form-error">Nie udało się wczytać zapasów tego gospodarstwa.</p>

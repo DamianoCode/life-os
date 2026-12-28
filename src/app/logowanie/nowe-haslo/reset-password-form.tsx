@@ -13,6 +13,7 @@ export function ResetPasswordForm({ token, paths }: {
   const [status, setStatus] = useState<"ready" | "invalid" | "saved">(token ? "ready" : "invalid");
   const [error, setError] = useState("");
   const [mismatch, setMismatch] = useState(false);
+  const [calendarDisabled, setCalendarDisabled] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,13 +30,15 @@ export function ResetPasswordForm({ token, paths }: {
     setPending(true);
 
     try {
-      const { error } = await authClient.resetPassword({ token, newPassword });
+      const { data, error } = await authClient.resetPassword({ token, newPassword });
       if (error?.code === "INVALID_TOKEN" || error?.code === "USER_NOT_FOUND") {
         setStatus("invalid");
       } else if (error) {
         setError("Nie udało się zapisać hasła. Spróbuj ponownie.");
       } else {
         window.history.replaceState(null, "", paths.reset);
+        // Added to Better Auth's answer in `src/lib/auth.ts`.
+        setCalendarDisabled((data as { calendarDisabled?: boolean } | null)?.calendarDisabled === true);
         setStatus("saved");
       }
     } catch {
@@ -60,6 +63,12 @@ export function ResetPasswordForm({ token, paths }: {
       <>
         <h1>Hasło zmienione</h1>
         <p className="form-notice" role="status">Zaloguj się nowym hasłem.</p>
+        {calendarDisabled && (
+          <p className="login-signup-note">
+            Link kalendarza też przestał działać. Jeśli oglądasz wydarzenia z Life OS w innym kalendarzu, po zalogowaniu
+            utwórz nowy link w Kalendarzu („Subskrybuj w innym kalendarzu”) i dodaj kalendarz od nowa.
+          </p>
+        )}
         <Link className="section-link login-switch" href={paths.login}>Wróć do logowania</Link>
       </>
     );

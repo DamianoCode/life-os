@@ -318,9 +318,9 @@ describe("invitations to the app, with Better Auth and PostgreSQL", () => {
       process.env.REGISTRATION_OPEN = "true";
       const ownerEmail = address("wlasciciel");
       const owner = await auth.api.signUpEmail({ body: { name: "Właściciel", email: ownerEmail, password: randomUUID() }, returnHeaders: true });
-      process.env.REGISTRATION_OPEN = "";
       const ownerHeaders = new Headers({ cookie: owner.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ") });
       const household = await auth.api.createOrganization({ headers: ownerHeaders, body: { name: "Dom krzyżowy", slug: randomUUID() } });
+      process.env.REGISTRATION_OPEN = "";
       const invited = address("krzyzowa");
       const invitation = await auth.api.createInvitation({
         headers: ownerHeaders, body: { organizationId: household!.id, email: invited, role: "member" },

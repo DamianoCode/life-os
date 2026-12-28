@@ -8,6 +8,7 @@ import { PantryQuickAdd } from "../_pantry/pantry-quick-add";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
 import { AutoRefresh } from "../_shopping/auto-refresh";
 import { AppShell } from "../app-shell";
+import { HouseholdStart } from "../household-start";
 import { ModuleIcon } from "../icons";
 
 export const metadata = { title: "Zapasy" };
@@ -46,8 +47,7 @@ export default async function PantryPage({ searchParams }: { searchParams: Promi
           <div className="panel recipe-empty">
             <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="zapasy" size={24} /></span>
             <h2>Zapasy są wspólne dla gospodarstwa</h2>
-            <p>Utwórz gospodarstwo albo dołącz do istniejącego, a domownicy zobaczą, co jest w lodówce i szafkach.</p>
-            <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+            <HouseholdStart then="a domownicy zobaczą, co jest w lodówce i szafkach." />
           </div>
         ) : !snapshot ? (
           <p className="form-error">Nie udało się wczytać zapasów tego gospodarstwa.</p>

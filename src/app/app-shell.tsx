@@ -11,6 +11,7 @@ import { CaptureTrigger } from "./_capture/capture-trigger";
 import { PushSetup } from "./_notifications/push-setup";
 import { OfflineSetup } from "./_offline/offline-setup";
 import { LogOutButton } from "./forms";
+import { householdStartLabel, mayStartHousehold } from "./household-start";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
 import { RevealFound } from "./_search/reveal-found";
 import { readTheme } from "./_theme/read-theme";
@@ -124,7 +125,7 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
   const switcher = households.length === 0 ? (
     <Link className="shell-household-create" href="/gospodarstwo">
       <span className="shell-household-avatar" aria-hidden="true"><StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon></span>
-      <span className="shell-household-name"><small>Dziel zadania i budżet</small>Utwórz gospodarstwo</span>
+      <span className="shell-household-name"><small>Dziel zadania i budżet</small>{await householdStartLabel(userId)}</span>
     </Link>
   ) : (
     <details className="shell-household">
@@ -144,9 +145,11 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
         <li><Link href={settingsHref}>
           <StrokeIcon size={18}><path d="M4.5 7h9M17.5 7h2M4.5 12h3M11.5 12h8M4.5 17h11M15.5 5v4M9.5 10v4M17.5 15v4" /></StrokeIcon>Ustawienia gospodarstwa
         </Link></li>
-        <li><Link href="/gospodarstwo#nowe-gospodarstwo">
-          <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Nowe gospodarstwo
-        </Link></li>
+        {await mayStartHousehold(userId) && (
+          <li><Link href="/gospodarstwo#nowe-gospodarstwo">
+            <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Nowe gospodarstwo
+          </Link></li>
+        )}
       </ul>
     </details>
   );

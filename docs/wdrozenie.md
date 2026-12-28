@@ -141,12 +141,21 @@ Co to daje, a czego nie:
 - Sekret z maila zaproszenia trafia tylko do fragmentu adresu (`#klucz=…`), którego przeglądarka nie wysyła do serwera, więc nie ma go w logach ani w nagłówku Referer. Strona logowania usuwa go z paska adresu po otwarciu.
 - Gdy link mógł trafić w niepowołane ręce, wyślij zaproszenie ponownie na ten sam adres: nowy mail ma nowy sekret, a stary link przestaje zakładać konto. Anuluj zaproszenie, jeśli ta osoba nie ma dołączyć wcale.
 - Kto ma link zaproszenia do aplikacji, widzi zaproszony adres. Sekret jest tylko we fragmencie adresu, jak w zaproszeniu do gospodarstwa.
-- Zamknięta rejestracja chroni przed obcymi bez konta. Każde konto może zakładać gospodarstwa i zapraszać do nich kolejne adresy, więc limity AI dzieli każdy, komu dałeś dostęp, i każdy, kogo on zaprosi. Do aplikacji (osobne konto z własnym gospodarstwem) zaprasza tylko administrator.
-- Istniejące konta logują się, resetują hasło i zakładają gospodarstwa bez zmian.
+- Zamknięta rejestracja chroni przed obcymi bez konta. Gospodarstwa zakłada tylko administrator i osoby, którym na to pozwolił, a zaprasza do nich właściciel. Limity AI dzielą więc osoby zaproszone przez Ciebie i domownicy zaproszeni przez nie. Do aplikacji (osobne konto z własnym gospodarstwem) zaprasza tylko administrator.
+- Istniejące konta logują się i resetują hasło bez zmian, a ich gospodarstwa działają dalej.
+- Ilość danych jednego gospodarstwa ma limit ([Ile się zmieści](gospodarstwo-i-konto.md#ile-się-zmieści)). Eksport domu przy wszystkich limitach mieści się w pamięci kontenera `app` (1 GB). Na czas pobierania zajmuje do ok. 0,5 GB w katalogu tymczasowym kontenera, dla jednej osoby jeden plik naraz.
 
 `REGISTRATION_OPEN=true` otwiera rejestrację dla każdego. Służy tylko do lokalnego rozwoju i testów. Na produkcji (`NODE_ENV=production`) aplikacja wypisuje wtedy ostrzeżenie przy starcie. `deploy/compose.yaml` tej zmiennej nie przekazuje.
 
 Gdy coś nie działa: logi usługi w panelu (zakładka **Logs**) albo `docker logs <kontener>` przez SSH. `migrate` z błędem `28P01` oznacza złe hasło roli, zwykle bazę zainicjowaną wcześniej innymi hasłami ([Zmiana hasła](#zmiana-hasła)).
+
+**Kto może zakładać gospodarstwa.** Tylko administrator i osoby, które założyły konto z zaproszenia do aplikacji. Konto z zaproszenia do czyjegoś gospodarstwa nie założy własnego, więc nie zaprosi też kolejnych osób. Prawo jest zapisane przy koncie i nie zależy od tego, czy zaproszenie jeszcze istnieje.
+
+- Dajesz je i odbierasz na tym samym ekranie, w panelu „Kto może zakładać gospodarstwa”. Odebranie dotyczy tylko nowych gospodarstw.
+- Administrator ma je, dopóki jego adres jest w `ADMIN_EMAILS`.
+- Konta, które przy aktualizacji do tej wersji miały własne gospodarstwo, zachowują prawo. Konta bez własnego gospodarstwa go nie mają, także założone wcześniej z zaproszenia do aplikacji: dodaj je w panelu.
+- Gdyby konto powstało na starszej wersji aplikacji po tej migracji (np. po cofnięciu wdrożenia), prawo też trzeba dodać w panelu.
+- `REGISTRATION_OPEN=true` (tylko lokalnie) pozwala zakładać gospodarstwa każdemu.
 
 ### Powiadomienia
 

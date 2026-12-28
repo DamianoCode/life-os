@@ -34,6 +34,7 @@ import { BillsTotal, termRows } from "../budzet/bills-view";
 import { MonthStatus } from "../budzet/month-status";
 import { GoalsMini, PlanCard, PoolCard, TrendMini } from "../budzet/overview-cards";
 import { CategoryChip } from "../icons";
+import { householdStartLabel } from "../household-start";
 import { Money } from "../money";
 import { categoriesNearLimit } from "./near-limit";
 import { pulpitWidgetCatalog, type PulpitWidgetId, type PulpitWidgetInfo } from "./widget-catalog";
@@ -54,11 +55,11 @@ const budgetHref = (household: Household, view?: "wydatki" | "oplaty" | "cele" |
   `/budzet?dom=${encodeURIComponent(household.id)}${view ? `&widok=${view}` : ""}${anchor ? `#${anchor}` : ""}`;
 
 /** Shown in place of the budget widgets when there is no household to read a budget from. */
-export function NoHouseholdNote() {
+export async function NoHouseholdNote() {
   return (
     <section className="panel side-card pulpit-note" aria-label="Budżet domu">
       <p>Budżet, wspólna pula i cele pojawią się tu, gdy będziesz mieć gospodarstwo.</p>
-      <Link className="panel-more" href="/gospodarstwo">Utwórz gospodarstwo ›</Link>
+      <Link className="panel-more" href="/gospodarstwo">{await householdStartLabel()} ›</Link>
     </section>
   );
 }

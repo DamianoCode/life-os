@@ -4,7 +4,7 @@ import type { QueryResultRow } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
-import { buildAccountExport } from "../../src/modules/account/export";
+import { buildAccountExport } from "../fixtures/account-export";
 import { listTaskCalendarItems } from "../../src/modules/tasks/calendar";
 import { repeatToken, type TaskRepeat } from "../../src/modules/tasks/repeat";
 import { whoToken } from "../../src/modules/tasks/rotation";

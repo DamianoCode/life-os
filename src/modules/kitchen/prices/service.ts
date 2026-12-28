@@ -276,9 +276,10 @@ export async function readPricesForExport(tx: AppTransaction, householdId: strin
   const purchases = await readPurchases(tx, householdId, receipts.map(({ expenseId }) => expenseId));
   const productOf = new Map(names.map(({ nameKey, productId }) => [nameKey, productId]));
   const renamed = new Map(corrections.map((row) => [row.shopKey, row.name]));
+  const namesOf = Map.groupBy(names, ({ productId }) => productId);
   const linesOf = Map.groupBy(entries, ({ expenseId }) => expenseId);
   return {
-    products: products.map(({ id, name }) => ({ id, name, names: names.filter(({ productId }) => productId === id).map(({ label }) => label) })),
+    products: products.map(({ id, name }) => ({ id, name, names: (namesOf.get(id) ?? []).map(({ label }) => label) })),
     shopNames: corrections.map(({ shopKey: from, name }) => ({ from, name })),
     receipts: receipts.flatMap(({ expenseId, seller, shop }) => {
       const purchase = purchases.get(expenseId);

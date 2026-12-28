@@ -1,6 +1,7 @@
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { calendarEventExceptions, calendarEvents, calendarFeeds } from "../../../db/calendar-schema";
 import { asUser, db } from "../../../db/database";
+import { calendarFeedLock } from "../../../lib/auth";
 import { maskToWeekdays, type RepeatRule } from "../recurrence";
 import { buildCalendar, qualifyFeed, type FeedEntry, type FeedEvent, type FeedException } from "./ics";
 import { createFeedToken, hashFeedToken } from "./token";
@@ -27,11 +28,16 @@ export function feedVersion(status: { createdAt: Date } | null | undefined): str
  * A new link: the token comes back once and only its hash is stored. An existing link is replaced, so the old
  * address stops working at once ("Utwórz nowy link"). With `expected` (`feedVersion` of the state the form showed)
  * nothing happens when the link has changed since, e.g. a form sent again by a page refresh: null.
+ *
+ * `stillSignedIn` is asked under the lock a password reset takes before it ends the sessions and the link. A request that
+ * was let in just before a reset therefore cannot leave a link behind after it.
  */
-export async function createCalendarFeed(userId: string, expected?: string): Promise<string | null> {
+export async function createCalendarFeed(userId: string, expected?: string, stillSignedIn?: () => Promise<boolean>): Promise<string | null> {
   const token = createFeedToken();
   const tokenHash = hashFeedToken(token);
   const done = await asUser(userId, async (tx) => {
+    await tx.execute(calendarFeedLock(userId));
+    if (stillSignedIn && !await stillSignedIn()) return false;
     if (expected === "") {
       const created = await tx.insert(calendarFeeds).values({ userId, tokenHash }).onConflictDoNothing()
         .returning({ userId: calendarFeeds.userId });

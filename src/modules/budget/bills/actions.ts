@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { RowLimitError, rowLimitReached } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import { formatAmount, householdDay, monthSchema, parseAmount } from "../plan";
 import { revalidateBudget } from "../revalidate";
@@ -63,7 +64,9 @@ export async function saveBillAction(previous: BillFormState, form: FormData): P
   } else {
     const input = parseNewBill(form);
     if (!input.ok) return refused({ fieldErrors: input.fieldErrors });
-    result = await createBill(userId, household.data, requestKey.data, input.details, input.schedule);
+    const created = await createBill(userId, household.data, requestKey.data, input.details, input.schedule).catch(rowLimitReached);
+    if (created instanceof RowLimitError) return refused({ error: created.message });
+    result = created;
   }
 
   if (result === "saved") {
@@ -138,7 +141,8 @@ export async function settleBillAction(previous: SettleState, form: FormData): P
   if (intent === "undo") {
     const expenseId = z.uuid().safeParse(form.get("expenseId"));
     if (!expenseId.success) return { ...base, error: "Odśwież budżet i spróbuj ponownie." };
-    const result = await undoPayment(userId, target.householdId, expenseId.data, requestKey);
+    const result = await undoPayment(userId, target.householdId, expenseId.data, requestKey).catch(rowLimitReached);
+    if (result instanceof RowLimitError) return { ...base, error: result.message };
     revalidateBudget();
     if (result === "saved" || result === "already_cancelled") return { ...base, notice: "Cofnięto. Wydatek jest anulowany, a termin wrócił do zapłaty." };
     return { ...base, error: result === "has_refunds" ? "Ten wydatek ma już zapisany zwrot, więc nie można go cofnąć." : "Nie udało się cofnąć. Sprawdź wydatek w Budżecie." };
@@ -161,7 +165,9 @@ export async function settleBillAction(previous: SettleState, form: FormData): P
     command = { kind: "pay-usual", requestKey, expectedMinor };
   }
 
-  const { result, term } = await settleTerm(userId, { ...target, ...command });
+  const settled = await settleTerm(userId, { ...target, ...command }).catch(rowLimitReached);
+  if (settled instanceof RowLimitError) return { ...base, error: settled.message, values: intent === "pay" ? submittedBill(form) : undefined };
+  const { result, term } = settled;
   if (result !== "forbidden") revalidateBudget();
   if (result !== "saved") return { ...base, error: settleErrors[result], values: intent === "pay" ? submittedBill(form) : undefined };
   if (command.kind === "skip") return { ...base, notice: "Pominięto ten termin. Wydatek nie powstał." };

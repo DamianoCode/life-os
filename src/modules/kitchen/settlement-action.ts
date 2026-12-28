@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { RowLimitError } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import { expenseResultState, invalidExpenseState, parseExpenseForm, type ExpenseState } from "../budget/expense-input";
 import { revalidateBudget } from "../budget/revalidate";
@@ -73,6 +74,7 @@ export async function settleShoppingExpenseAction(previous: ExpenseState, form: 
     }
   } catch (error) {
     if (error instanceof KitchenAccessError) return { error: "To gospodarstwo jest już niedostępne.", requestKey: previous.requestKey };
+    if (error instanceof RowLimitError) return { error: error.message, requestKey: previous.requestKey };
     throw error;
   }
 }

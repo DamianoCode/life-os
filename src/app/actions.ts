@@ -4,8 +4,11 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { isAPIError } from "better-auth/api";
 import { z } from "zod";
+import { RowLimitError } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
+import { HOUSEHOLDS_PER_PERSON } from "@/lib/auth-options";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { reminderField } from "@/modules/notifications/reminder";
 import {
@@ -37,6 +40,7 @@ const taskDone = "Ktoś w międzyczasie ukończył to zadanie. Podpunktów ukoń
 
 /** What the person can correct in the form; `undefined` for anything else. */
 function taskInputError(error: unknown): TaskFormState | undefined {
+  if (error instanceof RowLimitError) return { error: error.message };
   if (error instanceof TaskAssigneeError) return { error: assigneeUnavailable };
   if (error instanceof TaskRepeatEndError) return { error: "Sprawdź powtarzanie zadania.", repeatErrors: { repeatUntil: repeatEndsEarly } };
   if (error instanceof TaskTimeError) return { error: "Wybierz też dzień. Godzina bez dnia nie działa." };
@@ -156,6 +160,7 @@ export async function skipTaskAction(_: FormState, form: FormData): Promise<Form
   try {
     outcome = await skipTask(userId, input.data);
   } catch (error) {
+    if (error instanceof RowLimitError) return { error: error.message };
     if (error instanceof TaskAccessError) return { error: taskUnavailable };
     throw error;
   }
@@ -196,6 +201,7 @@ export async function setTaskStatusAction(_: FormState, form: FormData): Promise
   } catch (error) {
     if (error instanceof TaskAccessError) return { error: taskUnavailable };
     if (error instanceof TaskReopenError) return { error: reopenMessage(error) };
+    if (error instanceof RowLimitError) return { error: error.message };
     throw error;
   }
   revalidateTasks();
@@ -267,7 +273,14 @@ export async function createHouseholdAction(_: FormState, form: FormData): Promi
     });
     if (!household) return { error: "Nie udało się utworzyć gospodarstwa." };
     id = household.id;
-  } catch {
+  } catch (error) {
+    const code = isAPIError(error) ? error.body?.code : undefined;
+    if (code === "YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION") {
+      return { error: "Nowe gospodarstwo założysz, gdy pozwoli Ci na to administrator aplikacji. Do istniejącego dołączysz z zaproszenia." };
+    }
+    if (code === "YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS") {
+      return { error: `Można należeć najwyżej do ${HOUSEHOLDS_PER_PERSON} gospodarstw i tyle założyć w ciągu doby.` };
+    }
     return { error: "Nie udało się utworzyć gospodarstwa. Spróbuj ponownie." };
   }
   redirect(`/?dom=${encodeURIComponent(id)}`);

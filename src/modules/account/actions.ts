@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { changeName, changePassword, revokeDevice, revokeOtherDevices } from "./service";
+import { changeName, changePassword, endCalendarLink, revokeDevice, revokeOtherDevices, type CalendarLink } from "./service";
 
 export type AccountFormState = { error?: string; notice?: string; field?: "current" | "next" | "confirmation" };
 
@@ -14,6 +14,13 @@ async function signedIn() {
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect("/logowanie");
   return { requestHeaders, user: session.user, sessionId: session.session.id };
+}
+
+/** What the ticked "Wyłącz też link kalendarza" did, after the rest of the notice. */
+function calendarNotice(form: FormData, calendar: CalendarLink) {
+  if (!form.has("disableCalendar") || calendar === "none") return "";
+  return calendar === "disabled" ? " Link kalendarza jest wyłączony."
+    : " Linku kalendarza nie udało się wyłączyć. Wyłącz go w Kalendarzu, na stronie „Subskrybuj w innym kalendarzu”.";
 }
 
 export async function changeNameAction(_: AccountFormState, form: FormData): Promise<AccountFormState> {
@@ -28,7 +35,7 @@ export async function changePasswordAction(_: AccountFormState, form: FormData):
   const { requestHeaders, user } = await signedIn();
   const revokeOthers = form.get("revokeOthers") === "on";
   const result = await changePassword(requestHeaders, user, {
-    current: form.get("current"), next: form.get("next"), confirmation: form.get("confirmation"), revokeOthers,
+    current: form.get("current"), next: form.get("next"), confirmation: form.get("confirmation"), revokeOthers, disableCalendar: form.has("disableCalendar"),
   });
   if (!result.ok) {
     switch (result.reason) {
@@ -46,7 +53,8 @@ export async function changePasswordAction(_: AccountFormState, form: FormData):
     store.set(name, cookie.value, toCookieOptions(cookie));
   }
   revalidatePath("/konto");
-  return { notice: revokeOthers ? "Zmieniono hasło. Pozostałe urządzenia są wylogowane." : "Zmieniono hasło." };
+  const notice = revokeOthers ? "Zmieniono hasło. Pozostałe urządzenia są wylogowane." : "Zmieniono hasło.";
+  return { notice: notice + calendarNotice(form, result.calendar) };
 }
 
 /** "Wyloguj" by one device (`device`: the session's id) and "Wyloguj pozostałe" (`others`). */
@@ -54,8 +62,9 @@ export async function revokeDevicesAction(_: AccountFormState, form: FormData): 
   const { requestHeaders, user, sessionId } = await signedIn();
   if (form.has("others")) {
     await revokeOtherDevices(requestHeaders);
+    const calendar = form.has("disableCalendar") ? await endCalendarLink(user.id) : "none";
     revalidatePath("/konto");
-    return { notice: "Wylogowano pozostałe urządzenia." };
+    return { notice: `Wylogowano pozostałe urządzenia.${calendarNotice(form, calendar)}` };
   }
   const result = await revokeDevice(requestHeaders, { userId: user.id, sessionId }, form.get("device"));
   revalidatePath("/konto");

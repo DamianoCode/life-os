@@ -7,9 +7,26 @@ import { APP_INVITATIONS_PATH } from "@/modules/registration/app-invitation-link
 import { AppShell } from "../app-shell";
 import { CreateHouseholdForm } from "../forms";
 import { HouseholdManagement } from "../household-management";
+import { mayStartHousehold } from "../household-start";
 
 export const metadata = { title: "Gospodarstwo" };
 export const viewport = { viewportFit: "cover" };
+
+/** For someone who has no household and no right to start one: what they can do, and what works without it. */
+function HowToJoin({ email }: { email: string }) {
+  return (
+    <>
+      <p className="household-note">
+        Poproś właściciela gospodarstwa o zaproszenie na adres <strong>{email}</strong>. Otwórz link z wiadomości i wybierz
+        „Dołącz do gospodarstwa”.
+      </p>
+      <p className="household-note">Chcesz mieć własne gospodarstwo? Poproś administratora aplikacji, żeby Ci na to pozwolił.</p>
+      <p className="household-note">
+        Bez gospodarstwa działają Twoje prywatne <Link className="section-link" href="/zadania">zadania</Link> i <Link className="section-link" href="/kalendarz">kalendarz</Link>.
+      </p>
+    </>
+  );
+}
 
 export default async function HouseholdPage({ searchParams }: {
   searchParams: Promise<{ dom?: string | string[] }>;
@@ -23,6 +40,7 @@ export default async function HouseholdPage({ searchParams }: {
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
   const firstRun = households.length === 0;
+  const mayStart = await mayStartHousehold(session.user.id);
 
   return (
     <AppShell userId={session.user.id} userName={session.user.name} households={households} household={household}
@@ -41,13 +59,19 @@ export default async function HouseholdPage({ searchParams }: {
           )}
           <div className="household-side">
             <section id="nowe-gospodarstwo" className="panel household-create" aria-labelledby="household-create-heading">
-              <div className="panel-heading"><h2 id="household-create-heading">Nowe gospodarstwo</h2></div>
-              <p className="household-note">
-                {firstRun
-                  ? "Utwórz gospodarstwo, aby dzielić zadania i budżet z domownikami. Potem zaprosisz ich e-mailem."
-                  : "Osobny dom, osobne zadania wspólne i osobny budżet."}
-              </p>
-              <CreateHouseholdForm />
+              <div className="panel-heading"><h2 id="household-create-heading">{mayStart || !firstRun ? "Nowe gospodarstwo" : "Jak dołączyć do gospodarstwa"}</h2></div>
+              {mayStart ? (
+                <>
+                  <p className="household-note">
+                    {firstRun
+                      ? "Utwórz gospodarstwo, aby dzielić zadania i budżet z domownikami. Potem zaprosisz ich e-mailem."
+                      : "Osobny dom, osobne zadania wspólne i osobny budżet."}
+                  </p>
+                  <CreateHouseholdForm />
+                </>
+              ) : firstRun ? <HowToJoin email={session.user.email} /> : (
+                <p className="household-note">Nowe gospodarstwo założysz, gdy pozwoli Ci na to administrator aplikacji.</p>
+              )}
             </section>
             {isInstanceAdmin(session.user) && (
               <section className="panel household-admin" aria-labelledby="household-admin-heading">

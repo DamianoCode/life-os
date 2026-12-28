@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { RowLimitError, rowLimitReached } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import { householdDay, monthSchema, parseAmount } from "./plan";
 import { recordPoolContribution } from "./pool";
@@ -55,7 +56,8 @@ export async function addPoolContributionAction(previous: ContributionState, for
 
   const result = await recordPoolContribution(session.user.id, {
     householdId, requestKey, amountMinor, contributionDate: contributionDate.data, contributorId: contributorId.data,
-  });
+  }).catch(rowLimitReached);
+  if (result instanceof RowLimitError) return failure(result.message);
   switch (result) {
     case "saved":
       revalidateBudget();

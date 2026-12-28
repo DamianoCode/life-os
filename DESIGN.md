@@ -698,6 +698,8 @@ Tytuł ekranu to nazwa gospodarstwa, pod nim „Domownicy i zaproszenia”.
 - **Domownicy:** wiersz z plakietką osoby (barwa jak w zadaniach i budżecie), imieniem, dopiskami „· Ty” i „· właściciel” oraz e-mailem. Właściciel ma przy domownikach „Usuń domownika”. Pozostali widzą listę bez akcji i zdanie, że zapraszać i usuwać może właściciel.
 - **Zaproś domownika** (tylko właściciel): pole e-mail i „Wyślij zaproszenie”, pod nimi oczekujące zaproszenia z „Anuluj zaproszenie”.
 - **Nowe gospodarstwo:** nazwa i „Utwórz gospodarstwo”. Na nowym koncie to jedyna karta pod tytułem „Twoje gospodarstwo” i zarazem pierwszy krok. Po utworzeniu aplikacja wraca do Zadań w nowym gospodarstwie.
+- **Bez prawa do założenia gospodarstwa:** ta sama karta nazywa się „Jak dołączyć do gospodarstwa” i zamiast formularza ma trzy krótkie akapity: poproś o zaproszenie na adres konta (adres pogrubiony), poproś administratora o własne, prywatne zadania i kalendarz działają (z linkami). W ramie i pustych stanach modułów link „Utwórz gospodarstwo” ma wtedy nazwę „Jak dołączyć do gospodarstwa”. Osoba, która ma już gospodarstwo, widzi w karcie jedno zdanie, a przełącznik nie ma „Nowe gospodarstwo”.
+- **Kto może zakładać gospodarstwa** (Zaproszenia do aplikacji, tylko administrator): druga karta pod zaproszeniami. Pole e-mail z drugorzędnym „Pozwól zakładać gospodarstwa”, pod nim odpowiedź, która dostaje fokus, i lista osób z cichym „Odbierz prawo”.
 
 ### Konto
 
@@ -705,7 +707,7 @@ Tytuł „Konto”, pod nim „Twoje dane, wygląd, hasło, urządzenia i powiad
 
 - **Dane:** adres e-mail jako tekst, pod nim pole imienia i drugorzędne „Zapisz imię”.
 - **Wygląd:** jedno zdanie i trzy segmenty na torze: „Jak w systemie”, „Jasny”, „Ciemny”. Dotknięcie zmienia motyw od razu, bez przycisku i potwierdzenia. „Zapisz wygląd” widać tylko bez JavaScriptu.
-- **Hasło:** trzy pola, zaznaczone „Wyloguj pozostałe urządzenia” i główny przycisk „Zmień hasło”. Błąd stoi nad przyciskiem, a fokus wraca do pola, którego dotyczy.
+- **Hasło:** trzy pola, zaznaczone „Wyloguj pozostałe urządzenia” i główny przycisk „Zmień hasło”. Gdy osoba ma link kalendarza, pod spodem jest niezaznaczone „Wyłącz też link kalendarza” z jednym zdaniem wyjaśnienia. To samo pole stoi nad „Wyloguj pozostałe” w Urządzeniach. Błąd stoi nad przyciskiem, a fokus wraca do pola, którego dotyczy.
 - **Urządzenia:** wiersz z nazwą („iPhone · Safari”), datą logowania i ostatniej aktywności. Bieżące stoi pierwsze z dopiskiem „· To urządzenie” i nie ma przycisku. Pozostałe mają ciche „Wyloguj”, a pod listą jest drugorzędne „Wyloguj pozostałe”. Fokus przechodzi na odpowiedź, bo wiersz z przyciskiem znika.
 - **Eksport danych:** krótki opis, co jest w pliku, i drugorzędne „Pobierz moje dane”.
 

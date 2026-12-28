@@ -2,10 +2,11 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import type { QueryResultRow } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { member, organization } from "../../src/db/auth-schema";
 import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
-import { buildAccountExport } from "../../src/modules/account/export";
+import { buildAccountExport } from "../fixtures/account-export";
 import type { RepeatRule } from "../../src/modules/calendar/recurrence";
 import { listTaskCalendarItems } from "../../src/modules/tasks/calendar";
 import { repeatFrom, repeatToken, type TaskRepeat } from "../../src/modules/tasks/repeat";
@@ -23,8 +24,10 @@ async function account(name: string) {
 type Account = Awaited<ReturnType<typeof account>>;
 
 async function household(owner: Account, ...members: Account[]) {
-  const home = await auth.api.createOrganization({ headers: owner.headers, body: { name: "Dom cykliczny", slug: randomUUID() } });
-  if (!home) throw new Error("Household not created");
+  // Written directly: one owner has a household per test here, more than a person may start.
+  const home = { id: randomUUID() };
+  await authDb.insert(organization).values({ id: home.id, name: "Dom cykliczny", slug: home.id, createdAt: new Date() });
+  await authDb.insert(member).values({ id: randomUUID(), organizationId: home.id, userId: owner.id, role: "owner", createdAt: new Date() });
   for (const member of members) {
     const invitation = await auth.api.createInvitation({ headers: owner.headers, body: { email: member.email, organizationId: home.id, role: "member" } });
     await auth.api.acceptInvitation({ headers: member.headers, body: { invitationId: invitation.id } });
