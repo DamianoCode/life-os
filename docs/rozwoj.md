@@ -277,6 +277,21 @@ Next wstawia w każdą stronę skrypty inline. Bez `nonce` trzeba by zezwolić n
 
 `tests/e2e/security-headers.spec.ts` otwiera główne ekrany i nie dopuszcza żadnego naruszenia. Sprawdza też zdjęcie paragonu, eksport danych, worker PDF, manifest, nagłówki tras i HSTS.
 
+## Motyw
+
+Jasny, ciemny albo jak w systemie. Kolory i zasady: DESIGN.md, „Motyw ciemny”.
+
+- **Kolory.** Tokeny w `src/app/globals.css` to `light-dark(dzień, noc)`, a wybiera `color-scheme` na `<html>`. Budowanie (Lightning CSS) zamienia `light-dark()` na zmienne i `prefers-color-scheme`, więc działa też na iPhone'ach starszych niż iOS 17.5. Zmiana systemu działa na żywo, bez skryptu.
+- **Wybór** jest w ciasteczku `life-os-motyw` (`light` albo `dark`, brak = system; `src/lib/theme.ts`). Należy do urządzenia, nie do konta, więc nie ma go w bazie ani w eksporcie i zostaje po wylogowaniu. Główny układ czyta je i daje `<html data-theme>` oraz `theme-color`: pierwszy HTML ma już właściwy motyw, bez skryptu w nagłówku i bez zmian w CSP.
+- **Zmiana** (`ThemeChoice` na `/konto`): najpierw `data-theme` w otwartej stronie, potem Server Action `chooseThemeAction` ustawia ciasteczko i Next rysuje stronę z nowym `theme-color`. Gdy zapis się nie uda, motyw wraca. Bez JavaScriptu ten sam formularz ma przycisk. Ciasteczko ustawia serwer, bo Safari skraca życie ciasteczek ze skryptu do 7 dni. `src/proxy.ts` odnawia jego 400 dni przy każdej otwartej stronie, tylko dla `GET`.
+- **Inne karty** dostają motyw z następnym ekranem (`ThemeSync` w ramie).
+- **Strona bez sieci** jest jedna dla wszystkich i zapisana bez ciasteczek. `ThemeSync` odkłada wybór w cache'u `life-os-motyw`, a `sw.js` wstawia go do HTML dopiero przy oddawaniu strony (`inTheme`): `data-theme` i jeden `theme-color`. Zapisana kopia się nie zmienia.
+- **`global-error.tsx`** rysuje własny dokument w przeglądarce, więc czyta ciasteczko sam. Dlatego nie jest `httpOnly`.
+
+Testy: `tests/unit/theme-colors.test.ts` (żadnego koloru poza tokenami, każdy ma wartość na noc), `tests/unit/theme.test.ts` (ciasteczko), `tests/e2e/theme.spec.ts` (wybór, pierwszy HTML, system na żywo, bez JavaScriptu, bez sieci, kontrast). Kontrast liczy `tests/e2e/contrast.ts` z kolorów, które naprawdę są na ekranie, w czterech stanach: spoczynek, najechanie, fokus, niedostępny. Nowy ekran dopisz w `theme.spec.ts` do listy `screens`.
+
+Ograniczenia: strona błędu samego serwera Next (`_global-error`) nie zna wyboru. Pomiar nie widzi kontrolek rysowanych przez przeglądarkę (pole wyboru, kalendarz w polu daty).
+
 ## Dolny pasek na telefonie
 
 Poniżej `60rem` `AppShell` pokazuje dolny pasek (`src/app/app-shell.tsx`, `shell-tabbar.tsx`, `shell-menu.tsx`): cztery linki, „Dodaj” pośrodku i „Więcej” (natywne `<details>`). Pasek stoi w dokumencie po treści, tak jak na ekranie. Linki i „Więcej” działają bez JavaScriptu.
@@ -457,9 +472,10 @@ Limit 4 s dotyczy początku odpowiedzi. Strona, która zaczęła się ładować 
 
 ### Prywatność
 
-Na urządzeniu są tylko dwie rzeczy (Cache API):
+Na urządzeniu są tylko trzy rzeczy (Cache API):
 
 - `life-os-bez-sieci-<czas>`: strona `/bez-sieci` i pliki statyczne. Czas w nazwie zawsze rośnie, także gdy telefon cofnie zegar, bo wyznacza kolejność wersji. Strona jest pobierana bez ciasteczek i nie ma żadnych danych.
+- `life-os-motyw`: wybrany motyw, jedno słowo, tylko gdy ktoś go wybrał ([Motyw](#motyw)). Zostaje po wylogowaniu, bo należy do urządzenia.
 - `life-os-lista`: jedna, ostatnio otwarta lista jako JSON: konto, nazwa i identyfikator gospodarstwa, czas odczytu i pozycje.
 
 **Dlaczego nie HTML `/zakupy`.** Ma w sobie saldo wspólnej puli, cele, imiona domowników, nazwy wszystkich gospodarstw i dane arkusza wydatku. Zapisana osobno lista tego nie potrzebuje. Z pozycji znika też dopisek wydatku (tytuł i kwota). Dzięki temu przekierowanie na logowanie ani strona błędu nie mogą zastąpić listy: zapisuje ją tylko narysowana lista.
