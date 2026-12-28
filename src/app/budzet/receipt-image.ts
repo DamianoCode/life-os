@@ -46,6 +46,17 @@ async function decodeAt(file: File, width: number, height: number) {
   }
 }
 
+/**
+ * At once, not with `toBlob`: Chromium encodes there only in the page's idle time, and on a slow phone that is busy in
+ * every frame a photo then took 4–7 s instead of about 50 ms (measured on a computer, 2000×1500).
+ */
+function encodeJpeg(canvas: HTMLCanvasElement) {
+  const [head, data] = canvas.toDataURL("image/jpeg", receiptImageQuality).split(",");
+  // An empty or too large canvas gives "data:,", a browser without JPEG gives a PNG.
+  if (head !== "data:image/jpeg;base64" || !data) throw new Error("JPEG encoding failed");
+  return Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+}
+
 /** Draws the photo upright (EXIF orientation applied) on white and encodes it as JPEG. */
 export async function shrinkImage(file: File): Promise<File> {
   const natural = await uprightSize(file);
@@ -65,9 +76,7 @@ export async function shrinkImage(file: File): Promise<File> {
     // Freed before encoding, so the bitmap and the JPEG are not in memory together.
     bitmap.close();
   }
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", receiptImageQuality));
-  if (!blob) throw new Error("JPEG encoding failed");
-  return new File([blob], "paragon.jpg", { type: "image/jpeg" });
+  return new File([encodeJpeg(canvas)], "paragon.jpg", { type: "image/jpeg" });
 }
 
 /**

@@ -346,6 +346,15 @@ test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", asy
         }
         return texts;
       });
+      // The device has set its clock back: the saved page seems to be from the future. The next ones are newer all the same.
+      await page.evaluate(async () => {
+        const prefix = "life-os-bez-sieci-";
+        const names = (await caches.keys()).filter((entry) => entry.startsWith(prefix));
+        const newest = await caches.open(names.sort().at(-1)!);
+        const later = await caches.open(`${prefix}${Date.now() + 3_600_000}`);
+        for (const request of await newest.keys()) await later.put(request, (await newest.match(request))!);
+        for (const name of names) await caches.delete(name);
+      });
       for (version of [1, 2, 3]) {
         await page.goto(list);
         await expect(item(page, "mleko")).toBeVisible();
