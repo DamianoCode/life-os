@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { FormMessage } from "@/app/forms";
 import { formatAmount } from "@/modules/budget/plan";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { deleteShoppingItemAction, updateShoppingItemAction } from "@/modules/kitchen/shopping-actions";
 import { aisleIds, aisleLabels, ingredientUnits, unitLabels, type AisleId, type IngredientUnit } from "@/modules/kitchen/vocabulary";
 import type { PantryLocation } from "@/modules/pantry/vocabulary";
+import { connectionError, useOnlineAction } from "./use-online-action";
 
 export type ShoppingRowData = {
   id: string;
@@ -28,6 +29,8 @@ export type ShoppingRowData = {
   pantryLocation: PantryLocation;
   /** Settled with an expense that was not cancelled ("Zapisz wydatek"); not offered for another one. */
   settled: boolean;
+  /** The linked expense, also a cancelled one: un-ticking may clear only the link the person saw. */
+  expenseId: string | null;
   /** The expense it was linked to, as the row shows it; a cancelled one no longer settles the item. */
   expense: { title: string; amountMinor: bigint; cancelled: boolean } | null;
 };
@@ -50,13 +53,15 @@ function CheckIcon() {
 
 /**
  * One item. The whole row is one big button that ticks it off (or back on), sized for a thumb in a shop aisle.
+ * Without JavaScript the button posts the row's form (`postCheck`); otherwise `onToggle` takes over.
  * The pencil on the right opens the editor under the row; an open editor pauses the auto-refresh.
  */
-export function ShoppingRow({ item, open, onOpenChange, onToggle }: {
+export function ShoppingRow({ item, open, onOpenChange, onToggle, postCheck }: {
   item: ShoppingRowData;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onToggle: (item: ShoppingRowData) => Promise<void>;
+  onToggle: (item: ShoppingRowData) => void;
+  postCheck: (form: FormData) => void;
 }) {
   const amount = formatQuantity(item.quantity, item.unit);
   const panelId = `shopping-item-${item.id}`;
@@ -65,7 +70,12 @@ export function ShoppingRow({ item, open, onOpenChange, onToggle }: {
 
   return (
     <li className="shopping-row" data-checked={item.checked || undefined} data-open={open || undefined}>
-      <form action={() => onToggle(item)} className="shopping-row-toggle-form">
+      <form action={postCheck} className="shopping-row-toggle-form" onSubmit={(event) => {
+        event.preventDefault();
+        onToggle(item);
+      }}>
+        <input type="hidden" name="id" value={item.id} />
+        <input type="hidden" name="checked" value={String(!item.checked)} />
         <button className="shopping-row-toggle" aria-pressed={item.checked}
           aria-label={`${item.name}${amount ? `, ${amount}` : ""}${inPantry ? ", w zapasach" : ""}${expense ? `, wydatek: ${expense}` : ""}`}
           aria-describedby={item.recipeTitle ? `${panelId}-recipe` : undefined}>
@@ -92,16 +102,25 @@ export function ShoppingRow({ item, open, onOpenChange, onToggle }: {
 }
 
 function ShoppingRowEditor({ id, item, onDone }: { id: string; item: ShoppingRowData; onDone: () => void }) {
-  const [state, action, pending] = useActionState(updateShoppingItemAction, {});
-  const [deleteState, deleteAction, deleting] = useActionState(deleteShoppingItemAction, {});
+  const [state, action, pending] = useOnlineAction(updateShoppingItemAction, {}, () => ({ error: connectionError }));
+  const [deleteState, deleteAction, deleting] = useOnlineAction(deleteShoppingItemAction, {}, () => ({ error: connectionError }));
+  const formRef = useRef<HTMLFormElement>(null);
+  const submitted = useRef<FormData>(null);
 
   useEffect(() => {
     if (state.notice) onDone();
+    if (!state.error || !submitted.current) return;
+    // React resets the form after every answer; a refused save keeps what was typed.
+    for (const [name, value] of submitted.current) {
+      const field = formRef.current?.elements.namedItem(name);
+      if ((field instanceof HTMLInputElement || field instanceof HTMLSelectElement) && typeof value === "string") field.value = value;
+    }
   }, [state, onDone]);
 
   return (
     <div id={id} className="shopping-row-panel" data-pause-refresh>
-      <form action={action} className="field-stack shopping-edit-form" aria-label={`Edytuj pozycję ${item.name}`}>
+      <form ref={formRef} action={action} className="field-stack shopping-edit-form" aria-label={`Edytuj pozycję ${item.name}`}
+        onSubmit={(event) => { submitted.current = new FormData(event.currentTarget); }}>
         <input type="hidden" name="id" value={item.id} />
         <label className="shopping-edit-name">Nazwa
           <input name="name" maxLength={120} required defaultValue={item.name} />

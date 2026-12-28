@@ -222,6 +222,54 @@ Odhaczenie z powrotem (`setShoppingItemChecked(false)`) zeruje `expense_id` raze
 
 **Reset formularza.** React po każdej akcji formularza (także zakończonej błędem) wywołuje `form.reset()`. Kontrolowany `select` pokazuje wtedy pierwszą opcję, a React nadal trzyma wybraną wartość, więc ponowny zapis wysłałby inne dane albo zatrzymałby go pusty płatnik. `ExpenseForm` przywraca po każdej odpowiedzi pola z `data-controlled` (selecty i zaznaczenia pozycji).
 
+## Odhaczenia bez sieci
+
+Odhaczanie na `/zakupy` idzie zawsze przez kolejkę na urządzeniu, także z siecią. Kod: `src/modules/kitchen/changes/` (bez Reacta) i `src/app/_shopping/use-shopping-sync.ts`. Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#bez-zasięgu).
+
+### Kolejka (`queue.ts`)
+
+- **`localStorage`, nie IndexedDB.** Zapis jest synchroniczny: odhaczenie jest na dysku, zanim skończy się dotknięcie, także gdy karta zaraz się zamknie. Pierwszy render po otwarciu strony już je pokazuje, a inne karty dostają zdarzenie `storage`. Danych jest mało. Service worker nie czyta `localStorage`, ale nie musi: iPhone nie ma Background Sync, więc wysyła zawsze otwarta strona. Zablokowany albo pełny magazyn: kolejka działa w pamięci karty.
+- Klucz: `life-os:zakupy:1:<konto>:<gospodarstwo>:check:<pozycja>`. Osobny klucz na pozycję sprawia, że dwie karty nie nadpisują sobie zmian. Liczy się ostatni wybór. Cofnięcie zmiany, która nigdy nie wyszła z urządzenia, usuwa ją z kolejki.
+- Rodzaj zmiany (`kind`) jest w kluczu i w treści, więc krok 2 doda np. `add` obok `check`.
+- Kolejka czyta tylko klucze swojego konta i gospodarstwa. Do tego żądanie niesie `userId`, a serwer porównuje go z sesją (`409 other_account`), bo strona może być starsza niż sesja. „Wyloguj” ostrzega i czyści klucze konta.
+
+### Wysyłka (`sender.ts`)
+
+- `POST /zakupy/zmiany`: `{ householdId, userId, changes }`, do 50 zmian i 60 kB. Route Handler, bo identyfikatory Server Actions zmieniają się między wdrożeniami, a kolejka może je przeżyć. Kształt żądania zmieniaj tylko przez dodawanie.
+- Kiedy: po każdym odhaczeniu, otwarciu listy, `online`, `pageshow`, powrocie do karty, po udanym sprawdzeniu połączenia i z przerwami 2, 5, 10, 20, 40, 60 s. `navigator.onLine` nie decyduje o wysyłce.
+- Dwie karty: Web Locks z nazwą konta i gospodarstwa. Karta po wejściu w blokadę czyta kolejkę jeszcze raz. Bez Web Locks (HTTP w sieci domowej) mogą wysłać to samo, co serwer znosi.
+
+| Odpowiedź | Kolejka |
+| --- | --- |
+| brak odpowiedzi, nie-JSON (strona logowania Wi-Fi), 5xx, 408, 429 | zostaje, ponawia z przerwą |
+| 401 | zostaje, prośba o zalogowanie (`/logowanie?powrot=/zakupy…`), bez ponawiania |
+| 409 `other_account` | zostaje dla swojego konta, bez ponawiania |
+| 403 `no_access` | usunięta, z komunikatem |
+| inne 4xx | zostaje, bez ponawiania w kółko; próba po odświeżeniu strony albo kolejnym odhaczeniu |
+| 200 | wynik dla każdej zmiany: `saved`, `conflict` z powodem, `invalid` |
+
+### Konflikty i ponowienia (`decide.ts`, `service.ts`)
+
+Paczka to jedna transakcja: członkostwo, blokada listy (`lockShoppingList`), wiersze `FOR UPDATE`, potem decyzja dla każdej zmiany. Zmiana niesie pozycję, jaką widziała osoba: nazwę, `updated_at`, wydatek i znak przeniesienia do zapasów.
+
+1. Pozycji nie ma: `removed`. Pozycja innego gospodarstwa wygląda tak samo.
+2. Jest już w wybranym stanie: `saved` bez zapisu.
+3. Inny `itemNameKey`: `renamed`.
+4. Cofnięcie, a wydatek albo przeniesienie pojawiło się po tym, co widziała osoba: `settled`, `transferred`. Znaki, które widziała, może skasować jak dotąd.
+5. Zmiana wysłana ponownie (`resent`), a wiersz ma inne `updated_at`: `changed`.
+6. W innym wypadku zapis.
+
+**Powtórka bez tabeli kluczy.** Każdy zapis przesuwa `updated_at`, więc ponowiona zmiana trafia albo na wersję, którą widziała osoba (pierwszy raz nic nie zapisał), albo na inną. Przy innej nie da się odróżnić „zapisane, a potem ktoś to cofnął” od „nie zapisane, a ktoś zmienił ilość”, więc serwer nic nie robi i lista prosi o sprawdzenie. Telefon dodaje `resent` tylko wtedy, gdy wcześniejsze żądanie mogło wyjść z urządzenia i nie dostało odpowiedzi. Znacznik zapisuje się przed żądaniem, więc działa też po zamknięciu karty w trakcie.
+
+### Lista
+
+- `overlayChanges` nakłada kolejkę na dane z serwera przy każdym renderze, więc odświeżenie nie cofa odhaczenia. Wiersz z odpowiedzi serwera przykrywa starsze dane strony, dopóki nie przyjdą nowsze (`knownItems`).
+- `AutoRefresh` (Zakupy, Zapasy, Jadłospis) najpierw pyta `/zdrowie/proces`. `router.refresh()` bez sieci przechodzi w zwykłe ładowanie strony, a to zastąpiłoby listę stroną błędu przeglądarki.
+- `useOnlineAction` zamienia brak sieci w Server Action na błąd formularza. Samo `useActionState` wyrzuca wtedy całą stronę. Bez JavaScriptu formularz wysyła akcję jak dotąd.
+- Bez JavaScriptu wiersz jest formularzem z `setShoppingItemCheckedAction`.
+
+Testy: `tests/unit/shopping-changes.test.ts`, `tests/integration/shopping-changes.test.ts`, `tests/e2e/shopping-offline.spec.ts`.
+
 ## Dostawca AI
 
 Funkcje AI (odczyt paragonów, import przepisów z książek kucharskich i przepis z linku) używają jednego dostawcy skonfigurowanego przez właściciela instancji. Kod jest w `src/modules/ai/`, a każda funkcja ma własny moduł z promptem, schematem odpowiedzi i walidacją (np. `src/modules/budget/receipt/`).

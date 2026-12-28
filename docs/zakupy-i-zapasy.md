@@ -25,6 +25,21 @@ Ta sama pozycja w tej samej jednostce się sumuje: „dynia 1 kg” dopisana do 
 
 Pozycje stoją w kolejności sklepu: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Mrożonki, Napoje, Chemia i dom, Inne. Dział aplikacja zgaduje z nazwy. W edycji pozycji możesz zmienić dział, nazwę, ilość i jednostkę.
 
+### Bez zasięgu
+
+W sklepie bywa słaba sieć. Odhaczanie i cofanie odhaczenia działa wtedy dalej na otwartej liście.
+
+- Zmiana jest widoczna od razu i zapisuje się na telefonie. Przetrwa odświeżenie danych i zamknięcie karty.
+- Na dole ekranu pojawia się „Bez połączenia · 3 zmiany czekają”. Gdy sieć wróci, zmiany wysyłają się same, a pasek mówi krótko „Zapisano”. Nic nie trzeba klikać.
+- Aplikacja próbuje wysłać zmiany, gdy sieć wraca, gdy wracasz do karty, gdy otwierasz listę i co jakiś czas (od 2 sekund do minuty). Gdy karta jest zamknięta, zmiany czekają do następnego otwarcia listy.
+- Gdy w tym czasie ktoś zmienił listę, aplikacja nie nadpisuje jego pracy, tylko mówi, czego nie zapisała, np. „„mleko” to teraz „jogurt”. Sprawdź, czy jest kupione.”. Dotyczy to pozycji usuniętej, zmienionej na inny produkt oraz cofnięcia odhaczenia pozycji, dla której ktoś zapisał już wydatek albo którą przeniósł do zapasów. Komunikat zostaje do „Rozumiem”.
+- Wydatek, paragon, „Przenieś do zapasów” i „Wyczyść kupione” potrzebują połączenia. Dopóki odhaczenia czekają, przyciski zapisu są wyłączone, a obok jest powód.
+- Dopisywanie, edycja i usuwanie bez sieci pokazują błąd, a wpisany tekst zostaje.
+- Wygasła sesja: pasek prosi o zalogowanie. Zmiany czekają i wysyłają się po zalogowaniu na to samo konto. Inne konto na tym urządzeniu ich nie zobaczy ani nie wyśle.
+- „Wyloguj” przy czekających zmianach najpierw ostrzega, bo wylogowanie usuwa je z urządzenia.
+
+Otwarcie strony bez sieci i dopisywanie pozycji bez sieci jeszcze nie działają (plan w [pomysly.md](pomysly.md#zakupy-bez-sieci)).
+
 ### Po zakupach
 
 Masz paragon? „Mam paragon” na pasku nad listą odhaczy kupione za Ciebie (opis niżej, „Paragon z listą”). Bez paragonu:
