@@ -274,6 +274,7 @@ W panelu wklejasz zmienne z `deploy/.env.example`. Compose składa z nich zmienn
 | `ADMIN_EMAILS` | administratorzy instancji, adresy po przecinku. Administrator bez konta dostaje jednorazowy link do założenia konta, a z kontem zaprasza nowe osoby do aplikacji ([Pierwsze konto](#pierwsze-konto), [Zapraszanie do aplikacji](#zapraszanie-do-aplikacji)). Zastępuje przestarzałą `REGISTRATION_EMAILS` |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | dostawca AI ([rozwoj.md](rozwoj.md#dostawca-ai)). Puste `AI_PROVIDER` wyłącza funkcje AI |
 | `RECEIPT_DAILY_LIMIT`, `COOKBOOK_DAILY_LIMIT`, `RECIPE_LINK_AI_DAILY_LIMIT` | dobowe limity instancji (paragony, porcje książek, odczyty przepisów z linku przez AI). Puste: 200, 400 i 200 |
+| `OFFLINE_WORKER` | `off` wyłącza service worker (listę zakupów bez sieci) i usuwa go z urządzeń przy następnej wizycie ([opis](rozwoj.md#wyłącznik)). Puste: włączony |
 | `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS. Puste: `x-real-ip` |
 
 Hasła zmieniasz według [Zmiany hasła](#zmiana-hasła), nie samą zmienną.

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { openExpenseSheet } from "./expense-sheet";
+import { listReadAgain } from "./shopping-list";
 
 /*
  * The phone's bottom bar on every screen: one tap to the most used modules, exactly one bar at a time,
@@ -216,7 +217,9 @@ test("dolny pasek: arkusze go zakrywają, a klawiatura ekranowa chowa", async ({
     await page.goto(`/zakupy?dom=${dom}`);
     await page.waitForLoadState("networkidle");
     await page.locator(".shopping-quick-add input:not([type=hidden])").first().fill("mleko");
+    const saved = listReadAgain(page);
     await page.keyboard.press("Enter");
+    await saved;
     const row = page.locator(".shopping-row-toggle");
     await expect(row).toHaveCount(1);
     await context.setOffline(true);

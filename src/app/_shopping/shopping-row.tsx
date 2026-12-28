@@ -35,6 +35,15 @@ export type ShoppingRowData = {
   expense: { title: string; amountMinor: bigint; cancelled: boolean } | null;
 };
 
+/** A row of the open list. `waiting`: additions on this device that are summed into it. */
+export type ShownRow = ShoppingRowData & {
+  waiting?: {
+    /** The server's row under them; `null` when the whole item only waits here. */
+    saved: ShoppingRowData | null;
+    added: readonly Pick<ShoppingRowData, "id" | "quantity" | "unit">[];
+  };
+};
+
 /**
  * "Biedronka · zakup 45,20 zł": the purchase amount as saved (refunds do not change it), or "Biedronka · wydatek
  * anulowany" once the budget cancelled it and the item waits for a new expense.
@@ -56,17 +65,21 @@ function CheckIcon() {
  * Without JavaScript the button posts the row's form (`postCheck`); otherwise `onToggle` takes over.
  * The pencil on the right opens the editor under the row; an open editor pauses the auto-refresh.
  */
-export function ShoppingRow({ item, open, onOpenChange, onToggle, postCheck }: {
-  item: ShoppingRowData;
+export function ShoppingRow({ item, open, onOpenChange, onToggle, onRemoveAdded, postCheck }: {
+  item: ShownRow;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onToggle: (item: ShoppingRowData) => void;
+  onToggle: (item: ShownRow) => void;
+  /** Takes back additions that still wait on this device. */
+  onRemoveAdded: (ids: readonly string[]) => void;
   postCheck: (form: FormData) => void;
 }) {
   const amount = formatQuantity(item.quantity, item.unit);
   const panelId = `shopping-item-${item.id}`;
   const inPantry = item.checked && item.transferred;
   const expense = item.checked && item.expense ? settlementLabel(item.expense) : null;
+  const { waiting } = item;
+  const descriptions = [item.recipeTitle && `${panelId}-recipe`, waiting && `${panelId}-waiting`].filter(Boolean).join(" ");
 
   return (
     <li className="shopping-row" data-checked={item.checked || undefined} data-open={open || undefined}>
@@ -78,13 +91,14 @@ export function ShoppingRow({ item, open, onOpenChange, onToggle, postCheck }: {
         <input type="hidden" name="checked" value={String(!item.checked)} />
         <button className="shopping-row-toggle" aria-pressed={item.checked}
           aria-label={`${item.name}${amount ? `, ${amount}` : ""}${inPantry ? ", w zapasach" : ""}${expense ? `, wydatek: ${expense}` : ""}`}
-          aria-describedby={item.recipeTitle ? `${panelId}-recipe` : undefined}>
+          aria-describedby={descriptions || undefined}>
           <span className="shopping-check" aria-hidden="true"><CheckIcon /></span>
           <span className="shopping-row-text">
             <span className="shopping-row-name">{item.name}</span>
             {inPantry && <span className="shopping-row-pantry">w zapasach</span>}
             {expense && <span className="shopping-row-expense">{expense}</span>}
             {item.recipeTitle && <span id={`${panelId}-recipe`} className="shopping-row-recipe">z przepisu: {item.recipeTitle}</span>}
+            {waiting && <span id={`${panelId}-waiting`} className="shopping-row-waiting"><WaitIcon />czeka na wysłanie</span>}
           </span>
           {amount && <span className="shopping-row-amount">{amount}</span>}
         </button>
@@ -96,12 +110,54 @@ export function ShoppingRow({ item, open, onOpenChange, onToggle, postCheck }: {
           {open ? <path d="m6 15 6-6 6 6" /> : <path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" />}
         </svg>
       </button>
-      {open && <ShoppingRowEditor id={panelId} item={item} onDone={() => onOpenChange(false)} />}
+      {open && (
+        <div id={panelId} className="shopping-row-panel" data-pause-refresh>
+          {waiting && <WaitingAdditions item={item} waiting={waiting} onRemove={(ids) => {
+            onRemoveAdded(ids);
+            onOpenChange(false);
+          }} />}
+          {/* The server's own amounts: what waits is added to them when it is sent. */}
+          {(!waiting || waiting.saved) && <ShoppingRowEditor item={waiting?.saved ?? item} onDone={() => onOpenChange(false)} />}
+        </div>
+      )}
     </li>
   );
 }
 
-function ShoppingRowEditor({ id, item, onDone }: { id: string; item: ShoppingRowData; onDone: () => void }) {
+function WaitIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false" fill="none"
+      stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+  );
+}
+
+function DeleteIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 10.5v5M13.5 10.5v5" />
+    </svg>
+  );
+}
+
+/** What can be done with an item before it is sent: only taken back, on this device. */
+function WaitingAdditions({ item, waiting, onRemove }: {
+  item: ShownRow; waiting: NonNullable<ShownRow["waiting"]>; onRemove: (ids: readonly string[]) => void;
+}) {
+  const amounts = waiting.added.map(({ quantity, unit }) => formatQuantity(quantity, unit)).filter(Boolean).join(" + ");
+  return (
+    <div className="shopping-waiting" role="group" aria-label={`Czeka na wysłanie: ${item.name}`}>
+      <p>{waiting.saved
+        ? `Dopisane${amounts ? ` ${amounts}` : ""} czeka na wysłanie.`
+        : "Pozycja czeka na wysłanie. Zmienisz ją, gdy wróci połączenie."}</p>
+      <button type="button" className="quiet shopping-delete-button" onClick={() => onRemove(waiting.added.map(({ id }) => id))}>
+        <DeleteIcon />{waiting.saved ? "Cofnij dopisanie" : "Usuń z listy"}
+      </button>
+    </div>
+  );
+}
+
+function ShoppingRowEditor({ item, onDone }: { item: ShoppingRowData; onDone: () => void }) {
   const [state, action, pending] = useOnlineAction(updateShoppingItemAction, {}, () => ({ error: connectionError }));
   const [deleteState, deleteAction, deleting] = useOnlineAction(deleteShoppingItemAction, {}, () => ({ error: connectionError }));
   const formRef = useRef<HTMLFormElement>(null);
@@ -118,7 +174,7 @@ function ShoppingRowEditor({ id, item, onDone }: { id: string; item: ShoppingRow
   }, [state, onDone]);
 
   return (
-    <div id={id} className="shopping-row-panel" data-pause-refresh>
+    <>
       <form ref={formRef} action={action} className="field-stack shopping-edit-form" aria-label={`Edytuj pozycję ${item.name}`}
         onSubmit={(event) => { submitted.current = new FormData(event.currentTarget); }}>
         <input type="hidden" name="id" value={item.id} />
@@ -149,14 +205,11 @@ function ShoppingRowEditor({ id, item, onDone }: { id: string; item: ShoppingRow
       <form action={deleteAction} className="shopping-delete">
         <input type="hidden" name="id" value={item.id} />
         <button className="quiet shopping-delete-button" disabled={deleting}>
-          <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none"
-            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 10.5v5M13.5 10.5v5" />
-          </svg>
+          <DeleteIcon />
           {deleting ? "Usuwanie…" : "Usuń z listy"}
         </button>
         <FormMessage state={deleteState.error ? deleteState : {}} />
       </form>
-    </div>
+    </>
   );
 }

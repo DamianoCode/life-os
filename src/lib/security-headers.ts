@@ -33,7 +33,7 @@ export function contentSecurityPolicy({ nonce, dev, https }: { nonce: string; de
     "font-src 'self'",
     // The dev server's live reload is a WebSocket, which older Safari does not count as 'self'.
     `connect-src 'self'${dev ? " ws:" : ""}`,
-    // The PDF.js worker, and room for a service worker.
+    // The PDF.js worker and the service worker (public/sw.js).
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",

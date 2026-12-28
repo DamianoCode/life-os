@@ -86,7 +86,7 @@ export default async function RecipesPage({ searchParams }: {
   const sheetFor = fromPantry?.matches.find(({ recipe, missing }) => recipe.id === missingFor && missing.length > 0);
 
   return (
-    <AppShell module="przepisy" userName={user.name} households={households} household={household} householdHref={(item) => viewHref(item, view)}>
+    <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={(item) => viewHref(item, view)}>
       <main className="page recipes-page">
         <header className="recipes-header">
           <div className="page-title">

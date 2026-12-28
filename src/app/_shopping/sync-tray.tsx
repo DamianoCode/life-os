@@ -12,15 +12,19 @@ const savedShownMs = 3_000;
  * połączenia · 3 zmiany czekają", a short "Zapisano" once they are sent, and the changes that were not saved, until
  * closed. An ordinary tick that is saved at once says nothing. The status regions stay mounted, so readers hear the text.
  */
-export function SyncTray({ state, connectionLost, householdId, onDismiss }: {
+export function SyncTray({ state, connectionLost, readAt, householdId, onDismiss, onReturn }: {
   state: SyncState;
   connectionLost: boolean;
+  /** When the server read the shown data (ISO). */
+  readAt: string;
   householdId: string;
   onDismiss: () => void;
+  /** On the list opened without a connection: the server answers again, so the real page can be loaded. */
+  onReturn?: () => void;
 }) {
   const [savedSeen, setSavedSeen] = useState(0);
   const { recovered, notices, trouble, changes } = state;
-  const line = syncLine(state, connectionLost);
+  const line = syncLine(state, connectionLost, readAt) ?? (onReturn ? "Połączenie wróciło" : null);
   const saved = line === null && recovered > savedSeen;
 
   useEffect(() => {
@@ -47,6 +51,7 @@ export function SyncTray({ state, connectionLost, householdId, onDismiss }: {
       </div>
       <div className="shopping-sync-line" data-empty={(!line && !saved) || undefined} data-saved={saved || undefined}>
         <p role="status">{line ?? (saved ? "Zapisano" : "")}</p>
+        {onReturn && !connectionLost && <button type="button" onClick={onReturn}>Odśwież listę</button>}
         {signedOut && <a href={loginPath(`/zakupy?dom=${encodeURIComponent(householdId)}`)}>Zaloguj się</a>}
         {changes.length > 0 && trouble === "refused" && (
           <button type="button" onClick={() => window.location.reload()}>Odśwież stronę</button>

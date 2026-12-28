@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import { offlineWorkerEnabled } from "@/lib/offline-worker";
 import { householdDay } from "@/modules/budget/plan";
 import { receiptFormOptions } from "@/modules/budget/receipt/config";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
-import { listShoppingItems } from "@/modules/kitchen/shopping";
+import { readShoppingList } from "@/modules/kitchen/shopping";
 import { guessLocation } from "@/modules/pantry/locations";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
-import { AutoRefresh } from "../_shopping/auto-refresh";
-import { QuickAdd } from "../_shopping/quick-add";
 import { ShoppingList } from "../_shopping/shopping-list";
 import { AppShell } from "../app-shell";
 import { ModuleIcon } from "../icons";
@@ -25,13 +24,13 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
   const household = dom ? households.find(({ id }) => id === dom) : households[0];
   const today = householdDay();
   const month = today.slice(0, 7);
-  const [items, budget] = household ? await Promise.all([
-    listShoppingItems(user.id, household.id),
+  const [list, budget] = household ? await Promise.all([
+    readShoppingList(user.id, household.id),
     getBudgetSnapshot(user.id, household.id, month, month),
-  ]) : [[], null];
+  ]) : [null, null];
 
   return (
-    <AppShell module="zakupy" userName={user.name} households={households} household={household} householdHref={shoppingHref}>
+    <AppShell module="zakupy" userId={user.id} userName={user.name} households={households} household={household} householdHref={shoppingHref}>
       <main className="page shopping-page">
         <header className="shopping-header">
           <div className="page-title">
@@ -40,7 +39,7 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
           </div>
           {dom && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
         </header>
-        {!household ? (
+        {!household || !list ? (
           <div className="panel recipe-empty">
             <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="zakupy" size={24} /></span>
             <h2>Lista zakupów jest wspólna dla gospodarstwa</h2>
@@ -49,11 +48,9 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
           </div>
         ) : (
           <div className="shopping-layout">
-            <AutoRefresh />
-            <QuickAdd householdId={household.id} />
-            <ShoppingList key={`${user.id}:${household.id}`} userId={user.id} householdId={household.id} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
+            <ShoppingList key={`${user.id}:${household.id}`} userId={user.id} householdId={household.id} householdName={household.name} readAt={list.readAt} savedOffline={offlineWorkerEnabled()} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
               transferKey={randomUUID()}
-              items={items.map(({
+              items={list.items.map(({
                 id, name, quantity, unit, boughtQuantity, boughtUnit, aisle, checked, checkedAt, updatedAt, recipeTitle, transferredAt,
                 settled, expense, expenseId,
               }) => ({

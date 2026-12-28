@@ -56,6 +56,17 @@ const unitKey = (unit: IngredientUnit | null) => unit ?? "";
 /** Identity of a product for merging: same name (case and diacritics ignored) and same unit. */
 export const itemKey = (name: string, unit: IngredientUnit | null) => `${itemNameKey(name)}\u0000${unitKey(unit)}`;
 
+/** The row each product would be summed into: the first unchecked one, by `itemKey`. */
+export function mergeTargets<T extends ExistingListItem>(existing: readonly T[]): Map<string, T> {
+  const targets = new Map<string, T>();
+  for (const item of existing) {
+    if (item.checked) continue;
+    const key = itemKey(item.name, item.unit);
+    if (!targets.has(key)) targets.set(key, item);
+  }
+  return targets;
+}
+
 /**
  * Merges `incoming` into a shopping list.
  * - An incoming item merges into the first UNCHECKED existing item with the same name (case, spaces and diacritics
@@ -65,13 +76,7 @@ export const itemKey = (name: string, unit: IngredientUnit | null) => `${itemNam
  * - Quantities add up with `addQuantities` (a known amount beats an unspecified one).
  */
 export function mergeIntoList<T extends IncomingListItem>(existing: readonly ExistingListItem[], incoming: readonly T[]): ListMerge<T> {
-  const targets = new Map<string, ExistingListItem>();
-  for (const item of existing) {
-    if (item.checked) continue;
-    const key = itemKey(item.name, item.unit);
-    if (!targets.has(key)) targets.set(key, item);
-  }
-
+  const targets = mergeTargets(existing);
   const updated = new Map<string, number | null>();
   const inserts: T[] = [];
   const insertIndex = new Map<string, number>();

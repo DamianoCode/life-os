@@ -4,7 +4,7 @@ import { brandColors } from "./_brand/colors";
 
 /**
  * Life OS as an installable app (Android: "Zainstaluj aplikację"), with "Life OS" in the phone's "Udostępnij"
- * menu (`share_target` → `src/app/przepisy/udostepnij/route.ts`). No service worker: Chrome installs without one
+ * menu (`share_target` → `src/app/przepisy/udostepnij/route.ts`). Installing does not depend on the service worker
  * (docs/rozwoj.md, "Udostępnij → Life OS"). Public, like the icons; it says nothing about the household.
  */
 export default function manifest(): MetadataRoute.Manifest {

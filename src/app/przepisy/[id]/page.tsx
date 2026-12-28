@@ -28,7 +28,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile);
 
   return (
-    <AppShell module="przepisy" userName={user.name} households={households} household={household} householdHref={recipesHref}>
+    <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={recipesHref}>
       <main className="page recipe-page">
         <RecipeServingsProvider servings={recipe.servings}>
           <header className="recipe-header">

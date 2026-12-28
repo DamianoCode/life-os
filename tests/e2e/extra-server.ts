@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createServer as createHttpServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer, connect, type AddressInfo, type Socket } from "node:net";
 
 async function freePort() {
@@ -65,4 +66,44 @@ export async function databaseRelay(connectionString: string) {
     restore: () => { up = true; },
     close: () => { cut(); server.close(); },
   };
+}
+
+/**
+ * An HTTP server in front of an extra one, on its public address. `answer` may take a request over (return `true`) or hold
+ * it back: a slow network, a proxy without its app, another deployment's files. `down` refuses every connection.
+ */
+export async function httpRelay() {
+  const sockets = new Set<Socket>();
+  const relay = {
+    target: "", down: false,
+    answer: undefined as undefined | ((request: IncomingMessage, response: ServerResponse) => boolean | Promise<boolean>),
+  };
+  const server = createHttpServer((request, response) => void (async () => {
+    if (relay.down) return void request.socket.destroy();
+    if (await relay.answer?.(request, response)) return;
+    const { hostname, port } = new URL(relay.target);
+    const upstream = httpRequest({ hostname, port, path: request.url, method: request.method, headers: request.headers }, (answer) => {
+      response.writeHead(answer.statusCode!, answer.rawHeaders);
+      answer.pipe(response);
+    });
+    upstream.on("error", () => response.destroy());
+    request.pipe(upstream);
+  })());
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  });
+  server.listen(0, "localhost");
+  await once(server, "listening");
+  return Object.assign(relay, {
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    cut: () => {
+      relay.down = true;
+      for (const socket of sockets) socket.destroy();
+    },
+    close: () => {
+      server.close();
+      for (const socket of sockets) socket.destroy();
+    },
+  });
 }

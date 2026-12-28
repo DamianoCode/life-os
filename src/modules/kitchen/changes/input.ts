@@ -1,10 +1,16 @@
 import { z } from "zod";
-import { householdIdSchema } from "../validation";
+import { householdIdSchema, shoppingItemInputSchema } from "../validation";
 import { changesPerRequest, type SentChange } from "./protocol";
 
-const checkChangeSchema = z.object({
-  kind: z.literal("check"),
+const sent = {
   id: z.uuid(),
+  resent: z.boolean().optional(),
+  at: z.number().optional(),
+};
+
+const checkChangeSchema = z.object({
+  ...sent,
+  kind: z.literal("check"),
   itemId: z.uuid(),
   checked: z.boolean(),
   seen: z.object({
@@ -14,10 +20,12 @@ const checkChangeSchema = z.object({
     expenseId: z.uuid().nullable(),
     transferred: z.boolean(),
   }),
-  resent: z.boolean().optional(),
 });
 
-const changeSchema = z.discriminatedUnion("kind", [checkChangeSchema]);
+const { name, quantity, unit } = shoppingItemInputSchema.shape;
+const addChangeSchema = z.object({ ...sent, kind: z.literal("add"), name, quantity, unit, removed: z.literal(true).optional() });
+
+const changeSchema = z.discriminatedUnion("kind", [checkChangeSchema, addChangeSchema]);
 
 const requestSchema = z.object({
   householdId: householdIdSchema,

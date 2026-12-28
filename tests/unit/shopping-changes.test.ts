@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { knownItems, overlayChanges, seenItem } from "../../src/app/_shopping/shopping-overlay";
 import type { ShoppingRowData } from "../../src/app/_shopping/shopping-row";
-import { noticeText, syncLine, waitingLabel, waitingReason } from "../../src/app/_shopping/sync-text";
-import { decideCheck, type ChangeTarget } from "../../src/modules/kitchen/changes/decide";
+import { noticeText, readAtLabel, syncLine, waitingLabel, waitingReason } from "../../src/app/_shopping/sync-text";
+import { decideCheck, decideUndo, type ChangeTarget } from "../../src/modules/kitchen/changes/decide";
 import { handleShoppingChangesPost, type ShoppingChangesDependencies } from "../../src/modules/kitchen/changes/http";
-import { changesMaxBytes, changesPerRequest, type ChangeResult, type ChangesRequest, type SeenItem, type SentChange } from "../../src/modules/kitchen/changes/protocol";
+import { changesMaxBytes, changesPerRequest, type AddedRow, type ChangeResult, type ChangesRequest, type CheckChange, type SeenItem, type SentChange } from "../../src/modules/kitchen/changes/protocol";
 import {
   clearAccountChanges, countAccountChanges, createChangeQueue, hasStoredChanges, safeStorage, type KeyValueStorage,
 } from "../../src/modules/kitchen/changes/queue";
@@ -111,10 +111,14 @@ describe("shopping change queue", () => {
   });
 });
 
-const saved = (change: SentChange, updatedAt = v2): ChangeResult => ({
-  id: change.id, status: "saved",
-  item: { checked: change.checked, checkedAt: change.checked ? updatedAt : null, updatedAt, expenseId: null, transferred: false },
-});
+const item = (checked: boolean, updatedAt = v2) => ({ checked, checkedAt: checked ? updatedAt : null, updatedAt, expenseId: null, transferred: false });
+const addedAs = uuid(77);
+const saved = (change: SentChange, updatedAt = v2): ChangeResult => change.kind === "check"
+  ? { id: change.id, status: "saved", item: item(change.checked, updatedAt) }
+  : change.removed ? { id: change.id, status: "saved" } : {
+    id: change.id, status: "saved", item: item(false, updatedAt),
+    row: { id: addedAs, name: change.name, quantity: change.quantity, unit: change.unit, aisle: "nabial" } satisfies AddedRow,
+  };
 
 /** A server and a phone with a hand-moved clock. `answers` are used up one per request; then everything is saved. */
 function phone({ storage = memoryStorage(), userId = "ala" } = {}) {
@@ -262,7 +266,7 @@ describe("sending the queue", () => {
     const second = sync.check(milk, false, seen());
     release();
     await Promise.all([first, second]);
-    expect(requests.map(({ changes }) => changes[0].checked)).toEqual([true, false]);
+    expect(requests).toMatchObject([{ changes: [{ checked: true }] }, { changes: [{ checked: false }] }]);
     expect(requests[1].changes[0]).toMatchObject({ seen: { checked: true, updatedAt: v2 } });
     expect(sync.getState().changes).toEqual([]);
   });
@@ -359,19 +363,146 @@ describe("the list under waiting changes", () => {
 
   it("says it in Polish", () => {
     expect([1, 3, 5, 12, 22].map(waitingLabel)).toEqual(["1 zmiana czeka", "3 zmiany czekają", "5 zmian czeka", "12 zmian czeka", "22 zmiany czekają"]);
-    expect(syncLine({ changes: [], trouble: null }, false)).toBeNull();
-    expect(syncLine({ changes: [], trouble: null }, true)).toBe("Bez połączenia · lista może być nieaktualna");
+    expect(syncLine({ changes: [], trouble: null }, false, v1)).toBeNull();
+    expect(readAtLabel(v1, new Date("2026-12-28T22:00:00.000Z"))).toBe("lista z 11:00");
+    expect(readAtLabel(v1, new Date("2026-12-28T23:30:00.000Z"))).toBe("lista z 28 grudnia, 11:00");
+    expect(syncLine({ changes: [], trouble: null }, true, v1)).toBe(`Bez połączenia · ${readAtLabel(v1)}`);
     expect(waitingReason({ changes: [], trouble: null })).toBeUndefined();
     expect(noticeText({ id: "1", name: "mleko", reason: "renamed", now: "jogurt" })).toContain("„mleko” to teraz „jogurt”");
+  });
+});
+
+describe("items added without a connection", () => {
+  const two = { name: "Mleko", quantity: 2, unit: "l" } as const;
+  const show = (items: ShoppingRowData[], state: Parameters<typeof overlayChanges>[1] & Parameters<typeof knownItems>[1]) =>
+    overlayChanges(knownItems(items, state), state);
+  /** A phone without a connection; `sync.flush()` later finds one. */
+  function offline() {
+    const device = phone();
+    device.connection.online = false;
+    device.answers.push(...Array.from({ length: 8 }, () => noAnswer));
+    return { ...device, reconnect: () => { device.connection.online = true; device.answers.length = 0; } };
+  }
+
+  it("shows a new item at once in its aisle, keeps a pasted list's order and sends it all once", async () => {
+    const { sync, requests, reconnect } = offline();
+    clock = 5_000;
+    await sync.add([two, { name: "chleb", quantity: null, unit: null }]);
+    const rows = show([], sync.getState());
+    expect(rows).toMatchObject([
+      { name: "Mleko", quantity: 2, unit: "l", aisle: "nabial", checked: false, waiting: { saved: null } }, { name: "chleb", aisle: "pieczywo" },
+    ]);
+    requests.length = 0;
+    reconnect();
+    await sync.flush();
+    expect(requests).toHaveLength(1);
+    expect(requests[0].changes).toMatchObject([{ kind: "add", ...two }, { kind: "add", name: "chleb" }]);
+    expect(requests[0].changes[0].at).toBeLessThan(requests[0].changes[1].at!);
+    expect(sync.getState().changes).toEqual([]);
+  });
+
+  it("is summed into the row the server will use, and a later tick belongs to both", async () => {
+    const { sync } = offline();
+    const milkRow = row({ quantity: 1, unit: "l" });
+    await sync.add([two]);
+    const [merged, ...others] = show([milkRow], sync.getState());
+    expect(others).toEqual([]);
+    expect(merged).toMatchObject({ id: milk, quantity: 3, waiting: { saved: milkRow, added: [{ quantity: 2 }] } });
+    await sync.check(milk, true, seenItem(milkRow));
+    expect(show([milkRow], sync.getState())).toMatchObject([{ id: milk, quantity: 3, checked: true }]);
+  });
+
+  it("written after the tick it is a new need with its own row", async () => {
+    const { sync } = offline();
+    await sync.check(milk, true, seenItem(row()));
+    await sync.add([two]);
+    expect(show([row()], sync.getState())).toMatchObject([{ id: milk, quantity: 1, checked: true }, { quantity: 2, checked: false }]);
+  });
+
+  it("can be ticked, un-ticked and removed before it is sent", async () => {
+    const { sync, requests } = offline();
+    await sync.add([two]);
+    const [{ id }] = show([], sync.getState());
+    const tick = (checked: boolean) => sync.check(id, checked, seenItem({ ...show([], sync.getState())[0], checked: false }));
+    await tick(true);
+    expect(show([], sync.getState())).toMatchObject([{ checked: true }]);
+    expect(requests.at(-1)!.changes.map(({ kind }) => kind)).toEqual(["add", "check"]);
+    await tick(false);
+    expect(sync.getState().changes).toMatchObject([{ kind: "add" }]);
+    await tick(true);
+    await sync.removeAdded(id);
+    expect(show([], sync.getState())).toEqual([]);
+    // It never left the phone, so there is nothing to tell the server.
+    expect(sync.getState().changes).toEqual([]);
+  });
+
+  it("removed after a request that may have saved it, it is sent as taken back", async () => {
+    const { sync, answers, requests } = phone();
+    answers.push(noAnswer, noAnswer);
+    await sync.add([two]);
+    await sync.removeAdded(sync.getState().changes[0].id);
+    expect(show([], sync.getState())).toEqual([]);
+    await sync.flush();
+    expect(requests.at(-1)!.changes).toMatchObject([{ kind: "add", removed: true, resent: true }]);
+    expect(sync.getState()).toMatchObject({ changes: [], notices: [] });
+  });
+
+  it("removed while its request is on the way, it is still taken back", async () => {
+    const { sync, answers, requests } = phone();
+    let release = () => {};
+    answers.push((request) => new Promise((resolve) => { release = () => resolve(Response.json({ ok: true, results: request.changes.map((change) => saved(change)) })); }));
+    const adding = sync.add([two]);
+    await Promise.resolve();
+    const removing = sync.removeAdded(sync.getState().changes[0].id);
+    release();
+    await Promise.all([adding, removing]);
+    expect(requests.map(({ changes }) => changes[0])).toMatchObject([{ kind: "add" }, { kind: "add", removed: true }]);
+    expect(show([], sync.getState())).toEqual([]);
+    expect(sync.getState().changes).toEqual([]);
+  });
+
+  it("stays on the list between the answer and the page's next data, and not after its removal", async () => {
+    const { sync } = phone();
+    await sync.add([two]);
+    expect(show([], sync.getState())).toMatchObject([{ id: addedAs, name: "Mleko", quantity: 2, aisle: "nabial", updatedAt: v2 }]);
+    sync.dataArrived(new Map(), v1);
+    expect(show([], sync.getState())).toHaveLength(1);
+    // Read after the save and not there: someone removed it.
+    sync.dataArrived(new Map(), "2026-12-28T10:06:00.000Z");
+    expect(show([], sync.getState())).toEqual([]);
+  });
+
+  it("a tick made while the item is being sent goes on under the row it became", async () => {
+    const { sync, answers, requests } = phone();
+    let release = () => {};
+    answers.push((request) => new Promise((resolve) => { release = () => resolve(Response.json({ ok: true, results: request.changes.map((change) => saved(change)) })); }));
+    const adding = sync.add([two]);
+    await Promise.resolve();
+    const [added] = show([], sync.getState());
+    const ticking = sync.check(added.id, true, seenItem(added));
+    release();
+    await Promise.all([adding, ticking]);
+    expect(requests[1].changes).toMatchObject([{ kind: "check", itemId: addedAs, checked: true, seen: { updatedAt: v2 } }]);
+    expect(show([], sync.getState())).toMatchObject([{ id: addedAs, name: "Mleko", checked: true }]);
+  });
+
+  it("a page from before additions leaves them alone and sends its ticks", () => {
+    const storage = memoryStorage();
+    // What step 1 stored: no `kind` other than `check`, no server keys.
+    storage.setItem(`life-os:zakupy:1:ala:dom:check:${milk}`, JSON.stringify({ kind: "check", id: uuid(3), itemId: milk, checked: true, seen: seen(), at: 9, attempted: true }));
+    const queue = queueFor(storage);
+    queue.add([two]);
+    expect(queue.list()).toMatchObject([{ kind: "check", itemId: milk, attempted: true }, { kind: "add" }]);
+    expect([...Array(storage.length).keys()].map((index) => storage.key(index)!.split(":")[5])).toEqual(["check", "add"]);
   });
 });
 
 describe("decideCheck", () => {
   const target = (patch: Partial<ChangeTarget> = {}): ChangeTarget =>
     ({ name: "Mleko", checked: false, updatedAt: new Date(v1), expenseId: null, transferredAt: null, ...patch });
-  const change = (patch: Partial<SentChange> = {}): SentChange =>
+  const change = (patch: Partial<CheckChange> = {}): CheckChange =>
     ({ kind: "check", id: uuid(3), itemId: milk, checked: true, seen: seen(), ...patch });
-  const untick = (patch: Partial<SentChange> = {}) => change({ checked: false, seen: seen({ checked: true }), ...patch });
+  const untick = (patch: Partial<CheckChange> = {}) => change({ checked: false, seen: seen({ checked: true }), ...patch });
 
   it("applies, recognises the chosen state and refuses what the person did not see", () => {
     expect(decideCheck(change(), target())).toBe("apply");
@@ -387,10 +518,19 @@ describe("decideCheck", () => {
     expect(decideCheck(untick({ seen: seen({ checked: true, expenseId: uuid(8) }) }), target({ checked: true, expenseId: uuid(9) }))).toBe("settled");
   });
 
-  it("applies a change sent again only to the version the person saw", () => {
-    expect(decideCheck(change({ resent: true }), target())).toBe("apply");
-    expect(decideCheck(change({ resent: true }), target({ updatedAt: new Date(v2) }))).toBe("changed");
-    expect(decideCheck(change({ resent: true }), target({ checked: true, updatedAt: new Date(v2) }))).toBe("already");
+  it("takes an addition back only from a row nobody used since", () => {
+    const row = { name: "Mleko", quantity: 2, expenseId: null, transferredAt: null };
+    const added = { name: "mleko", quantity: 2 };
+    expect(decideUndo(added, true, row)).toBe("delete");
+    expect(decideUndo({ ...added, quantity: null }, true, { ...row, quantity: null })).toBe("delete");
+    expect(decideUndo(added, false, { ...row, quantity: 3.1 })).toEqual({ quantity: 1.1 });
+    // Someone's own 1 l was summed into the row it made.
+    expect(decideUndo(added, true, { ...row, quantity: 3 })).toEqual({ quantity: 1 });
+    // Summed into a row without an amount, or lowered since: what was there before is not known.
+    for (const [change, inserted, now] of [
+      [added, false, row], [added, true, { ...row, quantity: 1 }], [{ ...added, quantity: null }, false, row],
+      [added, true, { ...row, name: "jogurt" }], [added, true, { ...row, expenseId: uuid(9) }], [added, true, { ...row, transferredAt: new Date(v1) }],
+    ] as const) expect(decideUndo(change, inserted, now)).toBe("changed");
   });
 });
 

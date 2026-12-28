@@ -8,13 +8,6 @@ Notatki o tym, co może pojawić się w kolejnych wersjach. Nic z tej listy nie 
 
 Przed pilotażem z danymi osobistymi potrzebna jest weryfikacja konfiguracji hostingu, poczty i dostępu do bazy. Import książek kucharskich trzyma żądanie do 180 s, więc proxy musi mieć czas odczytu co najmniej ok. 190 s (opis w [rozwoj.md](rozwoj.md#route-handler)).
 
-## Zakupy bez sieci
-
-Krok 1 jest gotowy: odhaczenia czekają na telefonie i wysyłają się same (opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#bez-zasięgu) i [rozwoj.md](rozwoj.md#odhaczenia-bez-sieci)). Krok 2:
-
-- service worker, żeby lista otwierała się bez sieci,
-- dopisywanie pozycji bez sieci jako drugi rodzaj zmiany w tej samej kolejce.
-
 ## Pozycje z paragonu na liście zakupów
 
 Paragon dopasowuje już listę zakupów: odhacza, rozlicza i dopisuje spoza listy (opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#paragon-z-listą)). Krok 3 też jest zrobiony: ilość z paragonu podpowiada się w „Przenieś do zapasów” (opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#z-listy-zakupów-do-zapasów)).

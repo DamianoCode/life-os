@@ -28,7 +28,7 @@ export default async function PantryReviewPage({ searchParams }: { searchParams:
   const pantryHref = household ? `/zapasy?dom=${encodeURIComponent(household.id)}` : "/zapasy";
 
   return (
-    <AppShell module="zapasy" userName={user.name} households={households} household={household} householdHref={reviewHref}>
+    <AppShell module="zapasy" userId={user.id} userName={user.name} households={households} household={household} householdHref={reviewHref}>
       <main className="page shopping-page pantry-page pantry-review-page">
         <header className="shopping-header">
           <div className="page-title">

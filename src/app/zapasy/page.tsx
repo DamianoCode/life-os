@@ -24,7 +24,7 @@ export default async function PantryPage({ searchParams }: { searchParams: Promi
   const snapshot = household ? await getPantrySnapshot(user.id, household.id) : null;
 
   return (
-    <AppShell module="zapasy" userName={user.name} households={households} household={household} householdHref={pantryHref}>
+    <AppShell module="zapasy" userId={user.id} userName={user.name} households={households} household={household} householdHref={pantryHref}>
       <main className="page shopping-page pantry-page">
         <header className="shopping-header">
           <div className="page-title">

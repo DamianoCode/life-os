@@ -33,7 +33,7 @@ export default async function PulpitPage({ searchParams }: {
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
 
   return (
-    <AppShell module="pulpit" userName={session.user.name} households={households} household={household}
+    <AppShell module="pulpit" userId={session.user.id} userName={session.user.name} households={households} household={household}
       householdHref={(item) => `/?dom=${encodeURIComponent(item.id)}`}>
       <main className="page pulpit-page">
         {query.dom && !household && <p className="form-error pulpit-error">To gospodarstwo jest niedostępne.</p>}

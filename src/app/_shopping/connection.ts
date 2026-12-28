@@ -20,6 +20,16 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
+let offlinePage = false;
+
+/** This is the saved page the service worker opened, not the address's own: it has no server behind its forms. */
+export function openedOffline() {
+  offlinePage = true;
+  reportConnection(false);
+}
+
+export const isOpenedOffline = () => offlinePage;
+
 export const useConnectionLost = () => useSyncExternalStore(subscribe, () => lost, () => false);
 
 const probeTimeoutMs = 6_000;

@@ -2,16 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
-import { addShoppingTextAction } from "@/modules/kitchen/shopping-actions";
+import { addShoppingTextAction, type FormState } from "@/modules/kitchen/shopping-actions";
+import { addTextError, parseShoppingTextForm } from "@/modules/kitchen/shopping-form";
 import { connectionError, useOnlineAction } from "./use-online-action";
+
+type AddedItems = Extract<ReturnType<typeof parseShoppingTextForm>, { success: true }>["data"]["items"];
 
 /**
  * One field at the top of the list: "mleko 2 l" and Enter. The field keeps focus, so the next item can follow
  * straight away. Pasting several lines switches to a text area where each line is its own item.
- * A plain form posting a server action, so it works before hydration too.
+ * A plain form posting a server action, so it works before hydration too. On the list itself `onAdd` takes over: the
+ * items go through its queue, so they show at once and do not need a connection.
  */
-export function QuickAdd({ householdId }: { householdId: string }) {
-  const [state, action, pending] = useOnlineAction(addShoppingTextAction, {}, () => ({ error: connectionError }));
+export function QuickAdd({ householdId, onAdd }: { householdId: string; onAdd?: (items: AddedItems) => void }) {
+  const [posted, action, pending] = useOnlineAction(addShoppingTextAction, {}, () => ({ error: connectionError }));
+  const [queued, setQueued] = useState<FormState | null>(null);
+  const state = queued ?? posted;
   const [pasted, setPasted] = useState<string | null>(null);
   const fieldRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const submitted = useRef("");
@@ -53,7 +59,17 @@ export function QuickAdd({ householdId }: { householdId: string }) {
 
   return (
     <form action={action} className="shopping-quick-add" aria-label="Dodaj do listy zakupów"
-      onSubmit={(event) => { submitted.current = String(new FormData(event.currentTarget).get("text") ?? ""); }}>
+      onSubmit={(event) => {
+        const form = new FormData(event.currentTarget);
+        submitted.current = String(form.get("text") ?? "");
+        if (!onAdd) return;
+        event.preventDefault();
+        const input = parseShoppingTextForm(form);
+        setQueued(input.success ? { notice: "Dodano do listy." } : { error: addTextError });
+        if (!input.success) return;
+        event.currentTarget.reset();
+        onAdd(input.data.items);
+      }}>
       <input type="hidden" name="householdId" value={householdId} />
       <div className="shopping-quick-add-row">
         {pasted === null ? (

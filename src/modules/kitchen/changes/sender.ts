@@ -1,5 +1,5 @@
-import { changesPerRequest, shoppingChangesPath, type ChangesRequest, type ChangesResponse } from "./protocol";
-import { toSentChange, type ChangeNotice, type ChangeQueue, type ConfirmedItem, type QueuedChange } from "./queue";
+import { changesPerRequest, shoppingChangesPath, type AddedRow, type ChangedItem, type ChangesRequest, type ChangesResponse } from "./protocol";
+import { changeName, toSentChange, type ChangeNotice, type ChangeQueue, type ConfirmedItem, type QueuedChange } from "./queue";
 
 /**
  * Why the queue is not empty:
@@ -119,13 +119,14 @@ export function createShoppingSync(dependencies: SenderDependencies) {
     }
     failures = 0;
     if (answer.kind === "no_access") {
-      queue.addNotices(batch.filter(queue.isCurrent).map(({ id, seen }) => ({ id, name: seen.name, reason: "no_access" })));
+      queue.addNotices(batch.filter(queue.isCurrent).map((change) => ({ id: change.id, name: changeName(change), reason: "no_access" })));
       for (const change of batch) queue.settle(change);
       publish({ trouble: null });
       return true;
     }
     const results = new Map(answer.response.results.map((result) => [result.id, result]));
     const notices: ChangeNotice[] = [];
+    const added: { id: string; row: AddedRow; item: ChangedItem }[] = [];
     let answered = 0;
     for (const change of batch) {
       const result = results.get(change.id);
@@ -133,14 +134,21 @@ export function createShoppingSync(dependencies: SenderDependencies) {
       answered += 1;
       // A choice the person has already replaced: the newer one gets its own answer.
       if (result.status !== "saved" && queue.isCurrent(change)) {
-        notices.push(result.status === "invalid" ? { id: change.id, name: change.seen.name, reason: "invalid" }
-          : { id: change.id, name: change.seen.name, reason: result.reason, ...(result.name ? { now: result.name } : {}) });
+        notices.push(result.status === "invalid" ? { id: change.id, name: changeName(change), reason: "invalid" }
+          : { id: change.id, name: changeName(change), reason: result.reason, ...(result.name ? { now: result.name } : {}) });
       }
       const item = result.status === "invalid" ? undefined : result.item;
       // Before the change leaves the queue: at every moment one of the two holds the choice.
-      if (item) queue.confirm(change.itemId, item);
+      if (item && change.kind === "check") {
+        queue.confirm(result.status === "saved" && result.itemId ? result.itemId : change.itemId, item);
+      } else if (item && result.status === "saved" && result.row && queue.isCurrent(change)) {
+        queue.confirm(result.row.id, item, result.row);
+        added.push({ id: change.id, row: result.row, item });
+      }
       queue.settle(change, item);
     }
+    // After the whole batch: a tick sent along with its addition has got its own answer by now.
+    for (const { id, row, item } of added) queue.renameItem(id, { id: row.id, checked: item.checked, updatedAt: item.updatedAt });
     queue.addNotices(notices);
     // An answer about none of them would be asked for again and again.
     if (answered === 0) announced = true;
@@ -233,6 +241,18 @@ export function createShoppingSync(dependencies: SenderDependencies) {
       return flush();
     },
 
+    add(...items: Parameters<ChangeQueue["add"]>) {
+      queue.add(...items);
+      publish();
+      return flush();
+    },
+
+    removeAdded(id: string) {
+      queue.removeAdded(id);
+      publish();
+      return flush();
+    },
+
     /** Another tab changed the storage. When it sent something, the list here is old. */
     storageChanged(key: string | null) {
       if (!queue.owns(key)) return;
@@ -247,10 +267,13 @@ export function createShoppingSync(dependencies: SenderDependencies) {
       publish();
     },
 
-    /** New data from the server: a confirmed row stays only over older data. */
-    dataArrived(versions: ReadonlyMap<string, string>) {
+    /**
+     * New data from the server: a confirmed row stays only over older data. `readAt`: when it was read, by the clock of
+     * the versions, so a row missing from later data is known to be gone and not just new.
+     */
+    dataArrived(versions: ReadonlyMap<string, string>, readAt = "") {
       const old = [...queue.confirmed()].filter(([id, { item, at }]) =>
-        (versions.get(id) ?? "") >= item.updatedAt || now() - at >= confirmedMaxMs);
+        (versions.get(id) ?? readAt) >= item.updatedAt || now() - at >= confirmedMaxMs);
       for (const [id] of old) queue.forgetConfirmed(id);
       if (old.length > 0) publish();
     },

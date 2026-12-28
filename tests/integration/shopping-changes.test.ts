@@ -1,11 +1,13 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appPool } from "../../src/db/database";
+import { appPool, asUser } from "../../src/db/database";
+import { shoppingListChanges } from "../../src/db/kitchen-schema";
 import { auth, authDb } from "../../src/lib/auth";
 import { householdDay } from "../../src/modules/budget/plan";
 import { KitchenAccessError } from "../../src/modules/kitchen/access";
-import type { SentChange } from "../../src/modules/kitchen/changes/protocol";
+import type { AddChange, CheckChange, SentChange } from "../../src/modules/kitchen/changes/protocol";
 import { applyShoppingChanges } from "../../src/modules/kitchen/changes/service";
 import {
   addShoppingItems, deleteShoppingItem, listShoppingItems, setShoppingItemChecked, updateShoppingItem,
@@ -50,14 +52,18 @@ describe("changes sent from a phone's queue", () => {
     return (await find(id))!;
   }
   /** A choice made while looking at `item`. */
-  const change = (item: Awaited<ReturnType<typeof add>>, checked: boolean, patch: Partial<SentChange> = {}): SentChange => ({
+  const change = (item: Awaited<ReturnType<typeof add>>, checked: boolean): SentChange & CheckChange => ({
     kind: "check", id: randomUUID(), itemId: item.id, checked,
     seen: {
       name: item.name, checked: item.checked, updatedAt: item.updatedAt.toISOString(), expenseId: item.expenseId,
       transferred: item.transferredAt !== null,
     },
-    ...patch,
   });
+  /** "mleko 2 l" written without a connection. */
+  const addition = (name: string, quantity: number | null = null, patch: Partial<AddChange & SentChange> = {}): SentChange & AddChange =>
+    ({ kind: "add", id: randomUUID(), name, quantity, unit: null, ...patch });
+  const named = async (name: string) => (await listShoppingItems(owner.id, home)).filter((entry) => entry.name === name);
+  const keyOf = (id: string, userId = owner.id) => asUser(userId, (tx) => tx.select().from(shoppingListChanges).where(eq(shoppingListChanges.changeId, id)));
   const send = (changes: SentChange[], userId = member.id, householdId = home) =>
     applyShoppingChanges(userId, householdId, changes.map((entry) => ({ id: entry.id, change: entry })));
   const settle = (item: Awaited<ReturnType<typeof add>>) => settleShoppingExpense(owner.id, {
@@ -96,15 +102,120 @@ describe("changes sent from a phone's queue", () => {
     const tick = change(item, true);
     await send([tick]);
     await setShoppingItemChecked(owner.id, item.id, false);
-    expect(await send([{ ...tick, resent: true }])).toMatchObject([{ status: "conflict", reason: "changed" }]);
+    // Saved before: only the answer again, with the row as it is now.
+    expect(await send([{ ...tick, resent: true }])).toMatchObject([{ status: "saved", item: { checked: false } }]);
     expect((await find(item.id))!.checked).toBe(false);
 
     const bought = await add("chleb C", true);
     const untick = change(bought, false);
     await send([untick]);
     await setShoppingItemChecked(owner.id, bought.id, true);
-    expect(await send([{ ...untick, resent: true }])).toMatchObject([{ status: "conflict", reason: "changed" }]);
+    expect(await send([{ ...untick, resent: true }])).toMatchObject([{ status: "saved", item: { checked: true } }]);
     expect((await find(bought.id))!.checked).toBe(true);
+  });
+
+  it("a tick whose first request never arrived is applied although someone changed the amount meanwhile", async () => {
+    const item = await add("mleko C2");
+    await updateShoppingItem(owner.id, item.id, { name: item.name, quantity: 3, unit: null, aisle: "nabial" });
+    expect(await send([{ ...change(item, true), resent: true }])).toMatchObject([{ status: "saved", item: { checked: true } }]);
+  });
+
+  it("an addition is summed once, however many times and at once it is sent", async () => {
+    await addShoppingItems(owner.id, home, [{ name: "Mąka J", quantity: 1, unit: null }]);
+    const [flour, eggs] = [addition("maka j", 2), addition("jajka J", 10)];
+    const first = await send([flour, eggs]);
+    const [row] = await named("Mąka J");
+    expect(row.quantity).toBe(3);
+    expect(first).toMatchObject([
+      { id: flour.id, status: "saved", item: { checked: false }, row: { id: row.id, name: "Mąka J", quantity: 3 } },
+      { id: eggs.id, status: "saved", row: { name: "jajka J", quantity: 10, aisle: "nabial" } },
+    ]);
+    const again = [flour, eggs].map((entry) => ({ ...entry, resent: true }));
+    const answers = await Promise.all([send(again), send(again), send(again), send(again)]);
+    for (const answer of answers) expect(answer).toMatchObject([{ status: "saved", row: { id: row.id, quantity: 3 } }, { status: "saved", row: { quantity: 10 } }]);
+    // The first request ever, twice at the same time.
+    const bread = addition("chleb J", 1);
+    await Promise.all([send([bread]), send([bread]), send([{ ...bread, resent: true }])]);
+    expect(await named("Mąka J")).toMatchObject([{ quantity: 3 }]);
+    expect(await named("jajka J")).toMatchObject([{ quantity: 10 }]);
+    expect(await named("chleb J")).toMatchObject([{ quantity: 1, addedByUserId: member.id }]);
+  });
+
+  it("an item added, ticked and added again keeps that order, also in a later request", async () => {
+    const [first, second] = [addition("mleko K", 2), addition("mleko K", 1)];
+    const tick = (id: string, checked = true): SentChange => ({
+      kind: "check", id: randomUUID(), itemId: id, checked,
+      seen: { name: "mleko K", checked: !checked, updatedAt: new Date().toISOString(), expenseId: null, transferred: false },
+    });
+    const ticked = tick(first.id);
+    const results = await send([first, ticked, second]);
+    const rows = await named("mleko K");
+    expect(rows.map(({ quantity, checked }) => ({ quantity, checked }))).toEqual([{ quantity: 1, checked: false }, { quantity: 2, checked: true }]);
+    expect(results).toMatchObject([{ status: "saved" }, { status: "saved", itemId: rows[1].id, item: { checked: true } }, { status: "saved", row: { id: rows[0].id } }]);
+    // Nothing moves when the whole batch comes again, and the phone's name for the row still works.
+    await send([first, ticked, second].map((entry) => ({ ...entry, resent: true })));
+    expect(await named("mleko K")).toEqual(rows);
+    expect(await send([tick(first.id, false)])).toMatchObject([{ status: "saved", itemId: rows[1].id, item: { checked: false } }]);
+  });
+
+  it("an addition taken back is undone, and never comes back with a late first request", async () => {
+    const back = (entry: AddChange & SentChange) => ({ ...entry, removed: true as const, resent: true });
+    await addShoppingItems(owner.id, home, [{ name: "mleko L", quantity: 1, unit: null }]);
+    const [summed, own, never, used] = [addition("mleko L", 2), addition("chleb L", 1), addition("masło L"), addition("ser L")];
+    await send([summed, own, used]);
+    const [cheese] = await named("ser L");
+    await updateShoppingItem(owner.id, cheese.id, { name: "twaróg L", quantity: null, unit: null, aisle: "nabial" });
+    expect(await send([back(summed), back(own), back(never), back(used)])).toMatchObject([
+      { status: "saved" }, { status: "saved" }, { status: "saved" }, { status: "conflict", reason: "changed" },
+    ]);
+    const after = await listShoppingItems(owner.id, home);
+    await send([summed, own, never, back(summed), back(own)]);
+    expect(await listShoppingItems(owner.id, home)).toEqual(after);
+    expect(await named("mleko L")).toMatchObject([{ quantity: 1 }]);
+    expect([await named("chleb L"), await named("masło L"), await named("twaróg L")]).toMatchObject([[], [], [{}]]);
+  });
+
+  it("a sum above the limit is refused on its own, without a key", async () => {
+    await addShoppingItems(owner.id, home, [{ name: "woda M", quantity: 9_999_999, unit: null }]);
+    const [tooMuch, fine] = [addition("woda M", 5), addition("sok M", 1)];
+    expect(await send([tooMuch, fine])).toMatchObject([{ status: "conflict", reason: "quantity" }, { status: "saved" }]);
+    expect(await named("woda M")).toMatchObject([{ quantity: 9_999_999 }]);
+    expect(await keyOf(tooMuch.id)).toEqual([]);
+  });
+
+  it("keys belong to their household: strangers neither read, use nor block them", async () => {
+    const ours = addition("mleko N", 2);
+    await send([ours]);
+    const [row] = await named("mleko N");
+    await expect(send([ours], stranger.id)).rejects.toBeInstanceOf(KitchenAccessError);
+    // The same key in their own household is just their own addition, and our row cannot be named through it.
+    const theirs = await send([ours, { ...change(row, true), itemId: ours.id }], stranger.id, otherHome);
+    expect(theirs).toMatchObject([{ status: "saved" }, { status: "saved" }]);
+    expect((await find(row.id))!.checked).toBe(false);
+    expect((await keyOf(ours.id)).map(({ householdId }) => householdId)).toEqual([home]);
+    expect((await keyOf(ours.id, stranger.id)).map(({ householdId }) => householdId)).toEqual([otherHome]);
+
+    const insert = (userId: string, author: string) => asUser(userId, (tx) =>
+      tx.insert(shoppingListChanges).values({ householdId: home, changeId: randomUUID(), userId: author, itemId: null }));
+    await expect(insert(stranger.id, stranger.id)).rejects.toMatchObject({ cause: { code: "42501" } });
+    await expect(insert(member.id, owner.id)).rejects.toMatchObject({ cause: { code: "42501" } });
+    await expect(asUser(member.id, (tx) => tx.update(shoppingListChanges).set({ createdAt: new Date(0) }))).rejects.toMatchObject({ cause: { code: "42501" } });
+  });
+
+  it("cleaning up removes only keys older than their time, and what is sent again later is refused, not repeated", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const [old, young] = [randomUUID(), randomUUID()];
+    await asUser(member.id, (tx) => tx.insert(shoppingListChanges).values([[old, 91], [young, 89]].map(([changeId, days]) => ({
+      householdId: home, changeId: String(changeId), userId: member.id, itemId: null, createdAt: new Date(Date.now() - Number(days) * day),
+    }))));
+    // Not even a direct delete reaches a younger key.
+    await asUser(member.id, (tx) => tx.delete(shoppingListChanges).where(sql`${shoppingListChanges.changeId} = ${young}`));
+    const stale = addition("mleko O", 2, { resent: true, at: Date.now() - 91 * day });
+    const waited = addition("chleb O", 2, { at: Date.now() - 91 * day });
+    expect(await send([stale, waited])).toMatchObject([{ status: "conflict", reason: "expired" }, { status: "saved" }]);
+    expect(await keyOf(old)).toEqual([]);
+    expect(await keyOf(young)).toHaveLength(1);
+    expect([await named("mleko O"), await named("chleb O")]).toMatchObject([[], [{ quantity: 2 }]]);
   });
 
   it("someone else's identical tick is a success that keeps their tick time", async () => {

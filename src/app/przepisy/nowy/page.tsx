@@ -30,7 +30,7 @@ export default async function NewRecipePage({ searchParams }: { searchParams: Pr
   const autoRead = isWebAddress(link) && autoReadAllowed(await headers());
 
   return (
-    <AppShell module="przepisy" userName={user.name} households={households} household={household}
+    <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household}
       householdHref={(item) => newRecipeHref(item.id, link)}>
       <main className="page recipe-edit-page">
         <header className="recipe-header">

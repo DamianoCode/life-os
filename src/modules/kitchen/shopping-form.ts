@@ -13,6 +13,8 @@ const shoppingTextSchema = z.object({
   items: parseIngredientList(text).map(({ name, quantity, unit }) => ({ name, quantity, unit })),
 })).pipe(z.object({ householdId: householdIdSchema, items: z.array(shoppingItemInputSchema).min(1) }));
 
+export const addTextError = "Wpisz produkty do dodania i sprawdź ich ilości.";
+
 const recipeToListSchema = z.object({
   householdId: householdIdSchema,
   recipeId: z.uuid(),

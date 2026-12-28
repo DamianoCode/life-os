@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { syntheticPng } from "./synthetic-image";
+import { allSent } from "./shopping-list";
 
 // The fake provider (receipt-provider.mjs) answers receipts read in Zakupy by the size of the shrunk photo and matches
 // their lines to the numbered list in the prompt by name. All receipts are made up:
@@ -44,6 +45,7 @@ async function add(page: Page, items: string[]) {
     await quickAdd.press("Enter");
     await expect(page.getByRole("button", { name: item, exact: true })).toBeVisible();
   }
+  await allSent(page);
 }
 
 async function tick(page: Page, items: string[]) {
@@ -51,6 +53,7 @@ async function tick(page: Page, items: string[]) {
     await page.getByRole("button", { name: item, exact: true }).click();
     await expect(page.getByRole("button", { name: item, exact: true })).toBeHidden();
   }
+  await allSent(page);
 }
 
 /**
@@ -364,6 +367,7 @@ async function saveDairyReceipt(page: Page, milk: string) {
     await quickAdd.press("Enter");
     await expect(quickAdd).toHaveValue("");
   }
+  await allSent(page);
   await clickAndSave(page, "ser, 1 kg");
 
   const form = await haveReceipt(page, dairyReceipt);

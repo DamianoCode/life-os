@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { clearAccountChanges, countAccountChanges, hasStoredChanges, safeStorage } from "@/modules/kitchen/changes/queue";
 import { createHouseholdAction } from "./actions";
+import { forgetSavedList } from "./_offline/saved-list";
 import { waitingLabel } from "./_shopping/sync-text";
 
 export function FormMessage({ state }: { state: { error?: string; notice?: string } }) {
@@ -14,7 +15,8 @@ export function FormMessage({ state }: { state: { error?: string; notice?: strin
 
 /**
  * Signs out. Shopping list changes not sent yet stay on the device and belong to this account, so signing out asks first
- * and then removes them: the next person on this device must not find them.
+ * and then removes them, together with the list saved for opening without a connection: the next person on this device
+ * must not find them.
  */
 export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string }) {
   const [pending, setPending] = useState(false);
@@ -42,6 +44,7 @@ export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string })
       const result = await authClient.signOut();
       if (result.error) throw new Error();
       if (userId) clearAccountChanges(storage, userId);
+      await forgetSavedList();
       window.location.assign(returnTo);
     } catch {
       setError("Nie udało się wylogować. Spróbuj ponownie.");
