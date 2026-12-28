@@ -10,13 +10,13 @@ import type { ListPrices } from "@/modules/kitchen/prices/service";
 import { settleShoppingExpenseAction } from "@/modules/kitchen/settlement-action";
 import { transferToPantryAction, type PantryTransferState } from "@/modules/pantry/actions";
 import { aisleIds, aisleLabels } from "@/modules/kitchen/vocabulary";
-import { plural } from "../_recipes/recipe-text";
 import { reloadPage, returnToServer } from "../_offline/return-to-server";
 import { useSavedList } from "../_offline/use-saved-list";
 import { AutoRefresh, busy } from "./auto-refresh";
 import { PantryTransferSheet } from "./pantry-transfer-sheet";
 import { QuickAdd } from "./quick-add";
 import { SettleBar, settleBarId, type ExpenseContext } from "./settle-bar";
+import { itemCount, ListEstimate } from "./list-estimate";
 import { ShoppingRow, type ShoppingRowData, type ShownRow } from "./shopping-row";
 import { waitingReason } from "./sync-text";
 import { SyncTray } from "./sync-tray";
@@ -35,21 +35,6 @@ function settleMessage(state: ExpenseState): { error?: string; notice?: string }
 /** A form without JavaScript aside, nothing here is lost by a reload except text being written. */
 function leaveSavedPage() {
   if (!busy(true)) returnToServer();
-}
-
-const itemCount = (count: number) => `${count} ${plural(count, "pozycja", "pozycje", "pozycji")}`;
-
-/** "Szacowana suma: ok. 85 zł · bez cen: 4 pozycje", in whole złoty: the prices behind it are only usual ones. */
-function ListEstimate({ items, prices }: { items: readonly ShownRow[]; prices?: ListPrices }) {
-  const known = items.flatMap(({ id }) => prices?.[id] ? [BigInt(prices[id])] : []);
-  if (known.length === 0) return null;
-  const zloty = known.reduce((sum, price) => sum + price, 50n) / 100n;
-  return (
-    <p className="shopping-estimate">
-      Szacowana suma: <strong>ok. {String(zloty > 0n ? zloty : 1n)} zł</strong>
-      {known.length < items.length && <> · bez cen: {itemCount(items.length - known.length)}</>}
-    </p>
-  );
 }
 
 function Chevron() {

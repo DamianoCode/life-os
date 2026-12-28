@@ -72,7 +72,7 @@ test("główne ekrany bez naruszeń CSP, wstrzyknięty skrypt zablokowany", asyn
 
   await test.step("Każdy ekran wczytany od nowa", async () => {
     for (const path of ["/", "/kalendarz", "/kalendarz?widok=tydzien", "/kalendarz/subskrypcja", "/zadania", "/budzet", "/budzet?widok=wydatki",
-      "/budzet?widok=cele", "/budzet?widok=plan", "/jadlospis", "/jadlospis/import", "/zakupy", "/zapasy", "/zapasy/przeglad",
+      "/budzet?widok=cele", "/budzet?widok=plan", "/jadlospis", "/jadlospis/import", "/zakupy", "/zapasy", "/zapasy/przeglad", "/przeglad",
       "/przepisy", "/przepisy?widok=z-zapasow", "/przepisy/nowy", "/przepisy/import", "/gospodarstwo", "/konto", "/nie-ma-mnie"]) {
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}${dom}`);
       await expect(page.locator("h1").first()).toBeVisible();

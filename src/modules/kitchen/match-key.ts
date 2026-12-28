@@ -14,6 +14,7 @@ import { itemNameKey } from "./merge";
 /** Irregular or too-short forms of common products → the base form (written naturally, folded on load). */
 const irregular: Record<string, string> = {
   cukru: "cukier",
+  fety: "feta", fetą: "feta", fetę: "feta",
   jaj: "jajko", jajek: "jajko",
   sera: "ser", serem: "ser", sery: "ser", serów: "ser",
   serka: "serek", serkiem: "serek", serki: "serek", serków: "serek",
@@ -47,6 +48,9 @@ function wordKey(word: string): string {
   }
   return base;
 }
+
+/** As `matchKey`, but a measure word stays: where amounts are compared, "2 ząbki czosnku" must not take two whole "czosnek". */
+export const inflectionKey = (name: string): string => itemNameKey(name).split(" ").filter(Boolean).map(wordKey).join(" ");
 
 /** The inflection-tolerant comparison key of a product name: "200 g sera żółtego" and "ser żółty" share it. */
 export function matchKey(name: string): string {

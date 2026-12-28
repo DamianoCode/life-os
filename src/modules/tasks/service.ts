@@ -17,6 +17,7 @@ import type { DeleteTask, NewTask, SkipTask, TaskStatus, UpdateTask } from "./va
 
 export * from "./errors";
 export { addSteps, changeStep } from "./steps";
+export { handOverTask, moveTask } from "./replan";
 
 export type TaskStep = { id: string; title: string; done: boolean };
 
@@ -171,6 +172,17 @@ export async function listCompletedTasks(userId: string, { householdId, scope, l
   });
 }
 
+/** What was completed on the days from `from` to `to` (Warsaw), newest first. */
+export async function listTasksDoneBetween(userId: string, householdId: string | undefined, from: string, to: string): Promise<{ id: string; title: string }[]> {
+  return asUser(userId, (tx) => tx.select({ id: tasks.id, title: tasks.title }).from(tasks)
+    .innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
+    .where(and(
+      visibleLists(userId, householdId), eq(tasks.status, "DONE"),
+      sql`${tasks.completedAt} >= (${from}::date)::timestamp at time zone 'Europe/Warsaw'`,
+      sql`${tasks.completedAt} < (${to}::date + 1)::timestamp at time zone 'Europe/Warsaw'`,
+    )).orderBy(desc(tasks.completedAt), asc(tasks.id)), { accessMode: "read only" });
+}
+
 /** The first day of a calendar repeat starting on `day`; refuses an end before it. */
 function startOf(repeat: TaskRepeat, day: string): string {
   if (repeat.mode === "completion") return day;
@@ -317,9 +329,13 @@ export async function skipTask(userId: string, input: SkipTask, today = todayInW
   });
 }
 
-/** Deletes a task for good; `scope: "series"` stops the whole repeat and keeps its completed occurrences. */
+/**
+ * Deletes a task for good; `scope: "series"` stops the whole repeat and keeps its completed occurrences. With `seenDay` an
+ * open task planned otherwise by now, or completed, stays: a conflict.
+ */
 export async function deleteTask(userId: string, input: DeleteTask) {
   return withLockedTask(userId, input.id, async (tx, task, series) => {
+    if (input.seenDay !== undefined && (task.status === "DONE" || input.seenDay !== task.plannedFor)) throw new TaskConflictError();
     if (input.scope === "series" && series) return removeSeries(tx, series);
     // Without the question answered (a page from before the task began to repeat) nothing of a live series is deleted.
     if (series && task.status !== "DONE") throw new TaskConflictError();

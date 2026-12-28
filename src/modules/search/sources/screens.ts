@@ -7,6 +7,7 @@ const screens: Screen[] = [
   { title: "Pulpit", path: "/", words: "start główny ekran karty", about: "dzień na jednym ekranie" },
   { title: "Kalendarz", path: "/kalendarz", words: "wydarzenia terminy agenda miesiąc tydzień", about: "wydarzenia, zadania i terminy" },
   { title: "Subskrypcja kalendarza", path: "/kalendarz/subskrypcja", words: "ics google apple outlook link telefon", about: "kalendarz w innym programie" },
+  { title: "Przegląd tygodnia", path: "/przeglad", words: "planowanie niedziela podsumowanie układanie", about: "zadania, obiady i zakupy na tydzień" },
   { title: "Zadania", path: "/zadania", words: "lista rzeczy do zrobienia todo", about: "prywatne i wspólne" },
   { title: "Budżet", path: "/budzet", words: "pieniądze podsumowanie miesiąc kategorie", about: "miesiąc domu" },
   { title: "Wydatki", path: "/budzet?widok=wydatki", words: "paragon zakup historia", about: "Budżet" },

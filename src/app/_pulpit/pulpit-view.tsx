@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { CaptureField } from "../_capture/capture-field";
 import { TaskAgenda } from "../_tasks/task-agenda";
+import { ReviewInvitation } from "../_review/review-invitation";
+import { reviewHref } from "@/modules/week-review/href";
 import { PulpitConfig } from "./pulpit-config";
 import { PulpitHeader } from "./pulpit-header";
 import { NoHouseholdNote, pulpitWidgetById, resolveWidgets, type Household } from "./widgets";
@@ -51,6 +53,7 @@ export async function PulpitView({ userId, userName, household, households, widg
         {/* The same household as the sheet's: the field and the sheet share one draft. */}
         <CaptureField userId={userId} householdId={(household ?? households[0])?.id} />
       </PulpitHeader>
+      <ReviewInvitation userId={userId} householdId={household?.id} today={today} />
       {layout.length === 0 && (
         <p className="panel side-card pulpit-note pulpit-empty">
           <span>Wszystkie karty są ukryte. Zostaje to, co na dziś.</span>
@@ -65,6 +68,7 @@ export async function PulpitView({ userId, userName, household, households, widg
           <div className="pulpit-grid">{rest.map(({ key, node }) => <div key={key} className="pulpit-widget" data-widget={key}>{node}</div>)}</div>
         )}
       </div>
+      <p className="pulpit-review"><Link className="section-link" href={reviewHref({ householdId: household?.id })}>Przegląd tygodnia</Link></p>
     </div>
   );
 }
