@@ -5,11 +5,12 @@
 import { and, desc, DrizzleQueryError, eq, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { DatabaseError } from "pg";
 import { asUser, type AppTransaction } from "../../db/database";
-import { taskLists, taskSeries, tasks } from "../../db/task-schema";
+import { taskLists, taskSeries, taskSeriesPeople, taskSteps, tasks } from "../../db/task-schema";
 import { todayInWarsaw } from "../../lib/warsaw-date";
 import { maskToWeekdays, weekdaysToMask } from "../calendar/recurrence";
 import { TaskAccessError, TaskReopenError } from "./errors";
 import { completionFrequencies, dayAfterCompletion, dayAfterSkip, type TaskRepeat, type TaskSeriesRule } from "./repeat";
+import { nextTurn, type TurnPerson } from "./rotation";
 
 export type SeriesRow = typeof taskSeries.$inferSelect;
 export type TaskRecord = typeof tasks.$inferSelect;
@@ -85,6 +86,27 @@ export const isAssigneeViolation = (error: unknown) => {
   return cause?.code === "23514" && cause.constraint === "task_assignee_active_household_member";
 };
 
+/** The saved order of turns, with those who have left; empty when the series has one person or none. */
+export async function readTurns(tx: AppTransaction, seriesId: string): Promise<TurnPerson[]> {
+  const { rows } = await tx.execute<TurnPerson>(sql`
+    select user_id as "userId", name, is_active as active from public.read_task_series_people(${seriesId})`);
+  return rows;
+}
+
+export async function saveTurns(tx: AppTransaction, seriesId: string, userIds: readonly string[]) {
+  await tx.delete(taskSeriesPeople).where(eq(taskSeriesPeople.seriesId, seriesId));
+  if (userIds.length > 0) await tx.insert(taskSeriesPeople).values(userIds.map((userId, position) => ({ seriesId, userId, position })));
+}
+
+/**
+ * Who gets the occurrence after `task`: with turns the next person, otherwise the same one.
+ * The time, the note and the steps are copied by the database (triggers `task_details` and `task_steps_continue`).
+ */
+async function nextAssignee(tx: AppTransaction, series: SeriesRow, task: TaskRecord) {
+  const queue = await readTurns(tx, series.id);
+  return queue.length > 0 ? nextTurn(queue, task.assignedUserId) : task.assignedUserId;
+}
+
 /** After `task` was completed: its next occurrence, or the end of the series when the rule has no further day. */
 export async function continueSeries(
   tx: AppTransaction, userId: string, series: SeriesRow, task: TaskRecord, doneOn: string, today = doneOn,
@@ -99,13 +121,17 @@ export async function continueSeries(
     taskListId: task.taskListId, title: task.title, plannedFor: next, assignedUserId, createdByUserId: userId,
     seriesId: series.id, seriesDay: rule.mode === "calendar" ? next : null, previousTaskId: task.id,
   });
-  try {
-    // A savepoint: the assignee may have left the household, also a moment ago, and completing must still work.
-    await tx.transaction((savepoint) => insert(savepoint, task.assignedUserId));
-  } catch (error) {
-    if (!isAssigneeViolation(error)) throw error;
-    await insert(tx, null);
+  // Someone may have left the household, also a moment ago, and completing must still work. With turns the order read again
+  // already passes over them; the single person of a task is simply gone.
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const assignee = await nextAssignee(tx, series, task);
+    try {
+      return void await tx.transaction((savepoint) => insert(savepoint, assignee));
+    } catch (error) {
+      if (!isAssigneeViolation(error)) throw error;
+    }
   }
+  await insert(tx, null);
 }
 
 /**
@@ -130,13 +156,14 @@ export async function rewindSeries(tx: AppTransaction, series: SeriesRow, task: 
   await tx.update(taskSeries).set({ endedAt: null }).where(eq(taskSeries.id, series.id));
 }
 
-/** "Pomiń tym razem": the open occurrence moves to the next day; after the last one the series ends without it. */
+/** "Pomiń tym razem": the open occurrence moves to the next day with its steps to do again and the same person; after the last one the series ends without it. */
 export async function skipOccurrence(tx: AppTransaction, series: SeriesRow, task: TaskRecord, today: string): Promise<"skipped" | "ended"> {
   const rule = seriesRule(series);
   const next = dayAfterSkip(rule, task, today);
   if (next !== null) {
     await tx.update(tasks).set({ plannedFor: next, seriesDay: rule.mode === "calendar" ? next : null, updatedAt: sql`now()` })
       .where(eq(tasks.id, task.id));
+    await tx.update(taskSteps).set({ done: false }).where(eq(taskSteps.taskId, task.id));
     return "skipped";
   }
   await tx.delete(tasks).where(eq(tasks.id, task.id));

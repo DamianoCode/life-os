@@ -140,7 +140,7 @@ Kliknij dzień, żeby go otworzyć. Panel zawiera:
 - formularz „Dodaj zadanie na ten dzień” z wpisaną datą (w gospodarstwie domyślnie jako wspólne),
 - przycisk „Dodaj wydarzenie”.
 
-Kolejność w dniu: wydarzenia z godziną (według godziny), potem całodniowe, potem zadania i reszta.
+Kolejność w dniu: wydarzenia z godziną (według godziny), potem całodniowe, potem zadania (z godziną pierwsze, według godziny) i reszta.
 
 ### Bez gospodarstwa
 

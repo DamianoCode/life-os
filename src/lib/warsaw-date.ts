@@ -15,3 +15,10 @@ export function todayInWarsaw(now = new Date()): string {
 export function currentMonthInWarsaw(now = new Date()): string {
   return todayInWarsaw(now).slice(0, 7);
 }
+
+const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: householdTimeZone });
+
+/** Wall-clock time in Warsaw for the given instant, as `HH:MM`. */
+export function timeInWarsaw(now = new Date()): string {
+  return timeFormat.format(now);
+}

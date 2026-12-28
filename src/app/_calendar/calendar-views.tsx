@@ -61,7 +61,7 @@ export function entryMeta(item: CalendarItem, today: string): string | null {
   switch (item.kind) {
     case "task": {
       const who = item.shared ? (item.assigneeName ?? "Wspólne") : "Prywatne";
-      return item.done ? `Zrobione · ${who}` : item.forecast ? `Zapowiedź · ${who}` : who;
+      return [item.done ? "Zrobione" : item.forecast ? "Zapowiedź" : null, item.time, who].filter(Boolean).join(" · ");
     }
     case "meal": return `${slotLabels[item.slot]} · ${servingsLabel(item.servings)}`;
     case "expiry": {

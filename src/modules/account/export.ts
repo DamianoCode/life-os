@@ -6,7 +6,7 @@ import { expenses } from "../../db/expense-schema";
 import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
 import { mealPlanEntries } from "../../db/meal-plan-schema";
 import { pantryItems } from "../../db/pantry-schema";
-import { taskLists, taskSeries, tasks } from "../../db/task-schema";
+import { taskLists, taskSeries, taskSteps, tasks } from "../../db/task-schema";
 import { maskToWeekdays } from "../calendar/recurrence";
 import { seriesRule } from "../tasks/series";
 
@@ -36,7 +36,7 @@ export async function buildAccountExport(user: Person, households: readonly Hous
       version: exportVersion,
       exportedAt: now.toISOString(),
       account: { name: user.name, email: user.email },
-      private: { tasks: personalTasks.map(({ assignee: _, ...task }) => task), events: personalEvents },
+      private: { tasks: personalTasks.map(({ assignee: _, turns: __, ...task }) => task), events: personalEvents },
       households: shared,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -80,12 +80,19 @@ type Condition = ReturnType<typeof and>;
 
 async function readTasks(tx: AppTransaction, scope: Condition) {
   const rows = await tx.select({
-    id: tasks.id, title: tasks.title, status: tasks.status, plannedFor: tasks.plannedFor,
+    id: tasks.id, title: tasks.title, status: tasks.status, plannedFor: tasks.plannedFor, plannedTime: tasks.plannedTime, note: tasks.note,
     assignee: sql<string | null>`assignee.name`, completedAt: tasks.completedAt, createdAt: tasks.createdAt, updatedAt: tasks.updatedAt,
     seriesId: tasks.seriesId, seriesDay: tasks.seriesDay,
   }).from(tasks).innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
     .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`)
     .where(scope).orderBy(asc(tasks.createdAt), asc(tasks.id));
+  const steps = Map.groupBy(await tx.select({ taskId: taskSteps.taskId, title: taskSteps.title, done: taskSteps.done }).from(taskSteps)
+    .innerJoin(tasks, eq(taskSteps.taskId, tasks.id)).innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
+    .where(scope).orderBy(asc(taskSteps.taskId), asc(taskSteps.position)), ({ taskId }) => taskId);
+  const people = Map.groupBy(await tx.select({ seriesId: taskSeries.id, name: sql<string>`person.name` }).from(taskSeries)
+    .innerJoin(taskLists, eq(taskSeries.taskListId, taskLists.id))
+    .innerJoin(sql`lateral public.read_task_series_people(${taskSeries.id}) as person`, sql`person.is_active`)
+    .where(scope).orderBy(asc(taskSeries.id), sql`person.queue_position`), ({ seriesId }) => seriesId);
   const series = await tx.select({
     id: taskSeries.id, repeatMode: taskSeries.repeatMode, startDay: taskSeries.startDay, repeatFrequency: taskSeries.repeatFrequency,
     repeatInterval: taskSeries.repeatInterval, repeatWeekdays: taskSeries.repeatWeekdays, repeatMonthly: taskSeries.repeatMonthly,
@@ -97,7 +104,12 @@ async function readTasks(tx: AppTransaction, scope: Condition) {
       ? { mode: rule.mode, startDay: rule.startDay, ...rule.rule }
       : { mode: rule.mode, frequency: rule.frequency, interval: rule.interval }];
   }));
-  return rows.map((task) => ({ ...task, repeat: (task.seriesId && repeats.get(task.seriesId)) ?? null }));
+  return rows.map((task) => ({
+    ...task, plannedTime: minutes(task.plannedTime),
+    steps: (steps.get(task.id) ?? []).map(({ title, done }) => ({ title, done })),
+    repeat: (task.seriesId && repeats.get(task.seriesId)) || null,
+    turns: (task.seriesId && people.get(task.seriesId)?.map(({ name }) => name)) || null,
+  }));
 }
 
 const minutes = (time: string | null) => time?.slice(0, 5) ?? null;

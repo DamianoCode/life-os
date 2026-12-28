@@ -38,12 +38,16 @@ function withinRank(left: CalendarItem, right: CalendarItem): number {
     }
     return byTitle(left, right);
   }
+  if (left.kind === "task" && right.kind === "task") {
+    if (left.time === right.time) return 0;
+    return left.time === null ? 1 : right.time === null ? -1 : left.time.localeCompare(right.time);
+  }
   if (left.kind === "meal" && right.kind === "meal") return mealSlots.indexOf(left.slot) - mealSlots.indexOf(right.slot);
   if (left.kind === "expiry" && right.kind === "expiry") return byTitle(left, right);
   return 0;
 }
 
-/** Sorts one day's items into display order (see `dayRank`); tasks keep their input order within open/done. */
+/** Sorts one day's items into display order (see `dayRank`); tasks with a time go first, the others keep their input order within open/done. */
 export function sortDayItems(items: readonly CalendarItem[]): CalendarItem[] {
   return [...items].sort(compareDayItems);
 }

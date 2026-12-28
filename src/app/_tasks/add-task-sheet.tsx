@@ -4,9 +4,13 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { createTaskAction, type TaskFormState } from "@/app/actions";
 import { FormMessage } from "@/app/forms";
 import type { Person } from "@/app/person";
+import { taskLimits } from "@/modules/tasks/details";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { useHydrated } from "../use-hydrated";
+import { ChevronIcon, NoteIcon } from "./task-icons";
+import { TaskPeopleField } from "./task-people-field";
 import { TaskRepeatFields } from "./task-repeat-fields";
+import { TaskWhenFields } from "./task-when-fields";
 
 /**
  * "Dodaj zadanie": a drawer from the right on wide screens and a bottom sheet on phones, like "Dodaj wydatek".
@@ -82,13 +86,11 @@ function TaskFields({ state, household, people, defaultScope }: {
   defaultScope: "personal" | "household";
 }) {
   const sent = state.values;
-  const [day, setDay] = useState(sent?.plannedFor ?? "");
+  const [{ day, time }, setWhen] = useState({ day: sent?.plannedFor ?? "", time: sent?.plannedTime ?? "" });
   return (
     <>
       <label>Nazwa zadania<input name="title" maxLength={160} placeholder="np. Odebrać paczkę" required defaultValue={sent?.title} /></label>
-      <label>Zaplanowany dzień <span className="optional">(opcjonalnie)</span>
-        <input name="plannedFor" type="date" value={day} onChange={(change) => setDay(change.target.value)} />
-      </label>
+      <TaskWhenFields dayLabel="Zaplanowany dzień" day={day} time={time} onChange={(nextDay, nextTime) => setWhen({ day: nextDay, time: nextTime })} />
       {household ? (
         <>
           <input type="hidden" name="householdId" value={household.id} />
@@ -99,15 +101,21 @@ function TaskFields({ state, household, people, defaultScope }: {
             </select>
           </label>
           {/* Hidden by CSS while the task is private; the action ignores it for private tasks anyway. */}
-          <label className="task-assignee-field">Osoba <span className="optional">(dla zadań wspólnych)</span>
-            <select name="assignedUserId" defaultValue={sent?.assignedUserId ?? ""}>
-              <option value="">Bez osoby</option>
-              {people.map(({ userId, name }) => <option key={userId} value={userId}>{name}</option>)}
-            </select>
-          </label>
+          <TaskPeopleField people={people} optional="(dla zadań wspólnych)" sent={sent} />
         </>
       ) : <input type="hidden" name="scope" value="personal" />}
       <TaskRepeatFields repeat={null} day={day} today={todayInWarsaw()} sent={sent} errors={state.repeatErrors} />
+      <details className="task-repeat task-more" open={Boolean(sent?.note || sent?.steps)}>
+        <summary><NoteIcon size={18} /><span>Notatka i podpunkty</span><ChevronIcon /></summary>
+        <div className="task-repeat-body">
+          <label>Notatka
+            <textarea name="note" rows={3} maxLength={taskLimits.note} defaultValue={sent?.note} />
+          </label>
+          <label>Podpunkty <span className="optional">(każdy w osobnej linii)</span>
+            <textarea name="steps" rows={3} maxLength={10_000} defaultValue={sent?.steps} />
+          </label>
+        </div>
+      </details>
     </>
   );
 }

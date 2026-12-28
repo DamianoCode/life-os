@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { repeatRuleSchema } from "../calendar/event-validation";
 import { repeatLimits } from "../calendar/recurrence";
+import { normalizeNote, parseSteps, taskLimits } from "./details";
 import { completionFrequencies } from "./repeat";
 
 export const householdIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
@@ -10,6 +11,19 @@ const plannedFor = z.union([z.literal(""), z.iso.date("Wybierz prawidłowy dzie�
 const assignedUserId = z.union([z.literal(""), z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, "Wybierz domownika.")])
   .transform((value) => value || null)
   .nullish();
+
+/** Local time, no time zone; only with a day (`TaskTimeError`). */
+const plannedTime = z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Podaj godzinę w formacie GG:MM.")])
+  .transform((value) => value || null)
+  .nullable().optional();
+const note = z.string().transform(normalizeNote).nullable()
+  .refine((value) => value === null || value.length <= taskLimits.note, `Notatka może mieć do ${taskLimits.note} znaków.`).optional();
+const stepTitle = z.string().trim().min(1, "Wpisz nazwę podpunktu.")
+  .max(taskLimits.stepTitle, `Podpunkt może mieć do ${taskLimits.stepTitle} znaków.`);
+const steps = z.string().max(20_000, "Ten tekst jest za długi.").transform(parseSteps)
+  .pipe(z.array(stepTitle).max(taskLimits.steps, `Zadanie może mieć do ${taskLimits.steps} podpunktów.`));
+/** "Na zmianę": the people in order, the one whose turn is now first. Replaces `assignedUserId`. */
+const turns = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, "Wybierz domownika.")).max(50).optional();
 
 const completionInterval = `Podaj odstęp od 1 do ${repeatLimits.maxInterval}.`;
 export const taskRepeatSchema = z.discriminatedUnion("mode", [
@@ -25,20 +39,36 @@ const repeat = taskRepeatSchema.nullable().optional();
 const seenDay = plannedFor.nullable().optional();
 
 export const newTaskSchema = z.discriminatedUnion("scope", [
-  z.strictObject({ scope: z.literal("personal"), title, plannedFor, repeat }),
-  z.strictObject({ scope: z.literal("household"), householdId: householdIdSchema, title, plannedFor, assignedUserId, repeat }),
+  z.strictObject({ scope: z.literal("personal"), title, plannedFor, plannedTime, note, steps: steps.optional(), repeat }),
+  z.strictObject({
+    scope: z.literal("household"), householdId: householdIdSchema, title, plannedFor, plannedTime, note, steps: steps.optional(),
+    assignedUserId, turns, repeat,
+  }),
 ]);
 
 export const updateTaskSchema = z.strictObject({
-  id: z.uuid(), title, plannedFor: plannedFor.nullable(), assignedUserId, repeat,
-  /** The repeat (`repeatToken`) and the day the form was opened with. */
+  id: z.uuid(), title, plannedFor: plannedFor.nullable(), plannedTime, note, assignedUserId, turns, repeat,
+  /** What the form was opened with: the repeat (`repeatToken`), the person or the turns (`whoToken`) and the other fields. */
   seenRepeat: z.string().max(100).optional(),
+  seenWho: z.string().max(10_000).optional(),
+  seenTitle: z.string().max(1000).optional(),
   seenDay,
+  seenTime: plannedTime,
+  seenNote: z.string().transform(normalizeNote).nullable().optional(),
   /** Count the calendar rule anew from `plannedFor`, although its fields stay as they were. */
   restart: z.boolean().optional(),
 });
 export const deleteTaskSchema = z.strictObject({ id: z.uuid(), scope: z.enum(["series"]).optional() });
 export const skipTaskSchema = z.strictObject({ id: z.uuid(), seenDay });
+
+export const newStepsSchema = z.strictObject({
+  taskId: z.uuid(), steps: steps.refine((titles) => titles.length > 0, "Wpisz nazwę podpunktu."),
+});
+export const taskStepOps = ["done", "todo", "rename", "up", "down", "delete"] as const;
+/** `title` and `seenTitle` count for the operations of the edit view: rename, up and down. */
+export const changeStepSchema = z.strictObject({
+  taskId: z.uuid(), id: z.uuid(), op: z.enum(taskStepOps), title: stepTitle.optional(), seenTitle: z.string().max(1000).optional(),
+});
 
 export const taskStatusSchema = z.strictObject({
   id: z.uuid(),
@@ -49,4 +79,6 @@ export type NewTask = z.output<typeof newTaskSchema>;
 export type UpdateTask = z.output<typeof updateTaskSchema>;
 export type DeleteTask = z.output<typeof deleteTaskSchema>;
 export type SkipTask = z.output<typeof skipTaskSchema>;
+export type NewSteps = z.output<typeof newStepsSchema>;
+export type ChangeStep = z.output<typeof changeStepSchema>;
 export type TaskStatus = z.output<typeof taskStatusSchema>;

@@ -883,8 +883,64 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .task-row-details[open] > summary .task-row-chevron { transform: rotate(180deg); }
 .task-row-panel { padding: .15rem 0 1rem; }
 .task-row-message { grid-column: 2; padding-bottom: .55rem; }
-.task-edit-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); column-gap: .75rem; }
-.task-edit-form > :is(label:first-of-type, .form-error, .form-notice, .task-edit-actions) { grid-column: 1 / -1; }
+.task-row-late { color: var(--warn); }
+.task-turn { overflow-wrap: anywhere; }
+/* What the task says comes first: the note and the steps. Editing is one level deeper. */
+.task-note { margin: 0 0 .85rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.task-note a { color: var(--accent); font-weight: 600; }
+.task-steps { margin-bottom: .85rem; }
+.task-steps-heading { margin: 0; font-size: .9rem; font-weight: 650; }
+.task-steps-heading > span { margin-left: .35rem; color: var(--muted); font-weight: 400; }
+.task-step-list { margin: 0 0 .35rem; padding: 0; list-style: none; }
+.task-step {
+  display: grid; grid-template-columns: 1.375rem minmax(0, 1fr); align-items: center; gap: .65rem; width: 100%; min-height: 44px; padding: .35rem 0;
+  border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere;
+}
+button.task-step { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.task-step-box {
+  display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 2px solid var(--control-line); border-radius: 6px; background: var(--surface); color: transparent;
+}
+button.task-step:hover > .task-step-box { border-color: var(--accent); }
+.task-step:is([aria-checked="true"], [data-done]) { color: var(--muted); text-decoration: line-through; }
+.task-step:is([aria-checked="true"], [data-done]) > .task-step-box { border-color: var(--accent); background: var(--accent); color: #fff; }
+.task-step-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .5rem; }
+.task-step-add > p { grid-column: 1 / -1; }
+.task-step-add > textarea, .task-steps-edit input:not([type="hidden"]) {
+  display: block; width: 100%; min-width: 0; min-height: 44px; padding: .55rem .65rem; border: 1px solid var(--control-line); border-radius: 8px;
+  font: inherit; font-size: 1rem; line-height: 1.45; color: var(--ink); background: var(--surface); resize: none;
+}
+.task-steps-edit { margin-top: .35rem; }
+.task-steps-edit > summary { margin-left: -.85rem; }
+.task-steps-edit:not([open]) .task-steps-edit-end, .task-steps-edit[open] .task-steps-edit-start { display: none; }
+/* One list at a time: while the steps are being changed, the one for ticking steps aside. */
+.task-steps:has(> .task-steps-edit[open]) > .task-step-list { display: none; }
+.task-steps-edit > ol { margin: 0; padding: 0; list-style: none; }
+.task-steps-edit form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 .15rem; padding-block: .4rem; border-top: 1px solid var(--line); }
+.task-steps-edit form > input { flex: 1 1 10rem; }
+.task-step-buttons { display: flex; gap: .15rem; }
+.task-icon-button { display: grid; flex: none; place-items: center; width: 44px; padding: 0; }
+.task-icon-button:disabled { color: var(--line); background: none; cursor: default; }
+.task-step-delete { color: var(--error); }
+.task-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.task-row-actions > .form-notice { flex: 1 1 100%; order: -1; margin: 0; }
+.task-row-actions > details[open], .task-row-actions > form:has(.form-error, .form-notice) { flex: 1 1 100%; }
+.task-edit > summary { display: inline-flex; align-items: center; list-style: none; cursor: pointer; }
+.task-edit > summary::-webkit-details-marker { display: none; }
+.task-edit[open] > summary { margin-bottom: .75rem; }
+.task-other-note { padding: .75rem .85rem; border: 1px solid var(--warn-line); border-radius: 12px; background: var(--warn-soft); font-size: .9rem; }
+.task-other-note > .task-note { margin: .35rem 0 0; }
+.task-when { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: end; gap: .75rem; }
+.task-people { display: grid; gap: .5rem; min-width: 0; }
+.task-turns { display: none; }
+.task-people:has(select option[value="*"]:checked) > .task-turns { display: block; min-width: 0; margin: 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 12px; }
+.task-turns > legend { padding: 0 .25rem; font-size: .9rem; font-weight: 600; }
+.task-turns > ol { margin: 0; padding: 0; list-style: none; }
+.task-turns li { display: flex; align-items: center; gap: .15rem; }
+.task-turns li > .cal-check { display: flex; flex: 1; align-items: center; gap: .6rem; min-width: 0; min-height: 44px; overflow-wrap: anywhere; cursor: pointer; }
+.task-turns .cal-check input { flex: none; width: 1.15rem; min-height: 0; height: 1.15rem; margin: 0; padding: 0; accent-color: var(--accent); }
+.task-turns > .cal-hint { margin: .35rem 0 0; }
+.task-turns > .task-turns-repeat { display: none; color: var(--warn); }
+form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: block; }
 .task-edit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .task-repeat-label { display: inline-flex; align-items: center; gap: .25rem; }
 .task-repeat-label .icon { flex: none; }
@@ -893,7 +949,6 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .task-series-info > p { margin: 0; overflow-wrap: anywhere; }
 .task-series-info > .task-repeat-label { color: var(--ink); font-weight: 650; }
 .task-repeat { min-width: 0; border: 1px solid var(--line); border-radius: 12px; }
-.task-edit-form > .task-repeat, .task-edit-form > .cal-hint { grid-column: 1 / -1; }
 .task-repeat > summary { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; min-height: 44px; padding: .5rem .75rem; list-style: none; cursor: pointer; font-size: .9rem; font-weight: 600; }
 .task-repeat > summary::-webkit-details-marker { display: none; }
 .task-repeat > summary > .icon { flex: none; color: var(--accent); }
@@ -910,9 +965,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .task-repeat .task-repeat-after { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .75rem; border-radius: 12px; background: var(--canvas); font-size: .9rem; font-weight: 600; }
 .task-repeat .task-repeat-after input { width: 5rem; margin-top: 0; }
 .task-repeat .task-repeat-after select { width: auto; margin-top: 0; }
-.task-skip { margin-top: .5rem; }
-.task-delete { margin-top: .35rem; }
-.task-delete-start { margin-left: -.85rem; color: var(--error); }
+.task-delete-start { color: var(--error); }
 .task-delete-confirm { display: grid; gap: .65rem; margin-top: .35rem; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); }
 .task-delete-confirm p { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .task-row-chevron, .task-toggle > span { transition: none; } }
@@ -942,6 +995,10 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
   .task-scope { flex: 1 1 100%; }
   .task-scope a { flex: 1; min-height: 44px; padding-inline: .5rem; }
   .task-board { padding-block: .2rem .5rem; }
+  /* What a task holds takes the full width of the card, also the room under the round toggle. */
+  .task-row-panel { margin-left: calc(-44px - .25rem); }
+  .task-when { gap: .5rem; }
+  .field-stack .task-when input { padding-inline: .5rem; }
   /* Add sits in thumb reach; the sheet itself rises from the bottom like "Dodaj wydatek". */
   .task-add > summary {
     position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + var(--dock)); z-index: 20;

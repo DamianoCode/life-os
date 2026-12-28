@@ -23,7 +23,7 @@ export async function listTaskCalendarItems(
   const item = (row: TaskRow, date: string, forecast: boolean): TaskItem => {
     const shared = row.householdId !== null;
     return {
-      kind: "task", id: row.id, date, time: null, title: row.title, href: forecast ? `${href}#zadanie-${row.id}` : href,
+      kind: "task", id: row.id, date, time: row.plannedTime, title: row.title, href: forecast ? `${href}#zadanie-${row.id}` : href,
       private: !shared, done: row.status === "DONE", shared, assigneeName: row.assigneeName,
       repeats: row.series !== null, forecast,
     };

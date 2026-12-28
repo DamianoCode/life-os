@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { groupTasks, taskGroupLabels, type TaskGroupId } from "@/modules/tasks/grouping";
+import { timeInWarsaw } from "@/lib/warsaw-date";
 import type { Person } from "@/app/person";
 import { taskCount, taskDateLabel } from "./task-dates";
 import { TaskRow, type TaskRowData } from "./task-row";
@@ -14,11 +15,13 @@ export function TaskRows({ rows, today, people, markShared, group }: {
   markShared: boolean;
   group?: TaskGroupId;
 }) {
+  const now = timeInWarsaw();
   return (
     <ul className="task-list">
       {rows.map((task) => (
         <TaskRow key={task.id} task={task} people={people} today={today} shared={markShared && task.householdId !== null}
           overdue={task.status !== "DONE" && task.plannedFor !== null && task.plannedFor < today}
+          late={task.status !== "DONE" && task.plannedFor === today && task.plannedTime !== null && task.plannedTime < now}
           date={task.plannedFor && !(group && headingNamesDay.has(group)) ? taskDateLabel(task.plannedFor, today) : undefined} />
       ))}
     </ul>

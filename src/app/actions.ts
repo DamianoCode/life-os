@@ -8,23 +8,42 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import {
-  submittedTask, taskRepeatErrors, taskRepeatInput, type SubmittedTaskValues, type TaskRepeatErrors,
+  submittedTask, taskDetailsError, taskPeopleInput, taskRepeatErrors, taskRepeatInput, type SubmittedTaskValues, type TaskRepeatErrors,
 } from "@/modules/tasks/repeat-form";
 import {
-  addTask, deleteTask, setTaskStatus, skipTask, TaskAccessError, TaskAssigneeError, TaskConflictError, TaskReopenError,
-  TaskRepeatEndError, updateTask,
+  addSteps, addTask, changeStep, deleteTask, setTaskStatus, skipTask, TaskAccessError, TaskAssigneeError, TaskConflictError, TaskDoneError,
+  TaskNoteConflictError, TaskReopenError, TaskRepeatEndError, TaskStepError, TaskStepLimitError, TaskTimeError, TaskTurnsError, updateTask,
 } from "@/modules/tasks/service";
-import { deleteTaskSchema, newTaskSchema, skipTaskSchema, taskStatusSchema, updateTaskSchema } from "@/modules/tasks/validation";
+import {
+  changeStepSchema, deleteTaskSchema, newStepsSchema, newTaskSchema, skipTaskSchema, taskStatusSchema, updateTaskSchema,
+} from "@/modules/tasks/validation";
 import { taskDateLabel } from "./_tasks/task-dates";
 
 export type FormState = { error?: string; notice?: string };
 /** A refused task form: errors of its repeat fields and, for a page without JavaScript, what was sent. */
-export type TaskFormState = FormState & { repeatErrors?: TaskRepeatErrors; values?: SubmittedTaskValues };
+export type TaskFormState = FormState & {
+  repeatErrors?: TaskRepeatErrors; values?: SubmittedTaskValues;
+  /** The note someone else has saved in the meantime ("" when they removed it). */
+  otherNote?: string;
+};
 
 const taskUnavailable = "To zadanie jest już niedostępne.";
-const taskChanged = "Ktoś w międzyczasie ukończył to zadanie albo zmienił jego powtarzanie. Nic nie zapisano. Odśwież stronę i spróbuj ponownie.";
+const taskChanged = "Ktoś w międzyczasie ukończył to zadanie albo zmienił jego powtarzanie lub osoby. Nic nie zapisano. Odśwież stronę i spróbuj ponownie.";
 const repeatEndsEarly = "Koniec powtarzania nie może być przed pierwszym terminem.";
 const assigneeUnavailable = "Tę osobę można przypisać tylko, gdy jest domownikiem.";
+
+const taskDone = "Ktoś w międzyczasie ukończył to zadanie. Podpunktów ukończonego zadania nie można zmieniać.";
+
+/** What the person can correct in the form; `undefined` for anything else. */
+function taskInputError(error: unknown): TaskFormState | undefined {
+  if (error instanceof TaskAssigneeError) return { error: assigneeUnavailable };
+  if (error instanceof TaskRepeatEndError) return { error: "Sprawdź powtarzanie zadania.", repeatErrors: { repeatUntil: repeatEndsEarly } };
+  if (error instanceof TaskTimeError) return { error: "Wybierz też dzień. Godzina bez dnia nie działa." };
+  if (error instanceof TaskTurnsError) {
+    return error.reason === "people" ? { error: "„Na zmianę” wymaga co najmniej dwóch osób." }
+      : { error: "„Na zmianę” działa tylko w zadaniu, które się powtarza. Wybierz rodzaj powtarzania.", repeatErrors: {} };
+  }
+}
 
 function revalidateTasks() {
   revalidatePath("/");
@@ -42,24 +61,29 @@ async function authenticatedRequest() {
 export async function createTaskAction(_: TaskFormState, form: FormData): Promise<TaskFormState> {
   const { userId } = await authenticatedRequest();
   const scope = form.get("scope");
-  const values = { scope, title: form.get("title"), plannedFor: form.get("plannedFor"), repeat: taskRepeatInput(form, todayInWarsaw()) };
+  const values = {
+    scope, title: form.get("title"), plannedFor: form.get("plannedFor"), plannedTime: form.get("plannedTime") ?? undefined,
+    note: form.get("note") ?? undefined, steps: form.get("steps") ?? undefined, repeat: taskRepeatInput(form, todayInWarsaw()),
+  };
   const input = newTaskSchema.safeParse(scope === "household"
-    ? { ...values, householdId: form.get("householdId"), assignedUserId: form.get("assignedUserId") ?? undefined }
+    ? { ...values, householdId: form.get("householdId"), ...taskPeopleInput(form) }
     : values);
   const refused = (state: TaskFormState): TaskFormState => ({ ...state, values: submittedTask(form) });
 
   if (!input.success) {
     const repeatErrors = taskRepeatErrors(input.error);
     return refused({
-      error: repeatErrors ? "Sprawdź powtarzanie zadania." : "Wpisz nazwę i sprawdź dzień oraz widoczność zadania.", repeatErrors,
+      error: repeatErrors ? "Sprawdź powtarzanie zadania."
+        : taskDetailsError(input.error) ?? "Wpisz nazwę i sprawdź dzień oraz widoczność zadania.",
+      repeatErrors,
     });
   }
   try {
     await addTask(userId, input.data);
   } catch (error) {
     if (error instanceof TaskAccessError) return refused({ error: "Utracono dostęp do tego gospodarstwa." });
-    if (error instanceof TaskAssigneeError) return refused({ error: assigneeUnavailable });
-    if (error instanceof TaskRepeatEndError) return refused({ error: "Sprawdź powtarzanie zadania.", repeatErrors: { repeatUntil: repeatEndsEarly } });
+    const wrong = taskInputError(error);
+    if (wrong) return refused(wrong);
     throw error;
   }
   revalidateTasks();
@@ -72,26 +96,42 @@ export async function updateTaskAction(_: TaskFormState, form: FormData): Promis
     id: form.get("id"),
     title: form.get("title"),
     plannedFor: form.get("plannedFor") ?? undefined,
-    assignedUserId: form.get("assignedUserId") ?? undefined,
+    plannedTime: form.get("plannedTime") ?? undefined,
+    note: form.get("note") ?? undefined,
+    ...taskPeopleInput(form),
     repeat: taskRepeatInput(form, todayInWarsaw()),
     seenRepeat: form.get("seenRepeat") ?? undefined,
+    seenWho: form.get("seenWho") ?? undefined,
+    seenTitle: form.get("seenTitle") ?? undefined,
     seenDay: form.get("seenDay") ?? undefined,
+    seenTime: form.get("seenTime") ?? undefined,
+    seenNote: form.get("seenNote") ?? undefined,
     restart: form.has("repeatRestart") || undefined,
   });
   const refused = (state: TaskFormState): TaskFormState => ({ ...state, values: submittedTask(form) });
   if (!input.success) {
     const repeatErrors = taskRepeatErrors(input.error);
     return refused({
-      error: repeatErrors ? "Sprawdź powtarzanie zadania." : "Wpisz nazwę i sprawdź dzień oraz przypisanie zadania.", repeatErrors,
+      error: repeatErrors ? "Sprawdź powtarzanie zadania."
+        : taskDetailsError(input.error) ?? "Wpisz nazwę i sprawdź dzień oraz przypisanie zadania.",
+      repeatErrors,
     });
   }
   try {
     await updateTask(userId, input.data);
   } catch (error) {
     if (error instanceof TaskAccessError) return { error: taskUnavailable };
-    if (error instanceof TaskAssigneeError) return refused({ error: assigneeUnavailable });
     if (error instanceof TaskConflictError) return refused({ error: taskChanged });
-    if (error instanceof TaskRepeatEndError) return refused({ error: "Sprawdź powtarzanie zadania.", repeatErrors: { repeatUntil: repeatEndsEarly } });
+    if (error instanceof TaskNoteConflictError) {
+      // The next try knows the other note, so saving again is a decision, not an accident.
+      const otherNote = error.note ?? "";
+      return {
+        error: "Ktoś w międzyczasie zmienił notatkę. Nic nie zapisano. Popraw swoją notatkę i zapisz jeszcze raz.",
+        otherNote, values: { ...submittedTask(form), seenNote: otherNote },
+      };
+    }
+    const wrong = taskInputError(error);
+    if (wrong) return refused(wrong);
     throw error;
   }
   revalidateTasks();
@@ -157,6 +197,58 @@ export async function setTaskStatusAction(_: FormState, form: FormData): Promise
   }
   revalidateTasks();
   return {};
+}
+
+/** After a change of steps a page without JavaScript shows the task open; a refused text comes back, so it is not lost. */
+export type StepFormState = FormState & { keepOpen?: true; value?: string };
+
+function stepError(error: unknown): FormState | undefined {
+  if (error instanceof TaskAccessError) return { error: taskUnavailable };
+  if (error instanceof TaskDoneError) return { error: taskDone };
+  if (error instanceof TaskStepError) return { error: "Ktoś w międzyczasie usunął ten podpunkt." };
+  if (error instanceof TaskStepLimitError) {
+    return { error: error.left > 0 ? `Zadanie może mieć do 50 podpunktów. Zmieści się jeszcze: ${error.left}.` : "Zadanie ma już 50 podpunktów. Więcej się nie zmieści." };
+  }
+}
+
+/** One or many steps, one per line. */
+export async function addStepsAction(_: StepFormState, form: FormData): Promise<StepFormState> {
+  const { userId } = await authenticatedRequest();
+  const text = form.get("steps");
+  const refused = (state: FormState): StepFormState => ({ ...state, keepOpen: true, value: typeof text === "string" ? text.slice(0, 20_000) : "" });
+  const input = newStepsSchema.safeParse({ taskId: form.get("taskId"), steps: text });
+  if (!input.success) return refused({ error: input.error.issues[0]?.message });
+  try {
+    await addSteps(userId, input.data);
+  } catch (error) {
+    const known = stepError(error);
+    if (known) return refused(known);
+    throw error;
+  }
+  revalidateTasks();
+  return { keepOpen: true };
+}
+
+/** Ticks, renames, moves or deletes one step. After a refusal the page shows the steps as they are now. */
+export async function changeStepAction(_: StepFormState, form: FormData): Promise<StepFormState> {
+  const { userId } = await authenticatedRequest();
+  const input = changeStepSchema.safeParse({
+    taskId: form.get("taskId"), id: form.get("id"), op: form.get("op") ?? "rename",
+    title: form.get("title") ?? undefined, seenTitle: form.get("seenTitle") ?? undefined,
+  });
+  if (!input.success) {
+    return { error: input.error.issues.find(({ path }) => path[0] === "title")?.message ?? "Nieprawidłowa zmiana podpunktu.", keepOpen: true };
+  }
+  try {
+    await changeStep(userId, input.data);
+  } catch (error) {
+    const known = stepError(error);
+    if (!known) throw error;
+    revalidateTasks();
+    return { ...known, keepOpen: true };
+  }
+  revalidateTasks();
+  return { keepOpen: true };
 }
 
 export async function createHouseholdAction(_: FormState, form: FormData): Promise<FormState> {

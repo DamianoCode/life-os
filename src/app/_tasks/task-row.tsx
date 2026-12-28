@@ -1,25 +1,35 @@
 "use client";
 
-import { startTransition, useActionState, useRef, useState } from "react";
-import { deleteTaskAction, setTaskStatusAction, skipTaskAction, updateTaskAction, type TaskFormState } from "@/app/actions";
+import { useActionState, useRef, useState } from "react";
+import {
+  addStepsAction, changeStepAction, deleteTaskAction, setTaskStatusAction, skipTaskAction, updateTaskAction, type StepFormState, type TaskFormState,
+} from "@/app/actions";
 import { FormMessage } from "@/app/forms";
 import { RepeatIcon } from "@/app/icons";
 import { PersonBadge, type Person } from "@/app/person";
-import { useHydrated } from "@/app/use-hydrated";
-import { repeatFrom, repeatToken, type TaskSeriesRule } from "@/modules/tasks/repeat";
+import type { TaskSeriesRule } from "@/modules/tasks/repeat";
 import { taskRepeatLabel, taskRepeatSummary } from "./repeat-text";
 import { taskDateLabel } from "./task-dates";
-import { TaskRepeatFields } from "./task-repeat-fields";
+import { TaskEdit, type TaskEditState } from "./task-edit";
+import { CheckIcon, ChevronIcon, NoteIcon, StepsIcon } from "./task-icons";
+import { TaskNote } from "./task-note";
+import { TaskSteps, type StepForm, type TaskStepData } from "./task-steps";
 
 export type TaskRowData = {
   id: string;
   title: string;
   status: "TODO" | "IN_PROGRESS" | "DONE";
   plannedFor: string | null;
+  /** Local time, `HH:MM`. */
+  plannedTime: string | null;
+  note: string | null;
+  steps: TaskStepData[];
   householdId: string | null;
   assignedUserId: string | null;
   assigneeName: string | null;
   assigneeIsActive: boolean;
+  /** "Na zmianę": the people in order from the one whose turn it is (also the assignee); empty otherwise. */
+  turns: Person[];
   /** How the task repeats, and the rule's day of this occurrence (by the calendar). */
   series: TaskSeriesRule | null;
   seriesDay: string | null;
@@ -31,29 +41,11 @@ export type TaskRowData = {
 // Open rows survive the re-render after a save, even when the task moves to another group.
 const openRows = new Set<string>();
 
-function CheckIcon() {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"
-      fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m5.5 12.5 4 4 9-9" />
-    </svg>
-  );
-}
-
-function ChevronIcon() {
-  return (
-    <svg className="icon task-row-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
-      fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
-}
-
 /**
- * One task: a round toggle that completes or restores it, and a disclosure that opens the edit form.
- * Everything is a plain form posting a server action, so it works before hydration too.
+ * One task: a round toggle that completes or restores it, and a disclosure with its note, steps and, one level
+ * deeper, the edit form. Everything is a plain form posting a server action, so it works before hydration too.
  */
-export function TaskRow({ task, people, today, date, overdue = false, shared = false }: {
+export function TaskRow({ task, people, today, date, overdue = false, late = false, shared = false }: {
   task: TaskRowData;
   /** Active household members, in the order that gives each one their colour. */
   people: readonly Person[];
@@ -62,17 +54,23 @@ export function TaskRow({ task, people, today, date, overdue = false, shared = f
   /** Human label of the planned day, when the group heading does not already say it. */
   date?: string;
   overdue?: boolean;
+  /** Planned for today at a time that has passed. */
+  late?: boolean;
   /** Mark the task as shared (in views that mix private and shared tasks). */
   shared?: boolean;
 }) {
   const done = task.status === "DONE";
   const [statusState, statusAction, statusPending] = useActionState(setTaskStatusAction, {});
   const edit = useActionState<TaskFormState, FormData>(updateTaskAction, {});
-  // Without JavaScript a refused edit comes back with its row open, so its message can be read.
-  const [open, setOpen] = useState(() => openRows.has(task.id) || Boolean(edit[0].error));
+  const steps = useActionState<StepFormState, FormData>(changeStepAction, {});
+  const add = useActionState<StepFormState, FormData>(addStepsAction, {});
+  // Without JavaScript the page after a refused edit or a ticked step comes back with its row open.
+  const [open, setOpen] = useState(() => openRows.has(task.id) || Boolean(edit[0].error || steps[0].keepOpen || add[0].keepOpen));
   const former = task.assignedUserId !== null && !task.assigneeIsActive;
   const assignee = task.assignedUserId ? (task.assigneeName ?? "Nieznana osoba") : null;
   const shownDone = statusPending ? !done : done;
+  const stepsDone = task.steps.filter((step) => step.done).length;
+  const when = [date, task.plannedTime].filter(Boolean).join(", ");
 
   return (
     <li id={`zadanie-${task.id}`} className="task-row" data-done={shownDone || undefined}>
@@ -93,16 +91,27 @@ export function TaskRow({ task, people, today, date, overdue = false, shared = f
         <summary>
           <span className="task-row-text">
             <span className="task-row-title">{task.title}</span>
-            {(date || shared || former || task.series) && (
+            {(when || shared || former || task.series || task.note || task.steps.length > 0) && (
               <span className="task-row-meta">
-                {date && task.plannedFor && (
-                  <time dateTime={task.plannedFor} className={overdue ? "task-row-overdue" : undefined}>{date}</time>
+                {when && task.plannedFor && (
+                  <time dateTime={task.plannedTime ? `${task.plannedFor}T${task.plannedTime}` : task.plannedFor}
+                    className={overdue ? "task-row-overdue" : late ? "task-row-late" : undefined}>
+                    {when}{late && <span className="sr-only"> (ta godzina już minęła)</span>}
+                  </time>
                 )}
+                {task.steps.length > 0 && (
+                  <span className="task-repeat-label"><StepsIcon />
+                    <span aria-hidden="true">{stepsDone}/{task.steps.length}</span>
+                    <span className="sr-only">Podpunkty: {stepsDone} z {task.steps.length}</span>
+                  </span>
+                )}
+                {task.note && <span className="task-repeat-label"><NoteIcon /><span className="sr-only">Ma notatkę</span></span>}
                 {task.series && (
                   <span className="task-repeat-label">
                     <RepeatIcon size={14} /><span className="sr-only">Powtarza się: </span>{taskRepeatLabel(task.series)}
                   </span>
                 )}
+                {task.turns.length > 0 && <span className="task-turn">Kolej: {task.turns[0].name}</span>}
                 {shared && <span className="task-shared">Wspólne</span>}
                 {former && <span className="task-former">{assignee} · nie jest już domownikiem</span>}
               </span>
@@ -111,99 +120,52 @@ export function TaskRow({ task, people, today, date, overdue = false, shared = f
           {assignee && (
             <span className="task-row-person">
               <PersonBadge people={people} userId={former ? null : task.assignedUserId} name={assignee} size="sm" />
-              {!former && <span className="sr-only">Przypisane: {assignee}</span>}
+              {!former && task.turns.length === 0 && <span className="sr-only">Przypisane: {assignee}</span>}
             </span>
           )}
           <ChevronIcon />
         </summary>
-        <TaskEditPanel task={task} people={people} former={former} today={today} edit={edit} />
+        <TaskPanel task={task} people={people} former={former} today={today} edit={edit} steps={steps} add={add} />
       </details>
       {statusState.error && <div className="task-row-message"><FormMessage state={statusState} /></div>}
     </li>
   );
 }
 
-function TaskEditPanel({ task, people, former, today, edit: [state, action, pending] }: {
-  task: TaskRowData; people: readonly Person[]; former: boolean; today: string;
-  edit: [TaskFormState, (form: FormData) => void, boolean];
+function TaskPanel({ task, people, former, today, edit, steps, add }: {
+  task: TaskRowData; people: readonly Person[]; former: boolean; today: string; edit: TaskEditState; steps: StepForm; add: StepForm;
 }) {
-  // A completed occurrence is history: its repeat is changed on the open one.
-  const series = task.status === "DONE" ? null : task.series;
+  // A completed occurrence is history: its repeat and its steps are changed on the open one.
+  const open = task.status !== "DONE";
+  const series = open ? task.series : null;
   return (
     <div className="task-row-panel">
       {series && (
         <div className="task-series-info">
           <p className="task-repeat-label"><RepeatIcon size={16} />{taskRepeatSummary(series)}</p>
+          {task.turns.length > 0 && <p>Kolej: {task.turns.map(({ name }) => name).join(" → ")}</p>}
           <p>{task.lastDoneOn
             ? `Ostatnio wykonane: ${taskDateLabel(task.lastDoneOn, today)}${task.lastDoneBy ? ` · ${task.lastDoneBy}` : ""}`
             : "Jeszcze nie wykonane."}</p>
         </div>
       )}
-      <TaskEditForm key={`${task.title}|${task.plannedFor}|${task.assignedUserId}|${task.status}|${task.seriesDay}|${JSON.stringify(task.series)}`}
-        task={task} people={people} former={former} today={today} state={state} action={action} pending={pending} />
-      {series && <SkipTask task={task} />}
-      <DeleteTask task={task} repeats={series !== null} />
-    </div>
-  );
-}
-
-function TaskEditForm({ task, people, former, today, state, action, pending }: {
-  task: TaskRowData; people: readonly Person[]; former: boolean; today: string;
-  state: TaskFormState; action: (form: FormData) => void; pending: boolean;
-}) {
-  const sent = state.values;
-  const [day, setDay] = useState(sent?.plannedFor ?? task.plannedFor ?? "");
-  const hydrated = useHydrated(); // As in the add form: the server names a wrong field, also a folded one.
-  const fieldId = `task-${task.id}`;
-  const open = task.status !== "DONE";
-  const repeat = task.series && repeatFrom(task.series, task.seriesDay);
-
-  return (
-    <form action={action} className="field-stack task-edit-form" aria-label={`Edytuj zadanie ${task.title}`} noValidate={hydrated}
-      onSubmit={(submit) => {
-        // Not React's form action: it resets the form afterwards, also a refused one. Without JavaScript the browser posts it.
-        submit.preventDefault();
-        const data = new FormData(submit.currentTarget);
-        startTransition(() => action(data));
-      }}>
-      <input type="hidden" name="id" value={task.id} />
-      <label>Nazwa zadania
-        <input name="title" maxLength={160} required defaultValue={sent?.title ?? task.title} />
-      </label>
-      <label>Dzień <span className="optional">(opcjonalnie)</span>
-        <input name="plannedFor" type="date" value={day} onChange={(change) => setDay(change.target.value)} />
-      </label>
-      {task.householdId ? (
-        <label htmlFor={`${fieldId}-assignee`}>Osoba
-          <select id={`${fieldId}-assignee`} name="assignedUserId" defaultValue={sent?.assignedUserId ?? task.assignedUserId ?? ""}>
-            <option value="">Bez osoby</option>
-            {people.map(({ userId, name }) => <option key={userId} value={userId}>{name}</option>)}
-            {former && task.assignedUserId && (
-              <option value={task.assignedUserId} className="task-former-option">
-                {task.assigneeName ?? "Nieznana osoba"} (nie jest już domownikiem)
-              </option>
-            )}
-          </select>
-        </label>
-      ) : <input type="hidden" name="assignedUserId" value="" />}
-      {open && (
-        <>
-          <input type="hidden" name="seenRepeat" value={repeatToken(repeat)} />
-          <input type="hidden" name="seenDay" value={task.plannedFor ?? ""} />
-          <TaskRepeatFields repeat={repeat} day={day} savedDay={task.plannedFor} ruleDay={task.seriesDay} today={today}
-            sent={sent} errors={state.repeatErrors} />
-        </>
-      )}
-      {open && task.series && (
-        <p className="cal-hint">
-          Nazwa, osoba i powtarzanie zmienią się od tego razu na stałe. Zmiana samej daty przesuwa tylko ten jeden raz.
-        </p>
-      )}
-      <FormMessage state={state} />
-      <div className="task-edit-actions">
-        <button className="primary" disabled={pending}>{pending ? "Zapisywanie…" : "Zapisz zmiany"}</button>
+      {task.note && <TaskNote note={task.note} />}
+      {open ? <TaskSteps taskId={task.id} title={task.title} steps={task.steps} change={steps} add={add} />
+        : task.steps.length > 0 && (
+          <ul className="task-step-list" aria-label={`Podpunkty zadania ${task.title}`}>
+            {task.steps.map(({ id, title, done }) => (
+              <li key={id} className="task-step" data-done={done || undefined}>
+                <span className="task-step-box"><CheckIcon size={14} /></span><span>{title}{done && <span className="sr-only"> (zrobione)</span>}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      <div className="task-row-actions">
+        <TaskEdit task={task} people={people} former={former} today={today} edit={edit} />
+        {series && <SkipTask task={task} />}
+        <DeleteTask task={task} repeats={series !== null} />
       </div>
-    </form>
+    </div>
   );
 }
 
