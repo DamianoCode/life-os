@@ -17,7 +17,7 @@ export async function startExtraServer(environment: Record<string, string>) {
   const port = await freePort();
   const url = `http://localhost:${port}`;
   const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "localhost", "--port", String(port)], {
-    env: { ...process.env, BETTER_AUTH_URL: url, AI_PROVIDER: "", ...environment }, stdio: "ignore",
+    env: { ...process.env, BETTER_AUTH_URL: url, AI_PROVIDER: "", VAPID_PRIVATE_KEY: "", ...environment }, stdio: "ignore",
   });
   const stop = async () => {
     if (child.exitCode !== null || child.signalCode !== null) return;

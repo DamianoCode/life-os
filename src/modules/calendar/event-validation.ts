@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { householdIdSchema } from "../kitchen/validation";
+import { reminderMessage, reminderMinutes } from "../notifications/reminder";
 import {
   monthlyModes, repeatFrequencies, repeatLimits, ruleProblem, type RepeatRule,
 } from "./recurrence";
@@ -69,6 +70,8 @@ const eventFields = {
     .nullish().transform((value) => value || null),
   note: z.string("Podaj poprawną notatkę.").trim().max(500, "Notatka może mieć najwyżej 500 znaków.")
     .nullish().transform((value) => value || null),
+  /** Minutes before the start, for every occurrence; left out: as it is, or the default of a new event. */
+  reminder: z.number(reminderMessage).refine((minutes) => reminderMinutes.includes(minutes), reminderMessage).optional(),
   repeat: repeatRuleSchema.nullish().transform((rule) => rule ?? null),
 };
 

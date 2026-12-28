@@ -18,6 +18,7 @@
     "test": "vitest run tests/unit",
     "test:e2e": "playwright test",
     "test:integration": "vitest run tests/integration",
+    "push:keys": "node scripts/push-keys.mjs",
     "setup:env": "node scripts/setup-env.mjs",
     "receipt:try": "node --import tsx scripts/receipt-try.ts",
     "cookbook:try": "node --import tsx scripts/cookbook-try.ts",

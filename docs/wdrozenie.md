@@ -148,6 +148,34 @@ Co to daje, a czego nie:
 
 Gdy coś nie działa: logi usługi w panelu (zakładka **Logs**) albo `docker logs <kontener>` przez SSH. `migrate` z błędem `28P01` oznacza złe hasło roli, zwykle bazę zainicjowaną wcześniej innymi hasłami ([Zmiana hasła](#zmiana-hasła)).
 
+### Powiadomienia
+
+Opcjonalne. Bez klucza aplikacja działa jak dotąd, a ekran Konto mówi, że powiadomienia są wyłączone na instancji.
+
+1. Wygeneruj klucz na serwerze (na komputerze z repozytorium: `pnpm run push:keys`):
+
+   ```sh
+   docker run --rm node:24-slim node -e 'const e=require("crypto").createECDH("prime256v1");e.generateKeys();console.log(Buffer.from(e.getPrivateKey("hex").padStart(64,"0"),"hex").toString("base64url"))'
+   ```
+
+2. Wpisz go w panelu jako `VAPID_PRIVATE_KEY` i wdróż ponownie. Publiczny klucz aplikacja wylicza sama.
+3. Każdy domownik włącza powiadomienia na swoim urządzeniu: Konto → Powiadomienia.
+
+Klucz jest jak hasło i ma zostać ten sam. Po zmianie klucza każdy włącza powiadomienia od nowa. Aplikacja łączy się wtedy z internetem do usług Google, Mozilli, Apple i Microsoftu (HTTPS, port 443).
+
+Sprawdź po wdrożeniu, bo bez telefonu i HTTPS nie da się tego przetestować:
+
+- [ ] Android (Chrome): włączenie, „Wyślij próbne” przy zamkniętej aplikacji i zablokowanym ekranie.
+- [ ] Android: „Zrobione” w powiadomieniu o zadaniu kończy zadanie bez otwierania aplikacji.
+- [ ] iPhone w Safari: Konto pokazuje instrukcję „Do ekranu początkowego”.
+- [ ] iPhone z ikony na ekranie początkowym: włączenie, próbne, dotknięcie otwiera zadanie.
+- [ ] Komputer: włączenie i próbne w używanej przeglądarce.
+- [ ] Zadanie z godziną za kilka minut przypomina o czasie na wszystkich urządzeniach, a dotknięcie otwiera to zadanie.
+- [ ] Wylogowanie telefonu z listy „Urządzenia” na komputerze: telefon nie dostaje następnego przypomnienia.
+- [ ] „Ukryj treść”: na zablokowanym ekranie jest samo „Masz przypomnienie”.
+- [ ] Poranny skrót następnego dnia o wybranej godzinie.
+- [ ] Telefon wyłączony w chwili przypomnienia, włączony po kwadransie: jedno powiadomienie, nie dwa.
+
 ## 5. Aktualizacja i wycofanie
 
 Wdrożenie zatrzymuje starą aplikację przed startem nowej, więc krótka przerwa jest nieunikniona (świadomie bez zero-downtime: jeden proces, limity w pamięci). `app` dostaje do 200 s na dokończenie trwających żądań, więc import, który właśnie trwa, zwykle się skończy, ale wdrożenie wtedy czeka. Wdrażaj, gdy nikt nie importuje książki.
@@ -274,7 +302,8 @@ W panelu wklejasz zmienne z `deploy/.env.example`. Compose składa z nich zmienn
 | `ADMIN_EMAILS` | administratorzy instancji, adresy po przecinku. Administrator bez konta dostaje jednorazowy link do założenia konta, a z kontem zaprasza nowe osoby do aplikacji ([Pierwsze konto](#pierwsze-konto), [Zapraszanie do aplikacji](#zapraszanie-do-aplikacji)). Zastępuje przestarzałą `REGISTRATION_EMAILS` |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` | dostawca AI ([rozwoj.md](rozwoj.md#dostawca-ai)). Puste `AI_PROVIDER` wyłącza funkcje AI |
 | `RECEIPT_DAILY_LIMIT`, `COOKBOOK_DAILY_LIMIT`, `RECIPE_LINK_AI_DAILY_LIMIT` | dobowe limity instancji (paragony, porcje książek, odczyty przepisów z linku przez AI). Puste: 200, 400 i 200 |
-| `OFFLINE_WORKER` | `off` wyłącza service worker (listę zakupów bez sieci) i usuwa go z urządzeń przy następnej wizycie ([opis](rozwoj.md#wyłącznik)). Puste: włączony |
+| `OFFLINE_WORKER` | `off` wyłącza service worker (listę zakupów bez sieci i powiadomienia) i usuwa go z urządzeń przy następnej wizycie ([opis](rozwoj.md#wyłącznik)). Puste: włączony |
+| `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | klucz powiadomień push i kontakt dla usług push ([Powiadomienia](#powiadomienia)). Pusty klucz: powiadomienia wyłączone. Pusty kontakt: `https://<APP_DOMAIN>` |
 | `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS. Puste: `x-real-ip` |
 
 Hasła zmieniasz według [Zmiany hasła](#zmiana-hasła), nie samą zmienną.
@@ -296,6 +325,8 @@ Aplikacja sama wysyła CSP, HSTS i pozostałe nagłówki (opis w [rozwoj.md](roz
 ### Zatrzymanie i wdrożenie
 
 Na SIGTERM serwer Next przestaje przyjmować połączenia, kończy trwające żądania i wychodzi. Zmierzone na obrazie z Traefikiem: żądanie trwające 30 s, przerwane `docker stop` po 5 s, kończy się `502` przy domyślnych 10 s Compose, a `200` przy dłuższym czasie. Proces wychodzi wtedy po ok. 116 s, bo czeka jeszcze na zamknięcie połączenia keep-alive z Traefikiem (`KEEP_ALIVE_TIMEOUT` 95 s). Bez żądań w toku wychodzi od razu. Stąd `stop_grace_period: 200s` dla `app`.
+
+Powiadomienia wysyła ten sam proces. Po SIGTERM nie zaczyna następnej wysyłki i nie wydłuża zatrzymania. Co nie zdążyło wyjść, czeka w bazie na następny start.
 
 ### Migracje
 

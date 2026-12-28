@@ -56,7 +56,6 @@ Dwie zasady obowiązują wszędzie:
 ## Czego jeszcze nie ma
 
 - Działającej instancji. `Dockerfile`, stos w `deploy/` i skrypt kopii bazy są gotowe, ale nie działały jeszcze na prawdziwym serwerze, z prawdziwą pocztą i kopiami poza nim.
-- Przypomnień o wydarzeniach.
 - Synchronizacji z Google Calendar w obie strony. Jest subskrypcja tylko do odczytu (kanał ICS).
 - PDF jadłospisu przechowywanego przy zaimportowanym tygodniu.
 - Układania jadłospisu pod produkty z bliskim terminem.

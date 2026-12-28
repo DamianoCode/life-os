@@ -17,6 +17,8 @@ export type TransportRequest = {
   family: 4 | 6;
   headers: Record<string, string>;
   signal: AbortSignal;
+  /** Sent with POST; without it the request is a GET. */
+  body?: Uint8Array;
 };
 
 export type TransportResponse = {
@@ -64,7 +66,7 @@ function decoded(message: IncomingMessage, encoding: string | undefined): AsyncI
  * production always uses the URL's own port, which `checkPageUrl` limits to 80 and 443.
  */
 export function requestPinned(request: TransportRequest, { port }: { port?: number } = {}): Promise<TransportResponse> {
-  const { url, address, family, headers, signal } = request;
+  const { url, address, family, headers, signal, body } = request;
   const secure = url.protocol === "https:";
   const host = unbracket(url.hostname);
   return new Promise((resolve, reject) => {
@@ -73,9 +75,9 @@ export function requestPinned(request: TransportRequest, { port }: { port?: numb
       host,
       port: port ?? (url.port ? Number(url.port) : secure ? 443 : 80),
       path: `${url.pathname}${url.search}`,
-      method: "GET",
+      method: body ? "POST" : "GET",
       // `url.host` leaves out a default port, as browsers do.
-      headers: { ...headers, host: url.host },
+      headers: { ...headers, host: url.host, ...(body ? { "content-length": String(body.byteLength) } : {}) },
       signal,
       lookup: pinnedLookup(address, family),
       // One connection per request: a pooled socket could belong to another host's address.
@@ -98,7 +100,7 @@ export function requestPinned(request: TransportRequest, { port }: { port?: numb
       }
     });
     outgoing.on("error", reject);
-    outgoing.end();
+    outgoing.end(body);
   });
 }
 

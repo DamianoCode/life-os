@@ -22,6 +22,8 @@ export type TaskRowData = {
   plannedFor: string | null;
   /** Local time, `HH:MM`. */
   plannedTime: string | null;
+  /** Minutes before the time; `null` = the default. */
+  reminderMinutes: number | null;
   note: string | null;
   steps: TaskStepData[];
   householdId: string | null;

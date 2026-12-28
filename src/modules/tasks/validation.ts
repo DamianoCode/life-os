@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { repeatRuleSchema } from "../calendar/event-validation";
 import { repeatLimits } from "../calendar/recurrence";
+import { reminderMessage, reminderMinutes } from "../notifications/reminder";
 import { normalizeNote, parseSteps, taskLimits } from "./details";
 import { completionFrequencies } from "./repeat";
 
@@ -16,6 +17,8 @@ const assignedUserId = z.union([z.literal(""), z.string().regex(/^[A-Za-z0-9_-]{
 const plannedTime = z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Podaj godzinę w formacie GG:MM.")])
   .transform((value) => value || null)
   .nullable().optional();
+/** Minutes before the time; left out: not being changed (or the default of a new task). */
+const reminder = z.number(reminderMessage).refine((minutes) => reminderMinutes.includes(minutes), reminderMessage).optional();
 const note = z.string().transform(normalizeNote).nullable()
   .refine((value) => value === null || value.length <= taskLimits.note, `Notatka może mieć do ${taskLimits.note} znaków.`).optional();
 const stepTitle = z.string().trim().min(1, "Wpisz nazwę podpunktu.")
@@ -39,21 +42,22 @@ const repeat = taskRepeatSchema.nullable().optional();
 const seenDay = plannedFor.nullable().optional();
 
 export const newTaskSchema = z.discriminatedUnion("scope", [
-  z.strictObject({ scope: z.literal("personal"), title, plannedFor, plannedTime, note, steps: steps.optional(), repeat }),
+  z.strictObject({ scope: z.literal("personal"), title, plannedFor, plannedTime, reminder, note, steps: steps.optional(), repeat }),
   z.strictObject({
-    scope: z.literal("household"), householdId: householdIdSchema, title, plannedFor, plannedTime, note, steps: steps.optional(),
+    scope: z.literal("household"), householdId: householdIdSchema, title, plannedFor, plannedTime, reminder, note, steps: steps.optional(),
     assignedUserId, turns, repeat,
   }),
 ]);
 
 export const updateTaskSchema = z.strictObject({
-  id: z.uuid(), title, plannedFor: plannedFor.nullable(), plannedTime, note, assignedUserId, turns, repeat,
+  id: z.uuid(), title, plannedFor: plannedFor.nullable(), plannedTime, reminder, note, assignedUserId, turns, repeat,
   /** What the form was opened with: the repeat (`repeatToken`), the person or the turns (`whoToken`) and the other fields. */
   seenRepeat: z.string().max(100).optional(),
   seenWho: z.string().max(10_000).optional(),
   seenTitle: z.string().max(1000).optional(),
   seenDay,
   seenTime: plannedTime,
+  seenReminder: z.number().int().optional(),
   seenNote: z.string().transform(normalizeNote).nullable().optional(),
   /** Count the calendar rule anew from `plannedFor`, although its fields stay as they were. */
   restart: z.boolean().optional(),

@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { clearAccountChanges, countAccountChanges, hasStoredChanges, safeStorage } from "@/modules/kitchen/changes/queue";
 import { createHouseholdAction } from "./actions";
+import { forgetPush } from "./_notifications/push-client";
 import { forgetSavedList } from "./_offline/saved-list";
 import { waitingLabel } from "./_shopping/sync-text";
 
@@ -44,7 +45,8 @@ export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string })
       const result = await authClient.signOut();
       if (result.error) throw new Error();
       if (userId) clearAccountChanges(storage, userId);
-      await forgetSavedList();
+      // The session took the server's side of the notifications with it; this is the browser's.
+      await Promise.all([forgetSavedList(), forgetPush()]);
       window.location.assign(returnTo);
     } catch {
       setError("Nie udało się wylogować. Spróbuj ponownie.");

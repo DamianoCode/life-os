@@ -2514,3 +2514,19 @@ p.cal-private { gap: .35rem; }
 .account-device-meta { color: var(--muted); font-size: .875rem; }
 .account-devices-status:focus { outline: none; }
 .account-devices-others { margin-top: .5rem; }
+
+/* Konto, Powiadomienia: this device first, then what comes to the whole account */
+.notice-device { display: grid; gap: .75rem; justify-items: start; margin-bottom: 1.1rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line); }
+.notice-device > p { margin: 0; }
+.notice-device > div:empty, .notice-device > noscript:empty { display: none; }
+.notice-steps { margin: 0; padding-left: 1.3rem; font-size: .95rem; }
+.notice-steps li + li { margin-top: .35rem; }
+.notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.field-stack .notice-digest-time { margin: .1rem 0 .5rem 1.95rem; }
+.notice-settings fieldset { display: grid; gap: .35rem; min-width: 0; margin: .35rem 0 0; padding: 0; border: 0; }
+.notice-settings legend { margin-bottom: .25rem; padding: 0; font-size: .95rem; font-weight: 650; }
+.notice-settings .account-check { align-items: flex-start; padding: .35rem 0; font-weight: 500; }
+.notice-settings .account-check small { display: block; color: var(--muted); font-size: .875rem; font-weight: 400; }
+.notice-times { display: flex; flex-wrap: wrap; gap: .75rem; }
+.field-stack .notice-time { display: grid; gap: .3rem; width: 9rem; }
+.notice-settings:not(:has([name="quiet"]:checked)) .notice-times, .notice-settings:not(:has([value="digest"]:checked)) .notice-digest-time { display: none; }

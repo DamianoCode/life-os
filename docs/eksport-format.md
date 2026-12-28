@@ -39,14 +39,14 @@
 
 ## Pola
 
-`private.tasks` i `tasks` gospodarstwa: `id`, `title`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `plannedFor`, `plannedTime` (tylko z dniem), `note` (zwykły tekst z podziałem na linie), `steps` (podpunkty w kolejności: `title`, `done`), `completedAt`, `createdAt`, `updatedAt`. Zadania gospodarstwa mają też `assignee` (imię). Zadania powtarzane mają do tego (w zwykłych `null`):
+`private.tasks` i `tasks` gospodarstwa: `id`, `title`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `plannedFor`, `plannedTime` (tylko z dniem), `reminderMinutes` (minuty przed godziną; `0` o czasie, `-1` bez przypomnienia, `null` domyślnie: o czasie), `note` (zwykły tekst z podziałem na linie), `steps` (podpunkty w kolejności: `title`, `done`), `completedAt`, `createdAt`, `updatedAt`. Zadania gospodarstwa mają też `assignee` (imię). Zadania powtarzane mają do tego (w zwykłych `null`):
 
 - `seriesId`: wspólny identyfikator wykonań jednego powtarzania,
 - `seriesDay`: dzień z reguły (`plannedFor` jest inny, gdy przesunięto tylko ten jeden raz); `null` przy `completion`,
 - `repeat`: reguła z polem `mode`. `calendar` ma `startDay` (od niego liczy się reguła) i pola jak `repeat` wydarzeń. `completion` ma `frequency` (`daily`, `weekly`, `monthly`) i `interval`: tyle dni, tygodni albo miesięcy po wykonaniu. To bieżąca reguła, także przy wcześniejszych wykonaniach,
 - `turns` (tylko w gospodarstwie): imiona obecnych domowników, którzy robią zadanie na zmianę, w zapisanej kolejności. Kolej ma `assignee` otwartego zadania. `null` bez „na zmianę”.
 
-`private.events` i `events`: `id`, `day`, `startTime`, `endTime`, `title`, `location`, `note`, `createdAt`, `updatedAt` oraz:
+`private.events` i `events`: `id`, `day`, `startTime`, `endTime`, `reminderMinutes` (jak w zadaniach, domyślnie 15), `title`, `location`, `note`, `createdAt`, `updatedAt` oraz:
 
 - `repeat`: `null` albo reguła: `frequency` (`daily`, `weekly`, `monthly`, `yearly`), `interval`, `weekdays` (1 = poniedziałek, 7 = niedziela), `monthlyMode` (`day`, `weekday`, `last_weekday`), `until`, `count`,
 - `exceptions`: wystąpienia zmienione osobno. `occurrenceDay` to dzień z reguły. `cancelled: true` oznacza usunięte, w innym razie są pełne pola wystąpienia.

@@ -23,6 +23,8 @@ const receiptTestKey = "e2e-syntetyczny-klucz";
 // One fixed day for the whole run (workers inherit it), so receipt dates do not move at midnight.
 const receiptDay = process.env.RECEIPT_MOCK_DAY ??= new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" }).format(new Date());
 // Provider variables from before AI_* (a developer's .env may still have them, with a real key): blank in both processes.
+// Never a developer's key either: these servers send no notifications (notifications.spec.ts starts its own).
+const noPush = { VAPID_PRIVATE_KEY: "" };
 const legacyProviderEnv = { RECEIPT_PROVIDER: "", RECEIPT_MODEL: "", RECEIPT_API_KEY: "", RECEIPT_BASE_URL: "" };
 
 export default defineConfig({
@@ -61,6 +63,7 @@ export default defineConfig({
         REGISTRATION_OPEN: "true",
         // No administrators here: the start-link page must not exist (registration-closed.spec.ts checks).
         ADMIN_EMAILS: "",
+        ...noPush,
         ...legacyProviderEnv,
         AI_PROVIDER: "openai-compatible",
         AI_BASE_URL: `http://127.0.0.1:${receiptPort}/v1`,
@@ -84,6 +87,7 @@ export default defineConfig({
         // Explicitly closed, whatever the developer's or CI's .env says.
         REGISTRATION_OPEN: "",
         ADMIN_EMAILS: `${startEmail},${adminEmail}`,
+        ...noPush,
         ...legacyProviderEnv,
         AI_PROVIDER: "",
       },

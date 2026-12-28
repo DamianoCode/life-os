@@ -83,7 +83,7 @@ Wydarzenie bez godzin trwa cały dzień. Godziny to czas lokalny, bez strefy.
 - **Wspólne** należy do gospodarstwa. Widzą je i edytują wszyscy aktywni domownicy. W gospodarstwie to opcja domyślna.
 - **Prywatne** widzi i zmienia tylko autor. Bez gospodarstwa to jedyna opcja.
 - Kliknięcie wydarzenia otwiera w panelu formularz edycji z przyciskiem usuwania (z potwierdzeniem).
-- Wydarzenia nie mają przypomnień.
+- Wydarzenie z godziną przypomina 15 minut wcześniej, na urządzeniach z włączonymi [powiadomieniami](gospodarstwo-i-konto.md#powiadomienia). Inny czas albo „Bez przypomnienia” wybierzesz w formularzu. W serii przypomnienie zmienia się dla „To i następne” albo „Wszystkie wydarzenia”.
 - Wydarzenia możesz też oglądać w innym kalendarzu (opis w [Subskrypcja w innym kalendarzu](#subskrypcja-w-innym-kalendarzu)).
 
 ### Wydarzenia cykliczne
