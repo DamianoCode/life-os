@@ -244,7 +244,7 @@ test("konflikt, gdy zniknie jedyna zaznaczona pozycja: nic nie zaznacza się sam
   await expect(page.locator(".expense-row")).toHaveCount(0);
 });
 
-test("potwierdzenie czyszczenia po zmianie kupionych nic nie usuwa i pokazuje nowy stan", async ({ page }) => {
+test("potwierdzenie czyszczenia po zmianie kupionych nic nie usuwa i pokazuje nowy stan", async ({ page, browser }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
   await buy(page, ["mleko"]);
@@ -263,8 +263,10 @@ test("potwierdzenie czyszczenia po zmianie kupionych nic nie usuwa i pokazuje no
   await expect(confirm).toContainText("(1 pozycja)");
   await expect(confirm).not.toContainText("bez wydatku");
 
-  // Someone ticks the bread off before the confirmation is sent.
-  const other = await page.context().newPage();
+  // Someone ticks the bread off before the confirmation is sent. On another device: tabs of one browser tell each
+  // other about ticks, so this confirmation would already show it.
+  const otherDevice = await browser.newContext({ storageState: { cookies: await page.context().cookies(), origins: [] } });
+  const other = await otherDevice.newPage();
   await other.goto(listUrl(householdId));
   await other.getByRole("button", { name: "chleb", exact: true }).click();
   // The tick shows at once; reload until it is saved.
@@ -272,7 +274,7 @@ test("potwierdzenie czyszczenia po zmianie kupionych nic nie usuwa i pokazuje no
     await other.reload();
     await expect(other.getByRole("heading", { name: "Kupione (2)" })).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
-  await other.close();
+  await otherDevice.close();
 
   await confirm.getByRole("button", { name: "Tak, wyczyść" }).click();
   await expect(confirm.getByRole("alert")).toHaveText("Kupione zmieniły się w międzyczasie, więc nic nie usunięto. Sprawdź listę i potwierdź jeszcze raz.");
