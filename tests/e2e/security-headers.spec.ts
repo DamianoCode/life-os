@@ -64,6 +64,8 @@ test("HSTS i podnoszenie do HTTPS tylko, gdy publiczny adres jest https://", asy
 });
 
 test("główne ekrany bez naruszeń CSP, wstrzyknięty skrypt zablokowany", async ({ page }) => {
+  // Over twenty full page loads, each until the network is quiet.
+  test.setTimeout(60_000);
   const violations = await watchViolations(page);
   const household = await signUpWithHousehold(page);
   const dom = `dom=${encodeURIComponent(household)}`;
@@ -71,7 +73,7 @@ test("główne ekrany bez naruszeń CSP, wstrzyknięty skrypt zablokowany", asyn
   await test.step("Każdy ekran wczytany od nowa", async () => {
     for (const path of ["/", "/kalendarz", "/kalendarz?widok=tydzien", "/kalendarz/subskrypcja", "/zadania", "/budzet", "/budzet?widok=wydatki",
       "/budzet?widok=cele", "/budzet?widok=plan", "/jadlospis", "/jadlospis/import", "/zakupy", "/zapasy", "/zapasy/przeglad",
-      "/przepisy", "/przepisy?widok=z-zapasow", "/przepisy/nowy", "/przepisy/import", "/gospodarstwo", "/nie-ma-mnie"]) {
+      "/przepisy", "/przepisy?widok=z-zapasow", "/przepisy/nowy", "/przepisy/import", "/gospodarstwo", "/konto", "/nie-ma-mnie"]) {
       await page.goto(`${path}${path.includes("?") ? "&" : "?"}${dom}`);
       await expect(page.locator("h1").first()).toBeVisible();
       // Fonts, icons and late chunks are in as well.
@@ -99,7 +101,7 @@ test("główne ekrany bez naruszeń CSP, wstrzyknięty skrypt zablokowany", asyn
   expect(await page.evaluate(() => "injected" in window)).toBe(false);
 });
 
-test("zdjęcie paragonu (blob:), import PDF (worker) i manifest działają pod CSP", async ({ page }) => {
+test("zdjęcie paragonu i eksport danych (blob:), import PDF (worker) i manifest działają pod CSP", async ({ page }) => {
   // Receipts are photographed on a phone.
   await page.setViewportSize({ width: 390, height: 844 });
   const violations = await watchViolations(page);
@@ -123,6 +125,14 @@ test("zdjęcie paragonu (blob:), import PDF (worker) i manifest działają pod C
   expect(new URL((await worker).url()).origin).toBe(new URL(page.url()).origin);
   // The worker has read the book's text.
   await expect(page.getByRole("button", { name: "Odczytaj przepisy" })).toBeVisible();
+
+  await page.goto("/konto");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Pobierz moje dane" }).click(),
+  ]);
+  expect(download.url()).toMatch(/^blob:/);
+  expect(await download.failure()).toBeNull();
+  await expect(page.getByText("Plik jest gotowy.")).toBeVisible();
 
   const manifest = await page.context().newCDPSession(page).then((session) => session.send("Page.getAppManifest"));
   expect(manifest.errors).toEqual([]);

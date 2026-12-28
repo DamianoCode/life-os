@@ -3,12 +3,11 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { after } from "next/server";
 import { Pool } from "pg";
 import * as schema from "../db/auth-schema";
 import { authOptions } from "./auth-options";
 import { authRateLimitDisabled, requiredEnv } from "./env";
-import { sendMail } from "./mail";
+import { sendMailAfterResponse } from "./mail-after";
 import {
   currentRegistrationProof, normalizeEmail, registrationDenied, registrationPolicy, signUpAdmitted, type RegistrationProof,
 } from "./registration";
@@ -19,19 +18,12 @@ const baseURL = requiredEnv("BETTER_AUTH_URL");
 export const authDb = drizzle(authPool);
 
 function deliverPasswordReset(to: string, url: string) {
-  const deliver = () => sendMail(
+  sendMailAfterResponse(
     to,
     "Life OS — zresetuj hasło",
     `Otrzymaliśmy prośbę o ustawienie nowego hasła do Life OS. Link jest ważny przez godzinę i działa tylko raz.\n\n${url}\n\nJeśli to nie Ty, zignoruj tę wiadomość — hasło pozostanie bez zmian.`,
-  ).catch(() => {
-    console.error("[auth] Password reset e-mail delivery failed");
-  });
-  try {
-    after(deliver);
-  } catch {
-    // Direct auth API calls outside Next have no response lifecycle.
-    void deliver();
-  }
+    "[auth] Password reset e-mail delivery failed",
+  );
 }
 
 /** The invited address while the invitation is still usable; only the invitation e-mail (and its household's owner) has the id. */
@@ -157,8 +149,12 @@ export const auth = betterAuth({
   secret: requiredEnv("BETTER_AUTH_SECRET"),
   // Address confirmation is not used: the e-mailed sign-up secrets confirm it. Disabled so that verification links
   // sent by earlier versions cannot set emailVerified any more.
+  // The account screen (/konto) changes the name, the password and the sessions through server code only: there the
+  // password attempts are counted per account and the e-mail goes out, and no session token reaches the browser.
   disabledPaths: [
     "/organization/invite-member", "/organization/cancel-invitation", "/verify-email", "/send-verification-email",
+    "/update-user", "/change-password", "/verify-password",
+    "/list-sessions", "/revoke-session", "/revoke-sessions", "/revoke-other-sessions",
   ],
   hooks: {
     // Runs before the sign-up handler validates the body or reads the user table. Without a proof from server code

@@ -1,0 +1,75 @@
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { householdTimeZone } from "@/lib/warsaw-date";
+import { listDevices } from "@/modules/account/service";
+import { AppShell } from "../app-shell";
+import { DeviceList, ExportForm, NameForm, PasswordForm } from "./account-forms";
+
+export const metadata = { title: "Konto" };
+
+const time = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: householdTimeZone, day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit",
+});
+const day = new Intl.DateTimeFormat("pl-PL", { timeZone: householdTimeZone, day: "numeric", month: "long", year: "numeric" });
+
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ dom?: string | string[] }> }) {
+  // Changing the password replaces this device's session. The page is then rendered in the same request, where only
+  // `cookies()` has the new one: `headers()` still holds the cookie the browser sent.
+  const requestHeaders = new Headers(await headers());
+  requestHeaders.set("cookie", (await cookies()).toString());
+  const session = await auth.api.getSession({ headers: requestHeaders });
+  if (!session) redirect("/logowanie");
+
+  const query = await searchParams;
+  const [organizations, devices] = await Promise.all([
+    auth.api.listOrganizations({ headers: requestHeaders }),
+    listDevices(session.user.id, session.session.id),
+  ]);
+  const households = organizations.sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const household = households.find(({ id }) => id === query.dom) ?? households[0];
+
+  return (
+    <AppShell account userName={session.user.name} households={households} household={household}
+      householdHref={(item) => `/konto?dom=${encodeURIComponent(item.id)}`}>
+      <main className="page account-page">
+        <div className="page-title household-title">
+          <h1>Konto</h1>
+          <p>Twoje dane, hasło i urządzenia</p>
+        </div>
+        <div className="account-layout">
+          <section className="panel" aria-labelledby="account-data-heading">
+            <div className="panel-heading"><h2 id="account-data-heading">Dane</h2></div>
+            <dl className="account-email household-note">
+              <dt>Adres e-mail</dt>
+              <dd>{session.user.email}</dd>
+            </dl>
+            <NameForm name={session.user.name} />
+          </section>
+          <section className="panel" aria-labelledby="account-password-heading">
+            <div className="panel-heading"><h2 id="account-password-heading">Hasło</h2></div>
+            <PasswordForm email={session.user.email} />
+          </section>
+          <section className="panel" aria-labelledby="account-devices-heading">
+            <div className="panel-heading"><h2 id="account-devices-heading">Urządzenia</h2></div>
+            <p className="household-note">
+              Urządzenia zalogowane na Twoje konto. Zgubiony telefon wyloguj od razu i zmień hasło. Ostatnią aktywność
+              zapisujemy najwyżej raz na dobę.
+            </p>
+            <DeviceList devices={devices.map(({ id, name, current, signedInAt, lastActiveAt }) => ({
+              id, name, current, signedIn: time.format(signedInAt), lastActive: day.format(lastActiveAt),
+            }))} />
+          </section>
+          <section className="panel" aria-labelledby="account-export-heading">
+            <div className="panel-heading"><h2 id="account-export-heading">Eksport danych</h2></div>
+            <p className="household-note">
+              Jeden plik JSON: Twoje prywatne zadania i wydarzenia oraz wspólne dane gospodarstw, do których należysz.
+              Bez haseł i bez prywatnych danych domowników. Plik nie jest zaszyfrowany, więc trzymaj go w bezpiecznym miejscu.
+            </p>
+            <ExportForm />
+          </section>
+        </div>
+      </main>
+    </AppShell>
+  );
+}

@@ -1,0 +1,134 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { mailLink } from "./mailpit";
+
+const iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
+
+async function signUp(page: Page) {
+  const person = { email: `${randomUUID()}@example.test`, password: randomUUID() };
+  await page.goto("/logowanie");
+  await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await page.getByLabel("Imię").fill("Iga testowa");
+  await page.getByLabel("Adres e-mail").fill(person.email);
+  await page.getByLabel("Hasło").fill(person.password);
+  await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
+  return person;
+}
+
+async function phone(browser: Browser, { email, password }: { email: string; password: string }) {
+  const page = await (await browser.newContext({ userAgent: iPhone, viewport: { width: 390, height: 844 } })).newPage();
+  await page.goto("/logowanie");
+  await page.getByLabel("Adres e-mail").fill(email);
+  await page.getByLabel("Hasło", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Zaloguj się" }).click();
+  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
+  return page;
+}
+
+const devices = (page: Page) => page.getByRole("region", { name: "Urządzenia" });
+
+test("konto bez gospodarstwa: wejście z menu, imię i wylogowanie urządzeń", async ({ page, browser }) => {
+  const person = await signUp(page);
+  const first = await phone(browser, person);
+
+  await page.locator(".shell-sidebar").getByRole("link", { name: "Konto Iga testowa" }).click();
+  await expect(page).toHaveURL("/konto");
+  await expect(page.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();
+  await expect(page.locator(".shell-sidebar .shell-account-link")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText(person.email)).toBeVisible();
+
+  await page.getByLabel("Imię").fill("Iga Nowa");
+  await page.getByRole("button", { name: "Zapisz imię" }).click();
+  await expect(page.getByText("Zapisano imię.")).toBeVisible();
+  await expect(page.locator(".shell-sidebar").getByRole("link", { name: "Konto Iga Nowa" })).toBeVisible();
+  await expect(page.getByLabel("Imię")).toHaveValue("Iga Nowa");
+
+  const rows = devices(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("To urządzenie");
+  await expect(rows.nth(1)).toContainText("iPhone · Safari");
+  await rows.nth(1).getByRole("button", { name: /^Wyloguj — iPhone · Safari/ }).click();
+  await expect(devices(page).getByRole("status")).toHaveText("Wylogowano urządzenie.");
+  await expect(rows).toHaveCount(1);
+  await expect(devices(page).getByRole("button")).toHaveCount(0);
+  await first.goto("/zadania");
+  await expect(first).toHaveURL(/\/logowanie$/);
+
+  const second = await phone(browser, person);
+  // The phone reaches the screen from its menu, and nothing is wider than the phone.
+  await second.locator(".shell-menu > summary").click();
+  await second.locator(".shell-menu-panel").getByRole("link", { name: "Konto Iga Nowa" }).click();
+  await expect(second.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();
+  expect(await second.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await devices(second).getByRole("button", { name: "Wyloguj pozostałe" }).click();
+  await expect(devices(second).getByRole("status")).toHaveText("Wylogowano pozostałe urządzenia.");
+  await page.reload();
+  await expect(page).toHaveURL(/\/logowanie$/);
+});
+
+test("zmiana hasła: złe obecne hasło, wylogowanie innych urządzeń i mail", async ({ page, browser, request }) => {
+  const person = await signUp(page);
+  const other = await phone(browser, person);
+  const next = randomUUID();
+  await page.goto("/konto");
+  const change = async (current: string, confirmation: string = next) => {
+    await page.getByLabel("Obecne hasło").fill(current);
+    await page.getByLabel("Nowe hasło", { exact: true }).fill(next);
+    await page.getByLabel("Powtórz nowe hasło").fill(confirmation);
+    await page.getByRole("button", { name: "Zmień hasło" }).click();
+  };
+  await expect(page.getByLabel("Wyloguj pozostałe urządzenia")).toBeChecked();
+  await change("zupełnie-inne-hasło");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Obecne hasło jest nieprawidłowe.");
+  await expect(page.getByLabel("Obecne hasło")).toBeFocused();
+  await change(person.password, "inne-powtórzenie");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Hasła się różnią.");
+  await other.reload();
+  await expect(other.getByRole("heading", { name: "Na dziś" })).toBeVisible();
+
+  await change(person.password);
+  await expect(page.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.")).toBeVisible();
+  await expect(devices(page).getByRole("listitem")).toHaveCount(1);
+  // This device got a new session with the answer.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();
+  await other.reload();
+  await expect(other).toHaveURL(/\/logowanie$/);
+
+  const { url } = await mailLink(request, person.email, "Life OS — zmieniono hasło");
+  expect(new URL(url).pathname + new URL(url).search).toBe("/logowanie/odzyskaj-haslo");
+  await phone(browser, { ...person, password: next });
+});
+
+test("eksport danych: plik JSON, z JavaScriptem i bez, tylko z własnej strony", async ({ page, browser }) => {
+  const person = await signUp(page);
+  await page.goto("/konto");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Pobierz moje dane" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^life-os-eksport-\d{4}-\d\d-\d\d\.json$/);
+  const data = JSON.parse(await readFile(await download.path(), "utf8"));
+  expect(data).toMatchObject({ format: "life-os/eksport", version: 1, account: { email: person.email }, households: [] });
+  await expect(page.getByText("Plik jest gotowy.")).toBeVisible();
+
+  expect((await page.request.get("/konto/eksport")).status()).toBe(405);
+  expect((await page.request.post("/konto/eksport", { headers: { origin: "https://obca.example" } })).status()).toBe(403);
+
+  const plain = await (await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })).newPage();
+  await plain.goto("/konto");
+  const [native] = await Promise.all([
+    plain.waitForEvent("download"), plain.getByRole("button", { name: "Pobierz moje dane" }).click(),
+  ]);
+  expect(native.suggestedFilename()).toBe(download.suggestedFilename());
+  // Changing the password works without JavaScript too, and the page after it is still signed in.
+  const next = randomUUID();
+  await plain.getByLabel("Obecne hasło").fill(person.password);
+  await plain.getByLabel("Nowe hasło", { exact: true }).fill(next);
+  await plain.getByLabel("Powtórz nowe hasło").fill(next);
+  await plain.getByRole("button", { name: "Zmień hasło" }).click();
+  await expect(plain.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.")).toBeVisible();
+  await plain.goto("/konto");
+  await expect(plain.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();
+});

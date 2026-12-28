@@ -369,6 +369,7 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 - **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (do `60rem` szerokości). Zarządzanie gospodarstwem nie mieszka na Zadaniach, tylko na osobnym ekranie Gospodarstwo. Poniżej `52rem` przełącznik zajmuje całą szerokość, a „Dodaj zadanie” staje się pływającą pastylką w prawym dolnym rogu.
 - **Pulpit** (`/`) ma nagłówek z powitaniem, datą i gospodarstwem oraz szybkimi akcjami na prawym końcu. Pod nim siatka `1.5fr` / min. `17rem`: po lewej „Na dziś”, a pod nią pozostałe karty (siatka kart od `21rem`), po prawej pierwsze dwie karty. Domyślnie są to zwięzły stan budżetu i lista zakupów. Poniżej `52rem` jest jedna kolumna w kolejności: „Na dziś”, karty obok, reszta. Szybkie akcje stają się wtedy pływającymi pastylkami u dołu ekranu.
 - **Gospodarstwo** (`/gospodarstwo`) leży poza modułami, więc pasek nie podświetla żadnego. Lewa kolumna (`1fr`) to karty Domownicy i Zaproś domownika, prawa (`16–22rem`) to karta Nowe gospodarstwo. Poniżej `52rem` karty układają się w jedną kolumnę.
+- **Konto** (`/konto`) też leży poza modułami: jedna kolumna kart do `44rem` (Dane, Hasło, Urządzenia, Eksport danych). W pasku podświetla się blok konta.
 - **Przepisy** (`/przepisy`) mają nagłówek jak Zadania (tytuł z nazwą gospodarstwa, „Dodaj przepis” na prawym końcu), pod nim wyszukiwarkę (do `36rem`) i siatkę kart przepisów od `19rem` (do `72rem` szerokości). Szczegóły przepisu od `52rem` mają dwie kolumny: przyklejone składniki (`19–25rem`) i kroki obok. Poniżej `52rem` składniki idą pierwsze, kroki pod nimi, a „Dodaj przepis” staje się pływającą pastylką jak „Dodaj zadanie”. Edytor przepisu to osobna strona (do `60rem`), nie szuflada, bo przepis jest dłuższy niż szybki wpis.
 - **Jadłospis** (`/jadlospis`) ma nagłówek w jednym wierszu: tytuł z nazwą gospodarstwa, przełącznik tygodnia (strzałki i zakres dat na torze jak przełącznik miesiąca), „Ten tydzień” (drugorzędny, wyciszony na bieżącym tygodniu) i „Dodaj danie” na prawym końcu. Układ zależy od szerokości obszaru roboczego (zapytanie kontenera, nie okna): od `44rem` siatka tygodnia (okno około 1024px obok paska modułów), od `56rem` (około 1190px) także panel przepisów (`12rem`, przyklejony, z własnym przewijaniem) obok siatki, poniżej `44rem` dni jeden pod drugim. W siatce dania dodaje się przez „Dodaj danie” i „+” w komórce. W układzie dni akcja „Dodaj” przy nagłówku otwiera arkusz z ustawioną datą. Podczas przeciągania pojawiają się również puste miejsca docelowe. Na 1280×900 cała siatka mieści się bez przewijania. Strona ma węższe marginesy boczne (`clamp(1rem, 2vw, 1.75rem)`), żeby kolumny dni miały około `105px`.
 - **Rytm.** Wiersze list mają `0.65rem` w pionie, pola formularza `0.95rem` odstępu, a wiersze kategorii `0.9rem`.
@@ -429,7 +430,7 @@ Pewne, ciężkie w tekście i proste w formie.
 
 ### Navigation
 
-- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Wszystkie moduły (Pulpit, Zadania, Budżet, Przepisy, Jadłospis, Zakupy, Zapasy) są linkami i zachowują wybrane gospodarstwo (`?dom=`).
+- **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Blok konta to link do ekranu Konto (awatar, mały podpis „Konto” i imię), a obok niego jest ciche „Wyloguj”. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Wszystkie moduły (Pulpit, Zadania, Budżet, Przepisy, Jadłospis, Zakupy, Zapasy) są linkami i zachowują wybrane gospodarstwo (`?dom=`).
 - **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
 - **Dolny pasek (telefon):** cztery sekcje z ikoną i podpisem oraz centralny plus. Bieżąca ikona leży w zielonej pastylce, a podpis ma kolor zieleni.
 - **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
@@ -601,6 +602,15 @@ Tytuł ekranu to nazwa gospodarstwa, pod nim „Domownicy i zaproszenia”.
 - **Domownicy:** wiersz z plakietką osoby (barwa jak w zadaniach i budżecie), imieniem, dopiskami „· Ty” i „· właściciel” oraz e-mailem. Właściciel ma przy domownikach „Usuń domownika”. Pozostali widzą listę bez akcji i zdanie, że zapraszać i usuwać może właściciel.
 - **Zaproś domownika** (tylko właściciel): pole e-mail i „Wyślij zaproszenie”, pod nimi oczekujące zaproszenia z „Anuluj zaproszenie”.
 - **Nowe gospodarstwo:** nazwa i „Utwórz gospodarstwo”. Na nowym koncie to jedyna karta pod tytułem „Twoje gospodarstwo” i zarazem pierwszy krok. Po utworzeniu aplikacja wraca do Zadań w nowym gospodarstwie.
+
+### Konto
+
+Tytuł „Konto”, pod nim „Twoje dane, hasło i urządzenia”.
+
+- **Dane:** adres e-mail jako tekst, pod nim pole imienia i drugorzędne „Zapisz imię”.
+- **Hasło:** trzy pola, zaznaczone „Wyloguj pozostałe urządzenia” i główny przycisk „Zmień hasło”. Błąd stoi nad przyciskiem, a fokus wraca do pola, którego dotyczy.
+- **Urządzenia:** wiersz z nazwą („iPhone · Safari”), datą logowania i ostatniej aktywności. Bieżące stoi pierwsze z dopiskiem „· To urządzenie” i nie ma przycisku. Pozostałe mają ciche „Wyloguj”, a pod listą jest drugorzędne „Wyloguj pozostałe”. Fokus przechodzi na odpowiedź, bo wiersz z przyciskiem znika.
+- **Eksport danych:** krótki opis, co jest w pliku, i drugorzędne „Pobierz moje dane”.
 
 ### Strony błędów
 

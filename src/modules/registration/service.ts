@@ -71,7 +71,10 @@ export async function signUpWithProof(input: SignUpInput): Promise<SignUpResult>
 
   const create = () => auth.api.signUpEmail({ body: { name: name.data, email: email, password: password.data } });
   try {
-    await (proof ? withRegistrationProof(proof, create) : create());
+    const { token } = await (proof ? withRegistrationProof(proof, create) : create());
+    // Better Auth signs the new account in, but this session reaches no browser: the form signs in on its own. Left
+    // behind, it would sit among the person's devices (/konto) as an unknown one.
+    if (token) await (await auth.$context).internalAdapter.deleteSession(token);
   } catch (error) {
     if (!isAPIError(error)) throw error;
     const code = (error.body as { code?: string } | undefined)?.code;

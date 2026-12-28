@@ -78,3 +78,11 @@ Kalendarz z własnymi wydarzeniami, zadaniami, jadłospisem, terminami i wydatka
 - Zapis z innych kalendarzy, synchronizacja dwukierunkowa, import plików ICS i połączenie z kontem Google przez OAuth. To znacznie więcej pracy niż kanał tylko do odczytu.
 - Przypomnienia o wydarzeniach.
 
+## Konto
+
+Ekran `/konto` ma imię, hasło, urządzenia i eksport danych (opis w [gospodarstwo-i-konto.md](gospodarstwo-i-konto.md#twoje-konto)). Zostaje:
+
+- Usuwanie konta. Najpierw trzeba ustalić, co dzieje się ze wspólnymi danymi, które ta osoba dodała (zadania, przepisy i wydatki wskazują autora), i z gospodarstwem, którego jest jedynym właścicielem.
+- Zmiana adresu e-mail, z potwierdzeniem na nowym adresie i powiadomieniem na stary. Adres decyduje też o zaproszeniach i o uprawnieniach administratora (`ADMIN_EMAILS`).
+- Import pliku z eksportu ([eksport-format.md](eksport-format.md)).
+- Pojedyncze wpłaty do puli i historia rezerwacji na cele w eksporcie. Rola aplikacji nie ma dziś do nich dostępu, więc to wymaga migracji z nową funkcją odczytu.
