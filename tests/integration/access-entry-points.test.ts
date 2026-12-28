@@ -32,6 +32,9 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`REDIRECT ${url}`); } }));
 vi.mock("../../src/lib/mail", () => ({ sendMail: async () => {} }));
 
+// Each probe fills a whole household first; the default 5 s is short on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
 const src = path(__dirname, "../../src");
 const sources = readdirSync(src, { recursive: true, encoding: "utf8" }).map((file) => file.replaceAll("\\", "/"));
 const read = (file: string) => readFileSync(path(src, file), "utf8");
@@ -245,7 +248,7 @@ describe("Server Actions", () => {
     expect(await snapshot(full), `something in the household changed: ${JSON.stringify(answers)}`).toBe(before);
     const answer = await request.as.run(full.owner.headers, () => outcome(() => action(...args)));
     if (!probe.quiet) expect(await snapshot(full), `the member's own call did nothing: ${answer}`).not.toBe(before);
-  }, 30_000);
+  });
 });
 
 const routeFiles = sources.filter((file) => /(^|\/)route\.ts$/.test(file));
@@ -326,7 +329,7 @@ describe("Route Handlers", () => {
     if (!probe.quiet) expect(await snapshot(full), `the member's own call did nothing: ${answer}`).not.toBe(before);
     if (file.includes("szukaj") || file.includes("eksport")) expect(answer).toContain(secret);
     if (file.includes("paragon") || file.includes("fragment")) expect(ai.calls, `the member's read never reached the provider: ${answer}`).toBeGreaterThan(paid);
-  }, 30_000);
+  });
 
   it("give a former member's calendar link nothing of the household, and a wrong link nothing at all", async () => {
     const { GET } = await import("../../src/app/kalendarz/ics/[token]/route");
@@ -382,7 +385,7 @@ describe("Better Auth's own endpoints", () => {
       ["/organization/delete", { organizationId: home }], ["/organization/invite-member", { organizationId: home, email: "a@example.test", role: "owner" }],
     ] as [string, object][]) expect((await call(endpoint, partner, body)).status, `member ${endpoint}`).toBeGreaterThanOrEqual(400);
     expect(await snapshot(full)).toBe(before);
-  }, 30_000);
+  });
 
   it("leave to the server what the account screen does", async () => {
     const someone = await person("Konto");
