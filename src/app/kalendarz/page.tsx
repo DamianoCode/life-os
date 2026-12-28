@@ -16,7 +16,7 @@ import {
   type CalendarLocation,
 } from "../_calendar/calendar-url";
 import {
-  AgendaList, Arrow, Entries, KindFilters, KindIcon, MonthGrid, RepeatIcon, WeekColumns, type EntryHref,
+  AgendaList, Arrow, Entries, KindFilters, KindIcon, MonthGrid, WeekColumns, type EntryHref,
 } from "../_calendar/calendar-views";
 import { repeatSummary } from "../_calendar/repeat-text";
 import { DaySheet } from "../_calendar/day-sheet";
@@ -26,7 +26,7 @@ import { RememberKinds } from "../_calendar/remember-kinds";
 import { taskDateLabel } from "../_tasks/task-dates";
 import { QuickAddTask } from "../_tasks/quick-add-task";
 import { AppShell } from "../app-shell";
-import { StrokeIcon } from "../icons";
+import { RepeatIcon, StrokeIcon } from "../icons";
 
 export const metadata = { title: "Kalendarz" };
 export const viewport = { viewportFit: "cover" };

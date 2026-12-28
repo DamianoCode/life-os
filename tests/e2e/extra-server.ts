@@ -20,7 +20,9 @@ export async function startExtraServer(environment: Record<string, string>) {
   });
   const stop = async () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
-    child.kill();
+    // Not SIGTERM: a graceful exit has no time limit and waits for connections the browser still holds open (seen in CI:
+    // every check passed, then the test timed out here). The server is thrown away, so there is nothing to finish.
+    child.kill("SIGKILL");
     await once(child, "exit");
   };
   const deadline = Date.now() + 30_000;

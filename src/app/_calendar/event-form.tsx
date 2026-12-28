@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { startTransition, useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
+import { useHydrated } from "@/app/use-hydrated";
 import {
   createCalendarEventAction, deleteCalendarEventAction, updateCalendarEventAction, type CalendarEventFormState,
 } from "@/modules/calendar/actions";
@@ -42,10 +43,6 @@ const scopeLabels: Record<Scope, string> = {
 };
 
 const hhmm = (time: string | null | undefined) => time ? time.slice(0, 5) : "";
-
-/** `true` once the page runs JavaScript; the server render and a no-JS page get `false`. */
-const subscribe = () => () => {};
-const useHydrated = () => useSyncExternalStore(subscribe, () => true, () => false);
 
 /** The address of the day panel for `day`: the calendar's address without a panel, plus `panel=`. */
 const panelHref = (base: string, day: string) => `${base}${base.includes("?") ? "&" : "?"}panel=${day}`;

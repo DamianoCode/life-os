@@ -118,6 +118,10 @@ Zasady:
 - Bez JavaScriptu formularz po odrzuconym zapisie (błąd pola, potwierdzenie) pokazuje to, co wpisałeś, z wybranym zakresem. Opisy zależne od dnia („2. wtorek”) są wtedy ogólne, a serwer sprawdza wybór względem podanego dnia.
 - Jeden widok pokazuje najwyżej 1000 wpisów wydarzeń. Przy większej liczbie widać pierwsze 1000 w kolejności kalendarza i notkę „Pokazano pierwsze 1000 wpisów wydarzeń z tego okresu”.
 
+### Zapowiedzi zadań
+
+Zadanie [powtarzane według kalendarza](zadania.md#powtarzanie) ma w kalendarzu swój najbliższy termin i zapowiedzi kolejnych, od jutra. Zapowiedź ma przerywaną ramkę, przygaszony tytuł i dopisek „Zapowiedź”. Nie da się jej odhaczyć, a odnośnik prowadzi do otwartego zadania. Zadanie „po wykonaniu” nie ma zapowiedzi, bo następny termin zależy od dnia ukończenia. Na Pulpicie i w kanale ICS zapowiedzi nie ma.
+
 ### Widoki
 
 - **Miesiąc**: siatka 6 tygodni od poniedziałku. Na telefonie to numery dni z kropkami w kolorach rodzajów wpisów.

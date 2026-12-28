@@ -17,8 +17,10 @@ const frequencyLabels: Record<RepeatFrequency | "", string> = {
  * All fields are always in the form; CSS (`:has`) shows those of the chosen frequency, so the form stays short and
  * works the same without JavaScript. The server reads only the fields of the chosen frequency and end.
  */
-export function RepeatFields({ day, hydrated, state, onChange, error, invalid }: {
+export function RepeatFields({ day, hydrated, state, onChange, error, invalid, always = false }: {
   day: string;
+  /** Whether it repeats at all is asked elsewhere (tasks): no "Nie powtarzaj" here. */
+  always?: boolean;
   /** False on the server and without JavaScript. */
   hydrated: boolean;
   state: RepeatState;
@@ -36,10 +38,10 @@ export function RepeatFields({ day, hydrated, state, onChange, error, invalid }:
   return (
     <div className="cal-repeat">
       <div className="cal-field">
-        <label>Powtarzaj
+        <label>{always ? "Jak często" : "Powtarzaj"}
           <select name="repeat" className="cal-repeat-select" value={state.frequency}
             onChange={(change) => set({ frequency: change.target.value as RepeatState["frequency"] })} {...invalid("repeat")}>
-            {(Object.keys(frequencyLabels) as (RepeatFrequency | "")[]).map((value) => (
+            {(Object.keys(frequencyLabels) as (RepeatFrequency | "")[]).filter((value) => value !== "" || !always).map((value) => (
               <option key={value} value={value}>{frequencyLabels[value]}</option>
             ))}
           </select>
