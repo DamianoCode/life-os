@@ -5,7 +5,14 @@ import { useEffect } from "react";
 import { calendarKinds } from "@/modules/calendar/types";
 import { allKindsParam } from "./calendar-url";
 
-const storageKey = "life-os:kalendarz:rodzaje";
+const storageKey = "life-os:kalendarz:rodzaje:2";
+/** From before recurring bills: nobody chose to hide them there, so such a filter shows them. */
+const olderStorageKey = "life-os:kalendarz:rodzaje";
+
+function storedKinds(): string | null {
+  const older = window.localStorage.getItem(olderStorageKey);
+  return window.localStorage.getItem(storageKey) ?? (older && older !== allKindsParam ? `${older},bill` : older);
+}
 
 function isKindsValue(value: string): boolean {
   return value === allKindsParam
@@ -26,7 +33,7 @@ export function RememberKinds({ current }: { current: string | null }) {
         if (isKindsValue(current)) window.localStorage.setItem(storageKey, current);
         return;
       }
-      const stored = window.localStorage.getItem(storageKey);
+      const stored = storedKinds();
       if (!stored || stored === allKindsParam || !isKindsValue(stored)) return;
       const params = new URLSearchParams(window.location.search);
       params.set("rodzaje", stored);

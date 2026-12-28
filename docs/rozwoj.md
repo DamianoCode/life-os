@@ -67,6 +67,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0029_recurring_tasks`: zadania cykliczne, opis w [Zadania cykliczne](#zadania-cykliczne). Tabela `task_series` (reguła, CHECK jak w `calendar_events`), a w `tasks` kolumny `series_id`, `series_day`, `previous_task_id` i `completed_by_user_id`, puste w istniejących zadaniach. RLS serii: wiersz jest dostępny wtedy, gdy rola widzi jego listę. Do tego indeks `(task_list_id, completed_at)` pod „Ukończone”.
 - `0030_task_details`: szczegóły zadań, opis w [Szczegóły zadań](#szczegóły-zadań). Kolumny `tasks.planned_time` i `tasks.note` oraz tabele `task_steps` (podpunkty) i `task_series_people` (kolejność osób). RLS: podpunkt jest dostępny razem ze swoim zadaniem, kolejność razem ze swoją serią. Trigger `task_series_person_check` wpuszcza do kolejności tylko aktywnych domowników. Migracja ustawia też `ROWS` funkcjom czytanym w liście zadań.
 - `0031_shopping_list_changes`: klucze zapisanych zmian listy zakupów (`shopping_list_changes`, opis w [Konflikty i ponowienia](#konflikty-i-ponowienia-decidets-servicets)). RLS: członkowie gospodarstwa czytają jego klucze, wstawić klucz można tylko we własnym imieniu, `UPDATE` dotyczy samej kolumny `item_id`, a `DELETE` tylko kluczy starszych niż 90 dni.
+- `0032_recurring_bills`: stałe opłaty, opis w [Stałe opłaty](#stałe-opłaty). Tabele `recurring_bills`, `recurring_bill_versions` (kwota i termin od miesiąca) i `recurring_bill_settlements` (termin zapłacony albo pominięty). RLS: członkowie gospodarstwa. Rola aplikacji nie ma prawa zapisu do `recurring_bill_settlements` ani do `recurring_bills.created_on`. Do eksportu dochodzą funkcje `read_household_pool_contributions` i `read_household_savings_history`, bo rola aplikacji nie czyta księgi.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -96,6 +97,18 @@ Opis dla domowników: [zadania.md](zadania.md#godzina-notatka-i-podpunkty). Kod:
 - **Na zmianę:** `task_series_people` trzyma kolejność, a czyja jest kolej, mówi `assigned_user_id` otwartego wystąpienia. Wiersz osoby, która odeszła, zostaje: `turnsFrom` ją pomija i wie, kto był po niej. Cofnięcie nie musi nic odtwarzać, bo ukończone zadanie ma swoją osobę.
 - **Równoczesna edycja:** formularz wysyła wszystko, z czym go otwarto (`seen…`). Pole nietknięte nie jest zapisywane. Dwie różne zmiany notatki to `TaskNoteConflictError` z obecną treścią. Otwarty formularz, w którym ktoś pisze, nie zmienia się przy odświeżeniu strony.
 - **`ROWS` w funkcjach.** Domyślne 1000 wierszy z każdej funkcji `lateral` dawało szacunek miliona wierszy i kompilację JIT: około 0,3 s na odczyt kilku zadań. Nowej funkcji czytanej w liście też podaj `ROWS`.
+
+## Stałe opłaty
+
+Kod: `src/modules/budget/bills`, ekran: `src/app/budzet/bill*.tsx`. Działanie opisuje [budzet.md](budzet.md#stałe-opłaty).
+
+- **Terminy się liczy, nie zapisuje** (`schedule.ts`). W bazie są tylko wersje opłaty i terminy zapłacone albo pominięte.
+- **Termin rozpoznaje miesiąc.** Opłata ma najwyżej jeden termin w miesiącu, więc zmiana dnia nie robi z zapłaconego terminu nowego.
+- **Koniec miesiąca.** `recurrence.ts` pomija miesiąc bez 31. dnia i tak ma zostać dla wydarzeń i zadań. Opłaty pytają ten sam silnik o pierwszy dzień miesiąca, który jest zawsze, a dzień terminu wstawiają potem (`dueDayIn`), najdalej na ostatni dzień.
+- **Jeden wydatek na termin.** `pay_recurring_bill_term` blokuje wiersz opłaty, sprawdza rozliczenie, wywołuje `record_household_expense` i zapisuje rozliczenie w tej samej transakcji. Drugiego rozliczenia nie dopuszcza klucz główny (gospodarstwo, opłata, miesiąc). Ten sam klucz żądania dostaje pierwszą odpowiedź, a klucz wydatku już anulowanego `stale_request`. Kolejność blokad: opłata, potem kolejność księgi z `0008`, na końcu rozliczenie.
+- **Anulowanie** przywraca termin triggerem na `journal_entries`, więc działa też z wersji aplikacji sprzed opłat.
+- **Zmiana od terminu** usuwa wersje od tego miesiąca i dodaje nową. `revision` opłaty wykrywa równoległą edycję.
+- **Przypomnienia:** `listDueBills(userId, householdId, days, today)` zwraca zaległe (`overdue`) i nadchodzące (`upcoming`) terminy gospodarstwa. Czyta przez RLS, więc potrzebuje aktywnego członka.
 
 ## Rejestracja
 

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { categoryLabels, formatAmount } from "@/modules/budget/plan";
+import { dueTerms, monthRows } from "@/modules/budget/bills/schedule";
+import { getBills } from "@/modules/budget/bills/snapshot";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { barShare } from "@/modules/budget/summary";
 import { addDays } from "@/lib/iso-day";
@@ -27,6 +29,8 @@ import { plural, servingsLabel } from "../_recipes/recipe-text";
 import { QuickAdd } from "../_shopping/quick-add";
 import { taskCount } from "../_tasks/task-dates";
 import { TaskRows } from "../_tasks/task-groups";
+import { BillTerms } from "../budzet/bill-terms";
+import { BillsTotal, termRows } from "../budzet/bills-view";
 import { MonthStatus } from "../budzet/month-status";
 import { GoalsMini, PlanCard, PoolCard, TrendMini } from "../budzet/overview-cards";
 import { CategoryChip } from "../icons";
@@ -46,7 +50,7 @@ export type PulpitWidgetProps = {
 export type PulpitWidget = PulpitWidgetInfo & { Component: (props: PulpitWidgetProps) => Promise<ReactNode> };
 
 /** Link into one section of the household's budget, e.g. `budgetHref(home, "cele", "savings-heading")`. */
-const budgetHref = (household: Household, view?: "wydatki" | "cele" | "plan", anchor?: string) =>
+const budgetHref = (household: Household, view?: "wydatki" | "oplaty" | "cele" | "plan", anchor?: string) =>
   `/budzet?dom=${encodeURIComponent(household.id)}${view ? `&widok=${view}` : ""}${anchor ? `#${anchor}` : ""}`;
 
 /** Shown in place of the budget widgets when there is no household to read a budget from. */
@@ -116,6 +120,40 @@ async function PlanBalanceWidget(props: PulpitWidgetProps) {
     <PlanCard href={budgetHref(household, "plan", "budget-plan-heading")} balance={overview.planBalanceMinor} hasPlan={budget.revision > 0}
       planAction={budget.revision ? "Edytuj plan" : "Utwórz plan"} />
   ));
+}
+
+/** The Pulpit lists bills due this many days ahead, and at most this many. */
+const billDays = 14;
+const billPreview = 5;
+
+/** What is left to pay this month, and the overdue and nearest bills with "Zapłacone" for a fixed amount. */
+export async function BillsWidget({ userId, household, today }: PulpitWidgetProps) {
+  if (!household) return <NoHouseholdNote />;
+  const [bills, snapshot] = await Promise.all([getBills(userId, household.id), currentBudget(userId, household, today)]);
+  if (!bills || !snapshot) return <Unavailable />;
+  const month = today.slice(0, 7);
+  const monthTerms = monthRows(bills, month, today);
+  const due = dueTerms(bills, today, addDays(today, billDays));
+  // What was settled today stays, so the answer to "Zapłacone" and "Cofnij" have their row.
+  const open = [...due.overdue, ...due.upcoming];
+  const rows = [...monthTerms.filter(({ term }) => term.settlement?.settledOn === today), ...open.slice(0, billPreview)]
+    .sort((left, right) => left.term.dueOn.localeCompare(right.term.dueOn));
+  const more = open.length - billPreview;
+  return (
+    <section className="panel side-card pulpit-bills" aria-labelledby="pulpit-bills-heading">
+      <div className="panel-heading">
+        <h2 id="pulpit-bills-heading">Stałe opłaty</h2>
+        <Link className="panel-more" href={budgetHref(household, "oplaty")}>{bills.length ? "Wszystkie" : "Dodaj opłatę"} ›</Link>
+      </div>
+      {bills.length === 0 ? <p className="expense-hint">Czynsz, prąd i subskrypcje z terminami, żeby o żadnej nie zapomnieć.</p> : (
+        <>
+          <BillsTotal rows={monthTerms} month={month} today={today} />
+          {rows.length > 0 && <BillTerms householdId={household.id} rows={termRows(rows)} today={today} payers={snapshot.overview.payers} />}
+          {more > 0 && <p className="expense-hint pulpit-shopping-more">i jeszcze {more}</p>}
+        </>
+      )}
+    </section>
+  );
 }
 
 /** Up to three categories closest to their limit, said in words like the budget's category rows. */
@@ -343,6 +381,7 @@ export async function CalendarWeekWidget({ userId, household, today }: PulpitWid
 
 const components: Record<PulpitWidgetId, PulpitWidget["Component"]> = {
   month: MonthWidget,
+  bills: BillsWidget,
   pool: PoolWidget,
   goals: GoalsWidget,
   "categories-near-limit": CategoriesNearLimit,

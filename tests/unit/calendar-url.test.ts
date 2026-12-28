@@ -20,7 +20,7 @@ describe("calendar addresses", () => {
   it("keeps the filter and the open day", () => {
     expect(calendarHref({ ...base, kinds: ["task", "meal"], panel: "2026-12-09" }, today))
       .toBe("/kalendarz?dom=dom-1&rodzaje=task%2Cmeal&panel=2026-12-09");
-    expect(calendarHref({ ...base, kinds: ["event", "task", "meal", "expiry", "expenses"] }, today))
+    expect(calendarHref({ ...base, kinds: ["event", "task", "bill", "meal", "expiry", "expenses"] }, today))
       .toBe(`/kalendarz?dom=dom-1&rodzaje=${allKindsParam}`);
   });
 

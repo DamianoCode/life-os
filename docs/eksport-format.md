@@ -62,14 +62,16 @@
 
 - `plans`: plan miesiąca (`month`) z `limits` (`category`, `amountMinor`) i planowanymi wpłatami `contributions` (`name`, `amountMinor`),
 - `expenses`: `id`, `date`, `title`, `category` (`housing`, `bills`, `food`, `transport`, `other`), `amountMinor` (kwota zakupu, przed zwrotami), `paidFrom` (`member`, `pool`, `goal`), `payerName`, `goal` (nazwa celu) i `adjustments` (`kind`: `refund` albo `cancellation`, `date`, `amountMinor`, `reason`),
-- `pool`: saldo `balanceMinor`, w tym odłożone na cele `reservedMinor`, i suma wpłat w miesiącu `contributions`,
-- `goals`: `id`, `title`, `targetMinor`, `reservedMinor` i `plans` (`month`, `amountMinor`).
+- `pool`: saldo `balanceMinor`, w tym odłożone na cele `reservedMinor`, suma wpłat w miesiącu `contributions` i pojedyncze wpłaty `contributionEntries` od najstarszej (`date`, `amountMinor`, `name`). Były domownik ma imię zapisane ostatnio w tym gospodarstwie (w planie miesiąca albo przy wydatku), a gdy takiego nie ma, `null`,
+- `goals`: `id`, `title`, `targetMinor`, `reservedMinor`, `plans` (`month`, `amountMinor`) i `history` od najstarszego wpisu: `kind` (`reserve` odłożenie, `release` zwolnienie, `purchase` zakup z celu), `amountMinor` ze znakiem (ujemna zmniejsza odłożoną kwotę), `expenseId` (tylko przy zakupie) i `recordedAt`,
+- `bills`: stałe opłaty. `id`, `name`, `category`, `paidFrom` (`member`, `pool`: kto zwykle płaci), `payerName` (`null` przy puli i byłym domowniku), `note`, `createdOn` (wcześniejszych terminów nie ma), `lastDay` oraz:
+  - `versions`: kwota i termin od miesiąca `fromMonth` do następnej wersji. `firstMonth` to miesiąc pierwszego terminu tej wersji, `intervalMonths` odstęp w miesiącach, `dueDay` dzień (1–31, w krótszym miesiącu ostatni dzień), `amountMinor` kwota, `variable: true` oznacza szacunek,
+  - `terms`: terminy zapłacone i pominięte. `month` rozpoznaje termin, `dueOn` to jego dzień, `status` (`paid`, `skipped`), `expenseId` wskazuje wydatek. Niezapłacone terminy wynikają z `versions`.
 
 ## Czego nie ma w pliku
 
 - Haseł, tokenów, listy urządzeń i linku do kalendarza (ICS).
 - Prywatnych zadań i wydarzeń domowników, ich adresów e-mail i identyfikatorów. Domownik jest tylko imieniem.
 - Danych gospodarstw, do których już nie należysz.
-- Pojedynczych wpłat do puli i historii rezerwacji na cele. Są sumy wpłat w miesiącach i obecne stany, jak na ekranie Budżetu.
-- Wpłat do puli sprzed 2000 roku i planów celów spoza lat 2000–2100.
+- Miesięcznych sum wpłat do puli sprzed 2000 roku (pojedyncze wpłaty są wszystkie) i planów celów spoza lat 2000–2100.
 - Układu Pulpitu i technicznych śladów importów.

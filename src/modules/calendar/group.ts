@@ -8,15 +8,17 @@ import { calendarKinds, type CalendarItem, type CalendarKind } from "./types";
 
 /**
  * Rank of an item inside its day, lowest first:
- * 0 timed events, 1 all-day events, 2 open tasks, 3 forecasts of repeating tasks, 4 done tasks, 5 meals, 6 expiry, 7 expenses.
+ * 0 timed events, 1 all-day events, 2 open tasks, 3 bills to pay, 4 forecasts of repeating tasks,
+ * 5 done tasks, 6 paid bills, 7 meals, 8 expiry, 9 expenses.
  */
 function dayRank(item: CalendarItem): number {
   switch (item.kind) {
     case "event": return item.time === null ? 1 : 0;
-    case "task": return item.done ? 4 : item.forecast ? 3 : 2;
-    case "meal": return 5;
-    case "expiry": return 6;
-    case "expenses": return 7;
+    case "task": return item.done ? 5 : item.forecast ? 4 : 2;
+    case "bill": return item.paid ? 6 : 3;
+    case "meal": return 7;
+    case "expiry": return 8;
+    case "expenses": return 9;
   }
 }
 
@@ -43,7 +45,7 @@ function withinRank(left: CalendarItem, right: CalendarItem): number {
     return left.time === null ? 1 : right.time === null ? -1 : left.time.localeCompare(right.time);
   }
   if (left.kind === "meal" && right.kind === "meal") return mealSlots.indexOf(left.slot) - mealSlots.indexOf(right.slot);
-  if (left.kind === "expiry" && right.kind === "expiry") return byTitle(left, right);
+  if ((left.kind === "expiry" && right.kind === "expiry") || (left.kind === "bill" && right.kind === "bill")) return byTitle(left, right);
   return 0;
 }
 

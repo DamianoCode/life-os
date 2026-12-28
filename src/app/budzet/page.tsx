@@ -4,10 +4,14 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { formatAmount, formatMonth, householdDay, monthSchema } from "@/modules/budget/plan";
+import { billsByCategory, monthRows } from "@/modules/budget/bills/schedule";
+import { listLinkableExpenses } from "@/modules/budget/bills/service";
+import { getBills } from "@/modules/budget/bills/snapshot";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { receiptFormOptions } from "@/modules/budget/receipt/config";
 import { shiftMonth } from "@/modules/budget/summary";
 import { AppShell } from "../app-shell";
+import { BillsView, linkableFrom } from "./bills-view";
 import { BudgetForm } from "./budget-form";
 import { BudgetTabs } from "./budget-tabs";
 import { budgetViews, type BudgetView } from "./budget-views";
@@ -15,7 +19,7 @@ import { ExpenseForm } from "./expense-form";
 import { CategoryComparison, ExpenseHistory, parseExpenseFilter } from "./expense-overview";
 import { MonthPicker } from "./month-picker";
 import { ArrowIcon, MonthStatus } from "./month-status";
-import { GoalsMini, PlanCard, PoolCard, TrendMini } from "./overview-cards";
+import { BillsCard, GoalsMini, PlanCard, PoolCard, TrendMini } from "./overview-cards";
 import { PoolContributionForm } from "./pool-contribution-form";
 import { SavingsGoals } from "./savings-goals";
 
@@ -37,7 +41,11 @@ export default async function BudgetPage({ searchParams }: {
   const households = (await auth.api.listOrganizations({ headers: requestHeaders }))
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
-  const snapshot = household ? await getBudgetSnapshot(session.user.id, household.id, month, currentMonth) : null;
+  const [snapshot, bills] = household ? await Promise.all([
+    getBudgetSnapshot(session.user.id, household.id, month, currentMonth), getBills(session.user.id, household.id),
+  ]) : [null, null];
+  const linkFrom = linkableFrom(bills ?? [], month, today);
+  const linkable = household && linkFrom ? await listLinkableExpenses(session.user.id, household.id, linkFrom) : [];
   const budget = snapshot?.budget;
   const overview = snapshot?.overview;
   const future = month > currentMonth;
@@ -54,7 +62,7 @@ export default async function BudgetPage({ searchParams }: {
     <AppShell module="budzet" userId={session.user.id} userName={session.user.name} households={households} household={household}
       householdHref={(item) => `/budzet?dom=${encodeURIComponent(item.id)}&miesiac=${month}`}>
       <main className="page budget-page">
-        {household && budget && overview && budget.trend ? (
+        {household && budget && overview && budget.trend && bills ? (
           <BudgetTabs initialView={view} navigationKey={`${household.id}:${month}:${payerFilter ?? ""}`}
             expenseCount={budget.expenses.filter(({ adjustments }) => !adjustments.some(({ kind }) => kind === "cancellation")).length} planWarning={budget.revision > 0 && overview.planBalanceMinor < 0n} canAdd={!future}
             hrefs={Object.fromEntries(budgetViews.map((name) => [name, viewHref(household.id, name)])) as Record<BudgetView, string>}
@@ -90,6 +98,7 @@ export default async function BudgetPage({ searchParams }: {
                 <CategoryComparison totals={overview.totals} revision={budget.revision} />
               </div>
               <div className="overview-side">
+                <BillsCard rows={monthRows(bills, month, today)} hasBills={bills.length > 0} month={month} today={today} />
                 <PoolCard balance={budget.pool.balance} reserved={overview.reservedMinor} monthContributions={budget.pool.monthContributions}
                   plannedContributions={overview.plannedContributionsMinor} showAvailable={false} />
                 <PlanCard balance={overview.planBalanceMinor} hasPlan={budget.revision > 0} planAction={planAction} />
@@ -100,6 +109,8 @@ export default async function BudgetPage({ searchParams }: {
             <ExpenseHistory householdId={household.id} month={month} today={today} expenses={budget.expenses}
               monthAdjustments={budget.monthAdjustments} trend={budget.trend} payers={overview.payers}
               filter={parseExpenseFilter(payerFilter)} />
+            <BillsView householdId={household.id} bills={bills} month={month} today={today} payers={overview.payers}
+              goals={budget.savings} availableMinor={overview.availableMinor} linkable={linkable} />
             <div className="budget-goals-view" data-tab="cele">
               <section className="panel budget-pool" aria-labelledby="budget-pool-heading">
                 <h2 id="budget-pool-heading">Wspólna pula</h2>
@@ -128,7 +139,7 @@ export default async function BudgetPage({ searchParams }: {
                 <span>{monthLabel} · {household.name}</span>
               </div>
               <BudgetForm key={`${session.user.id}:${household.id}:${month}`} userId={session.user.id} householdId={household.id} month={month}
-                plannedSavings={overview.plannedSavingsMinor}
+                plannedSavings={overview.plannedSavingsMinor} bills={billsByCategory(bills, month)}
                 plan={{ revision: budget.revision, limits: budget.limits, contributions: budget.contributions,
                   formerContributions: budget.formerContributions }} />
             </section>

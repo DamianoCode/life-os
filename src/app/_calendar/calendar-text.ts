@@ -15,6 +15,7 @@ function plural(count: number, one: string, few: string, many: string): string {
 export const kindLabels: Record<CalendarKind, string> = {
   event: "Wydarzenia",
   task: "Zadania",
+  bill: "Opłaty",
   meal: "Jadłospis",
   expiry: "Terminy",
   expenses: "Wydatki",

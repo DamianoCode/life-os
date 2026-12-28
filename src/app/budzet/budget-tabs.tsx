@@ -7,6 +7,7 @@ import { budgetViews, type BudgetView } from "./budget-views";
 const icons: Record<BudgetView | "add", ReactNode> = {
   przeglad: <path d="M4 13a8 8 0 1 1 16 0M12 13l3.5-3.5M4 17h16" />,
   wydatki: <path d="M6 3.5h12v17l-2.5-1.5-2 1.5-1.5-1.5-1.5 1.5-2-1.5L6 20.5zM9.5 8h5M9.5 11.5h5M9.5 15h3" />,
+  oplaty: <path d="M19 9.5A7.5 7.5 0 0 0 5.6 7.6M5 4.5v3.5h3.5M5 14.5a7.5 7.5 0 0 0 13.4 1.9M19 19.5V16h-3.5M12 9.5v5" />,
   cele: <path d="M8.5 3.5h7M8 6h8c.8 1.4 2.5 2.4 2.5 4.8V18c0 1.4-1.1 2.5-2.5 2.5H8A2.5 2.5 0 0 1 5.5 18v-7.2C5.5 8.4 7.2 7.4 8 6zM5.5 14h13" />,
   plan: <path d="M4.5 7h9M17.5 7h2M4.5 12h3M11.5 12h8M4.5 17h11M19.5 17h0M15.5 5v4M9.5 10v4M17.5 15v4" />,
   add: <path d="M12 5v14M5 12h14" />,
@@ -21,7 +22,7 @@ function Icon({ name }: { name: BudgetView | "add" }) {
   );
 }
 
-const labels: Record<BudgetView, string> = { przeglad: "Przegląd", wydatki: "Wydatki", cele: "Cele", plan: "Plan" };
+const labels: Record<BudgetView, string> = { przeglad: "Przegląd", wydatki: "Wydatki", oplaty: "Opłaty", cele: "Cele", plan: "Plan" };
 
 /**
  * The budget shows one section at a time: a segmented control beside the title on wide screens, under it on phones,

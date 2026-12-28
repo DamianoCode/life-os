@@ -107,7 +107,7 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
   await expect(page).toHaveURL(/\/\?dom=/);
   const main = page.getByRole("main");
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "shopping-list"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "bills", "shopping-list"]);
 
   await main.getByText("Dostosuj", { exact: true }).click();
   const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
@@ -116,13 +116,14 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   // The shopping list moves to the top and focus stays on its remaining move button.
   const shoppingUp = editor.getByRole("button", { name: "Lista zakupów: w górę" });
   await shoppingUp.click();
+  await shoppingUp.click();
   await expect(shoppingUp).toBeDisabled();
   await expect(editor.getByRole("button", { name: "Lista zakupów: w dół" })).toBeFocused();
   await editor.getByRole("button", { name: "Zapisz układ" }).click();
   await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
-  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "goals"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "bills", "goals"]);
   // Saved order stays in the editor: enabled first, hidden after them.
-  await expect(editor.getByRole("checkbox")).toHaveCount(11);
+  await expect(editor.getByRole("checkbox")).toHaveCount(12);
   await expect(editor.getByRole("checkbox", { name: "Wspólna pula" })).not.toBeChecked();
   await editor.getByRole("button", { name: "Zamknij" }).click();
 
@@ -133,14 +134,14 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await page.setViewportSize({ width: 1280, height: 900 });
 
   await page.reload();
-  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "goals"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "bills", "goals"]);
   await page.locator(".shell-sidebar").getByRole("button", { name: "Wyloguj" }).click();
   await expect(page).toHaveURL(/\/logowanie$/);
   await fillSignupEmail(page, email);
   await page.getByLabel("Hasło").fill(password);
   await page.getByRole("button", { name: "Zaloguj się" }).click();
   await expect(page).toHaveURL("/");
-  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "goals"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "month", "bills", "goals"]);
 
   // Everything hidden: only the fixed parts and a calm way back.
   await main.getByText("Dostosuj", { exact: true }).click();
@@ -158,9 +159,9 @@ test("dostosuj pulpit: ukrycie, kolejność, zapis na koncie i powrót do domyś
   await expect(editor.getByRole("status")).toHaveText("Przywrócono domyślny układ.");
   await expect(editor.getByRole("checkbox", { name: "Lista zakupów" })).toBeChecked();
   await expect(editor.getByRole("checkbox", { name: "Cele" })).not.toBeChecked();
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "shopping-list"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "bills", "shopping-list"]);
   await page.reload();
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "shopping-list"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "bills", "shopping-list"]);
 });
 
 test("lista zakupów na pulpicie: domyślny skrót, szybkie dopisanie i pozycje drugiego domownika", async ({ page, browser, request }) => {
@@ -171,7 +172,7 @@ test("lista zakupów na pulpicie: domyślny skrót, szybkie dopisanie i pozycje 
   await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
   await expect(page).toHaveURL(/\/\?dom=/);
   const householdId = new URL(page.url()).searchParams.get("dom") ?? "";
-  await expect.poll(() => widgetOrder(page)).toEqual(["month", "shopping-list"]);
+  await expect.poll(() => widgetOrder(page)).toEqual(["month", "bills", "shopping-list"]);
 
   const widget = page.getByRole("region", { name: "Lista zakupów" });
   await expect(widget.getByText("Lista jest pusta.")).toBeVisible();

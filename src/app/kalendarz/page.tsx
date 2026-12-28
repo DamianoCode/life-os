@@ -104,7 +104,7 @@ export default async function CalendarPage({ searchParams }: {
       {dom && !household ? "To gospodarstwo jest niedostępne. " : !household ? "" : "Nie masz już dostępu do tego gospodarstwa. "}
       Bez gospodarstwa kalendarz pokazuje tylko Twoje prywatne zadania i wydarzenia.{" "}
       <Link href="/gospodarstwo">{households.length === 0 ? "Utwórz gospodarstwo" : "Przejdź do gospodarstw"}</Link>
-      {", aby widzieć też wspólne zadania i wydarzenia, jadłospis, terminy i wydatki."}
+      {", aby widzieć też wspólne zadania i wydarzenia, opłaty, jadłospis, terminy i wydatki."}
     </p>
   );
 

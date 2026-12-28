@@ -7,7 +7,7 @@ Adres: `/budzet`. Wymaga gospodarstwa.
 ## Najważniejsze
 
 - Budżet planuje się na miesiąc, w PLN. Kwoty przyjmują przecinek albo kropkę i są zapisywane w groszach.
-- Ekran ma cztery zakładki: **Przegląd**, **Wydatki**, **Cele** i **Plan**. Na telefonie są pod nazwą miesiąca, a „Dodaj wydatek” unosi się w prawym dolnym rogu (poza zakładką Plan, gdzie u dołu jest podsumowanie z „Zapisz plan”). Strzałki obok miesiąca przechodzą do poprzedniego lub następnego.
+- Ekran ma pięć zakładek: **Przegląd**, **Wydatki**, **Opłaty**, **Cele** i **Plan**. Na telefonie są pod nazwą miesiąca, a „Dodaj wydatek” unosi się w prawym dolnym rogu (poza zakładką Plan, gdzie u dołu jest podsumowanie z „Zapisz plan”, i zakładką Opłaty, gdzie wydatek zapisuje „Zapłacone”). Strzałki obok miesiąca przechodzą do poprzedniego lub następnego.
 - Kategorie są stałe: Mieszkanie, Rachunki, Żywność, Transport, Pozostałe.
 - Domyślny miesiąc i data liczą się w strefie `Europe/Warsaw`.
 
@@ -22,6 +22,7 @@ Zakładka **Plan**.
 Zapisany plan pokazuje sumę wpłat, sumę limitów i różnicę między nimi.
 
 - Plan może edytować każdy domownik.
+- Pod limitem kategorii widać, ile zajmują z niego [stałe opłaty](#stałe-opłaty) tego miesiąca i o ile przekraczają limit. Limitu nic nie zmienia samo.
 - Jeśli ktoś zapisał nowszą wersję albo zmienił się skład gospodarstwa, odśwież plan przed kolejnym zapisem.
 - Kwoty byłych domowników zostają w planach swoich miesięcy i wliczają się do sumy.
 
@@ -68,7 +69,7 @@ Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawd
 
 - **Karta miesiąca**: osobno pozostały limit i kwota dostępna we wspólnej puli, ile dni zostało i ile wypada na dzień.
 - **„Wydatki a plan”**: każda kategoria jako pasek z opisem „zostało …” albo „ponad limit o …”. Czytniki ekranu dostają tabelę z limitem, wydatkami netto i różnicą.
-- Skróty: wspólna pula, saldo planu, cele i trend.
+- Skróty: stałe opłaty (ile zostało do zapłaty), wspólna pula, saldo planu, cele i trend.
 
 ### Wydatki miesiąca
 
@@ -102,6 +103,45 @@ Pod „Wydatki miesiąca” jest wykres 6 miesięcy.
 - Zakup liczy się w miesiącu zakupu, zwrot w miesiącu otrzymania, a anulowanie w miesiącu zakupu.
 
 Przykład: zakup za 120 zł w listopadzie i zwrot 40 zł w grudniu dają 120 zł w listopadzie i −40 zł w grudniu. Miesiąc bez operacji ma etykietę „Brak zapisów”. Zakup anulowany w całości daje 0 zł.
+
+## Stałe opłaty
+
+Zakładka **Opłaty** (`?widok=oplaty`): czynsz, prąd, internet, subskrypcje. Opłaty należą do gospodarstwa, widzi je i zmienia każdy domownik.
+
+### Jak dodać opłatę
+
+1. Wybierz „Dodaj opłatę”.
+2. Wpisz nazwę i kwotę. Gdy kwota jest za każdym razem inna (np. prąd), zaznacz to i wpisz szacunek.
+3. Wybierz, jak często wraca (co miesiąc, co 2 miesiące, co kwartał, co pół roku, co rok), i najbliższy termin.
+4. Wybierz kategorię budżetu i to, kto zwykle płaci: domownik albo wspólna pula.
+5. Opcjonalnie dopisz ostatni dzień umowy i notatkę, np. numer klienta.
+
+- **Koniec miesiąca:** opłata z terminem 29., 30. albo 31. w krótszym miesiącu wypada ostatniego dnia, więc nie znika z żadnego miesiąca. Gdy pierwszy termin to ostatni dzień krótszego miesiąca (np. 30 kwietnia), formularz pyta, czy chodzi „zawsze o ostatni dzień miesiąca”. Wydarzenia i zadania działają po swojemu: pomijają miesiąc bez takiego dnia.
+- **Bez zaległości na start:** terminy sprzed dnia dodania opłaty nie istnieją.
+
+### Jak zapłacić
+
+- **Stała kwota:** „Zapłacone” od razu zapisuje wydatek z dzisiejszą datą i zwykłym źródłem płatności. Pod opłatą widać, co zapisano, z „Cofnij” (anuluje ten wydatek i przywraca termin) i „Zobacz wydatek”.
+- **Zmienna kwota:** „Zapłacone” otwiera arkusz z podpowiedzianą kwotą i dzisiejszą datą. Obok widać kwotę z ostatniego razu.
+- **Inna kwota, data albo źródło** (także rezerwacja na cel): „Więcej” → „Zapłać inaczej”.
+- **Wydatek jest już w Budżecie:** „Więcej” → wybierz go z listy i „Dołącz do terminu”. Budżet się nie zmienia. Lista zawiera ostatnie nieanulowane wydatki, które nie należą do innego terminu. „Odłącz” cofa połączenie.
+- **Pomiń ten termin:** „Więcej” → „Pomiń ten termin”. Wydatek nie powstaje, a „Cofnij pominięcie” przywraca termin.
+
+Zapłata to zwykły wydatek: te same zasady puli, celów i miesięcy co w „Dodaj wydatek”. Jeden termin daje jeden wydatek, także przy podwójnym dotknięciu, dwóch osobach naraz i ponowieniu po zerwanym połączeniu.
+
+- Anulowanie wydatku w zakładce Wydatki przywraca termin do zapłaty. Zwrot nie.
+- Niezapłacony termin zostaje na liście z dopiskiem „po terminie”, aż ktoś go zapłaci albo pominie. Lista bieżącego miesiąca zawiera też zaległości z wcześniejszych.
+- „W tym miesiącu zostało do zapłaty” sumuje niezapłacone terminy miesiąca i zaległości. „ok.” oznacza, że część kwot to szacunki.
+- Bez sieci zapis kończy się komunikatem, a ponowienie nie zapisze wydatku drugi raz. Dodanie i zapłacenie działają bez JavaScriptu.
+
+### Zmiana i zakończenie
+
+- **Zmień:** kwota, częstość i dzień zmieniają się od wybranego terminu. Wcześniejsze terminy i zapłacone rachunki zostają bez zmian. Nowa zmiana zastępuje późniejsze, wcześniej zaplanowane. Nazwa, kategoria, płatnik i notatka dotyczą całej opłaty, a zapisane wydatki zachowują swoje.
+- **Zakończ:** po wybranym dniu nie ma nowych terminów. Zaległe zostają do zapłaty, historia i wydatki też. Zakończoną opłatę znajdziesz w „Zakończone”, a „Cofnij zakończenie” ją przywraca razem z terminami z przerwy.
+- Przy opłacie widać ostatnią kwotę i zmianę, np. „o 12,00 zł więcej niż poprzednio”, a w „Zapłacone rachunki” ostatnie 12 wpłat.
+- Opłaty nie można usunąć, tylko zakończyć.
+
+Opłaty widać też w [Kalendarzu](pulpit-i-kalendarz.md#kalendarz) (rodzaj „Opłaty”) i na [Pulpicie](pulpit-i-kalendarz.md#dostępne-karty). Przypomnień jeszcze nie ma. W kanale ICS opłat nie ma.
 
 ## Wspólna pula
 

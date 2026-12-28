@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { formatAmount } from "@/modules/budget/plan";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { expiryStatus } from "@/modules/pantry/expiry";
 import { calendarItemKey, formatExpenseTotal, visibleForCell } from "@/modules/calendar/group";
@@ -13,6 +14,7 @@ import { chipText, dayLabel, dayName, emptyRunLabel, expenseCountLabel } from ".
 const kindPaths: Record<CalendarKind, ReactNode> = {
   event: <path d="M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4.5v4M15.5 4.5v4M10.5 15h3" />,
   task: <path d="M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM8.5 12.2l2.4 2.4 4.6-4.8" />,
+  bill: <path d="M19 9.5A7.5 7.5 0 0 0 5.6 7.6M5 4.5v3.5h3.5M5 14.5a7.5 7.5 0 0 0 13.4 1.9M19 19.5V16h-3.5M12 9.5v5" />,
   meal: <path d="M5 20.5h14M6.5 20.5c-1.5-2.5-2-5-2-8h15c0 3-.5 5.5-2 8M9 9c0-2 1.5-2 1.5-4M13.5 9c0-2 1.5-2 1.5-4" />,
   expiry: <path d="M7 3.5h10M7 20.5h10M8 3.5c0 4 4 5.5 4 8.5s-4 4.5-4 8.5M16 3.5c0 4-4 5.5-4 8.5s4 4.5 4 8.5" />,
   expenses: <path d="M3.5 8.5h17v11h-17zM3.5 8.5l2.5-4h12l2.5 4M15 14h2.5" />,
@@ -42,16 +44,19 @@ const ownHref: EntryHref = (item) => item.href;
 /** Expiry items take the /zapasy tone of their date: past, within three days, within a week. */
 const toneOf = (item: CalendarItem, today: string) => item.kind === "expiry" ? expiryTone(expiryStatus(item.date, today)) : undefined;
 
-/** One compact line in a month cell: kind dot and text; done tasks are struck through. */
+/** A finished task or a paid bill: struck through, with its word for screen readers. */
+const doneWord = (item: CalendarItem) => item.kind === "task" && item.done ? "zrobione" : item.kind === "bill" && item.paid ? "zapłacone" : null;
+
+/** One compact line in a month cell: kind dot and text; done tasks and paid bills are struck through. */
 function Chip({ item, today }: { item: CalendarItem; today: string }) {
   return (
-    <span className="cal-chip" data-kind={item.kind} data-done={(item.kind === "task" && item.done) || undefined}
+    <span className="cal-chip" data-kind={item.kind} data-done={doneWord(item) !== null || undefined}
       data-forecast={isForecast(item) || undefined} data-tone={toneOf(item, today)}>
       <span className="cal-dot" aria-hidden="true" />
       <span className="cal-chip-text">{chipText(item)}</span>
       {repeats(item) && <span className="cal-chip-repeat"><RepeatIcon size={12} /><span className="sr-only">{repeatsText}</span></span>}
       {item.kind === "event" && item.private && <span className="cal-chip-lock"><LockIcon size={12} /><span className="sr-only"> (prywatne)</span></span>}
-      {item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}
+      {doneWord(item) && <span className="sr-only"> ({doneWord(item)})</span>}
     </span>
   );
 }
@@ -62,6 +67,10 @@ export function entryMeta(item: CalendarItem, today: string): string | null {
     case "task": {
       const who = item.shared ? (item.assigneeName ?? "Wspólne") : "Prywatne";
       return [item.done ? "Zrobione" : item.forecast ? "Zapowiedź" : null, item.time, who].filter(Boolean).join(" · ");
+    }
+    case "bill": {
+      const amount = `${item.estimated ? "ok. " : ""}${formatAmount(BigInt(item.amountMinor))}`;
+      return `${amount} · ${item.paid ? "zapłacone" : item.date < today ? "po terminie" : "do zapłaty"}`;
     }
     case "meal": return `${slotLabels[item.slot]} · ${servingsLabel(item.servings)}`;
     case "expiry": {
@@ -75,7 +84,7 @@ export function entryMeta(item: CalendarItem, today: string): string | null {
 }
 
 /**
- * One entry as a link to where it lives (the task list, the recipe or week, the pantry, the month's expenses,
+ * One entry as a link to where it lives (the task list, the bill, the recipe or week, the pantry, the month's expenses,
  * an event's edit form in the day panel). Private events add a padlock and "Prywatne" to the second line.
  */
 export function EntryLink({ item, today, href = ownHref }: { item: CalendarItem; today: string; href?: EntryHref }) {
@@ -84,12 +93,12 @@ export function EntryLink({ item, today, href = ownHref }: { item: CalendarItem;
   const title = item.kind === "expenses" ? `Wydatki ${formatExpenseTotal(item.totalMinor)}` : item.title;
   return (
     <Link className="cal-entry" href={href(item)} data-kind={item.kind}
-      data-done={(item.kind === "task" && item.done) || undefined} data-forecast={isForecast(item) || undefined}
+      data-done={doneWord(item) !== null || undefined} data-forecast={isForecast(item) || undefined}
       data-tone={toneOf(item, today)}>
       <span className="cal-entry-icon" aria-hidden="true"><KindIcon kind={item.kind} /></span>
       <span className="cal-entry-text">
         <span className="cal-entry-title">
-          {title}{item.kind === "task" && item.done && <span className="sr-only"> (zrobione)</span>}
+          {title}{doneWord(item) && <span className="sr-only"> ({doneWord(item)})</span>}
           {repeats(item) && <span className="cal-entry-repeat"><RepeatIcon size={13} /><span className="sr-only">{repeatsText}</span></span>}
         </span>
         {(meta || locked) && (

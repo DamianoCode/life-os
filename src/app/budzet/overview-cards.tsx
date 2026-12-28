@@ -2,8 +2,10 @@ import { formatAmount, formatMonth } from "@/modules/budget/plan";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { barShare, planBalanceLabel } from "@/modules/budget/summary";
 import type { ExpenseTrendMonth } from "@/modules/budget/trend";
+import type { BillTermRow } from "@/modules/budget/bills/schedule";
 import { StrokeIcon } from "../icons";
 import { Money } from "../money";
+import { BillsTotal } from "./bills-view";
 import { GoalJar } from "./savings-goals";
 
 function More({ href, label }: { href: string; label: string }) {
@@ -59,6 +61,20 @@ export function PlanCard({ balance, hasPlan, planAction, href = "#budget-plan-he
       </span>
       <StrokeIcon size={18}><path d="m9 6 6 6-6 6" /></StrokeIcon>
     </a>
+  );
+}
+
+/** What of the month's bills is still to be paid, leading to "Opłaty". */
+export function BillsCard({ rows, hasBills, month, today }: { rows: readonly BillTermRow[]; hasBills: boolean; month: string; today: string }) {
+  return (
+    <div className="panel side-card">
+      <div className="panel-heading">
+        <h2>Stałe opłaty</h2>
+        <More href="#bills-heading" label={hasBills ? "Wszystkie" : "Dodaj opłatę"} />
+      </div>
+      {hasBills ? <BillsTotal rows={rows} month={month} today={today} />
+        : <p className="expense-hint">Czynsz, prąd i subskrypcje z terminami, żeby o żadnej nie zapomnieć.</p>}
+    </div>
   );
 }
 

@@ -13,9 +13,11 @@ import { buildAccountExport } from "../../src/modules/account/export";
 import {
   changeName, changePassword, listDevices, passwordAttemptLimits, passwordChangedSubject, revokeDevice, revokeOtherDevices,
 } from "../../src/modules/account/service";
+import { createBill, settleTerm } from "../../src/modules/budget/bills/service";
 import { recordExpense, recordExpenseAdjustment } from "../../src/modules/budget/expenses";
 import { recordPoolContribution } from "../../src/modules/budget/pool";
 import { saveSavingsGoal } from "../../src/modules/budget/savings";
+import { lastDayOfMonth } from "../../src/modules/budget/plan";
 import { saveBudgetPlan } from "../../src/modules/budget/service";
 import { createCalendarFeed } from "../../src/modules/calendar/feed/service";
 import { hashFeedToken } from "../../src/modules/calendar/feed/token";
@@ -280,6 +282,13 @@ describe("data export", () => {
       householdId: home, expenseId: bought.id, requestKey: randomUUID(), kind: "refund", amountMinor: 1n, date: today,
     })).toBe("saved");
 
+    const rent = { category: "housing" as const, payerId: mate.id, note: null, lastDay: null };
+    const monthly = { firstMonth: month, dueDay: 31, intervalMonths: 1, amountMinor: 1n, variable: false };
+    expect(await createBill(owner.id, home, randomUUID(), { ...rent, name: "Czynsz" }, monthly)).toBe("saved");
+    expect(await createBill(stranger.id, otherHome, randomUUID(), { ...rent, payerId: null, name: "CUDZY czynsz" }, monthly)).toBe("saved");
+    const { households: [{ budget: { bills } }] } = await exported(owner);
+    expect((await settleTerm(owner.id, { householdId: home, billId: bills[0].id, month, kind: "skip" })).result).toBe("saved");
+
     feedToken = (await createCalendarFeed(owner.id))!;
   }, 60_000);
 
@@ -313,8 +322,19 @@ describe("data export", () => {
     // Twice the largest single amount, less the purchases from the pool and from the goal.
     expect(budget.pool).toEqual({
       balanceMinor: String(2n * huge - 300n), reservedMinor: "400", contributions: [{ month, amountMinor: String(2n * huge) }],
+      contributionEntries: [{ date: today, amountMinor: String(huge), name: "Właścicielka" }, { date: today, amountMinor: String(huge), name: "Domownik" }],
     });
     expect(budget.goals).toMatchObject([{ title: "Rower", targetMinor: String(huge), reservedMinor: "400", plans: [{ month, amountMinor: "300" }] }]);
+    const at = expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    expect(budget.goals[0].history).toEqual([
+      { kind: "reserve", amountMinor: "500", expenseId: null, recordedAt: at },
+      { kind: "purchase", amountMinor: "-100", expenseId: budget.expenses.find(({ title }: { title: string }) => title === "Z celu").id, recordedAt: at },
+    ]);
+    expect(budget.bills).toEqual([{
+      id: expect.any(String), name: "Czynsz", category: "housing", paidFrom: "member", payerName: "Domownik", note: null, createdOn: today, lastDay: null,
+      versions: [{ fromMonth: month, firstMonth: month, intervalMonths: 1, dueDay: 31, amountMinor: "1", variable: false }],
+      terms: [{ month, dueOn: lastDayOfMonth(month), status: "skipped", expenseId: null }],
+    }]);
     const byTitle = Object.fromEntries(budget.expenses.map((expense: { title: string }) => [expense.title, expense]));
     expect(byTitle).toMatchObject({
       Prywatnie: { amountMinor: "1001", paidFrom: "member", payerName: "Domownik", goal: null, adjustments: [{ kind: "refund", date: today, amountMinor: "1" }] },
@@ -341,6 +361,25 @@ describe("data export", () => {
     const data = await buildAccountExport(stranger, [{ id: home, name: "Dom eksportu" }]);
     expect(data.households).toEqual([]);
     expect(JSON.stringify(data)).not.toMatch(/Wspóln|Zupa z dyni|Rower/);
+  });
+
+  it("names a contributor who left only as the household knew them", async () => {
+    // In a household of its own, so the amounts the other tests check stay as they are.
+    const leaver = await account("Dawne imię");
+    const own = await createHousehold(leaver, "Dom z byłym");
+    await authDb.insert(member).values({ id: randomUUID(), organizationId: own, userId: owner.id, role: "member", createdAt: new Date() });
+    const names = async () => (await buildAccountExport(owner, [{ id: own, name: "Dom z byłym" }])).households[0]
+      .budget.pool.contributionEntries.map(({ name }) => name);
+    expect(await recordPoolContribution(leaver.id, {
+      householdId: own, requestKey: randomUUID(), amountMinor: 5n, contributionDate: today, contributorId: leaver.id,
+    })).toBe("saved");
+    expect(await names()).toEqual(["Dawne imię"]);
+    expect(await recordExpense(leaver.id, {
+      householdId: own, requestKey: randomUUID(), title: "Zakup", category: "food", expenseDate: today, amountMinor: 1n, source: "private", payerId: leaver.id,
+    })).toBe("saved");
+    await changeName(leaver.headers, "Nowe imię");
+    await authDb.delete(member).where(eq(member.userId, leaver.id));
+    expect(await names()).toEqual(["Dawne imię"]);
   });
 
   it("drops the household's data once membership ends", async () => {
