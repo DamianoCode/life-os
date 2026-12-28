@@ -48,7 +48,7 @@ Zaproszenie do gospodarstwa wpuszcza do wspólnej przestrzeni. Zaproszenie do ap
 
 ## Twoje konto
 
-Ekran `/konto` otwiera blok z Twoim imieniem na dole menu (na telefonie: „Menu”). Działa też bez gospodarstwa.
+Ekran `/konto` otwiera blok z Twoim imieniem na dole menu (na telefonie: „Więcej” na dolnym pasku). Działa też bez gospodarstwa.
 
 - **Dane:** adres e-mail (tylko do odczytu) i zmiana imienia. Nowe imię widzą domownicy. Zapisane wcześniej wydatki i plany budżetu zachowują dawne imię.
 - **Hasło:** podaj obecne i dwa razy nowe (12–128 znaków). „Wyloguj pozostałe urządzenia” jest domyślnie włączone. Po zmianie dostajesz maila. Limit to 5 prób na kwadrans i 20 na dobę; udana zmiana też się liczy.

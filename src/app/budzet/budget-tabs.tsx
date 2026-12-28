@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { budgetViews, type BudgetView } from "./budget-views";
 
@@ -24,7 +24,8 @@ function Icon({ name }: { name: BudgetView | "add" }) {
 const labels: Record<BudgetView, string> = { przeglad: "Przegląd", wydatki: "Wydatki", cele: "Cele", plan: "Plan" };
 
 /**
- * The budget shows one section at a time: a segmented control beside the title on wide screens, a bottom bar on phones.
+ * The budget shows one section at a time: a segmented control beside the title on wide screens, under it on phones,
+ * where "Dodaj wydatek" floats above the app's bottom bar.
  * The view lives in `?widok=`, so links, reloads and the month form keep it; links to an anchor in another section switch to it.
  */
 function syncUrl(view: BudgetView) {
@@ -112,30 +113,28 @@ export function BudgetTabs({ header, initialView, navigationKey, expenseCount, p
     <div ref={root} className="budget-views" data-view={view}>
       <div className="budget-header">
         {header}
-      <nav className={canAdd ? "budget-tabbar" : "budget-tabbar budget-tabbar-no-add"} aria-label="Sekcje budżetu">
-        {budgetViews.map((name, index) => (
-          <Fragment key={name}>
-            {index === 2 && canAdd && (
-              <button type="button" className="budget-tabbar-add" onClick={(event) => addExpense(event.currentTarget)} aria-label="Dodaj wydatek">
-                <span><Icon name="add" /></span>
-              </button>
-            )}
-            <a href={hrefs[name]} aria-current={view === name ? "page" : undefined} onClick={(event) => {
-              // Modified clicks keep their browser meaning, e.g. opening the section in a new tab.
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              apply(name);
-              window.scrollTo({ top: 0 });
-            }}>
-              <span className="budget-tabbar-icon">
-                <Icon name={name} />
-                {name === "wydatki" && expenseCount > 0 && <span className="budget-tabbar-count">{expenseCount}</span>}
-                {name === "plan" && planWarning && <span className="budget-tabbar-dot" />}
-              </span>
-              <span>{labels[name]}{name === "plan" && planWarning && <span className="sr-only"> (planowany niedobór)</span>}</span>
-            </a>
-          </Fragment>
+      <nav className="budget-tabbar" aria-label="Sekcje budżetu">
+        {budgetViews.map((name) => (
+          <a key={name} href={hrefs[name]} aria-current={view === name ? "page" : undefined} onClick={(event) => {
+            // Modified clicks keep their browser meaning, e.g. opening the section in a new tab.
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            apply(name);
+            window.scrollTo({ top: 0 });
+          }}>
+            <span className="budget-tabbar-icon">
+              <Icon name={name} />
+              {name === "wydatki" && expenseCount > 0 && <span className="budget-tabbar-count">{expenseCount}</span>}
+              {name === "plan" && planWarning && <span className="budget-tabbar-dot" />}
+            </span>
+            <span>{labels[name]}{name === "plan" && planWarning && <span className="sr-only"> (planowany niedobór)</span>}</span>
+          </a>
         ))}
+        {canAdd && (
+          <button type="button" className="budget-tabbar-add" onClick={(event) => addExpense(event.currentTarget)} aria-label="Dodaj wydatek">
+            <span><Icon name="add" /></span>
+          </button>
+        )}
       </nav>
       </div>
       {children}

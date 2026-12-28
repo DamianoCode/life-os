@@ -145,7 +145,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
 
       await test.step("Zakup opłacony prywatnie pojawia się na obu kontach i przekracza limit kategorii", async () => {
         await openTab(memberBudget, "Przegląd");
-        const expenseForm = await openExpenseSheet(memberBudget.getByText("Dodaj wydatek", { exact: true }));
+        const expenseForm = await openExpenseSheet(memberBudget.getByRole("button", { name: "Dodaj wydatek" }));
         await expenseForm.getByLabel("Opis wydatku").fill("Internet domowy");
         await expenseForm.getByLabel("Kwota w PLN").fill("120,50");
         await expenseForm.getByLabel("Kategoria").selectOption("bills");
@@ -188,7 +188,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await memberBudget.reload();
         const memberPool = memberBudget.getByRole("region", { name: "Wspólna pula", includeHidden: true });
         await expect(memberPool.locator("dl > div").filter({ hasText: "Bieżące saldo" })).toContainText(/250,00\s*zł/);
-        const expenseForm = await openExpenseSheet(memberBudget.getByText("Dodaj wydatek", { exact: true }));
+        const expenseForm = await openExpenseSheet(memberBudget.getByRole("button", { name: "Dodaj wydatek" }));
         await expenseForm.getByLabel("Opis wydatku").fill("Zakupy ze wspólnej puli");
         await expenseForm.getByLabel("Kwota w PLN").fill("35");
         await expenseForm.getByLabel("Kategoria").selectOption("food");

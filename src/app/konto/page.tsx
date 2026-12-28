@@ -7,6 +7,7 @@ import { AppShell } from "../app-shell";
 import { DeviceList, ExportForm, NameForm, PasswordForm } from "./account-forms";
 
 export const metadata = { title: "Konto" };
+export const viewport = { viewportFit: "cover" };
 
 const time = new Intl.DateTimeFormat("pl-PL", {
   timeZone: householdTimeZone, day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit",

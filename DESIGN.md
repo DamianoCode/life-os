@@ -240,15 +240,15 @@ components:
     rounded: "{rounded.pill}"
     size: "2.25rem"
   tabbar-mobile:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.muted}"
+    backgroundColor: "{colors.shell}"
+    textColor: "{colors.shell-muted}"
     typography: "{typography.tab-label}"
-    height: "54px"
-  tabbar-add-mobile:
+    height: "58px"
+  floating-action:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.surface}"
     rounded: "{rounded.pill}"
-    size: "3.6rem"
+    height: "3.25rem"
   expense-sheet:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.sheet}"
@@ -271,7 +271,7 @@ components:
 
 Life OS to sterownia domu, nie formularz administracyjny. Każdy moduł siedzi w tej samej ramie: leśnozielony pasek modułów niesie markę, a po prawej leży ciepły papier z białymi kartami. Miesiąc budżetu ma dać się przeczytać jednym spojrzeniem. Najpierw widać, ile zostało, potem które kategorie są napięte, ile ma pula i jak rosną cele.
 
-Gęstość jest dashboardowa, ale spokojna. Karty mają włosową linię i ledwie widoczny cień otoczenia. Liczby są duże, ciężkie i zawsze opisane słowami. Pięć barw kategorii prowadzi oko przez rysowane ikony, chipy i paski. Głęboka zieleń zostaje kolorem działania i bieżącego wyboru. Na telefonie ten sam świat kurczy się do jednej sekcji naraz, z dolnym paskiem w zasięgu kciuka i centralnym plusem.
+Gęstość jest dashboardowa, ale spokojna. Karty mają włosową linię i ledwie widoczny cień otoczenia. Liczby są duże, ciężkie i zawsze opisane słowami. Pięć barw kategorii prowadzi oko przez rysowane ikony, chipy i paski. Głęboka zieleń zostaje kolorem działania i bieżącego wyboru. Na telefonie ten sam świat kurczy się do jednej kolumny, z dolnym paskiem modułów w zasięgu kciuka i pływającym przyciskiem dodawania nad nim.
 
 Typografia to jedna rodzina, Schibsted Grotesk, hostowana lokalnie jako font zmienny. Charakter nadają jej ciężkie wagi (700–780) w tytułach i kwotach. Odrzucamy biały pasek boczny w stylu szablonu SaaS i stronę złożoną z ułożonych w stos sekcji.
 
@@ -296,7 +296,7 @@ Leśna zieleń i ciepły papier, z pięcioma stonowanymi barwami kategorii i och
 
 ### Secondary
 
-- **Zieleń lasu** (`shell`): pasek modułów na desktopie, górny pasek i rozwinięte menu na telefonie. To pole marki.
+- **Zieleń lasu** (`shell`): pasek modułów na desktopie, górny pasek, dolny pasek modułów i rozwinięte „Więcej” na telefonie. To pole marki.
 - **Biel na lesie** (`shell-ink`) i **Szałwia na lesie** (`shell-muted`): tekst bieżący i spoczynkowy w ramie. Najechanie (`shell-hover`) i bieżący moduł (`shell-active`) to białe przejrzystości na zieleni lasu.
 - **Listek** (`leaf`): ikona bieżącego modułu, kafel znaku Life OS, awatar gospodarstwa i zaznaczenie tekstu. Znak rysuje dach w zieleni lasu (`brand-mark-ink`) i puls w głębokiej zieleni (`brand-mark-accent`).
 
@@ -313,11 +313,11 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 ### Neutral
 
 - **Ciepły papier** (`canvas`): tło obszaru roboczego i szkło słoika celu.
-- **Biel kart** (`surface`): karty, pola, przełącznik miesiąca, dolny pasek sekcji, szuflada i arkusz wpisu.
+- **Biel kart** (`surface`): karty, pola, przełącznik miesiąca, szuflada i arkusz wpisu.
 - **Leśny grafit** (`ink`): tekst podstawowy, duże kwoty, znacznik „dziś” i kontur słoika.
 - **Zgaszona szarozieleń** (`muted`): daty, podpisy skal, nagłówki dni w księdze i nieaktywne zakładki.
 - **Włosowa linia** (`line`): obrys kart, separatory wierszy i rączka arkusza. **Obrys pól** (`control-line`): pola, przycisk drugorzędny i najechanie na karty-linki.
-- **Jasna zieleń wyboru** (`soft`): najechanie na akcje, bieżąca ikona na pasku telefonu i domyślny awatar płacącego.
+- **Jasna zieleń wyboru** (`soft`): najechanie na akcje, licznik bieżącej zakładki i domyślny awatar płacącego.
 - **Tor** (`track`): tło pasków postępu, nieaktywne słupki trendu i tor przełącznika sekcji.
 - **Barwy osób** (`person-0` … `person-3`): zieleń, łupek, wiśnia i indygo. Każdy domownik dostaje jedną barwę według kolejności domowników (nazwa, potem identyfikator), a byli domownicy szarą. Plakietka ma białe inicjały (pierwsza litera imienia i nazwiska), więc dwie osoby o tym samym imieniu różnią się kolorem.
 
@@ -360,12 +360,12 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 
 ## Layout
 
-- **Rama.** Od `60rem` siatka ma pasek modułów o szerokości `15.5rem` (przyklejony, na pełną wysokość) i obszar roboczy. Poniżej `60rem` jest przyklejony górny pasek w zieleni lasu ze znakiem i menu, które rozwija moduły, gospodarstwo i konto. Na obu szerokościach pierwsza grupa zawiera Pulpit, Kalendarz, Zadania i Budżet. Po większym odstępie podpis „Kuchnia” poprzedza Jadłospis, Zakupy, Zapasy i Przepisy. Znak prowadzi do Pulpitu wybranego gospodarstwa. Przycisk „Menu” po rozwinięciu zmienia się w „Zamknij”. Panel przewija się wewnętrznie i leży nad dolnymi paskami modułów. Przyciemnione tło pod panelem przechwytuje dotknięcia. Fokus na zieleni lasu używa koloru `leaf`.
+- **Rama.** Od `60rem` siatka ma pasek modułów o szerokości `15.5rem` (przyklejony, na pełną wysokość) i obszar roboczy. Poniżej `60rem` jest przyklejony górny pasek w zieleni lasu z samym znakiem i stały dolny pasek: Pulpit, Kalendarz, Zadania, Zakupy, Więcej. „Więcej” rozwija od dołu panel ze wszystkimi modułami, gospodarstwem i kontem. Na obu szerokościach pierwsza grupa zawiera Pulpit, Kalendarz, Zadania i Budżet. Po większym odstępie podpis „Kuchnia” poprzedza Jadłospis, Zakupy, Zapasy i Przepisy. Znak prowadzi do Pulpitu wybranego gospodarstwa. „Więcej” po rozwinięciu zmienia się w „Zamknij”. Panel stoi na dolnym pasku i przewija się wewnętrznie. Przyciemnione tło nad paskiem przechwytuje dotknięcia. Fokus na zieleni lasu używa koloru `leaf`.
 - **Obszar roboczy** ma maksymalnie `92rem`, płynne marginesy (`page-block`, `page-inline`) i odstęp `1rem` między kartami.
 - **Nagłówek budżetu** to jeden wiersz: tytuł, przełącznik miesiąca, przełącznik sekcji (Przegląd / Wydatki / Cele / Plan) i „Dodaj wydatek” na prawym końcu. Między `60rem` a `90rem` nagłówek chowa nazwę gospodarstwa i ikony zakładek, żeby zmieścić się w jednym wierszu.
 - **Przegląd** od `52rem` ma dwie kolumny (`1.7fr` / min. `17rem`). Lewa to karta stanu miesiąca i kategorie, prawa to pula, plan, cele i trend. Prawa kolumna przykleja się przy wysokości okna od `50rem`. Pierwszy widok na 1280×900 mieści się bez przewijania.
 - **Wydatki** od `64rem` mają księgę (`1.6fr`) i przyklejony trend obok.
-- **Telefon** (do `51.99rem`): widoczna jest jedna sekcja naraz. Dolny pasek ma pięć pól z centralnym plusem. Strona ma dolny odstęp na pasek i `scroll-padding-bottom`. Przełącznik miesiąca zajmuje całą szerokość. Podsumowanie planu przykleja się nad paskiem.
+- **Telefon** (do `51.99rem`): widoczna jest jedna sekcja naraz. Przełącznik sekcji stoi pod przełącznikiem miesiąca, oba na całą szerokość. „Dodaj wydatek” to pływająca pastylka jak na Zadaniach; na zakładce Plan jej nie ma. Podsumowanie planu przykleja się nad paskiem.
 - **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (do `60rem` szerokości). Zarządzanie gospodarstwem nie mieszka na Zadaniach, tylko na osobnym ekranie Gospodarstwo. Poniżej `52rem` przełącznik zajmuje całą szerokość, a „Dodaj zadanie” staje się pływającą pastylką w prawym dolnym rogu.
 - **Pulpit** (`/`) ma nagłówek z powitaniem, datą i gospodarstwem oraz szybkimi akcjami na prawym końcu. Pod nim siatka `1.5fr` / min. `17rem`: po lewej „Na dziś”, a pod nią pozostałe karty (siatka kart od `21rem`), po prawej pierwsze dwie karty. Domyślnie są to zwięzły stan budżetu i lista zakupów. Poniżej `52rem` jest jedna kolumna w kolejności: „Na dziś”, karty obok, reszta. Szybkie akcje stają się wtedy pływającymi pastylkami u dołu ekranu.
 - **Gospodarstwo** (`/gospodarstwo`) leży poza modułami, więc pasek nie podświetla żadnego. Lewa kolumna (`1fr`) to karty Domownicy i Zaproś domownika, prawa (`16–22rem`) to karta Nowe gospodarstwo. Poniżej `52rem` karty układają się w jedną kolumnę.
@@ -376,7 +376,7 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 
 ## Elevation & Depth
 
-Układ jest hybrydowy. Karty spoczywają na papierze z włosową linią i cieniem otoczenia tak lekkim, że czyta się jako miękka krawędź. Mocniejszy cień dostaje tylko to, co unosi się nad treścią: szuflada, arkusz, menu na telefonie, plus na dolnym pasku i sam dolny pasek. Ciemne tło pod szufladą wycisza resztę strony.
+Układ jest hybrydowy. Karty spoczywają na papierze z włosową linią i cieniem otoczenia tak lekkim, że czyta się jako miękka krawędź. Mocniejszy cień dostaje tylko to, co unosi się nad treścią: szuflada, arkusz, menu na telefonie, pływające przyciski i dolny pasek. Ciemne tło pod szufladą wycisza resztę strony.
 
 ### Shadow Vocabulary
 
@@ -384,11 +384,12 @@ Układ jest hybrydowy. Karty spoczywają na papierze z włosową linią i cienie
 - **Bieżąca zakładka** (`box-shadow: 0 1px 3px rgb(31 51 43 / .12)`): wybrany segment przełącznika sekcji.
 - **Szuflada** (`box-shadow: -12px 0 40px rgb(20 32 27 / .2)`) i **arkusz** (`box-shadow: 0 -12px 32px rgb(20 32 27 / .18)`): wpis wydatku. Tło pod nimi: `rgb(20 32 27 / .45)`.
 - **Menu ramy** (`box-shadow: 0 14px 30px rgb(20 32 27 / .3)`): rozwinięte menu na telefonie.
-- **Plus** (`box-shadow: 0 8px 18px rgb(40 84 70 / .32)`): centralny przycisk dolnego paska, dodatkowo w ramce `4px` w kolorze papieru.
+- **Pływający przycisk** (`box-shadow: 0 8px 18px rgb(40 84 70 / .32)`): „Dodaj zadanie”, „Dodaj wydatek”, „Dodaj przepis” na telefonie.
+- **Dolny pasek** (`box-shadow: 0 -4px 16px rgb(20 32 27 / .12)`).
 
 ### Named Rules
 
-**Zasada cienia tylko dla unoszących się.** Karta ma jeden wspólny cień otoczenia. Głębszy cień przysługuje wyłącznie warstwom nad treścią (szuflada, arkusz, menu, plus).
+**Zasada cienia tylko dla unoszących się.** Karta ma jeden wspólny cień otoczenia. Głębszy cień przysługuje wyłącznie warstwom nad treścią (szuflada, arkusz, menu, pływający przycisk, dolny pasek).
 
 ## Shapes
 
@@ -432,7 +433,9 @@ Pewne, ciężkie w tekście i proste w formie.
 
 - **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Blok konta to link do ekranu Konto (awatar, mały podpis „Konto” i imię), a obok niego jest ciche „Wyloguj”. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Wszystkie moduły (Pulpit, Zadania, Budżet, Przepisy, Jadłospis, Zakupy, Zapasy) są linkami i zachowują wybrane gospodarstwo (`?dom=`).
 - **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
-- **Dolny pasek (telefon):** cztery sekcje z ikoną i podpisem oraz centralny plus. Bieżąca ikona leży w zielonej pastylce, a podpis ma kolor zieleni.
+- **Przełącznik sekcji (telefon):** ten sam tor bez ikon, segmenty `48px` na całą szerokość.
+- **Dolny pasek (telefon):** pięć równych pól w zieleni lasu, ikona `24px` i podpis. Bieżące pole ma ikonę w kolorze listka, jasny podpis i kreskę listka przy górnej krawędzi. Gdy bieżący ekran jest tylko w „Więcej”, tak samo zaznaczone jest „Więcej”. Podpis rośnie z tekstem użytkownika tylko do szerokości pola (`min(.75rem, 3.9vw)`). Bez liczników.
+- **Zasada jednego paska:** u dołu jest najwyżej jeden pasek na całą szerokość. Ekran z własnym paskiem zapisu pokazuje go zamiast nawigacji. Arkusz zakrywa pasek. Pływające przyciski stoją `1rem` nad paskiem, a ostatni wiersz treści zawsze przewija się ponad nie.
 - **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
 
 ### Karta stanu miesiąca

@@ -7,6 +7,7 @@ import { AppShell } from "../../app-shell";
 import { InviteToAppForm, PendingAppInvitations } from "./app-invitation-forms";
 
 export const metadata = { title: "Zaproszenia do aplikacji" };
+export const viewport = { viewportFit: "cover" };
 
 const until = new Intl.DateTimeFormat("pl-PL", {
   timeZone: "Europe/Warsaw", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",

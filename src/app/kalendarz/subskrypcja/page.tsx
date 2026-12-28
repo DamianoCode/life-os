@@ -10,6 +10,7 @@ import { Arrow } from "../../_calendar/calendar-views";
 import { AppShell } from "../../app-shell";
 
 export const metadata = { title: "Subskrybuj w innym kalendarzu" };
+export const viewport = { viewportFit: "cover" };
 
 const when = new Intl.DateTimeFormat("pl-PL", { timeZone: householdTimeZone, day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
