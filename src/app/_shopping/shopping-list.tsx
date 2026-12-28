@@ -10,9 +10,13 @@ import { settleShoppingExpenseAction } from "@/modules/kitchen/settlement-action
 import { transferToPantryAction, type PantryTransferState } from "@/modules/pantry/actions";
 import { aisleIds, aisleLabels } from "@/modules/kitchen/vocabulary";
 import { plural } from "../_recipes/recipe-text";
+import { reloadPage, returnToServer } from "../_offline/return-to-server";
+import { useSavedList } from "../_offline/use-saved-list";
+import { AutoRefresh, busy } from "./auto-refresh";
 import { PantryTransferSheet } from "./pantry-transfer-sheet";
+import { QuickAdd } from "./quick-add";
 import { SettleBar, settleBarId, type ExpenseContext } from "./settle-bar";
-import { ShoppingRow, type ShoppingRowData } from "./shopping-row";
+import { ShoppingRow, type ShoppingRowData, type ShownRow } from "./shopping-row";
 import { waitingReason } from "./sync-text";
 import { SyncTray } from "./sync-tray";
 import { connectionError, useOnlineAction } from "./use-online-action";
@@ -27,6 +31,11 @@ function settleMessage(state: ExpenseState): { error?: string; notice?: string }
   return null;
 }
 
+/** A form without JavaScript aside, nothing here is lost by a reload except text being written. */
+function leaveSavedPage() {
+  if (!busy(true)) returnToServer();
+}
+
 const itemCount = (count: number) => `${count} ${plural(count, "pozycja", "pozycje", "pozycji")}`;
 
 function Chevron() {
@@ -38,9 +47,11 @@ function Chevron() {
 
 /**
  * The household's shopping list: items to buy grouped by aisle in shop order, bought ones folded at the bottom.
- * Ticks show at once and move the item between the two parts. They wait on this device until the server has them
- *   (`useShoppingSync`), so they survive a lost connection, a refresh and a closed tab.
- * - Whatever needs the server's own list (expense, receipt, pantry, clearing) waits until those ticks are sent
+ * New items and ticks show at once; a tick moves the item between the two parts. They wait on this device until the server
+ *   has them (`useShoppingSync`), so they survive a lost connection, a refresh and a closed tab.
+ * - The list itself stays on the device too (`useSavedList`); without a connection it opens from there
+ *   (`openedOffline`, `src/app/bez-sieci/`).
+ * - Whatever needs the server's own list (expense, receipt, pantry, clearing) waits until those changes are sent
  *   (`waitingReason`).
  * - Bought items without an expense keep a bar above the list; its sheet saves one expense for the ticked ones
  *   and marks them settled (`SettleBar`). Nothing is saved to the budget without the user. With a receipt reader the
@@ -48,18 +59,28 @@ function Chevron() {
  * - "Przenieś do zapasów" moves chosen bought items into the pantry, independently of the expense.
  * - "Wyczyść kupione" only removes the bought items; it says when some of them have no expense yet.
  */
-export function ShoppingList({ userId, householdId, items, recipesHref, transferKey, expense }: {
+export function ShoppingList({ userId, householdId, householdName, items, readAt, recipesHref, transferKey, expense, savedOffline, openedOffline = false }: {
   /** Whose changes wait on this device. */
   userId: string;
   householdId: string;
+  householdName: string;
   items: readonly ShoppingRowData[];
+  /** When the server read `items` (ISO). */
+  readAt: string;
   recipesHref: string;
   /** Idempotency key for the first pantry transfer of this page; each answer brings the next one. */
   transferKey: string;
   /** What the expense sheet needs; `null` hides the bar (e.g. no access to the budget). */
   expense: ExpenseContext | null;
+  /** Whether this list stays on the device for opening it without a connection. */
+  savedOffline: boolean;
+  /** Shown from this device by the page the service worker opened. Goes back to the server's page when it can. */
+  openedOffline?: boolean;
 }) {
-  const { state: sync, shown, connectionLost, check, flush, dismissNotices } = useShoppingSync(userId, householdId, items);
+  const { state: sync, known, shown, connectionLost, check, add, removeAdded, flush, dismissNotices } = useShoppingSync({
+    userId, householdId, items, readAt: openedOffline ? null : readAt, refresh: openedOffline ? leaveSavedPage : undefined,
+  });
+  useSavedList({ enabled: savedOffline, userId, householdId, householdName, readAt, items: known });
   const waiting = waitingReason(sync);
   // Only for a tick without JavaScript (or before it loads); its answer comes back with the page.
   const [postedCheck, postCheck] = useActionState(setShoppingItemCheckedAction, {});
@@ -122,7 +143,7 @@ export function ShoppingList({ userId, householdId, items, recipesHref, transfer
     barShown.current = showBar;
   }, [showBar]);
 
-  function toggle(item: ShoppingRowData) {
+  function toggle(item: ShownRow) {
     check(item.id, !item.checked);
     // Un-ticking clears the item's settlement; its expense stays in the budget, which is worth saying.
     setToggleNotice(item.checked && item.settled && item.expense
@@ -154,13 +175,18 @@ export function ShoppingList({ userId, householdId, items, recipesHref, transfer
   const unsettledNote = expense ? clearUnsettledNote(bought.length, unsettled.length) : null;
   const settleAnswer = !settleOpen && settleState !== settleSeen ? settleMessage(settleState) : null;
 
-  const row = (item: ShoppingRowData) => (
-    <ShoppingRow key={item.id} item={item} open={openId === item.id} onToggle={toggle} postCheck={postCheck}
+  const row = (item: ShownRow) => (
+    <ShoppingRow key={item.id} item={item} open={openId === item.id} onToggle={toggle} onRemoveAdded={removeAdded} postCheck={postCheck}
       onOpenChange={(open) => setOpenId(open ? item.id : null)} />
   );
 
   return (
     <>
+      <AutoRefresh refresh={openedOffline ? () => {
+        // Waiting changes go first; the page is read again when they are saved. Not when they are someone else's by now.
+        if (sync.changes.length === 0 || sync.trouble === "other_account") leaveSavedPage();
+      } : undefined} />
+      <QuickAdd householdId={householdId} onAdd={add} />
       {showBar && (
         <SettleBar items={unsettled} toBuy={toBuy} knownIds={new Set(shown.map(({ id }) => id))} expense={expense} waiting={waiting}
           actionState={settleActionState} onOpenChange={(open) => {
@@ -249,7 +275,8 @@ export function ShoppingList({ userId, householdId, items, recipesHref, transfer
           {clearState.error && !clearState.stale && <FormMessage state={{ error: clearState.error }} />}
         </div>
       )}
-      <SyncTray state={sync} connectionLost={connectionLost} householdId={householdId} onDismiss={dismissNotices} />
+      <SyncTray state={sync} connectionLost={connectionLost} readAt={readAt} householdId={householdId}
+        onDismiss={dismissNotices} onReturn={openedOffline ? reloadPage : undefined} />
     </>
   );
 }

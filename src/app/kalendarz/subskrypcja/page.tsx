@@ -30,7 +30,7 @@ export default async function CalendarFeedPage({ searchParams }: { searchParams:
   const backHref = household ? `/kalendarz?dom=${encodeURIComponent(household.id)}` : "/kalendarz";
 
   return (
-    <AppShell module="kalendarz" userName={session.user.name} households={households} household={household}
+    <AppShell module="kalendarz" userId={session.user.id} userName={session.user.name} households={households} household={household}
       householdHref={(item) => `/kalendarz/subskrypcja?dom=${encodeURIComponent(item.id)}`}>
       <main className="page feed-page">
         <Link className="quiet feed-back" href={backHref}><Arrow direction="left" />Kalendarz</Link>

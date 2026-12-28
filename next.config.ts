@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { workerOffPath, workerPath } from "./src/lib/offline-worker";
 import { constantHeaders, noReferrerSources } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
@@ -10,6 +11,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: constantHeaders },
+      // The browser asks for the worker again on every visit, so a new version or the off switch is not held back.
+      ...[workerPath, workerOffPath].map((source) => ({ source, headers: [{ key: "Cache-Control", value: "no-cache" }] })),
       // Later entries win.
       ...noReferrerSources.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
     ];

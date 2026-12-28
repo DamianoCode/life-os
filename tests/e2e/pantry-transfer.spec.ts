@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { allSent } from "./shopping-list";
 
 async function signup(page: Page, name: string, email: string) {
   await page.getByRole("button", { name: "Utwórz konto" }).click();
@@ -29,6 +30,7 @@ async function addToList(page: Page, text: string) {
   await field.fill(text);
   await field.press("Enter");
   await expect(field).toHaveValue("");
+  await allSent(page);
 }
 
 test("zakupy → zapasy: przeniesienie kupionych, termin, pulpit, zużycie i powrót na listę", async ({ page, browser }) => {
@@ -52,6 +54,7 @@ test("zakupy → zapasy: przeniesienie kupionych, termin, pulpit, zużycie i pow
     await page.getByRole("button", { name: "mleko, 2 l", exact: true }).click();
     await page.getByRole("button", { name: "chleb", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Kupione (2)" })).toBeVisible();
+    await allSent(page);
     await page.goto(pantryUrl);
     await expect(page.getByRole("heading", { name: "Zapasy są puste" })).toBeVisible();
   });
@@ -136,6 +139,7 @@ test("zakupy → zapasy: przeniesienie kupionych, termin, pulpit, zużycie i pow
     await addToList(page, "ryż 1 kg");
     await page.getByRole("button", { name: "ryż, 1 kg", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Kupione (3)" })).toBeVisible();
+    await allSent(page);
 
     const noScript = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
     try {

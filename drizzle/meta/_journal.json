@@ -218,6 +218,13 @@
       "when": 1798453526479,
       "tag": "0030_task_details",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798454485924,
+      "tag": "0031_shopping_list_changes",
+      "breakpoints": true
     }
   ]
 }

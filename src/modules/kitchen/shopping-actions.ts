@@ -11,7 +11,7 @@ import {
 } from "./shopping";
 import { itemsAccusative, parseShownBought } from "./settlement";
 import {
-  parseRecipeToListForm, parseShoppingCheckForm, parseShoppingEditForm, parseShoppingHouseholdId,
+  addTextError, parseRecipeToListForm, parseShoppingCheckForm, parseShoppingEditForm, parseShoppingHouseholdId,
   parseShoppingItemId, parseShoppingTextForm,
 } from "./shopping-form";
 
@@ -44,7 +44,7 @@ async function applyShoppingChange(operation: () => Promise<FormState>, accessEr
 export async function addShoppingTextAction(_: FormState, form: FormData): Promise<FormState> {
   const userId = await currentUserId();
   const input = parseShoppingTextForm(form);
-  if (!input.success) return { error: "Wpisz produkty do dodania i sprawdź ich ilości." };
+  if (!input.success) return { error: addTextError };
 
   const { householdId, items } = input.data;
   return applyShoppingChange(async () => {

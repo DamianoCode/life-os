@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { reportConnection } from "./connection";
+import { isOpenedOffline, reportConnection } from "./connection";
 
 export const connectionError = "Nie udało się połączyć z serwerem. Sprawdź połączenie i spróbuj ponownie.";
 
@@ -14,6 +14,8 @@ const isConnectionError = (error: unknown) =>
  * answers with `connectionError` over the previous state (so its request key stays for the retry); plain
  * `useActionState` would throw it and take the whole page down.
  *
+ * The list opened without a connection answers so at once: it may come from an older deployment, whose actions are gone.
+ *
  * The form still posts the action itself before hydration and without JavaScript.
  */
 export function useOnlineAction<State extends { error?: string }>(
@@ -22,6 +24,7 @@ export function useOnlineAction<State extends { error?: string }>(
   const [posted, post, posting] = useActionState<State, FormData>(action, initial);
   const [answered, send, sending] = useActionState<State | null, FormData>(async (previous, form) => {
     const state = previous ?? posted;
+    if (isOpenedOffline()) return failed(state);
     try {
       return await action(state as Awaited<State>, form);
     } catch (error) {

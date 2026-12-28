@@ -1,5 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { offlineWorkerEnabled } from "@/lib/offline-worker";
+import { Mark } from "./_brand/mark";
+import { OfflineSetup } from "./_offline/offline-setup";
 import { LogOutButton } from "./forms";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
 import { ShellMenu } from "./shell-menu";
@@ -43,25 +46,16 @@ function moduleHref(path: string, household?: Household) {
   return household ? `${path}?dom=${encodeURIComponent(household.id)}` : path;
 }
 
-function Mark() {
-  return (
-    <svg className="brand-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" rx="9" fill="currentColor" />
-      <path d="M8 15.5 16 9l8 6.5" fill="none" stroke="var(--brand-mark-ink)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M9 22h3l2-4 3 7 2.5-5H23" fill="none" stroke="var(--brand-mark-accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 /**
  * The frame shared by every module: a green sidebar on wide screens, the logo on top and a bottom bar on narrow ones.
  * The bar comes last in the document, where it is on the screen, so reading and focus order follow what is seen.
  */
-export function AppShell({ module, account: onAccount = false, userName, households, household, householdHref, children }: {
+export function AppShell({ module, account: onAccount = false, userId, userName, households, household, householdHref, children }: {
   /** Highlighted module; screens outside the modules (e.g. household settings) leave it out. */
   module?: ModuleId;
   /** The account screen (/konto): highlights the account block instead of a module. */
   account?: boolean;
+  userId: string;
   userName: string;
   households: Household[];
   household?: Household;
@@ -137,6 +131,7 @@ export function AppShell({ module, account: onAccount = false, userName, househo
 
   return (
     <div className="shell">
+      <OfflineSetup userId={userId} householdIds={households.map(({ id }) => id)} enabled={offlineWorkerEnabled()} />
       <aside className="shell-sidebar" aria-label="Life OS">
         {brand}
         {switcher}

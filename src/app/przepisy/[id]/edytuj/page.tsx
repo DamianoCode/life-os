@@ -13,7 +13,7 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
   const recipeHref = `/przepisy/${recipe.id}`;
 
   return (
-    <AppShell module="przepisy" userName={user.name} households={households} household={household} householdHref={recipesHref}>
+    <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={recipesHref}>
       <main className="page recipe-edit-page">
         <header className="recipe-header">
           <BackLink href={recipeHref}>{recipe.title}</BackLink>

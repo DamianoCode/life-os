@@ -66,6 +66,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0023_shopping_expense`: rozliczenie kupionych pozycji (`shopping_list_items.expense_id`, opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy)). Funkcje `household_purchase_expense_id` i `read_household_expense_labels`. Klucz obcy `(household_id, expense_id)` → `expenses` w obrębie gospodarstwa, `ON DELETE SET NULL (expense_id)` (zeruje tylko powiązanie, nie gospodarstwo), CHECK: powiązanie tylko na kupionej pozycji. Uprawnienie `UPDATE (expense_id)` dla roli aplikacji i funkcja `household_purchase_expense_id`.
 - `0029_recurring_tasks`: zadania cykliczne, opis w [Zadania cykliczne](#zadania-cykliczne). Tabela `task_series` (reguła, CHECK jak w `calendar_events`), a w `tasks` kolumny `series_id`, `series_day`, `previous_task_id` i `completed_by_user_id`, puste w istniejących zadaniach. RLS serii: wiersz jest dostępny wtedy, gdy rola widzi jego listę. Do tego indeks `(task_list_id, completed_at)` pod „Ukończone”.
 - `0030_task_details`: szczegóły zadań, opis w [Szczegóły zadań](#szczegóły-zadań). Kolumny `tasks.planned_time` i `tasks.note` oraz tabele `task_steps` (podpunkty) i `task_series_people` (kolejność osób). RLS: podpunkt jest dostępny razem ze swoim zadaniem, kolejność razem ze swoją serią. Trigger `task_series_person_check` wpuszcza do kolejności tylko aktywnych domowników. Migracja ustawia też `ROWS` funkcjom czytanym w liście zadań.
+- `0031_shopping_list_changes`: klucze zapisanych zmian listy zakupów (`shopping_list_changes`, opis w [Konflikty i ponowienia](#konflikty-i-ponowienia-decidets-servicets)). RLS: członkowie gospodarstwa czytają jego klucze, wstawić klucz można tylko we własnym imieniu, `UPDATE` dotyczy samej kolumny `item_id`, a `DELETE` tylko kluczy starszych niż 90 dni.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -236,7 +237,8 @@ Next wstawia w każdą stronę skrypty inline. Bez `nonce` trzeba by zezwolić n
 - **Nagłówek z `next.config.ts` wygrywa z tym samym nagłówkiem z Route Handlera.** Trasa z ostrzejszym `Referrer-Policy` musi być też na liście `noReferrerSources`. Dziś są tam kanał ICS i `/przepisy/udostepnij`.
 - `matcher` w `src/proxy.ts` pomija pliki statyczne i Route Handlery. Nie zwracają HTML, a `proxy` trzymałby przesyłane pliki w pamięci drugi raz. Nową trasę API warto tam dopisać. Pominięcie jej niczego nie psuje.
 - Nowy obcy adres (obraz, font, skrypt, `fetch` z przeglądarki) trzeba dodać do CSP.
-- `worker-src 'self'` obejmuje worker PDF.js i ewentualny service worker z tego samego adresu.
+- `worker-src 'self'` obejmuje worker PDF.js i [service worker](#service-worker).
+- Strona `/bez-sieci` jest zapisana na urządzeniu razem ze swoim nagłówkiem, więc jej `nonce` się powtarza. Nie wolno na nią wstawić niczego od użytkownika.
 - Zod sprawdza w przeglądarce, czy może użyć `new Function`, i CSP zgłasza to jako naruszenie. Wyłącza to `src/instrumentation-client.ts` (`jitless`).
 - `upgrade-insecure-requests` jest tylko przy HTTPS, bo Safari podnosiłby też `http://localhost`.
 
@@ -315,18 +317,18 @@ Odhaczenie z powrotem (`setShoppingItemChecked(false)`) zeruje `expense_id` raze
 
 ## Odhaczenia bez sieci
 
-Odhaczanie na `/zakupy` idzie zawsze przez kolejkę na urządzeniu, także z siecią. Kod: `src/modules/kitchen/changes/` (bez Reacta) i `src/app/_shopping/use-shopping-sync.ts`. Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#bez-zasięgu).
+Odhaczanie i dopisywanie na `/zakupy` idzie zawsze przez kolejkę na urządzeniu, także z siecią. Kod: `src/modules/kitchen/changes/` (bez Reacta) i `src/app/_shopping/use-shopping-sync.ts`. Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#bez-zasięgu).
 
 ### Kolejka (`queue.ts`)
 
-- **`localStorage`, nie IndexedDB.** Zapis jest synchroniczny: odhaczenie jest na dysku, zanim skończy się dotknięcie, także gdy karta zaraz się zamknie. Pierwszy render po otwarciu strony już je pokazuje, a inne karty dostają zdarzenie `storage`. Danych jest mało. Service worker nie czyta `localStorage`, ale nie musi: iPhone nie ma Background Sync, więc wysyła zawsze otwarta strona. Zablokowany albo pełny magazyn: kolejka działa w pamięci karty.
+- **`localStorage`, nie IndexedDB.** Zapis jest synchroniczny: odhaczenie jest na dysku, zanim skończy się dotknięcie, także gdy karta zaraz się zamknie. Pierwszy render po otwarciu strony już je pokazuje, a inne karty dostają zdarzenie `storage`. Danych jest mało. [Service worker](#service-worker) nie czyta `localStorage`, ale nie musi: iPhone nie ma Background Sync, więc wysyła zawsze otwarta strona. Zablokowany albo pełny magazyn: kolejka działa w pamięci karty.
 - Klucz: `life-os:zakupy:1:<konto>:<gospodarstwo>:check:<pozycja>`. Osobny klucz na pozycję sprawia, że dwie karty nie nadpisują sobie zmian. Liczy się ostatni wybór. Cofnięcie zmiany, która nigdy nie wyszła z urządzenia, usuwa ją z kolejki.
-- Rodzaj zmiany (`kind`) jest w kluczu i w treści, więc krok 2 doda np. `add` obok `check`.
+- Rodzaj zmiany (`kind`: `check` albo `add`) jest w kluczu i w treści.
 - Kolejka czyta tylko klucze swojego konta i gospodarstwa. Do tego żądanie niesie `userId`, a serwer porównuje go z sesją (`409 other_account`), bo strona może być starsza niż sesja. „Wyloguj” ostrzega i czyści klucze konta.
 
 ### Wysyłka (`sender.ts`)
 
-- `POST /zakupy/zmiany`: `{ householdId, userId, changes }`, do 50 zmian i 60 kB. Route Handler, bo identyfikatory Server Actions zmieniają się między wdrożeniami, a kolejka może je przeżyć. Kształt żądania zmieniaj tylko przez dodawanie.
+- `POST /zakupy/zmiany`: `{ householdId, userId, changes }`, do 50 zmian i 60 kB. Route Handler, bo identyfikatory Server Actions zmieniają się między wdrożeniami, a kolejka może je przeżyć. Kształt żądania zmieniaj tylko przez dodawanie: z serwerem rozmawiają też karty i zapisane strony ze starszych wdrożeń.
 - Kiedy: po każdym odhaczeniu, otwarciu listy, `online`, `pageshow`, powrocie do karty, po udanym sprawdzeniu połączenia i z przerwami 2, 5, 10, 20, 40, 60 s. `navigator.onLine` nie decyduje o wysyłce.
 - Dwie karty: Web Locks z nazwą konta i gospodarstwa. Karta po wejściu w blokadę czyta kolejkę jeszcze raz. Bez Web Locks (HTTP w sieci domowej) mogą wysłać to samo, co serwer znosi.
 
@@ -341,16 +343,28 @@ Odhaczanie na `/zakupy` idzie zawsze przez kolejkę na urządzeniu, także z sie
 
 ### Konflikty i ponowienia (`decide.ts`, `service.ts`)
 
-Paczka to jedna transakcja: członkostwo, blokada listy (`lockShoppingList`), wiersze `FOR UPDATE`, potem decyzja dla każdej zmiany. Zmiana niesie pozycję, jaką widziała osoba: nazwę, `updated_at`, wydatek i znak przeniesienia do zapasów.
+Paczka to jedna transakcja: członkostwo, blokada listy (`lockShoppingList`), potem po kolei każda zmiana: klucz, wiersz `FOR UPDATE`, decyzja, zapis. Zmiana niesie pozycję, jaką widziała osoba: nazwę, `updated_at`, wydatek i znak przeniesienia do zapasów.
 
 1. Pozycji nie ma: `removed`. Pozycja innego gospodarstwa wygląda tak samo.
 2. Jest już w wybranym stanie: `saved` bez zapisu.
 3. Inny `itemNameKey`: `renamed`.
 4. Cofnięcie, a wydatek albo przeniesienie pojawiło się po tym, co widziała osoba: `settled`, `transferred`. Znaki, które widziała, może skasować jak dotąd.
-5. Zmiana wysłana ponownie (`resent`), a wiersz ma inne `updated_at`: `changed`.
-6. W innym wypadku zapis.
+5. W innym wypadku zapis.
 
-**Powtórka bez tabeli kluczy.** Każdy zapis przesuwa `updated_at`, więc ponowiona zmiana trafia albo na wersję, którą widziała osoba (pierwszy raz nic nie zapisał), albo na inną. Przy innej nie da się odróżnić „zapisane, a potem ktoś to cofnął” od „nie zapisane, a ktoś zmienił ilość”, więc serwer nic nie robi i lista prosi o sprawdzenie. Telefon dodaje `resent` tylko wtedy, gdy wcześniejsze żądanie mogło wyjść z urządzenia i nie dostało odpowiedzi. Znacznik zapisuje się przed żądaniem, więc działa też po zamknięciu karty w trakcie.
+**Klucze zapisanych zmian.** Każda zapisana zmiana zostawia w tej samej transakcji wiersz w `shopping_list_changes` (gospodarstwo i `id` zmiany, pozycja, autor). Zmiana, której klucz już jest, niczego nie zapisuje: serwer oddaje tylko obecny stan pozycji. Dlatego ponowione „mleko 2 l” nie dodaje się drugi raz, a ponowione odhaczenie nie cofa tego, co ktoś zrobił później. Blokada listy ustawia równoległe powtórki w kolejce. Klucz jest unikalny w obrębie gospodarstwa, więc obcy klucz niczego nie zdradza ani nie blokuje.
+
+- Klucze żyją 90 dni (`changeKeyDays`, ta sama liczba w polityce RLS). Starsze kasuje następny zapis w tym gospodarstwie, a młodszych baza nie da skasować.
+- Telefon dodaje `resent`, gdy wcześniejsze żądanie mogło wyjść z urządzenia i nie dostało odpowiedzi. Znacznik zapisuje się przed żądaniem, więc działa też po zamknięciu karty w trakcie. Zmiana z `resent`, bez klucza i starsza niż 89 dni (`at`) dostaje `expired`: nie wiadomo już, czy się zapisała.
+
+### Dopisywanie (`add`)
+
+- „mleko 2 l” to zmiana `add` z nazwą, ilością i jednostką, po jednej na pozycję. Kształt sprawdza ten sam kod co formularz (`parseShoppingTextForm`). Zapis idzie przez `mergeShoppingItemsInTx`, jak z formularza. Zbyt duża suma: `quantity`, bez zapisu.
+- Klucz w `localStorage`: `…:add:<id zmiany>`. Karta sprzed wdrożenia pomija te wpisy i dalej wysyła swoje odhaczenia.
+- **Kolejność.** `at` rośnie z każdą zmianą, także przy cofniętym zegarze i wklejonej liście. Serwer stosuje zmiany w tej kolejności, a `overlayChanges` odtwarza je na ekranie tymi samymi regułami (`mergeTargets`), więc lista bez sieci wygląda tak, jak będzie wyglądać po wysłaniu. Dopisane przed odhaczeniem sumuje się z pozycją, dopisane po nim to nowa pozycja.
+- **Odhaczenie dopisanej pozycji** nazywa ją przez `id` jej `add`. Serwer znajduje wiersz po kluczu, także w późniejszym żądaniu. Gdy telefon pozna wiersz, przepisuje czekające odhaczenie na niego (`renameItem`).
+- **Usunięcie przed wysłaniem.** Zmiana, która nie wyszła z telefonu, znika z kolejki. Gdy mogła się zapisać, idzie jeszcze raz z `removed`: serwer usuwa pozycję albo odejmuje dodaną ilość (`decideUndo`). Pozycja zmieniona od tego czasu zostaje, z komunikatem `changed`. Klucz zostaje też wtedy, gdy nic się nie zapisało, więc spóźnione pierwsze żądanie nic nie doda.
+- Odpowiedź niesie cały wiersz (`row`), żeby pozycja nie zniknęła z listy do czasu następnych danych strony.
+- Bez JavaScriptu i na Pulpicie formularz woła `addShoppingTextAction`. Na Pulpicie bez sieci zostaje błąd i wpisany tekst.
 
 ### Lista
 
@@ -360,6 +374,78 @@ Paczka to jedna transakcja: członkostwo, blokada listy (`lockShoppingList`), wi
 - Bez JavaScriptu wiersz jest formularzem z `setShoppingItemCheckedAction`.
 
 Testy: `tests/unit/shopping-changes.test.ts`, `tests/integration/shopping-changes.test.ts`, `tests/e2e/shopping-offline.spec.ts`.
+
+## Service worker
+
+Ostatnio otwarta lista zakupów otwiera się bez sieci, a inne adresy mówią „Bez połączenia”. Kod: `public/sw.js` (ręcznie pisany, bez budowania), `src/app/_offline/` i strona `src/app/bez-sieci/`. Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#bez-zasięgu).
+
+### Jak to działa
+
+1. Każda strona z ramą aplikacji rejestruje `/sw.js` (`OfflineSetup` w `AppShell`). Przy instalacji worker zapisuje jedną stronę, `/bez-sieci`, z jej plikami `_next/static` i fontami.
+2. Otwarta lista zapisuje swoje dane na urządzeniu (`useSavedList`) po każdej zmianie danych z serwera.
+3. Bez sieci worker oddaje `/bez-sieci` pod adresem, o który pytano. Strona patrzy na adres: na `/zakupy` rysuje tę samą `ShoppingList` z zapisanych danych i nakłada na nie kolejkę, gdzie indziej pokazuje komunikat z linkiem do listy.
+4. Gdy serwer znowu odpowiada, strona wysyła kolejkę i ładuje prawdziwą stronę. Nie robi tego w trakcie pisania i przy otwartej edycji; wtedy jest przycisk „Odśwież listę”.
+
+Zapisana strona nie woła Server Actions (`useOnlineAction` od razu zwraca błąd połączenia), bo może pochodzić ze starszego wdrożenia. Kolejka idzie do Route Handlera ze stałym adresem.
+
+### Co worker obsługuje
+
+| Żądanie | Zachowanie |
+| --- | --- |
+| strona (nawigacja `GET`) | zawsze sieć. Brak odpowiedzi: `/bez-sieci` |
+| `/zakupy` | jak wyżej, a gdy jest zapisana ta lista, także po 4 s bez odpowiedzi i przy 502–504 z proxy |
+| `/_next/static/`, `/fonts/` | plik z zapisanej strony, inaczej sieć bez zapisywania |
+| logowanie, zaproszenia, `/api`, `/zdrowie`, kanał ICS, eksport (`untouched`) | nic, worker się nie wtrąca |
+| `/przepisy/nowy`, `/przepisy/udostepnij` | z siecią nic, bo żądanie z workera traci `Sec-Fetch-Site: none`, od którego zależy [automatyczne wczytanie linku](#udostępnij--life-os). Gdy telefon wie, że nie ma sieci: `/bez-sieci` |
+| `POST`, Server Actions, dane routera (`_rsc`), reszta | nic |
+
+Limit 4 s dotyczy początku odpowiedzi. Strona, która zaczęła się ładować i utknęła, czeka jak bez workera.
+
+### Prywatność
+
+Na urządzeniu są tylko dwie rzeczy (Cache API):
+
+- `life-os-bez-sieci-<czas>`: strona `/bez-sieci` i pliki statyczne. Strona jest pobierana bez ciasteczek i nie ma żadnych danych.
+- `life-os-lista`: jedna, ostatnio otwarta lista jako JSON: konto, nazwa i identyfikator gospodarstwa, czas odczytu i pozycje.
+
+**Dlaczego nie HTML `/zakupy`.** Ma w sobie saldo wspólnej puli, cele, imiona domowników, nazwy wszystkich gospodarstw i dane arkusza wydatku. Zapisana osobno lista tego nie potrzebuje. Z pozycji znika też dopisek wydatku (tytuł i kwota). Dzięki temu przekierowanie na logowanie ani strona błędu nie mogą zastąpić listy: zapisuje ją tylko narysowana lista.
+
+| Zdarzenie | Zapisana lista |
+| --- | --- |
+| „Wyloguj” | usunięta |
+| logowanie na inne konto, nowe konto | usunięta zaraz po zalogowaniu i jeszcze raz przy pierwszej stronie (`keepSavedListOf`) |
+| utrata członkostwa | usunięta przy następnej dowolnej stronie z ramą |
+| wygasła sesja, nikt inny się nie zalogował | zostaje dla tej samej osoby |
+| otwarta lista innego gospodarstwa | zastąpiona |
+
+Ograniczenie: urządzenie bez sieci nie wie o odebraniu członkostwa ani o zdalnym wylogowaniu. Pokazuje ostatnią listę do następnego połączenia.
+
+### CSP
+
+`/bez-sieci` zapisuje się z własnym nagłówkiem, więc jej skrypty mają pasujący `nonce`, a polityka jest taka sama jak na innych stronach. `nonce` powtarza się przy każdym otwarciu bez sieci. Jest to bezpieczne, bo w HTML tej strony nie ma nic od użytkownika. Nazwy pozycji rysuje React z danych.
+
+### Nowe wdrożenie
+
+- Zapisana strona ma komplet plików ze swojego wdrożenia, więc działa niezależnie od tego, co jest teraz na serwerze. Zapisuje się w całości albo wcale: HTML trafia do cache'u ostatni.
+- Otwarta lista prosi worker o sprawdzenie strony (`postMessage`). Gdy treść się zmieniła (bez `nonce`), powstaje nowa wersja. Zostaje najwyżej jedna poprzednia, dla karty, która właśnie się z niej otwiera.
+- Nowy `sw.js` przejmuje pracę od razu (`skipWaiting`), bo traktuje strony wszystkich wdrożeń tak samo. Plik ma `Cache-Control: no-cache` (`next.config.ts`), a rejestracja `updateViaCache: "none"`.
+- Samoczynny powrót na stronę serwera ma rosnące przerwy (30 s, 1 min, 2 min…), więc słaba sieć nie robi pętli przeładowań (`return-to-server.ts`).
+- Kształt zapisanej listy (`SavedList`) i kolejki zmieniaj tylko przez dodawanie albo z nową `version`.
+- Obraz produkcyjny ma worker, bo Dockerfile kopiuje cały `public/`.
+
+### Wyłącznik
+
+`OFFLINE_WORKER=off` i restart aplikacji, bez budowania. `src/proxy.ts` oddaje wtedy pod `/sw.js` plik `public/sw-wylacznik.js`: przeglądarka bierze go za nową wersję, a on usuwa zapisane dane i sam się wyrejestrowuje. Strony przestają też rejestrować worker i sprzątają po nim. Działa na każdym urządzeniu przy następnym otwarciu z siecią. `next dev` zachowuje się tak samo, bo tam pliki zmieniają się pod tą samą nazwą.
+
+Nie usuwaj samego pliku `sw.js`: przeglądarka z zainstalowanym workerem trzymałaby starą wersję.
+
+### Testy i ograniczenia
+
+- Playwright domyślnie blokuje service workery (`serviceWorkers: "block"` w `playwright.config.ts`), więc inne testy nie widzą zapisanych stron. Wyjątek to `tests/e2e/shopping-open-offline.spec.ts`. Słabą sieć, 502 i nowe wdrożenie udaje w nim `httpRelay` z `extra-server.ts`.
+- Worker potrzebuje HTTPS (lokalnie wystarcza `localhost`). Bez niego lista działa jak dotąd, tylko nie otwiera się bez sieci.
+- iPhone ma osobny magazyn dla Safari i dla ikony na ekranie początkowym: listę trzeba raz otworzyć tam, gdzie będzie używana. Safari kasuje dane stron nieużywanych przez 7 dni; ikona na ekranie początkowym ma własny licznik.
+- WebKit gubi wpisy z cache'u, który chwilę wcześniej usunięto i utworzono od nowa pod tą samą nazwą. Dlatego strony usuwają wpis z listą, a nie cały cache.
+- Miejsce na `push` i `notificationclick` jest zaznaczone w `public/sw.js`.
 
 ## Dostawca AI
 
@@ -755,7 +841,7 @@ Link do przepisu z telefonu. Kod: `src/app/manifest.ts`, ikony `src/app/icon.tsx
 - **Automatyczne wczytanie (`autoReadAllowed`):** wczytanie otwiera stronę na serwerze i może zużyć zapytanie AI z limitu, więc obcy link nie może go uruchomić. Strona czyta wczytanie sama tylko wtedy, gdy żądanie dokumentu ma `Sec-Fetch-Site: none`, `Sec-Fetch-Mode: navigate` i `Sec-Fetch-Dest: document`, czyli nawigację, którą przeglądarka zrobiła sama: arkusz udostępniania, skrót iOS, wpisany adres, zakładka. 303 z trasy udostępniania nie zmienia tej wartości (przekierowanie w tym samym źródle). Zmiana gospodarstwa i „Wstecz” nie wczytują drugi raz (miękka nawigacja Next, komponent zostaje albo wraca z pamięci routera), co sprawdza e2e. Każda inna wartość (`cross-site`, `same-site`, `same-origin`) i brak nagłówka tylko wpisują link w pole. Zostaje ryzyko: link `…?link=…` otwarty z aplikacji (SMS, poczta, komunikator) też przychodzi jako `none` i wczytuje się sam. Kosztuje to najwyżej jedno miejsce w limicie osoby i zapytanie AI, nic nie zapisuje, a strona i tak przechodzi przez `fetchPublicPage` (tylko publiczne adresy). `same-origin` też nie wystarcza: powrót po logowaniu to nawigacja wewnątrz aplikacji, a obcy link mógłby ją wywołać przez stronę logowania. Odświeżenie strony to znowu `none`, więc wczytuje link jeszcze raz (kolejne miejsce w limicie). Komponent startuje automatyczne wczytanie raz na zamontowanie. Chromium wysyła `none` przy `page.goto` i `cross-site` przy kliknięciu linku z innej domeny (sprawdzone na zwykłym serwerze HTTP; obiekt żądania Playwrighta nie pokazuje tych nagłówków), co sprawdza `tests/e2e/recipe-share.spec.ts`.
 - **Powrót po logowaniu:** `recipeSession(returnTo)` przekierowuje na `/logowanie?powrot=<ścieżka>`. Strona logowania przyjmuje `powrot` tylko przez `safeReturnPath`: sama ścieżka zaczynająca się od `/`, bez `//`, `\` i znaków sterujących, sprawdzona parserem URL na sztucznym źródle i ograniczona do listy `returnablePaths` (dziś tylko `/przepisy/nowy`, z zapytaniem, bez fragmentu). Zaproszenie (`?zaproszenie=`) ma pierwszeństwo. Inna wartość daje `/` jak dotąd.
 - **Manifest i ikony** są publiczne (`proxy` ustawia tylko nagłówki, a strony same sprawdzają sesję). Ikony generuje `ImageResponse` z tego samego znaku co w ramie aplikacji, w czasie budowania (prerender), więc w repozytorium nie ma plików PNG do aktualizowania ręcznie. `icon.tsx` (64 px, karta przeglądarki) i `apple-icon.tsx` (180 px, nieprzezroczyste, iOS sam zaokrągla rogi) dodają linki w `<head>`. Ikony manifestu leżą pod stałymi adresami `/ikony/192.png`, `/ikony/512.png` i `/ikony/maskable-512.png`, bo `icon.tsx` dodaje do adresu skrót i nie ma osobnego pliku `maskable`. Wersja `maskable` ma tło na całej powierzchni i znak w bezpiecznym środku (80%). Kolory (`theme_color` zieleń lasu `#1c3a30`, `background_color` papier `#f3f4ef`) są w `src/app/_brand/colors.ts`.
-- **Bez service workera.** Chrome od wersji 108 na telefonie nie wymaga service workera do instalacji z menu (blog Chrome „Revisiting Chrome's installability criteria”, wątek blink-dev o usunięciu wymogu dla WebAPK), a share target wymaga instalacji. Źródła nie mówią wprost, że instalacja bez workera daje pozycję w „Udostępnij” na Androidzie: to trzeba sprawdzić na telefonie, a jeśli się nie pojawi, dodać minimalny worker bez cache'u. Chromium z testów (159) nie zgłasza błędów instalowalności (`Page.getInstallabilityErrors`) bez workera. Bez workera nie ma też automatycznej propozycji instalacji (Chrome wymaga do niej obsługi `fetch`), więc domownik instaluje z menu przeglądarki. Worker z cache'em stron i danych to osobna decyzja: to dane rodziny, a offline nie jest dziś potrzebne.
+- **Service worker nie jest tu potrzebny.** Chrome od wersji 108 na telefonie nie wymaga go do instalacji z menu (blog Chrome „Revisiting Chrome's installability criteria”, wątek blink-dev o usunięciu wymogu dla WebAPK), a share target wymaga instalacji. Źródła nie mówią wprost, że to wystarcza do pozycji w „Udostępnij” na Androidzie: trzeba to sprawdzić na telefonie. Aplikacja ma dziś worker z innego powodu: lista zakupów otwiera się bez sieci ([Service worker](#service-worker)). Z workerem Chrome może też sam zaproponować instalację.
 - PWA wymaga HTTPS ([wdrozenie.md](wdrozenie.md)); lokalnie wystarcza `localhost`.
 
 ## CI na GitHubie

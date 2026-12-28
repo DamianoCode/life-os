@@ -1,3 +1,5 @@
+import type { AisleId, IngredientUnit } from "../vocabulary";
+
 /**
  * What the shopping list's queue sends to `POST /zakupy/zmiany` and gets back. Shared by the browser and the server, so
  * no zod here. A queue may outlive a deployment: change these shapes only by adding (a new `kind`, an optional field).
@@ -19,23 +21,36 @@ export type SeenItem = {
   transferred: boolean;
 };
 
-/** "This item is bought" / "to buy again". The only kind for now; adding items offline will be another one. */
+/** "This item is bought" / "to buy again". */
 export type CheckChange = {
   kind: "check";
-  /** Identity of this one choice, to match the answer. */
+  /** Identity of this one choice, to match the answer; the server keeps it, so the choice is applied once. */
   id: string;
+  /** The row, or the `id` of the `AddChange` that made it when the phone does not know the row yet. */
   itemId: string;
   checked: boolean;
   seen: SeenItem;
 };
 
-export type ShoppingChange = CheckChange;
+/** One new item ("mleko 2 l"), merged into the list as by the quick add with a connection. */
+export type AddChange = {
+  kind: "add";
+  /** As above. Until the row is known, a tick of this item names it by this id. */
+  id: string;
+  name: string;
+  quantity: number | null;
+  unit: IngredientUnit | null;
+  /** Taken back after a request that may have saved it: undo it if so, and never add it later. */
+  removed?: true;
+};
+
+export type ShoppingChange = CheckChange | AddChange;
 
 /**
  * `resent`: an earlier request with this change ended without an answer, so it may have been saved already. The server
- * then applies it only to the version the person saw: saving moves the version, so nothing is ever applied twice.
+ * knows by the kept `id`. `at` (ms, the phone's clock) tells it when that id may have been cleaned up already.
  */
-export type SentChange = ShoppingChange & { resent?: boolean };
+export type SentChange = ShoppingChange & { resent?: boolean; at?: number };
 
 export type ChangesRequest = {
   householdId: string;
@@ -53,6 +68,9 @@ export type ChangedItem = {
   transferred: boolean;
 };
 
+/** The row an added item went to, perhaps one that was already there with a smaller quantity. */
+export type AddedRow = { id: string; name: string; quantity: number | null; unit: IngredientUnit | null; aisle: AisleId };
+
 export type ConflictReason =
   /** Someone removed the item. */
   | "removed"
@@ -62,11 +80,19 @@ export type ConflictReason =
   | "settled"
   /** To buy again, but someone moved it to the pantry meanwhile. */
   | "transferred"
-  /** Sent again without knowing whether the first one was saved, and the row changed since. */
-  | "changed";
+  /** An addition cannot be taken back: the row was changed or used since. */
+  | "changed"
+  /** The summed quantity would be above the list's limit. */
+  | "quantity"
+  /** Sent again after so long that the server no longer knows whether the first one was saved. */
+  | "expired";
 
 export type ChangeResult =
-  | { id: string; status: "saved"; item: ChangedItem }
+  /**
+   * No `item`: saved, and the row is gone since. `row`: for `add`. `itemId`: for a `check` that named its row by the
+   * addition.
+   */
+  | { id: string; status: "saved"; item?: ChangedItem; row?: AddedRow; itemId?: string }
   /** `name`: what the row is called now, for `renamed`. */
   | { id: string; status: "conflict"; reason: ConflictReason; name?: string; item?: ChangedItem }
   /** Not a change this server understands. */

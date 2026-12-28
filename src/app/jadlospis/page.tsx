@@ -80,7 +80,7 @@ export default async function MealPlanPage({ searchParams }: {
   );
 
   return (
-    <AppShell module="jadlospis" userName={user.name} households={households} household={household}
+    <AppShell module="jadlospis" userId={user.id} userName={user.name} households={households} household={household}
       householdHref={(item) => planHref(item, week === thisWeek ? undefined : week)}>
       <main className="page plan-page">
         {!household || !snapshot ? (

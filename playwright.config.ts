@@ -30,6 +30,8 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     baseURL,
+    // Pages always from the server; only the specs about opening without a connection allow the service worker.
+    serviceWorkers: "block",
     launchOptions: chromiumPath ? { executablePath: chromiumPath } : {},
   },
   projects: [

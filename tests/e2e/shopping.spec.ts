@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mailLink } from "./mailpit";
 import { fillSignupEmail, invitationPage } from "./signup";
 import { openExpenseSheet } from "./expense-sheet";
+import { allSent } from "./shopping-list";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
 
@@ -136,6 +137,7 @@ test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, wydatek 
   });
 
   await test.step("Bez JavaScriptu szybkie dopisywanie też działa", async () => {
+    await allSent(page);
     const noScript = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
     try {
       const plain = await noScript.newPage();

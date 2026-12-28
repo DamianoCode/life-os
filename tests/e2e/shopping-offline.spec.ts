@@ -1,68 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
-import { fillSignupEmail, invitationPage } from "./signup";
+import { add, boughtHeading, expectOnServer, item, line, listReadAgain, listUrl, notices, openList, signup, tick } from "./shopping-list";
+import { invitationPage } from "./signup";
 
 const changesUrl = "**/zakupy/zmiany";
-const listUrl = (householdId: string) => `/zakupy?dom=${encodeURIComponent(householdId)}`;
-
-async function signup(page: Page, name: string, email: string, password: string = randomUUID()) {
-  await page.getByRole("button", { name: "Utwórz konto" }).click();
-  await page.getByLabel("Imię").fill(name);
-  await fillSignupEmail(page, email);
-  await page.getByLabel("Hasło").fill(password);
-  await page.getByRole("button", { name: "Utwórz konto" }).click();
-}
-
-/** A new account with a household and these items on its open list. */
-async function openList(page: Page, items: string[]) {
-  const email = `offline-${randomUUID()}@example.test`;
-  const password = randomUUID();
-  await page.goto("/logowanie");
-  await signup(page, "Iga testowa", email, password);
-  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
-  await page.goto("/gospodarstwo");
-  await page.getByLabel("Nazwa gospodarstwa").fill("Dom bez zasięgu");
-  await page.getByRole("button", { name: "Utwórz gospodarstwo" }).click();
-  await expect(page).toHaveURL(/\/\?dom=/);
-  const householdId = new URL(page.url()).searchParams.get("dom")!;
-  await page.goto(listUrl(householdId));
-  const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
-  for (const name of items) {
-    await quickAdd.fill(name);
-    await quickAdd.press("Enter");
-    await expect(item(page, name)).toBeVisible();
-  }
-  // A focused field pauses the auto-refresh.
-  await quickAdd.blur();
-  return { householdId, email, password };
-}
-
-const item = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const line = (page: Page) => page.locator(".shopping-sync-line");
-const notices = (page: Page) => page.locator(".shopping-sync-notices");
-const boughtHeading = (page: Page, count: number) => page.getByRole("heading", { name: `Kupione (${count})` });
-
-async function tick(page: Page, name: string) {
-  await item(page, name).click();
-  await expect(item(page, name)).toBeHidden();
-}
-
-/** The server's list, read by a page that has no queue of its own. */
-async function expectOnServer(context: BrowserContext, householdId: string, bought: number) {
-  const fresh = await context.browser()!.newContext({ storageState: { cookies: await context.cookies(), origins: [] }, javaScriptEnabled: false });
-  try {
-    const page = await fresh.newPage();
-    await expect(async () => {
-      await page.goto(listUrl(householdId));
-      if (bought === 0) await expect(page.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0, { timeout: 500 });
-      else await expect(boughtHeading(page, bought)).toBeVisible({ timeout: 500 });
-    }).toPass({ timeout: 10_000 });
-  } finally {
-    await fresh.close();
-  }
-}
 
 test("odhaczenia bez sieci zostają, blokują zapisy na serwerze i wysyłają się po powrocie", async ({ page, context }) => {
   test.setTimeout(120_000);
@@ -92,7 +35,7 @@ test("odhaczenia bez sieci zostają, blokują zapisy na serwerze i wysyłają si
   });
 
   await test.step("Wydatek, zapasy i czyszczenie mówią, że potrzebne jest połączenie", async () => {
-    const reason = "Potrzebne jest połączenie: najpierw muszą się wysłać odhaczenia z listy.";
+    const reason = "Potrzebne jest połączenie: najpierw muszą się wysłać zmiany z listy.";
     const expense = await openExpenseSheet(page.locator("#shopping-settle summary").filter({ hasText: "Zapisz wydatek" }));
     await expect(expense.getByText(reason)).toBeVisible();
     await expect(expense.getByRole("button", { name: "Zapisz wydatek" })).toBeDisabled();
@@ -131,16 +74,10 @@ test("odhaczenia bez sieci zostają, blokują zapisy na serwerze i wysyłają si
   await expect(page.getByRole("status").filter({ hasText: "Usunięto z listy 3 pozycje." })).toBeVisible();
 });
 
-test("dopisywanie i edycja bez sieci mówią o błędzie i zostawiają wpisany tekst", async ({ page, context }) => {
+test("edycja bez sieci mówi o błędzie i zostawia wpisany tekst", async ({ page, context }) => {
   const { householdId } = await openList(page, ["mleko"]);
   await context.setOffline(true);
   const error = "Nie udało się połączyć z serwerem. Sprawdź połączenie i spróbuj ponownie.";
-  const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
-  await quickAdd.fill("ser żółty 20 dag");
-  await quickAdd.press("Enter");
-  await expect(page.getByRole("form", { name: "Dodaj do listy zakupów" }).getByRole("alert")).toHaveText(error);
-  await expect(quickAdd).toHaveValue("ser żółty 20 dag");
-
   await page.getByRole("button", { name: "Edytuj: mleko" }).click();
   const editor = page.getByRole("form", { name: "Edytuj pozycję mleko" });
   await editor.getByLabel("Nazwa").fill("mleko owsiane");
@@ -157,9 +94,97 @@ test("dopisywanie i edycja bez sieci mówią o błędzie i zostawiają wpisany t
   await context.setOffline(false);
   await editor.getByRole("button", { name: "Zapisz" }).click();
   await expect(item(page, "mleko owsiane, 2 l")).toBeVisible();
-  await quickAdd.press("Enter");
-  await expect(page.getByRole("button", { name: /^ser żółty, 200/ })).toBeVisible();
   await expect(page).toHaveURL(listUrl(householdId));
+});
+
+test("dopisane bez sieci jest od razu na liście, da się odhaczyć, cofnąć i usunąć, a kolejność przetrwa wysłanie", async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const { householdId } = await openList(page, ["mleko 1 l"]);
+  await context.setOffline(true);
+  await add(page, "ser żółty 20 dag");
+  const cheese = page.getByRole("region", { name: "Nabiał" }).getByRole("button", { name: /^ser żółty, 200/ });
+  await expect(cheese).toBeVisible();
+  await expect(cheese).toHaveAccessibleDescription("czeka na wysłanie");
+  await expect(line(page).getByRole("status")).toHaveText("Bez połączenia · 1 zmiana czeka");
+
+  await test.step("Suma z pozycją z listy, a dopisane po odhaczeniu to nowa pozycja", async () => {
+    await add(page, "Mleko 2 l");
+    await item(page, "mleko, 3 l").click();
+    await expect(boughtHeading(page, 1)).toBeVisible();
+    await add(page, "mleko 1 l");
+    await expect(item(page, "mleko, 1 l")).toBeVisible();
+  });
+
+  await test.step("Usunięcie i cofnięcie przed wysłaniem", async () => {
+    await add(page, "chleb");
+    await page.getByRole("button", { name: "Edytuj: chleb" }).click();
+    await expect(page.getByText("Pozycja czeka na wysłanie.")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.getByRole("button", { name: "Usuń z listy" }).click();
+    await expect(item(page, "chleb")).toHaveCount(0);
+    await cheese.click();
+    await expect(boughtHeading(page, 2)).toBeVisible();
+    await boughtHeading(page, 2).click();
+    await page.getByRole("button", { name: /^ser żółty, 200/ }).click();
+    await expect(cheese).toBeVisible();
+  });
+
+  await context.setOffline(false);
+  await expect(line(page).getByRole("status")).toHaveText("Zapisano");
+  await expect(page.locator(".shopping-row-waiting")).toHaveCount(0);
+  await expectOnServer(context, householdId, 1);
+  await page.reload();
+  await expect(item(page, "mleko, 1 l")).toBeVisible();
+  await expect(cheese).toBeVisible();
+  await boughtHeading(page, 1).click();
+  await expect(item(page, "mleko, 3 l")).toBeVisible();
+  await expect(item(page, "chleb")).toHaveCount(0);
+});
+
+test("utracona odpowiedź po dopisaniu nie dodaje drugi raz, a cofnięcie zdejmuje dopisane", async ({ page, context }) => {
+  const { householdId } = await openList(page, ["mleko 1 l"]);
+  const loseAnswers = () => page.route(changesUrl, async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await loseAnswers();
+  await add(page, "mleko 2 l");
+  await expect(line(page).getByRole("status")).toHaveText("Bez połączenia · 1 zmiana czeka");
+  await page.unrouteAll({ behavior: "wait" });
+  const resent = page.waitForRequest(changesUrl);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  expect((await resent).postDataJSON().changes[0]).toMatchObject({ kind: "add", resent: true });
+  await expect(line(page).getByRole("status")).toHaveText("Zapisano");
+  await expect(item(page, "mleko, 3 l")).toBeVisible();
+
+  await loseAnswers();
+  await add(page, "chleb 1");
+  await expect(line(page).getByRole("status")).toHaveText("Bez połączenia · 1 zmiana czeka");
+  await page.getByRole("button", { name: "Edytuj: chleb" }).click();
+  await page.getByRole("group", { name: "Czeka na wysłanie: chleb" }).getByRole("button", { name: "Usuń z listy" }).click();
+  await expect(item(page, "chleb, 1")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
+  const read = listReadAgain(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(line(page).getByRole("status")).toHaveText("Zapisano");
+  await read;
+  await page.goto(listUrl(householdId));
+  await expect(item(page, "mleko, 3 l")).toBeVisible();
+  await expect(item(page, "chleb, 1")).toHaveCount(0);
+});
+
+test("szybkie dopisywanie na Pulpicie bez sieci mówi o błędzie i zostawia tekst", async ({ page, context }) => {
+  const { householdId } = await openList(page, ["mleko"]);
+  await page.goto(`/?dom=${householdId}`);
+  const quickAdd = page.getByLabel("Dodaj do listy", { exact: true });
+  await context.setOffline(true);
+  await quickAdd.fill("ser żółty 20 dag");
+  await quickAdd.press("Enter");
+  await expect(page.getByRole("form", { name: "Dodaj do listy zakupów" }).getByRole("alert")).toHaveText(/Nie udało się połączyć z serwerem/);
+  await expect(quickAdd).toHaveValue("ser żółty 20 dag");
+  await context.setOffline(false);
+  await quickAdd.press("Enter");
+  await expect(page.locator(".pulpit-shopping").getByText("ser żółty")).toBeVisible();
 });
 
 test("czyszczenie bez sieci przy pustej kolejce mówi o błędzie i działa po powrocie", async ({ page, context }) => {
@@ -182,7 +207,7 @@ test("czyszczenie bez sieci przy pustej kolejce mówi o błędzie i działa po p
   await page.getByText("Wyczyść kupione", { exact: true }).click();
   await page.getByRole("button", { name: "Tak, wyczyść" }).click();
   await expect(page.locator(".shopping-board > .form-error").last()).toHaveText(/Nie udało się połączyć z serwerem/);
-  await expect(line(page).getByRole("status")).toHaveText("Bez połączenia · lista może być nieaktualna");
+  await expect(line(page).getByRole("status")).toHaveText(/^Bez połączenia · lista z \d\d:\d\d$/);
   await context.setOffline(false);
   await expect(line(page)).toHaveAttribute("data-empty", "true");
   await page.getByRole("button", { name: "Tak, wyczyść" }).click();
@@ -217,7 +242,7 @@ test("utracona odpowiedź po zapisie nie zmienia listy drugi raz", async ({ page
   await expect(line(page).getByRole("status")).toHaveText("Bez połączenia · 1 zmiana czeka");
   await expectOnServer(context, householdId, 1);
 
-  // Someone puts it back on the list before the phone asks again: that choice must win, and be said aloud.
+  // Someone puts it back on the list before the phone asks again: that choice must win.
   const plainContext = await context.browser()!.newContext({ storageState: { cookies: await context.cookies(), origins: [] }, javaScriptEnabled: false });
   const plain = await plainContext.newPage();
   await plain.goto(listUrl(householdId));
@@ -226,16 +251,14 @@ test("utracona odpowiedź po zapisie nie zmienia listy drugi raz", async ({ page
   await expect(plain.getByRole("heading", { name: /^Kupione/ })).toHaveCount(0);
   await plainContext.close();
 
-  await page.unroute(changesUrl);
+  await page.unrouteAll({ behavior: "wait" });
   const retry = page.waitForRequest(changesUrl);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   expect((await retry).postDataJSON().changes[0]).toMatchObject({ resent: true });
   expect(sent[0].resent).toBeUndefined();
-  await expect(notices(page).getByRole("status")).toContainText("„mleko”: ktoś zmienił tę pozycję w tym czasie.");
   await expect(item(page, "mleko")).toBeVisible();
-  await expectOnServer(context, householdId, 0);
-  await notices(page).getByRole("button", { name: "Rozumiem" }).click();
   await expect(notices(page)).toHaveAttribute("data-empty", "true");
+  await expectOnServer(context, householdId, 0);
 });
 
 test("wygasła sesja zachowuje kolejkę, a po zalogowaniu wysyła ją to samo konto", async ({ page, context }) => {

@@ -27,18 +27,23 @@ Pozycje stoją w kolejności sklepu: Warzywa i owoce, Pieczywo, Nabiał, Mięso 
 
 ### Bez zasięgu
 
-W sklepie bywa słaba sieć. Odhaczanie i cofanie odhaczenia działa wtedy dalej na otwartej liście.
+W sklepie bywa słaba sieć. Lista otwiera się wtedy z telefonu, a odhaczanie i dopisywanie działa dalej.
 
+- Bez sieci otwiera się ostatnio otwarta lista: z ikony, po odświeżeniu i po zamknięciu przeglądarki. Pod tytułem jest godzina danych, np. „Dom · lista z 14:32”. Przy bardzo słabej sieci zapisana lista pokazuje się po 4 sekundach.
+- Inne ekrany mówią „Bez połączenia” i mają przycisk „Otwórz listę zakupów”. Gdy sieć wróci, otwierają się same.
+- „mleko 2 l” dopisane bez sieci od razu jest na liście, w swoim dziale, ze znakiem „czeka na wysłanie”. Można je odhaczyć, cofnąć i usunąć (ołówek), zanim się wyśle. Dopisane do pozycji z listy pokazuje sumę, a ołówek ma „Cofnij dopisanie”.
 - Zmiana jest widoczna od razu i zapisuje się na telefonie. Przetrwa odświeżenie danych i zamknięcie karty.
 - Na dole ekranu pojawia się „Bez połączenia · 3 zmiany czekają”. Gdy sieć wróci, zmiany wysyłają się same, a pasek mówi krótko „Zapisano”. Nic nie trzeba klikać.
 - Aplikacja próbuje wysłać zmiany, gdy sieć wraca, gdy wracasz do karty, gdy otwierasz listę i co jakiś czas (od 2 sekund do minuty). Gdy karta jest zamknięta, zmiany czekają do następnego otwarcia listy.
 - Gdy w tym czasie ktoś zmienił listę, aplikacja nie nadpisuje jego pracy, tylko mówi, czego nie zapisała, np. „„mleko” to teraz „jogurt”. Sprawdź, czy jest kupione.”. Dotyczy to pozycji usuniętej, zmienionej na inny produkt oraz cofnięcia odhaczenia pozycji, dla której ktoś zapisał już wydatek albo którą przeniósł do zapasów. Komunikat zostaje do „Rozumiem”.
-- Wydatek, paragon, „Przenieś do zapasów” i „Wyczyść kupione” potrzebują połączenia. Dopóki odhaczenia czekają, przyciski zapisu są wyłączone, a obok jest powód.
-- Dopisywanie, edycja i usuwanie bez sieci pokazują błąd, a wpisany tekst zostaje.
+- Wydatek, paragon, „Przenieś do zapasów” i „Wyczyść kupione” potrzebują połączenia. Dopóki zmiany czekają, przyciski zapisu są wyłączone, a obok jest powód.
+- Edycja i usuwanie pozycji, która jest już na serwerze, pokazują bez sieci błąd, a wpisany tekst zostaje. Tak samo dopisywanie na Pulpicie.
 - Wygasła sesja: pasek prosi o zalogowanie. Zmiany czekają i wysyłają się po zalogowaniu na to samo konto. Inne konto na tym urządzeniu ich nie zobaczy ani nie wyśle.
 - „Wyloguj” przy czekających zmianach najpierw ostrzega, bo wylogowanie usuwa je z urządzenia.
 
-Otwarcie strony bez sieci i dopisywanie pozycji bez sieci jeszcze nie działają (plan w [pomysly.md](pomysly.md#zakupy-bez-sieci)).
+Co jest na telefonie: tylko ostatnia lista zakupów i czekające zmiany, bez kwot, budżetu i innych ekranów. „Wyloguj” i zalogowanie innego konta usuwają zapisaną listę.
+
+Na iPhonie Safari i ikona na ekranie początkowym mają osobne dane. Otwórz listę raz z siecią tam, gdzie będziesz jej używać. Safari kasuje dane stron nieużywanych przez 7 dni.
 
 ### Po zakupach
 

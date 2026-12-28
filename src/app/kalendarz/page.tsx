@@ -274,7 +274,7 @@ export default async function CalendarPage({ searchParams }: {
   }
 
   return (
-    <AppShell module="kalendarz" userName={session.user.name} households={households} household={household}
+    <AppShell module="kalendarz" userId={session.user.id} userName={session.user.name} households={households} household={household}
       householdHref={(item) => calendarHref({ ...location, householdId: item.id, panel: undefined }, today)}>
       <main className="page cal-page">
         <RememberKinds current={rawKinds ?? null} />

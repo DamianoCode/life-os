@@ -60,7 +60,7 @@ export default async function TasksPage({ searchParams }: {
   };
 
   return (
-    <AppShell module="zadania" userName={session.user.name} households={households} household={household}
+    <AppShell module="zadania" userId={session.user.id} userName={session.user.name} households={households} household={household}
       householdHref={(item) => `/zadania?dom=${encodeURIComponent(item.id)}${scope === "wszystkie" ? "" : `&widok=${scope}`}`}>
       <main className="page tasks-page">
         <header className="tasks-header">

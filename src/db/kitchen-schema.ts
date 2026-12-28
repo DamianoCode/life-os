@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, foreignKey, index, integer, numeric, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, integer, numeric, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { aisleIds, ingredientUnits } from "../modules/kitchen/vocabulary";
 import { organization, user } from "./auth-schema";
 import { expenses } from "./expense-schema";
@@ -118,4 +118,24 @@ export const shoppingListItems = pgTable("shopping_list_items", {
     foreignColumns: [expenses.householdId, expenses.id],
   }).onDelete("set null"),
   index("shopping_list_items_expense_idx").on(table.householdId, table.expenseId),
+]);
+
+/**
+ * Changes a phone's queue has already saved (`POST /zakupy/zmiany`): the idempotency key of each, written in the same
+ * transaction as the change, so one sent again after a lost answer is not applied twice. Also tells which row an item
+ * added without a connection became. Kept `changeKeyDays` days (the database lets nobody delete a younger one).
+ */
+export const shoppingListChanges = pgTable("shopping_list_changes", {
+  householdId: text("household_id").notNull().references(() => organization.id),
+  /** Chosen by the phone; unique only within the household, so one household learns nothing about another's keys. */
+  changeId: uuid("change_id").notNull(),
+  userId: text("user_id").notNull().references(() => user.id),
+  /** The row it was applied to, perhaps deleted since (no foreign key on purpose); `null` for an addition taken back. */
+  itemId: uuid("item_id"),
+  /** An addition that made the row, rather than one summed into an existing row. */
+  inserted: boolean("inserted").default(false).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.householdId, table.changeId] }),
+  index("shopping_list_changes_age_idx").on(table.householdId, table.createdAt),
 ]);

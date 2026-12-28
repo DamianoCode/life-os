@@ -17,7 +17,7 @@ export default async function MealPlanImportPage({ searchParams }: { searchParam
   const planHref = household ? `/jadlospis?dom=${encodeURIComponent(household.id)}` : "/jadlospis";
 
   return (
-    <AppShell module="jadlospis" userName={user.name} households={households} household={household} householdHref={importHref}>
+    <AppShell module="jadlospis" userId={user.id} userName={user.name} households={households} household={household} householdHref={importHref}>
       <main className="page plan-import-page">
         <header className="recipe-header">
           <BackLink href={planHref}>Jadłospis</BackLink>

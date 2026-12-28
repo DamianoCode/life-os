@@ -18,7 +18,7 @@ export default async function CookbookImportPage({ searchParams }: { searchParam
   const enabled = cookbookImportEnabled();
 
   return (
-    <AppShell module="przepisy" userName={user.name} households={households} household={household} householdHref={importHref}>
+    <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={importHref}>
       <main className="page cookbook-import-page">
         <header className="recipe-header">
           <BackLink href={listHref}>Przepisy</BackLink>

@@ -51,7 +51,7 @@ export default async function BudgetPage({ searchParams }: {
     `/budzet?dom=${encodeURIComponent(householdId)}&miesiac=${month}${payerFilter ? `&platnik=${encodeURIComponent(payerFilter)}` : ""}&widok=${name}`;
 
   return (
-    <AppShell module="budzet" userName={session.user.name} households={households} household={household}
+    <AppShell module="budzet" userId={session.user.id} userName={session.user.name} households={households} household={household}
       householdHref={(item) => `/budzet?dom=${encodeURIComponent(item.id)}&miesiac=${month}`}>
       <main className="page budget-page">
         {household && budget && overview && budget.trend ? (

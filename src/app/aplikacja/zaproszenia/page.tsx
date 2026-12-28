@@ -31,7 +31,7 @@ export default async function AppInvitationsPage({ searchParams }: {
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
 
   return (
-    <AppShell userName={session.user.name} households={households} household={household}
+    <AppShell userId={session.user.id} userName={session.user.name} households={households} household={household}
       householdHref={(item) => `/gospodarstwo?dom=${encodeURIComponent(item.id)}`}>
       <main className="page household-page">
         <div className="page-title household-title">

@@ -5,6 +5,7 @@ import { startTransition, useCallback, useEffect, useMemo, useState, useSyncExte
 import { createChangeQueue, safeStorage } from "@/modules/kitchen/changes/queue";
 import { createShoppingSync, emptySyncState } from "@/modules/kitchen/changes/sender";
 import { reportConnection, useConnectionLost } from "./connection";
+import type { AddChange } from "@/modules/kitchen/changes/protocol";
 import { knownItems, overlayChanges, seenItem } from "./shopping-overlay";
 import type { ShoppingRowData } from "./shopping-row";
 
@@ -40,10 +41,15 @@ function createSync(userId: string, householdId: string, onSaved: () => void) {
  * iPhones, so an open page is all it relies on.
  *
  * One account and household per mounted list: give the component a `key` made of both.
+ *
+ * `readAt`: when the server read `items`; `null` for a list saved on this device, which is never newer than what the
+ * server confirmed since. `refresh`: how to read them again, unless the router can.
  */
-export function useShoppingSync(userId: string, householdId: string, items: readonly ShoppingRowData[]) {
+export function useShoppingSync({ userId, householdId, items, readAt, refresh: ownRefresh }: {
+  userId: string; householdId: string; items: readonly ShoppingRowData[]; readAt: string | null; refresh?: () => void;
+}) {
   const router = useRouter();
-  const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
+  const refresh = useCallback(() => ownRefresh ? ownRefresh() : startTransition(() => router.refresh()), [router, ownRefresh]);
   const [sync] = useState(() => typeof window === "undefined" ? null : createSync(userId, householdId, refresh));
   const state = useSyncExternalStore(
     useCallback((listener) => sync?.subscribe(listener) ?? (() => {}), [sync]),
@@ -83,18 +89,22 @@ export function useShoppingSync(userId: string, householdId: string, items: read
   }, [state.recovered]);
 
   useEffect(() => {
-    sync?.dataArrived(new Map(items.map(({ id, updatedAt }) => [id, updatedAt])));
-  }, [sync, items]);
+    if (readAt !== null) sync?.dataArrived(new Map(items.map(({ id, updatedAt }) => [id, updatedAt])), readAt);
+  }, [sync, items, readAt]);
 
   const known = useMemo(() => knownItems(items, state), [items, state]);
   const shown = useMemo(() => overlayChanges(known, state), [known, state]);
 
   return {
-    state, shown, connectionLost,
+    state, known, shown, connectionLost,
     check(itemId: string, checked: boolean) {
       const item = known.find(({ id }) => id === itemId);
-      if (item) void sync?.check(itemId, checked, seenItem(item));
+      // An item still waiting to be added: the server will have it unticked.
+      const added = shown.find(({ id }) => id === itemId);
+      if (item ?? added) void sync?.check(itemId, checked, seenItem(item ?? { ...added!, checked: false }));
     },
+    add(added: readonly Pick<AddChange, "name" | "quantity" | "unit">[]) { void sync?.add(added); },
+    removeAdded(ids: readonly string[]) { for (const id of ids) void sync?.removeAdded(id); },
     flush: () => { void sync?.flush(); },
     dismissNotices: () => sync?.dismissNotices(),
   };

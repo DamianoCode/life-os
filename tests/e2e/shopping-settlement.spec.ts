@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
 import { fillSignupEmail, invitationPage } from "./signup";
+import { allSent } from "./shopping-list";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
 
@@ -40,6 +41,7 @@ async function buy(page: Page, items: string[]) {
     // Bought: folded into "Kupione".
     await expect(page.getByRole("button", { name: item, exact: true })).toBeHidden();
   }
+  await allSent(page);
 }
 
 const openSettleSheet = (page: Page) => openExpenseSheet(bar(page).locator("summary").filter({ hasText: "Zapisz wydatek" }));
@@ -256,6 +258,7 @@ test("potwierdzenie czyszczenia po zmianie kupionych nic nie usuwa i pokazuje no
   await page.getByLabel("Dodaj do listy", { exact: true }).fill("chleb");
   await page.getByLabel("Dodaj do listy", { exact: true }).press("Enter");
   await expect(page.getByRole("button", { name: "chleb", exact: true })).toBeVisible();
+  await allSent(page);
 
   await page.getByRole("heading", { name: "Kupione (1)" }).click();
   await page.getByText("Wyczyść kupione", { exact: true }).click();

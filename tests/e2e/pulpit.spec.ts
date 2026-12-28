@@ -7,6 +7,7 @@ import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
 import { fillSignupEmail, invitationPage } from "./signup";
+import { allSent } from "./shopping-list";
 
 async function signUp(page: Page) {
   const email = `${randomUUID()}@example.test`;
@@ -220,6 +221,7 @@ test("lista zakupów na pulpicie: domyślny skrót, szybkie dopisanie i pozycje 
     await memberAdd.fill("jabłka 1 kg");
     await memberAdd.press("Enter");
     await expect(member.getByRole("button", { name: "jabłka, 1 kg" })).toBeVisible();
+    await allSent(member);
   } finally {
     await memberContext.close();
   }

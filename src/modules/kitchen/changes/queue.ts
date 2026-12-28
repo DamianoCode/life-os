@@ -1,10 +1,10 @@
-import type { ChangedItem, CheckChange, ConflictReason, SeenItem, SentChange, ShoppingChange } from "./protocol";
+import type { AddChange, AddedRow, ChangedItem, CheckChange, ConflictReason, SeenItem, SentChange, ShoppingChange } from "./protocol";
 
 /**
  * Changes of the shopping list waiting on this device, in `localStorage`. Chosen over IndexedDB because writing is
  * synchronous: a tick is on disk before the tap ends, also when the tab is closed at once, and the first render after
  * opening the page can already show it. Other tabs hear about it (`storage` event). It holds little: one short entry
- * per item touched.
+ * per item ticked or added.
  *
  * Every item has its own key, so two tabs changing different items never overwrite each other. The key starts with the
  * account and the household; a queue only ever reads its own.
@@ -12,7 +12,7 @@ import type { ChangedItem, CheckChange, ConflictReason, SeenItem, SentChange, Sh
 export type KeyValueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
 export type QueuedChange = ShoppingChange & {
-  /** When it was chosen (ms); the order of sending and the shown time of a tick. */
+  /** When it was chosen (ms), always later than what was already waiting; the order of sending and of showing. */
   at: number;
   /** A request with this change went out and brought no answer: it may have been saved. */
   attempted?: boolean;
@@ -23,8 +23,14 @@ export type QueuedChange = ShoppingChange & {
 /** What the person still has to be told: a change that was not saved, kept until they close the message. */
 export type ChangeNotice = { id: string; name: string; reason: ConflictReason | "invalid" | "no_access"; now?: string };
 
-/** A row the server has just confirmed, shown until the page's own data is at least as new. */
-export type ConfirmedItem = { item: ChangedItem; at: number };
+/**
+ * A row the server has just confirmed, shown until the page's own data is at least as new. `row`: for an added item,
+ * which that data may not have at all.
+ */
+export type ConfirmedItem = { item: ChangedItem; row?: AddedRow; at: number };
+
+/** What a change is called in messages. */
+export const changeName = (change: ShoppingChange) => change.kind === "add" ? change.name : change.seen.name;
 
 const root = "life-os:zakupy:1:";
 const noticesPart = "uwagi";
@@ -42,10 +48,14 @@ function readJson(storage: KeyValueStorage, key: string): unknown {
 }
 
 function isQueued(value: unknown): value is QueuedChange {
-  return isObject(value) && value.kind === "check" && typeof value.id === "string" && typeof value.itemId === "string"
-    && typeof value.checked === "boolean" && typeof value.at === "number"
+  if (!isObject(value) || typeof value.id !== "string" || typeof value.at !== "number") return false;
+  if (value.kind === "add") return typeof value.name === "string" && (value.quantity === null || typeof value.quantity === "number");
+  return value.kind === "check" && typeof value.itemId === "string" && typeof value.checked === "boolean"
     && isObject(value.seen) && typeof value.seen.name === "string" && typeof value.seen.updatedAt === "string";
 }
+
+/** The very same choice: a taken back addition keeps its `id`, but is a newer one. */
+const sameChoice = (a: QueuedChange, b: QueuedChange) => a.id === b.id && (a.kind === "add" && a.removed) === (b.kind === "add" && b.removed);
 
 function isConfirmed(value: unknown): value is ConfirmedItem {
   return isObject(value) && typeof value.at === "number" && isObject(value.item) && typeof value.item.checked === "boolean"
@@ -88,8 +98,10 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
   const prefix = `${accountPrefix(userId)}${encodeURIComponent(householdId)}:`;
   const noticesKey = `${prefix}${noticesPart}`;
   const confirmedPrefix = `${prefix}${confirmedPart}`;
-  // The kind is in the key, so another kind of change will have its own entries.
-  const keyOf = ({ kind, itemId }: Pick<ShoppingChange, "kind" | "itemId">) => `${prefix}${kind}:${itemId}`;
+  // The kind is in the key: pages from before `add` skip its entries and send only their own kind.
+  const checkKey = (itemId: string) => `${prefix}check:${itemId}`;
+  const addKey = (id: string) => `${prefix}add:${id}`;
+  const keyOf = (change: ShoppingChange) => change.kind === "add" ? addKey(change.id) : checkKey(change.itemId);
   const write = (change: QueuedChange) => storage.setItem(keyOf(change), JSON.stringify(change));
   const read = (key: string) => {
     const value = readJson(storage, key);
@@ -101,6 +113,9 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
       .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   }
 
+  /** The server applies changes in this order, so it must hold for a pasted list and a clock moved back. */
+  const nextAt = () => Math.max(now(), (list().at(-1)?.at ?? 0) + 1);
+
   function notices(): ChangeNotice[] {
     const value = readJson(storage, noticesKey);
     return Array.isArray(value)
@@ -111,7 +126,7 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
   /** The stored entry when it is still this very choice; the person may have changed their mind while it was sent. */
   function current(change: QueuedChange): QueuedChange | null {
     const stored = read(keyOf(change));
-    return stored?.id === change.id ? stored : null;
+    return stored && sameChoice(stored, change) ? stored : null;
   }
 
   return {
@@ -125,7 +140,7 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
      * never sent, so nothing is sent for a slip of the thumb.
      */
     check(itemId: string, checked: boolean, seen: SeenItem) {
-      const key = keyOf({ kind: "check", itemId });
+      const key = checkKey(itemId);
       const previous = read(key);
       const unsure = Boolean(previous?.attempted || previous?.unsure);
       if (checked === seen.checked && !unsure) {
@@ -133,7 +148,32 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
         return;
       }
       const change: CheckChange = { kind: "check", id: newId(), itemId, checked, seen };
-      write({ ...change, at: now(), ...(unsure ? { unsure } : {}) });
+      write({ ...change, at: nextAt(), ...(unsure ? { unsure } : {}) });
+    },
+
+    /** New items, in the order written. */
+    add(items: readonly Pick<AddChange, "name" | "quantity" | "unit">[]) {
+      for (const { name, quantity, unit } of items) write({ kind: "add", id: newId(), name, quantity, unit, at: nextAt() });
+    },
+
+    /** Takes back an addition that still waits, with its tick. One the server may have is sent as taken back. */
+    removeAdded(id: string) {
+      const stored = read(addKey(id));
+      storage.removeItem(checkKey(id));
+      if (stored?.kind !== "add") return;
+      if (stored.attempted) write({ ...stored, removed: true });
+      else storage.removeItem(addKey(id));
+    },
+
+    /** The row an addition became is known: a tick still waiting under the addition's name goes on under the row's. */
+    renameItem(addedId: string, row: Pick<SeenItem, "checked" | "updatedAt"> & { id: string }) {
+      const stored = read(checkKey(addedId));
+      if (stored?.kind !== "check") return;
+      storage.removeItem(checkKey(addedId));
+      const other = read(checkKey(row.id));
+      if (other && other.at > stored.at) return;
+      if (stored.checked === row.checked && !stored.attempted && !stored.unsure) storage.removeItem(checkKey(row.id));
+      else write({ ...stored, itemId: row.id, seen: { ...stored.seen, checked: row.checked, updatedAt: row.updatedAt } });
     },
 
     /** Before a request: from now on these may have been saved, also when the tab dies waiting for the answer. */
@@ -161,9 +201,9 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
       const key = keyOf(change);
       const stored = read(key);
       if (!stored) return;
-      if (stored.id === change.id) {
+      if (sameChoice(stored, change)) {
         storage.removeItem(key);
-      } else if (row) {
+      } else if (row && stored.kind === "check") {
         if (stored.checked === row.checked && !stored.attempted) storage.removeItem(key);
         else write({ ...stored, seen: { ...stored.seen, checked: row.checked, updatedAt: row.updatedAt }, unsure: undefined });
       }
@@ -175,8 +215,13 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
      * What the server answered for an item, kept next to the queue and not only in the page's memory: a page being
      * reloaded may still get the answer and empty the queue, while the new page was read before the save.
      */
-    confirm: (itemId: string, item: ChangedItem) =>
-      storage.setItem(`${confirmedPrefix}${itemId}`, JSON.stringify({ item, at: now() } satisfies ConfirmedItem)),
+    confirm(itemId: string, item: ChangedItem, row?: AddedRow) {
+      const key = `${confirmedPrefix}${itemId}`;
+      const before = readJson(storage, key);
+      // A tick right after the addition: the page's data may still not have the row.
+      const known = row ?? (isConfirmed(before) ? before.row : undefined);
+      storage.setItem(key, JSON.stringify({ item, ...(known ? { row: known } : {}), at: now() } satisfies ConfirmedItem));
+    },
 
     confirmed(): Map<string, ConfirmedItem> {
       return new Map(keysWith(storage, confirmedPrefix).flatMap((key) => {
@@ -196,8 +241,12 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
 }
 
 /** The change as sent: what is only for this device stays here. */
-export function toSentChange({ kind, id, itemId, checked, seen, attempted }: QueuedChange): SentChange {
-  return { kind, id, itemId, checked, seen, ...(attempted ? { resent: true } : {}) };
+export function toSentChange(change: QueuedChange): SentChange {
+  const { id, at } = change;
+  const sent = { id, at, ...(change.attempted ? { resent: true } : {}) };
+  if (change.kind === "check") return { kind: "check", ...sent, itemId: change.itemId, checked: change.checked, seen: change.seen };
+  const { name, quantity, unit, removed } = change;
+  return { kind: "add", ...sent, name, quantity, unit, ...(removed ? { removed } : {}) };
 }
 
 /** A storage that never throws: `localStorage`, or this page's memory when it is blocked or full. */
