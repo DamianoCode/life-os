@@ -1,8 +1,13 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { offlineWorkerEnabled } from "@/lib/offline-worker";
+import { aiEnabled } from "@/modules/ai/config";
 import { pushKeys } from "@/modules/notifications/config";
+import { listHouseholdPeople } from "@/modules/tasks/service";
 import { Mark } from "./_brand/mark";
+import { CaptureHost } from "./_capture/capture-host";
+import { CaptureShortcut } from "./_capture/capture-shortcut";
+import { CaptureTrigger } from "./_capture/capture-trigger";
 import { PushSetup } from "./_notifications/push-setup";
 import { OfflineSetup } from "./_offline/offline-setup";
 import { LogOutButton } from "./forms";
@@ -39,7 +44,7 @@ const moduleGroups: { label?: string; modules: Module[] }[] = [
   },
 ];
 
-/** The phone's bottom bar: the modules one tap away. The rest stays in "Więcej", in the order above. */
+/** The phone's bottom bar: the modules one tap away, with "Dodaj" between the pairs. The rest stays in "Więcej", in the order above. */
 const tabbarIds: ModuleId[] = ["pulpit", "kalendarz", "zadania", "zakupy"];
 const allModules = moduleGroups.flatMap(({ modules }) => modules);
 const tabbarModules = tabbarIds.map((id) => allModules.find((item) => item.id === id)!);
@@ -49,13 +54,17 @@ function moduleHref(path: string, household?: Household) {
   return household ? `${path}?dom=${encodeURIComponent(household.id)}` : path;
 }
 
+const plus = <path d="M12 5v14M5 12h14" />;
+
 /**
  * The frame shared by every module: a green sidebar on wide screens, the logo on top and a bottom bar on narrow ones.
  * The bar comes last in the document, where it is on the screen, so reading and focus order follow what is seen.
  */
-export function AppShell({ module, account: onAccount = false, userId, userName, households, household, householdHref, children }: {
+export async function AppShell({ module, account: onAccount = false, adding = false, userId, userName, households, household, householdHref, children }: {
   /** Highlighted module; screens outside the modules (e.g. household settings) leave it out. */
   module?: ModuleId;
+  /** The `/dodaj` screen, which "Dodaj" in the frame leads to without JavaScript. */
+  adding?: boolean;
   /** The account screen (/konto): highlights the account block instead of a module. */
   account?: boolean;
   userId: string;
@@ -66,6 +75,10 @@ export function AppShell({ module, account: onAccount = false, userId, userName,
   householdHref: (household: Household) => string;
   children: ReactNode;
 }) {
+  // Screens without a chosen household (e.g. the account) add to the first one, like the Pulpit.
+  const captureHousehold = household ?? households[0];
+  const people = captureHousehold ? await listHouseholdPeople(userId, captureHousehold.id) : [];
+  const captureHref = moduleHref("/dodaj", household);
   const nav = (instance: string) => (
     <nav aria-label="Moduły" className="shell-nav">
       {moduleGroups.map(({ label, modules }) => {
@@ -140,22 +153,36 @@ export function AppShell({ module, account: onAccount = false, userId, userName,
       <aside className="shell-sidebar" aria-label="Life OS">
         {brand}
         {switcher}
+        <CaptureTrigger href={captureHref} className="shell-add" current={adding}>
+          <StrokeIcon size={20}>{plus}</StrokeIcon><span>Dodaj</span><CaptureShortcut />
+        </CaptureTrigger>
         {nav("sidebar")}
         {account}
       </aside>
       <header className="shell-topbar">
         {brand}
+        {/* Only where a screen's own save bar takes the place of the bottom one. */}
+        <CaptureTrigger href={captureHref} className="shell-topbar-add"><StrokeIcon size={20}>{plus}</StrokeIcon><span>Dodaj</span></CaptureTrigger>
       </header>
       <div className="shell-main">{children}</div>
       <ShellTabbar>
         <nav aria-label="Najczęstsze moduły">
           <ul className="shell-tabs">
-            {tabbarModules.map(({ id, label, path }) => (
-              <li key={id}>
-                <Link className="shell-tab" href={moduleHref(path, household)} aria-current={module === id ? "page" : undefined}>
-                  <ModuleIcon module={id} size={24} /><span>{label}</span>
-                </Link>
-              </li>
+            {tabbarModules.map(({ id, label, path }, index) => (
+              <Fragment key={id}>
+                {index === 2 && (
+                  <li>
+                    <CaptureTrigger href={captureHref} className="shell-tab shell-tab-add" current={adding}>
+                      <StrokeIcon size={24}>{plus}</StrokeIcon><span>Dodaj</span>
+                    </CaptureTrigger>
+                  </li>
+                )}
+                <li>
+                  <Link className="shell-tab" href={moduleHref(path, household)} aria-current={module === id ? "page" : undefined}>
+                    <ModuleIcon module={id} size={24} /><span>{label}</span>
+                  </Link>
+                </li>
+              </Fragment>
             ))}
           </ul>
         </nav>
@@ -165,6 +192,8 @@ export function AppShell({ module, account: onAccount = false, userId, userName,
           {account}
         </ShellMenu>
       </ShellTabbar>
+      <CaptureHost key={captureHousehold?.id ?? "personal"} userId={userId} household={captureHousehold && { id: captureHousehold.id, name: captureHousehold.name }}
+        people={people} ai={aiEnabled()} />
     </div>
   );
 }

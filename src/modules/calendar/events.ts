@@ -56,7 +56,7 @@ export const visibilityOnlyForSeries = "Widoczność zmienisz tylko dla wszystki
 export const reminderNotForSingle = "Przypomnienie zmienisz dla „To i następne” albo „Wszystkie wydarzenia”.";
 export const repeatNotForSingle = "Powtarzanie zmienisz dla „To i następne” albo „Wszystkie wydarzenia”.";
 
-function rethrowWriteError(error: unknown): never {
+export function rethrowWriteError(error: unknown): never {
   const cause = error instanceof DrizzleQueryError ? error.cause : error;
   if (cause instanceof DatabaseError && cause.code === "42501") throw new CalendarEventAccessError();
   throw error;
@@ -132,12 +132,17 @@ const dayNumber = (day: string) => parseIsoDay(day).getTime() / 86_400_000;
 export async function createCalendarEvent(
   userId: string, householdId: string | undefined, input: CreateCalendarEventInput,
 ): Promise<{ id: string }> {
+  return asUser(userId, (tx) => createCalendarEventInTx(tx, userId, householdId, input)).catch(rethrowWriteError);
+}
+
+/** `createCalendarEvent` inside the caller's transaction (which set the user); its caller passes failures through `rethrowWriteError`. */
+export async function createCalendarEventInTx(
+  tx: AppTransaction, userId: string, householdId: string | undefined, input: CreateCalendarEventInput,
+): Promise<{ id: string }> {
   const { repeat, reminder, ...event } = createCalendarEventSchema.parse({ ...input, householdId });
-  return asUser(userId, async (tx) => {
-    const [created] = await tx.insert(calendarEvents).values({ ...event, ...ruleColumns(event.day, repeat), reminderMinutes: reminder, ownerUserId: userId })
-      .returning({ id: calendarEvents.id });
-    return created;
-  }).catch(rethrowWriteError);
+  const [created] = await tx.insert(calendarEvents).values({ ...event, ...ruleColumns(event.day, repeat), reminderMinutes: reminder, ownerUserId: userId })
+    .returning({ id: calendarEvents.id });
+  return created;
 }
 
 /** Locks the series (every change of it or its exceptions goes through here) and checks the form's revision. */

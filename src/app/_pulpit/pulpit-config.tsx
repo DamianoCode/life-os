@@ -106,7 +106,7 @@ export function PulpitConfig({ layout, hasHousehold, defaultOpen = false }: {
           <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>
         </div>
         <p className="pulpit-config-intro">
-          Zaznacz, co ma być na Pulpicie, i ułóż kolejność. Powitanie, szybkie akcje i „Na dziś” są zawsze na miejscu.
+          Zaznacz, co ma być na Pulpicie, i ułóż kolejność. Powitanie, pole dodawania i „Na dziś” są zawsze na miejscu.
           Ustawienie dotyczy Twojego konta we wszystkich gospodarstwach.
         </p>
         <fieldset className="pulpit-config-fieldset" disabled={pending}>

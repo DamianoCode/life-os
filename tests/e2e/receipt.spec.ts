@@ -200,10 +200,14 @@ test("PDF większy niż 1 MB dochodzi do serwera, który odmawia bez zużycia li
   await expect(form.getByRole("alert")).toHaveText("Ten dostawca nie obsługuje PDF. Wybierz zdjęcie paragonu.");
 });
 
-test("odczyt działa też na Pulpicie", async ({ page }) => {
+test("z Pulpitu do paragonu: „Dodaj” prowadzi do formularza wydatku", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(`/?dom=${encodeURIComponent(householdId)}`);
-  const form = await openExpenseSheet(page.getByRole("main").getByText("Dodaj wydatek", { exact: true }));
+  await expect(page.locator(".shell-add kbd")).toHaveCount(1);
+  await page.locator(".shell-add, .shell-tab-add").filter({ visible: true }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Wydatek lub paragon" }).click();
+  await expect(page).toHaveURL(`/budzet?dom=${encodeURIComponent(householdId)}`);
+  const form = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
   await chooseReceipt(page, todayReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
   await expect(form.getByRole("heading", { name: "Nowy wydatek" })).toBeFocused();

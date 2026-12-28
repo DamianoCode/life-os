@@ -22,7 +22,17 @@ Import JSON jest gotowy (opis w [kuchnia.md](kuchnia.md#import-z-pliku)). Piątk
 
 ## Dostawca odczytu paragonów
 
-Wydatek ze zdjęcia paragonu działa w „Dodaj wydatek” (Budżet, Pulpit) i w „Zapisz wydatek” na liście zakupów (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Do zrobienia zostaje porównanie dostawców z [rozwoj.md](rozwoj.md#porównanie-dostawców) na prawdziwych polskich paragonach i fakturach: poprawność kwoty i daty, trafność kategorii oraz koszt jednego odczytu.
+Wydatek ze zdjęcia paragonu działa w „Dodaj wydatek” (Budżet) i w „Zapisz wydatek” na liście zakupów (opis w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Do zrobienia zostaje porównanie dostawców z [rozwoj.md](rozwoj.md#porównanie-dostawców) na prawdziwych polskich paragonach i fakturach: poprawność kwoty i daty, trafność kategorii oraz koszt jednego odczytu.
+
+## Dodaj cokolwiek
+
+Jedno pole, które rozkłada zdanie na wpisy, jest gotowe (opis w [pulpit-i-kalendarz.md](pulpit-i-kalendarz.md#dodaj-cokolwiek) i [rozwoj.md](rozwoj.md#dodaj-cokolwiek)). Dalej:
+
+- **Zdjęcie: pismo ze szkoły, rachunek, plakat.** Miejsce jest przygotowane: karty przyjmują `Proposal[]` niezależnie od tego, kto je odczytał, `AiRequest` przyjmuje plik, a schemat odpowiedzi i jej sprawdzanie zostają te same. Potrzebne są: przycisk zdjęcia przy polu, zmniejszanie zdjęcia w przeglądarce jak przy paragonie, wariant `POST /dodaj/rozpoznaj` z plikiem (rozmiar, magiczne bajty) i własny limit. Zdjęcie zawsze trafia do AI, więc ekran musi to powiedzieć przed wysłaniem. Rachunek z terminem powinien proponować stałą opłatę albo zadanie, nie wydatek.
+- Porównanie modeli zestawem `pnpm run capture:try` i poprawki promptu.
+- Udostępnianie tekstu z innych aplikacji do „Dodaj” (dziś „Udostępnij” prowadzi do Przepisów).
+- Nowe reguły dla zdań, które najczęściej trafiają do AI. Aplikacja ich nie zapisuje, więc trzeba je zbierać ręcznie do zestawu przykładów.
+- Wydarzenia kilkudniowe („wyjazd 12-14 lutego”): kalendarz ma dziś tylko jeden dzień, a zakres zostaje w tytule.
 
 ## Import książek kucharskich
 

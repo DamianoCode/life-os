@@ -15,6 +15,10 @@ describe("parseIngredientLine", () => {
     ["1½ szklanki wody", parsed(1.5, "szklanka", "wody")],
     ["2 łyżki oliwy", parsed(2, "lyzka", "oliwy")],
     ["3 jajka", parsed(3, null, "jajka")],
+    // Decagrams, as a deli counter counts, become grams in a quick add too.
+    ["20 dag szynki", parsed(200, "g", "szynki")],
+    ["szynka 20 dkg", parsed(200, "g", "szynka")],
+    ["15 deko sera", parsed(150, "g", "sera")],
     ["sól do smaku", parsed(null, null, "sól", "do smaku")],
     ["szczypta pieprzu", parsed(1, "szczypta", "pieprzu")],
     ["1 opakowanie makaronu", parsed(1, "opak", "makaronu")],

@@ -106,8 +106,8 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
     await pantry.getByLabel("Dodaj do zapasów", { exact: true }).press("Enter");
     await expect(pantry.getByRole("status")).toHaveText("Dodano do zapasów.");
 
-    await page.goto(`/?dom=${householdId}`);
-    const expense = await openExpenseSheet(page.getByRole("main").getByText("Dodaj wydatek", { exact: true }));
+    await page.goto(`/budzet?dom=${householdId}`);
+    const expense = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
     await expense.getByLabel("Kwota w PLN").fill("184,50");
     await expense.getByLabel("Opis wydatku").fill("Zakupy w piekarni");
     await expense.getByLabel("Kategoria").selectOption("food");

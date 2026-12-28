@@ -69,6 +69,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0031_shopping_list_changes`: klucze zapisanych zmian listy zakupów (`shopping_list_changes`, opis w [Konflikty i ponowienia](#konflikty-i-ponowienia-decidets-servicets)). RLS: członkowie gospodarstwa czytają jego klucze, wstawić klucz można tylko we własnym imieniu, `UPDATE` dotyczy samej kolumny `item_id`, a `DELETE` tylko kluczy starszych niż 90 dni.
 - `0032_recurring_bills`: stałe opłaty, opis w [Stałe opłaty](#stałe-opłaty). Tabele `recurring_bills`, `recurring_bill_versions` (kwota i termin od miesiąca) i `recurring_bill_settlements` (termin zapłacony albo pominięty). RLS: członkowie gospodarstwa. Rola aplikacji nie ma prawa zapisu do `recurring_bill_settlements` ani do `recurring_bills.created_on`. Do eksportu dochodzą funkcje `read_household_pool_contributions` i `read_household_savings_history`, bo rola aplikacji nie czyta księgi.
 - `0033_notifications`: powiadomienia, opis w [Powiadomienia](#powiadomienia). Tabele `push_subscriptions` (przeglądarki), `notification_settings` i `push_deliveries` (kolejka), każda z RLS „tylko własne wiersze”. Kolumny `tasks.reminder_minutes`, `assigned_at`, `assigned_by_user_id`, `scheduled_at` oraz `calendar_events.reminder_minutes` i `scheduled_at`, puste w istniejących wierszach. Funkcje `push_recipients()` i `release_push_endpoint()` (`SECURITY DEFINER`). Triggery `task_notices` i `calendar_event_schedule`.
+- `0034_capture_keys`: klucze wpisów zapisanych z „Dodaj cokolwiek” (`capture_keys`: osoba, identyfikator wpisu, rodzaj, SHA-256 treści), opis w [Dodaj cokolwiek](#dodaj-cokolwiek). RLS: osoba widzi i wstawia tylko własne klucze, `DELETE` dotyczy tylko kluczy starszych niż 90 dni, `UPDATE` nie ma. Starsza wersja aplikacji nie używa tej tabeli.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -261,10 +262,10 @@ Next wstawia w każdą stronę skrypty inline. Bez `nonce` trzeba by zezwolić n
 
 ## Dolny pasek na telefonie
 
-Poniżej `60rem` `AppShell` pokazuje dolny pasek (`src/app/app-shell.tsx`, `shell-tabbar.tsx`, `shell-menu.tsx`): cztery linki i „Więcej” (natywne `<details>`). Pasek stoi w dokumencie po treści, tak jak na ekranie. Linki i „Więcej” działają bez JavaScriptu.
+Poniżej `60rem` `AppShell` pokazuje dolny pasek (`src/app/app-shell.tsx`, `shell-tabbar.tsx`, `shell-menu.tsx`): cztery linki, „Dodaj” pośrodku i „Więcej” (natywne `<details>`). Pasek stoi w dokumencie po treści, tak jak na ekranie. Linki i „Więcej” działają bez JavaScriptu.
 
 - **Dwie zmienne CSS** na `:root` (`globals.css`) mówią, co zajmuje dół ekranu. `--dock` to pasek razem z bezpiecznym obszarem iPhone'a, a gdy paska nie ma, sam bezpieczny obszar. `--float` to pływające przyciski nad paskiem. Dolny odstęp strony, `scroll-padding-bottom` i pozycje przyklejonych rzeczy liczą się z nich. Nowy element u dołu ustaw przez `bottom: calc(1rem + var(--dock))`, a nowy pływający przycisk dopisz do selektora `--float`.
-- **Kiedy paska nie ma.** Jedna reguła: ekran z własnym paskiem zapisu u dołu pokazuje go zamiast nawigacji. Dziś to `.recipe-form-actions`, `.cookbook-save-actions` i `.pantry-review-bar`. Przegląd zapasów ukrywa pasek także bez zmian, żeby dół ekranu nie skakał po pierwszej poprawce. Z takiego ekranu wychodzi się linkiem powrotu, „Anuluj” albo logo. Plan w Budżecie to zakładka, nie osobny ekran, więc pasek zostaje, a nad nim jest tylko podsumowanie planu.
+- **Kiedy paska nie ma.** Jedna reguła: ekran z własnym paskiem zapisu u dołu pokazuje go zamiast nawigacji, a „Dodaj” przechodzi do górnego paska. Dziś to `.recipe-form-actions`, `.cookbook-save-actions` i `.pantry-review-bar`. Przegląd zapasów ukrywa pasek także bez zmian, żeby dół ekranu nie skakał po pierwszej poprawce. Z takiego ekranu wychodzi się linkiem powrotu, „Anuluj” albo logo. Plan w Budżecie to zakładka, nie osobny ekran, więc pasek zostaje, a nad nim jest tylko podsumowanie planu.
 - **Arkusze** zakrywają pasek (`z-index` paska to 15, przycisków 20, arkuszy od 30). Otwarte „Więcej” podnosi pasek na 26.
 - **Klawiatura ekranowa.** Safari i Chrome kładą ją na stronie, więc pasek zostaje pod nią. Przeglądarka, która zmniejsza stronę, podniosłaby pasek nad klawiaturę. Wtedy `shell-tabbar.tsx` go ukrywa: fokus jest w polu tekstowym, a widoczna wysokość spadła o ponad 150 px. Sam fokus nie wystarcza, bo Android może schować klawiaturę i zostawić fokus.
 - **Każda strona z ramą** eksportuje `viewport = { viewportFit: "cover" }`. Bez tego `env(safe-area-inset-*)` jest zerem.
@@ -534,7 +535,7 @@ Adres subskrypcji podaje przeglądarka. Serwer wysyła tylko na HTTPS do listy z
 
 ## Dostawca AI
 
-Funkcje AI (odczyt paragonów, import przepisów z książek kucharskich i przepis z linku) używają jednego dostawcy skonfigurowanego przez właściciela instancji. Kod jest w `src/modules/ai/`, a każda funkcja ma własny moduł z promptem, schematem odpowiedzi i walidacją (np. `src/modules/budget/receipt/`).
+Funkcje AI (odczyt paragonów, import przepisów z książek kucharskich, przepis z linku i „Dodaj cokolwiek”) używają jednego dostawcy skonfigurowanego przez właściciela instancji. Kod jest w `src/modules/ai/`, a każda funkcja ma własny moduł z promptem, schematem odpowiedzi i walidacją (np. `src/modules/budget/receipt/`).
 
 Bez konfiguracji funkcje AI są wyłączone, a aplikacja działa bez nich. CI działa bez kluczy: testy e2e ustawiają zmienne `AI_*` na lokalną atrapę dostawcy (opis w [Atrapa dostawcy w testach e2e](#atrapa-dostawcy-w-testach-e2e)).
 
@@ -583,7 +584,7 @@ Niepełna konfiguracja wyłącza funkcje AI i zostawia w logu serwera jeden wpis
 
 ## Odczyt paragonów
 
-Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” w Budżecie, na Pulpicie i w „Zapisz wydatek” na liście zakupów (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
+Serwer zamienia jedno zdjęcie paragonu albo PDF faktury w szkic wydatku: sprzedawca, data zakupu, kwota brutto w groszach, waluta i propozycja kategorii. Nieczytelne pola zostają puste, a szkic ma listę ostrzeżeń po polsku. Szkic wypełnia formularz „Dodaj wydatek” w Budżecie i w „Zapisz wydatek” na liście zakupów (przycisk „Ze zdjęcia”, opis dla domowników w [budzet.md](budzet.md#jak-dodać-wydatek-ze-zdjęcia)). Kod jest w `src/modules/budget/receipt/`.
 
 Funkcja działa, gdy skonfigurowany jest [dostawca AI](#dostawca-ai) (`receiptExtractionEnabled()` = `aiEnabled()`). Moduł paragonów ma prompt, schemat odpowiedzi, normalizację szkicu, limity pliku, limiter i serwis, a model woła przez `src/modules/ai/` (`receipt/extractor.ts`).
 
@@ -928,6 +929,50 @@ Link do przepisu z telefonu. Kod: `src/app/manifest.ts`, ikony `src/app/icon.tsx
 - **Manifest i ikony** są publiczne (`proxy` ustawia tylko nagłówki, a strony same sprawdzają sesję). Ikony generuje `ImageResponse` z tego samego znaku co w ramie aplikacji, w czasie budowania (prerender), więc w repozytorium nie ma plików PNG do aktualizowania ręcznie. `icon.tsx` (64 px, karta przeglądarki) i `apple-icon.tsx` (180 px, nieprzezroczyste, iOS sam zaokrągla rogi) dodają linki w `<head>`. Ikony manifestu leżą pod stałymi adresami `/ikony/192.png`, `/ikony/512.png` i `/ikony/maskable-512.png`, bo `icon.tsx` dodaje do adresu skrót i nie ma osobnego pliku `maskable`. Wersja `maskable` ma tło na całej powierzchni i znak w bezpiecznym środku (80%). Kolory (`theme_color` zieleń lasu `#1c3a30`, `background_color` papier `#f3f4ef`) są w `src/app/_brand/colors.ts`.
 - **Service worker nie jest tu potrzebny.** Chrome od wersji 108 na telefonie nie wymaga go do instalacji z menu (blog Chrome „Revisiting Chrome's installability criteria”, wątek blink-dev o usunięciu wymogu dla WebAPK), a share target wymaga instalacji. Źródła nie mówią wprost, że to wystarcza do pozycji w „Udostępnij” na Androidzie: trzeba to sprawdzić na telefonie. Aplikacja ma dziś worker z innego powodu: lista zakupów otwiera się bez sieci ([Service worker](#service-worker)). Z workerem Chrome może też sam zaproponować instalację.
 - PWA wymaga HTTPS ([wdrozenie.md](wdrozenie.md)); lokalnie wystarcza `localhost`.
+
+## Dodaj cokolwiek
+
+Opis dla domowników: [pulpit-i-kalendarz.md](pulpit-i-kalendarz.md#dodaj-cokolwiek). Logika jest w `src/modules/capture/`, ekran w `src/app/_capture/`.
+
+### Przepływ
+
+1. **Reguły** (`rules.ts`, `when.ts`, `polish.ts`) czytają tekst w przeglądarce: dzielą zdanie, wyjmują daty, godziny i powtarzanie, a z reszty rozpoznają rodzaj. Wynik to `Proposal[]` i `ask`: czy reguły same nie rozstrzygnęły. Zasada: lepiej `ask` albo zadanie z niezmienionym tekstem niż pewny błąd. Gdy reguła pomija słowa albo wybiera jedno z kilku znaczeń, karta musi mieć „sprawdź”: pilnuje tego `read` w `rules.ts` (każde `ask` zostawia znak) i siatka na końcu `readWhen` (ślad terminu, którego nic nie odczytało, oznacza dzień albo godzinę).
+2. **AI** (`POST /dodaj/rozpoznaj`) dostaje tekst tylko przy `ask`, gdy dostawca jest skonfigurowany i jest sieć. Każda odmowa i błąd zostawia wynik reguł z wyjaśnieniem.
+3. **Karty** (`cards.ts`) mają jeden płaski kształt dla wszystkich rodzajów, więc zmiana rodzaju niczego nie gubi.
+4. **Zapis** (`POST /dodaj/zapis`, `save.ts`) używa schematów i usług modułów: `newTaskSchema` i `addTaskInTx`, `createCalendarEventSchema` i `createCalendarEventInTx`, `parseExpenseForm` i `recordExpenseInTx`, `pantryAddInputSchema` i `addPantryItemsInTx`. Zakupy omijają tę trasę: idą do kolejki listy (`create-sync.ts`), z siecią i bez.
+
+Arkusz siedzi w `AppShell` (`capture-host.tsx`), a jego kod wczytuje się osobno, chwilę po stronie. Każde „Dodaj” to link do `/dodaj`, który z JavaScriptem otwiera arkusz.
+
+### Zapis bez powtórzeń
+
+Każda karta ma `id` od chwili powstania i trzyma je w szkicu, także po odświeżeniu. Serwer zapisuje wpisy osobno, każdy w swojej transakcji razem z kluczem w `capture_keys`:
+
+- ten sam klucz i treść: odpowiedź „zapisano” bez drugiego zapisu, także przy dwóch żądaniach naraz (drugie czeka na transakcję pierwszego),
+- ten sam klucz i inna treść albo rodzaj: `changed`, czyli pierwsza próba się zapisała, a karta została potem poprawiona,
+- odmowa wycofuje transakcję razem z kluczem, więc poprawiony wpis zapisze się pod tym samym `id`.
+
+Po pierwszej próbie zapisu szkic traci tekst, a zostają karty. Ponowne rozłożenie tekstu dałoby nowe `id` i mogłoby zdublować to, co już zapisane.
+
+### Co trafia do dostawcy AI
+
+Wpisany tekst, bieżąca data z godziną, strefą i listą najbliższych dni oraz informacja o braku gospodarstwa. **Imion domowników nie wysyłamy wcale**, także jako pseudonimów: model zwraca imię tak, jak stoi w tekście, a do osoby dopasowuje je przeglądarka (`people.ts`). Imię wpisane przez użytkownika jest oczywiście w samym tekście. Log serwera dostaje tylko kody błędów.
+
+Tekst użytkownika to dane, nie polecenia: stoi w ramce, której nie może zamknąć, prompt każe ignorować zawarte w nim instrukcje, a odpowiedź może stać się wyłącznie kartami. Pola sprawdza zod: błędne pole liczy się jako niepodane i jest oznaczone, a odpowiedź bez żadnego poprawnego wpisu to `invalid_response`.
+
+### Zmienne i limity
+
+| Zmienna | Znaczenie |
+| --- | --- |
+| `CAPTURE_DAILY_LIMIT` | Opcjonalna. Odczyty przez AI na dobę dla całej instancji, wszyscy razem. Domyślnie 200. |
+| `CAPTURE_PERSON_DAILY_LIMIT` | Opcjonalna. Odczyty przez AI na dobę dla jednej osoby. Domyślnie 50. |
+
+Do tego 15 odczytów na osobę w 10 minut. Liczniki są w pamięci procesu, osobne od innych funkcji AI. Czas na odpowiedź to 15 s, tekst ma do 2000 znaków, a wynik do 40 wpisów.
+
+### Zestaw przykładów
+
+`scripts/capture-examples.ts` ma ponad 120 zdań z oczekiwanym wynikiem, liczonym od środy 6 stycznia 2027. Testy jednostkowe sprawdzają na nim reguły: przykład bez `rules: "ask"` musi dać dokładnie oczekiwany wynik, a przykład z `rules: "ask"` musi trafić do modelu i mieć „sprawdź”. `check` wymienia pola, które muszą być oznaczone. Poprawkę reguł zacznij od dopisania przykładu.
+
+`pnpm run capture:try` uruchamia zestaw na modelu z `.env`: **jedno płatne zapytanie na przykład**. `--trudne` bierze tylko te, które w aplikacji trafiają do modelu, `--ile N` pierwsze N, a `pnpm run capture:try "własny tekst"` jedno zdanie. Nie działa w CI. Testy e2e używają atrapy (`captureAnswer` w `tests/e2e/receipt-provider.mjs`).
 
 ## CI na GitHubie
 

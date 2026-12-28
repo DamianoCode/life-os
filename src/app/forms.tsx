@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { clearCaptureData, hasCaptureData } from "@/modules/capture/draft";
 import { clearAccountChanges, countAccountChanges, hasStoredChanges, safeStorage } from "@/modules/kitchen/changes/queue";
 import { createHouseholdAction } from "./actions";
 import { forgetPush } from "./_notifications/push-client";
@@ -16,8 +17,8 @@ export function FormMessage({ state }: { state: { error?: string; notice?: strin
 
 /**
  * Signs out. Shopping list changes not sent yet stay on the device and belong to this account, so signing out asks first
- * and then removes them, together with the list saved for opening without a connection: the next person on this device
- * must not find them.
+ * and then removes them, together with the list saved for opening without a connection and the draft of "Dodaj cokolwiek":
+ * the next person on this device must not find them.
  */
 export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string }) {
   const [pending, setPending] = useState(false);
@@ -30,7 +31,7 @@ export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string })
     try {
       const storage = safeStorage(() => window.localStorage);
       let userId: string | undefined;
-      if (hasStoredChanges(storage)) {
+      if (hasStoredChanges(storage) || hasCaptureData(storage)) {
         // The page may be older than the session: whose changes these are is the session's to say.
         const session = await authClient.getSession();
         if (session.error) throw new Error();
@@ -44,7 +45,10 @@ export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string })
       }
       const result = await authClient.signOut();
       if (result.error) throw new Error();
-      if (userId) clearAccountChanges(storage, userId);
+      if (userId) {
+        clearAccountChanges(storage, userId);
+        clearCaptureData(storage, userId);
+      }
       // The session took the server's side of the notifications with it; this is the browser's.
       await Promise.all([forgetSavedList(), forgetPush()]);
       window.location.assign(returnTo);

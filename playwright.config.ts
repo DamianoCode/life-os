@@ -72,6 +72,8 @@ export default defineConfig({
         // Not from a developer's .env: the default instance limit, far above what the suite reads.
         RECEIPT_DAILY_LIMIT: "200",
         COOKBOOK_DAILY_LIMIT: "400",
+        CAPTURE_DAILY_LIMIT: "200",
+        CAPTURE_PERSON_DAILY_LIMIT: "50",
       },
       // Check the socket so a foreign listener is detected regardless of its HTTP response.
       port,

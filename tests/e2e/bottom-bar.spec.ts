@@ -150,7 +150,7 @@ test("dolny pasek: na każdym ekranie jeden, bez zasłaniania końca treści prz
   };
   const screens = ["/", "/kalendarz", "/kalendarz/subskrypcja", "/zadania", "/zakupy", "/budzet", "/budzet?widok=wydatki", "/budzet?widok=oplaty", "/budzet?widok=cele",
     "/budzet?widok=plan", "/jadlospis", "/jadlospis/import", "/zapasy", "/przepisy", "/przepisy?widok=z-zapasow", "/przepisy/import", recipe,
-    "/gospodarstwo", "/konto", ...Object.keys(focused)];
+    "/gospodarstwo", "/konto", "/dodaj", ...Object.keys(focused)];
   for (const screen of screens) {
     await page.goto(`${screen}${screen.includes("?") ? "&" : "?"}dom=${dom}`);
     await expect(page.locator('meta[name="viewport"]'), screen).toHaveAttribute("content", /viewport-fit=cover/);
@@ -160,7 +160,7 @@ test("dolny pasek: na każdym ekranie jeden, bez zasłaniania końca treści prz
       const where = `${screen} ${width}px`;
       const expected = focused[screen];
       if (!(expected === "pantry-review-bar" && width === 768)) {
-        expect(end.fullWidthBars.filter((name) => name !== "pulpit-actions"), where).toEqual([expect.stringContaining(expected ?? "shell-tabbar")]);
+        expect(end.fullWidthBars, where).toEqual([expect.stringContaining(expected ?? "shell-tabbar")]);
       }
       expect(end.lastContent, where).toBeLessThanOrEqual(end.firstPinned);
       expect(end.pageWidth, where).toBeLessThanOrEqual(width);
@@ -188,17 +188,29 @@ test("dolny pasek: arkusze go zakrywają, a klawiatura ekranowa chowa", async ({
   const { context, page, dom } = await account(browser);
   const barTakesTap = () => page.evaluate(() => !!document.elementFromPoint(195, window.innerHeight - 25)?.closest(".shell-tabbar"));
 
-  await test.step("Arkusz zadania na Zadaniach i na Pulpicie", async () => {
-    for (const path of ["/zadania", "/"]) {
+  await test.step("Arkusz zadania na Zadaniach", async () => {
+    await page.goto(`/zadania?dom=${dom}`);
+    expect(await barTakesTap()).toBe(true);
+    await page.locator(".task-add > summary").click();
+    await expect(page.getByLabel("Nazwa zadania")).toBeVisible();
+    expect(await barTakesTap()).toBe(false);
+    await page.getByRole("button", { name: "Zapisz zadanie" }).click({ trial: true });
+    await page.getByRole("button", { name: "Zamknij", exact: true }).click();
+    expect(await barTakesTap()).toBe(true);
+  });
+
+  await test.step("„Dodaj” w pasku; na ekranie z własnym paskiem zapisu stoi u góry", async () => {
+    for (const [path, opener] of [["/", ".shell-tab-add"], ["/przepisy/nowy", ".shell-topbar-add"]]) {
       await page.goto(`${path}?dom=${dom}`);
-      expect(await barTakesTap()).toBe(true);
-      await page.locator(".task-add > summary").click();
-      await expect(page.getByLabel("Nazwa zadania")).toBeVisible();
+      await expect(page.locator(".shell-add kbd")).toHaveCount(1);
+      await page.locator(opener).click();
+      await expect(page.locator("dialog.capture-sheet textarea")).toBeFocused();
       expect(await barTakesTap(), path).toBe(false);
-      await page.getByRole("button", { name: "Zapisz zadanie" }).click({ trial: true });
-      await page.getByRole("button", { name: "Zamknij", exact: true }).click();
-      expect(await barTakesTap()).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(opener)).toBeFocused();
     }
+    await page.goto(`/zadania?dom=${dom}`);
+    await expect(page.locator(".shell-topbar-add")).toBeHidden();
   });
 
   await test.step("Wydatek z pływającego przycisku w Budżecie, z każdej sekcji poza Planem", async () => {
