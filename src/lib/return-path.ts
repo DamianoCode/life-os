@@ -6,7 +6,7 @@
 export const RETURN_PARAM = "powrot";
 
 /** Pages that send a signed-out person to sign in and back. */
-export const returnablePaths: readonly string[] = ["/przepisy/nowy"];
+export const returnablePaths: readonly string[] = ["/przepisy/nowy", "/zakupy"];
 const maxReturnChars = 4096;
 const origin = "http://life-os.invalid";
 

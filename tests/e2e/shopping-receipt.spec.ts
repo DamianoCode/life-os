@@ -54,11 +54,11 @@ async function tick(page: Page, items: string[]) {
 }
 
 /**
- * Clicks and waits for the server action's answer, not only the optimistic change: an action still queued is dropped
- * when the page closes or reloads.
+ * Clicks and waits until the server has the tick, not only this device's queue: what the other person does next must
+ * meet it.
  */
 async function clickAndSave(page: Page, name: string) {
-  const saved = page.waitForResponse((response) => response.request().method() === "POST" && "next-action" in response.request().headers());
+  const saved = page.waitForResponse((response) => new URL(response.url()).pathname === "/zakupy/zmiany" && response.ok());
   await page.getByRole("button", { name, exact: true }).click();
   await saved;
   await expect(page.getByRole("button", { name, exact: true })).toBeHidden();
@@ -158,7 +158,7 @@ test("paragon z drugiego sklepu: odhaczone gdzie indziej zostają bez tego wydat
   await expect(row(page, "mleko")).not.toContainText("Piekarnia");
 });
 
-test("pozycja odhaczona przez kogoś w trakcie: zapis nic nie zapisuje, arkusz pokazuje aktualną listę, a wybory zostają", async ({ page }) => {
+test("pozycja odhaczona przez kogoś w trakcie: zapis nic nie zapisuje, arkusz pokazuje aktualną listę, a wybory zostają", async ({ page, browser }) => {
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
   await add(page, ["mleko", "chleb", "jajka"]);
@@ -168,11 +168,13 @@ test("pozycja odhaczona przez kogoś w trakcie: zapis nic nie zapisuje, arkusz p
   // The eggs were bought elsewhere after all: left out of this expense by hand.
   await toTick.getByRole("checkbox", { name: /^jajka/ }).uncheck();
 
-  // Someone else (here: another tab) ticks the bread and the eggs off in the shop while the sheet is open.
-  const other = await page.context().newPage();
+  // Someone else ticks the bread and the eggs off in the shop while the sheet is open. On another device: tabs of one
+  // browser tell each other about ticks, so this sheet would already know.
+  const otherDevice = await browser.newContext({ storageState: { cookies: await page.context().cookies(), origins: [] } });
+  const other = await otherDevice.newPage();
   await other.goto(listUrl(householdId));
   for (const name of ["chleb", "jajka"]) await clickAndSave(other, name);
-  await other.close();
+  await otherDevice.close();
 
   await form.getByRole("button", { name: "Zapisz wydatek" }).click();
   await expect(form.getByRole("alert")).toHaveText(

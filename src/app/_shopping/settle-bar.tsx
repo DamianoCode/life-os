@@ -60,7 +60,7 @@ const positions = (count: number) => {
  * so the saved notice stays in view. The action state belongs to the list, which also shows the answer when the sheet
  * is closed (`settleShoppingExpenseAction`).
  */
-export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpenChange }: {
+export function SettleBar({ items, toBuy, knownIds, expense, waiting, actionState, onOpenChange }: {
   /** Bought and without an expense. */
   items: readonly ShoppingRowData[];
   /** Still to buy: what a receipt may tick off. */
@@ -68,6 +68,8 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
   /** Every item on the list now, to tell an item settled since the read from one deleted since. */
   knownIds: ReadonlySet<string>;
   expense: ExpenseContext;
+  /** Why nothing can be saved or read yet: ticks still on their way to the server (`waitingReason`). */
+  waiting?: string;
   actionState: readonly [ExpenseState, (form: FormData) => void, boolean];
   onOpenChange: (open: boolean) => void;
 }) {
@@ -140,6 +142,9 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
       : chosen.length > settlementMaxItems ? tooMany(chosen.length) : undefined;
   }
 
+  // The server settles and matches its own list, so the ticks of this one must be there first.
+  if (waiting) blocked = waiting;
+
   function onLinesRead(body: ReceiptReadBody): string {
     // The sheet pauses the list's auto-refresh; the groups should start from the list as it is now.
     router.refresh();
@@ -199,7 +204,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
         defaultCategory={shoppingCategory} defaultTitle="Zakupy spożywcze" draftScope="shopping"
         receipt={expense.receipt} adaptReceipt={shoppingReceipt}
         receiptRead={{
-          path: shoppingReceiptPath, onRead: onLinesRead, pending: pendingReceipt, onPendingTaken: () => setPendingReceipt(null),
+          path: shoppingReceiptPath, onRead: onLinesRead, pending: waiting ? null : pendingReceipt, onPendingTaken: () => setPendingReceipt(null),
           openerHidden: !settling && !lines && !receiptRead,
         }}
         actionState={actionState} onSaved={() => {
@@ -216,6 +221,8 @@ export function SettleBar({ items, toBuy, knownIds, expense, actionState, onOpen
         onOpenChange={(isOpen) => {
           // Each opening starts from what the list says now, unless a receipt asked to choose by hand.
           if (isOpen && !picked) setSkipped(new Set());
+          // A receipt still waiting for the connection is not read behind a closed sheet.
+          if (!isOpen) setPendingReceipt(null);
           setOpen(isOpen);
           onOpenChange(isOpen);
         }}>

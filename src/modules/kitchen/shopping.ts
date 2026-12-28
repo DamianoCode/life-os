@@ -151,16 +151,23 @@ export function addRecipeToList(
   });
 }
 
+/** What ticking an item off, or back on, writes to its row. */
+export function checkedColumns(checked: boolean) {
+  return {
+    checked,
+    checkedAt: checked ? sql`coalesce(${shoppingListItems.checkedAt}, now())` : null,
+    // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry and settled once
+    // more. The expense itself stays in the budget, and what its receipt said was bought belongs to that purchase.
+    ...(checked ? {} : { transferredAt: null, expenseId: null, boughtQuantity: null, boughtUnit: null }),
+    updatedAt: sql`now()`,
+  };
+}
+
+/** The list's form without JavaScript; the hydrated list saves through its queue (`changes/service.ts`). */
 export function setShoppingItemChecked(userId: string, itemId: string, checked: boolean): Promise<void> {
   return asKitchenUser(userId, async (tx) => {
-    const [updated] = await tx.update(shoppingListItems).set({
-      checked,
-      checkedAt: checked ? sql`coalesce(${shoppingListItems.checkedAt}, now())` : null,
-      // Un-ticking means the item is to buy again, so a later purchase can be moved to the pantry and settled once
-      // more. The expense itself stays in the budget, and what its receipt said was bought belongs to that purchase.
-      ...(checked ? {} : { transferredAt: null, expenseId: null, boughtQuantity: null, boughtUnit: null }),
-      updatedAt: sql`now()`,
-    }).where(eq(shoppingListItems.id, itemId)).returning({ id: shoppingListItems.id });
+    const [updated] = await tx.update(shoppingListItems).set(checkedColumns(checked))
+      .where(eq(shoppingListItems.id, itemId)).returning({ id: shoppingListItems.id });
     if (!updated) throw new KitchenAccessError();
   });
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { addShoppingTextAction } from "@/modules/kitchen/shopping-actions";
+import { connectionError, useOnlineAction } from "./use-online-action";
 
 /**
  * One field at the top of the list: "mleko 2 l" and Enter. The field keeps focus, so the next item can follow
@@ -10,7 +11,7 @@ import { addShoppingTextAction } from "@/modules/kitchen/shopping-actions";
  * A plain form posting a server action, so it works before hydration too.
  */
 export function QuickAdd({ householdId }: { householdId: string }) {
-  const [state, action, pending] = useActionState(addShoppingTextAction, {});
+  const [state, action, pending] = useOnlineAction(addShoppingTextAction, {}, () => ({ error: connectionError }));
   const [pasted, setPasted] = useState<string | null>(null);
   const fieldRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const submitted = useRef("");

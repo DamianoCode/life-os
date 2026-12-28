@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useOptimistic, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { clearCheckedItemsAction, setShoppingItemCheckedAction } from "@/modules/kitchen/shopping-actions";
 import type { ExpenseState } from "@/modules/budget/expense-input";
@@ -13,6 +13,10 @@ import { plural } from "../_recipes/recipe-text";
 import { PantryTransferSheet } from "./pantry-transfer-sheet";
 import { SettleBar, settleBarId, type ExpenseContext } from "./settle-bar";
 import { ShoppingRow, type ShoppingRowData } from "./shopping-row";
+import { waitingReason } from "./sync-text";
+import { SyncTray } from "./sync-tray";
+import { connectionError, useOnlineAction } from "./use-online-action";
+import { useShoppingSync } from "./use-shopping-sync";
 
 /** What the list says about the last "Zapisz wydatek" answer while the sheet is closed (e.g. without JavaScript). */
 function settleMessage(state: ExpenseState): { error?: string; notice?: string } | null {
@@ -34,14 +38,19 @@ function Chevron() {
 
 /**
  * The household's shopping list: items to buy grouped by aisle in shop order, bought ones folded at the bottom.
- * Ticks show at once (optimistic) and move the item between the two parts.
+ * Ticks show at once and move the item between the two parts. They wait on this device until the server has them
+ *   (`useShoppingSync`), so they survive a lost connection, a refresh and a closed tab.
+ * - Whatever needs the server's own list (expense, receipt, pantry, clearing) waits until those ticks are sent
+ *   (`waitingReason`).
  * - Bought items without an expense keep a bar above the list; its sheet saves one expense for the ticked ones
  *   and marks them settled (`SettleBar`). Nothing is saved to the budget without the user. With a receipt reader the
  *   bar also offers "Mam paragon", which matches a receipt to the list before anything is ticked off.
  * - "Przenieś do zapasów" moves chosen bought items into the pantry, independently of the expense.
  * - "Wyczyść kupione" only removes the bought items; it says when some of them have no expense yet.
  */
-export function ShoppingList({ householdId, items, recipesHref, transferKey, expense }: {
+export function ShoppingList({ userId, householdId, items, recipesHref, transferKey, expense }: {
+  /** Whose changes wait on this device. */
+  userId: string;
   householdId: string;
   items: readonly ShoppingRowData[];
   recipesHref: string;
@@ -50,23 +59,23 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   /** What the expense sheet needs; `null` hides the bar (e.g. no access to the budget). */
   expense: ExpenseContext | null;
 }) {
-  const [shown, setChecked] = useOptimistic(items as ShoppingRowData[], (current, change: { id: string; checked: boolean }) =>
-    current.map((item) => item.id !== change.id ? item : change.checked
-      ? { ...item, checked: true, checkedAt: item.checkedAt ?? new Date().toISOString() }
-      // Un-ticked: to buy again, so neither in the pantry nor settled (as the server does it).
-      : { ...item, checked: false, checkedAt: null, transferred: false, settled: false, expense: null }));
+  const { state: sync, shown, connectionLost, check, flush, dismissNotices } = useShoppingSync(userId, householdId, items);
+  const waiting = waitingReason(sync);
+  // Only for a tick without JavaScript (or before it loads); its answer comes back with the page.
+  const [postedCheck, postCheck] = useActionState(setShoppingItemCheckedAction, {});
   const [openId, setOpenId] = useState<string | null>(null);
-  const [toggleError, setToggleError] = useState("");
   const [toggleNotice, setToggleNotice] = useState("");
   // Owned here, not by the sheet: the answer is shown above the list too, where it survives the sheet being closed
   // (a page without JavaScript comes back with it closed) or gone (the last item was removed meanwhile).
-  const settleActionState = useActionState(settleShoppingExpenseAction, { requestKey: expense?.requestKey ?? "" });
+  const settleActionState = useOnlineAction(settleShoppingExpenseAction, { requestKey: expense?.requestKey ?? "" },
+    ({ requestKey }) => ({ requestKey, error: connectionError }));
   const [settleState] = settleActionState;
   const [settleSeen, setSettleSeen] = useState<ExpenseState | null>(null);
-  const [clearState, clearAction, clearing] = useActionState(clearCheckedItemsAction, {});
+  const [clearState, clearAction, clearing] = useOnlineAction(clearCheckedItemsAction, {}, () => ({ error: connectionError }));
   const [clearNoticeSeen, setClearNoticeSeen] = useState(clearState);
   const confirmRef = useRef<HTMLDetailsElement>(null);
-  const [transferState, transferAction, transferring] = useActionState(transferToPantryAction, { requestKey: transferKey });
+  const [transferState, transferAction, transferring] = useOnlineAction(transferToPantryAction, { requestKey: transferKey },
+    ({ requestKey }) => ({ requestKey, error: connectionError }));
   const [seenTransfer, setSeenTransfer] = useState<PantryTransferState | null>(null);
   // The sheet stays while it is open, also when its save settled the last items, so its notice stays in view.
   const [settleOpen, setSettleOpen] = useState(false);
@@ -113,18 +122,12 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
     barShown.current = showBar;
   }, [showBar]);
 
-  async function toggle(item: ShoppingRowData) {
-    setChecked({ id: item.id, checked: !item.checked });
-    setToggleError("");
+  function toggle(item: ShoppingRowData) {
+    check(item.id, !item.checked);
     // Un-ticking clears the item's settlement; its expense stays in the budget, which is worth saying.
     setToggleNotice(item.checked && item.settled && item.expense
       ? `Wydatek „${item.expense.title}” zostaje w budżecie. Pozycja wróci do rozliczenia.` : "");
     setClearNoticeSeen(clearState);
-    const form = new FormData();
-    form.set("id", item.id);
-    form.set("checked", String(!item.checked));
-    const result = await setShoppingItemCheckedAction({}, form);
-    if (result.error) setToggleError(result.error);
   }
 
   function closeConfirm() {
@@ -152,16 +155,19 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
   const settleAnswer = !settleOpen && settleState !== settleSeen ? settleMessage(settleState) : null;
 
   const row = (item: ShoppingRowData) => (
-    <ShoppingRow key={item.id} item={item} open={openId === item.id} onToggle={toggle}
+    <ShoppingRow key={item.id} item={item} open={openId === item.id} onToggle={toggle} postCheck={postCheck}
       onOpenChange={(open) => setOpenId(open ? item.id : null)} />
   );
 
   return (
     <>
       {showBar && (
-        <SettleBar items={unsettled} toBuy={toBuy} knownIds={new Set(shown.map(({ id }) => id))} expense={expense}
+        <SettleBar items={unsettled} toBuy={toBuy} knownIds={new Set(shown.map(({ id }) => id))} expense={expense} waiting={waiting}
           actionState={settleActionState} onOpenChange={(open) => {
-          if (open) setSettleSeen(settleState);
+          if (open) {
+            setSettleSeen(settleState);
+            flush();
+          }
           setSettleOpen(open);
         }} />
       )}
@@ -181,7 +187,7 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
         </div>
       ) : (
         <div className="panel shopping-board">
-          {toggleError && <p role="alert" className="form-error shopping-board-error">{toggleError}</p>}
+          {postedCheck.error && <p role="alert" className="form-error shopping-board-error">{postedCheck.error}</p>}
           {toggleNotice && <p role="status" className="form-notice shopping-board-error">{toggleNotice}</p>}
           {toBuy.length === 0 && <p className="shopping-done">Wszystko kupione. Nowe pozycje pojawią się tutaj.</p>}
           {aisles.map(({ aisle, items: inAisle }) => (
@@ -203,10 +209,13 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
               <div className="shopping-bought-actions">
                 {toTransfer.length > 0 && (
                   <PantryTransferSheet householdId={householdId} items={toTransfer} state={transferState} action={transferAction}
-                    pending={transferring} fresh={transferState !== seenTransfer} onOpen={() => setSeenTransfer(transferState)} />
+                    pending={transferring} fresh={transferState !== seenTransfer} waiting={waiting} onOpen={() => {
+                      setSeenTransfer(transferState);
+                      flush();
+                    }} />
                 )}
                 {/* Open again when the bought items changed under the confirmation, also without JavaScript. */}
-                <details ref={confirmRef} className="shopping-clear" open={Boolean(clearState.stale)}>
+                <details ref={confirmRef} className="shopping-clear" open={Boolean(clearState.stale)} onToggle={(event) => { if (event.currentTarget.open) flush(); }}>
                   <summary className="secondary shopping-clear-start">Wyczyść kupione</summary>
                   <form action={clearAction} className="shopping-clear-confirm" aria-label="Potwierdź czyszczenie kupionych">
                     <input type="hidden" name="householdId" value={householdId} />
@@ -217,8 +226,9 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
                       Usunąć z listy wszystko, co kupione ({itemCount(bought.length)})? Domownicy też przestaną to widzieć.
                       {unsettledNote && <> <strong>{unsettledNote}</strong> Wyczyszczenie nie zapisze wydatku.</>}
                     </p>
+                    {waiting && <p id="shopping-clear-waiting" className="expense-hint">{waiting}</p>}
                     <div className="shopping-clear-actions">
-                      <button className="danger" disabled={clearing}>{clearing ? "Czyszczenie…" : "Tak, wyczyść"}</button>
+                      <button className="danger" disabled={clearing || Boolean(waiting)} aria-describedby={waiting ? "shopping-clear-waiting" : undefined}>{clearing ? "Czyszczenie…" : "Tak, wyczyść"}</button>
                       {unsettledNote && hydrated && (
                         <button type="button" className="secondary" onClick={openSettleSheet}>Najpierw zapisz wydatek</button>
                       )}
@@ -239,6 +249,7 @@ export function ShoppingList({ householdId, items, recipesHref, transferKey, exp
           {clearState.error && !clearState.stale && <FormMessage state={{ error: clearState.error }} />}
         </div>
       )}
+      <SyncTray state={sync} connectionLost={connectionLost} householdId={householdId} onDismiss={dismissNotices} />
     </>
   );
 }

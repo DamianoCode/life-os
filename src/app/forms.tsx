@@ -2,7 +2,9 @@
 
 import { useActionState, useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { clearAccountChanges, countAccountChanges, hasStoredChanges, safeStorage } from "@/modules/kitchen/changes/queue";
 import { createHouseholdAction } from "./actions";
+import { waitingLabel } from "./_shopping/sync-text";
 
 export function FormMessage({ state }: { state: { error?: string; notice?: string } }) {
   if (state.error) return <p role="alert" className="form-error">{state.error}</p>;
@@ -10,23 +12,54 @@ export function FormMessage({ state }: { state: { error?: string; notice?: strin
   return null;
 }
 
+/**
+ * Signs out. Shopping list changes not sent yet stay on the device and belong to this account, so signing out asks first
+ * and then removes them: the next person on this device must not find them.
+ */
 export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [waiting, setWaiting] = useState(0);
+
+  async function logOut(confirmed: boolean) {
+    setPending(true);
+    setError("");
+    try {
+      const storage = safeStorage(() => window.localStorage);
+      let userId: string | undefined;
+      if (hasStoredChanges(storage)) {
+        // The page may be older than the session: whose changes these are is the session's to say.
+        const session = await authClient.getSession();
+        if (session.error) throw new Error();
+        userId = session.data?.user.id;
+        const count = userId ? countAccountChanges(storage, userId) : 0;
+        if (count > 0 && !confirmed) {
+          setWaiting(count);
+          setPending(false);
+          return;
+        }
+      }
+      const result = await authClient.signOut();
+      if (result.error) throw new Error();
+      if (userId) clearAccountChanges(storage, userId);
+      window.location.assign(returnTo);
+    } catch {
+      setError("Nie udało się wylogować. Spróbuj ponownie.");
+      setPending(false);
+    }
+  }
+
   return (
     <div>
-      <button type="button" className="quiet" disabled={pending} onClick={async () => {
-        setPending(true);
-        setError("");
-        try {
-          const result = await authClient.signOut();
-          if (result.error) throw new Error();
-          window.location.assign(returnTo);
-        } catch {
-          setError("Nie udało się wylogować. Spróbuj ponownie.");
-          setPending(false);
-        }
-      }}>Wyloguj</button>
+      {waiting > 0 ? (
+        <div className="logout-confirm" role="group" aria-label="Potwierdź wylogowanie">
+          <p role="alert">Lista zakupów: {waitingLabel(waiting)} na wysłanie. Wylogowanie usunie je z tego urządzenia.</p>
+          <button type="button" className="quiet" disabled={pending} onClick={() => logOut(true)}>Wyloguj i usuń</button>
+          <button type="button" className="quiet" disabled={pending} onClick={() => setWaiting(0)}>Zostań</button>
+        </div>
+      ) : (
+        <button type="button" className="quiet" disabled={pending} onClick={() => logOut(false)}>Wyloguj</button>
+      )}
       {error && <p role="alert" className="form-error">{error}</p>}
     </div>
   );
