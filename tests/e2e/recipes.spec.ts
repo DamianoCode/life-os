@@ -226,6 +226,6 @@ test("przepisy: wklejanie składników, wyszukiwanie, porcje, edycja, drugi domo
     await expect(page.getByRole("link", { name: /Placki z cukinii/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Jajecznica bez skryptów/ })).toBeVisible();
     await page.goto(recipeUrl);
-    await expect(page.getByText(/404|nie znaleziono|could not be found/i).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nie ma takiej strony" })).toBeVisible();
   });
 });
