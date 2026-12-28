@@ -1,6 +1,6 @@
-import { and, asc, between, desc, DrizzleQueryError, eq, exists, or, sql } from "drizzle-orm";
+import { and, asc, between, count, desc, DrizzleQueryError, eq, exists, inArray, ne, or, sql } from "drizzle-orm";
 import { DatabaseError } from "pg";
-import { asUser } from "../../db/database";
+import { asUser, type AppTransaction } from "../../db/database";
 import { taskLists, tasks } from "../../db/task-schema";
 import type { DeleteTask, NewTask, TaskStatus, UpdateTask } from "./validation";
 
@@ -31,34 +31,73 @@ export async function listHouseholdPeople(userId: string, householdId: string): 
   });
 }
 
+/** The person's private list and, with a household they belong to, its shared one. */
+function visibleLists(userId: string, householdId?: string) {
+  const personal = eq(taskLists.ownerUserId, userId);
+  return householdId ? or(personal, sharedList(householdId)) : personal;
+}
+
+function sharedList(householdId: string) {
+  return and(eq(taskLists.householdId, householdId), memberOf(taskLists.householdId));
+}
+
+function selectTasks(tx: AppTransaction) {
+  return tx.select({
+    id: tasks.id,
+    title: tasks.title,
+    status: tasks.status,
+    plannedFor: tasks.plannedFor,
+    householdId: taskLists.householdId,
+    assignedUserId: tasks.assignedUserId,
+    assigneeName: sql<string | null>`assignee.name`,
+    assigneeIsActive: sql<boolean>`coalesce(assignee.is_active, false)`,
+  })
+    .from(tasks)
+    .innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
+    .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`);
+}
+
 /**
  * Tasks in display order: open before done, then by planned day (undated last), newest first within a day,
  * and by id when two tasks share a creation time, so the order is total. The calendar and the Pulpit keep it.
  * Order among same-day tasks follows created_at (the database's now()), so it can flip only if the database
  * clock steps backwards between two inserts (seen with a drifting Docker/WSL2 test container).
+ *
+ * `range` reads the planned days between two dates, done tasks included (the calendar). `openOnly` reads every task
+ * still to do and no done ones, whose number only grows: those come in pages from `listCompletedTasks`.
  */
-export async function listTasks(userId: string, householdId?: string, range?: { from: string; to: string }) {
-  return asUser(userId, (tx) => {
-    const personal = eq(taskLists.ownerUserId, userId);
-    const shared = householdId && and(eq(taskLists.householdId, householdId), memberOf(taskLists.householdId));
-    return tx.select({
-      id: tasks.id,
-      title: tasks.title,
-      status: tasks.status,
-      plannedFor: tasks.plannedFor,
-      householdId: taskLists.householdId,
-      assignedUserId: tasks.assignedUserId,
-      assigneeName: sql<string | null>`assignee.name`,
-      assigneeIsActive: sql<boolean>`coalesce(assignee.is_active, false)`,
-    })
-      .from(tasks)
-      .innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
-      .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`)
-      .where(and(
-        shared ? or(personal, shared) : personal,
-        range && between(tasks.plannedFor, range.from, range.to),
-      ))
-      .orderBy(sql`(${tasks.status} = 'DONE')`, asc(tasks.plannedFor), desc(tasks.createdAt), asc(tasks.id));
+export async function listTasks(userId: string, householdId?: string, { range, openOnly = false }: {
+  range?: { from: string; to: string }; openOnly?: boolean;
+} = {}) {
+  return asUser(userId, (tx) => selectTasks(tx)
+    .where(and(
+      visibleLists(userId, householdId),
+      range && between(tasks.plannedFor, range.from, range.to),
+      openOnly ? ne(tasks.status, "DONE") : undefined,
+    ))
+    .orderBy(sql`(${tasks.status} = 'DONE')`, asc(tasks.plannedFor), desc(tasks.createdAt), asc(tasks.id)));
+}
+
+/** Which lists a view shows: both, the private one or the household's. */
+export type TaskScope = "all" | "personal" | "household";
+
+/** The most recently completed tasks of the scope, newest first, and how many there are in all. */
+export async function listCompletedTasks(userId: string, { householdId, scope, limit }: {
+  householdId?: string; scope: TaskScope; limit: number;
+}) {
+  if (scope === "household" && !householdId) return { rows: [], total: 0 };
+  const lists = scope === "personal" || !householdId ? visibleLists(userId)
+    : scope === "household" ? sharedList(householdId) : visibleLists(userId, householdId);
+  const completed = and(lists, eq(tasks.status, "DONE"));
+  return asUser(userId, async (tx) => {
+    const [{ total }] = await tx.select({ total: count() }).from(tasks)
+      .innerJoin(taskLists, eq(tasks.taskListId, taskLists.id)).where(completed);
+    // The page is cut before the assignee lookup, which would otherwise run for every completed task.
+    const newest = tx.select({ id: tasks.id }).from(tasks)
+      .innerJoin(taskLists, eq(tasks.taskListId, taskLists.id)).where(completed)
+      .orderBy(desc(tasks.completedAt), asc(tasks.id)).limit(limit);
+    const rows = await selectTasks(tx).where(inArray(tasks.id, newest)).orderBy(desc(tasks.completedAt), asc(tasks.id));
+    return { rows, total };
   });
 }
 

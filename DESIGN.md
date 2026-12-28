@@ -500,7 +500,7 @@ Jedna biała karta z sekcjami agendy w stałej kolejności: Zaległe, Dziś, Jut
 - **Data słowem:** „wczoraj”, „jutro”, nazwa dnia tygodnia na najbliższe dni, dalej „16 grudnia” (rok tylko, gdy inny niż bieżący). W sekcjach Dziś i Jutro data się nie powtarza. Zaległa data ma ochrę i wagę 650.
 - **Wspólne:** w widoku „Wszystkie” zadanie gospodarstwa ma plakietkę „Wspólne” (włosowa linia, róg `8px`). Osoba przypisana to plakietka osoby z barwą domownika. Były domownik ma szarą plakietkę i dopisek „nie jest już domownikiem”.
 - **Rozwinięcie:** formularz edycji pod tytułem (nazwa na całą szerokość, dzień i osoba obok siebie), „Zapisz zmiany” i „Usuń zadanie”. Usunięcie otwiera w miejscu ramkę na papierze z pytaniem, „Tak, usuń” i „Anuluj”. Bez okien przeglądarki.
-- **Ukończone** są zwinięte na dole karty, z liczbą w nagłówku.
+- **Ukończone** są zwinięte na dole karty, z liczbą wszystkich w nagłówku. W środku najnowsze 30, od ostatnio ukończonego. Pod listą „Pokazano 30 z 65” i drugorzędny „Pokaż starsze”, jak „Pokaż więcej” w Przepisach.
 - **Dodaj zadanie** używa tej samej szuflady i arkusza co wpis wydatku. Osoba pojawia się tylko dla zadania wspólnego.
 - **Kawałki dla Pulpitu:** karta „Na dziś” (zaległe i dzisiejsze, link „Wszystkie zadania ›”) i szybki wpis (nazwa, dzień, przełącznik Prywatne / Wspólne na torze).
 
@@ -611,6 +611,13 @@ Tytuł „Konto”, pod nim „Twoje dane, hasło i urządzenia”.
 - **Hasło:** trzy pola, zaznaczone „Wyloguj pozostałe urządzenia” i główny przycisk „Zmień hasło”. Błąd stoi nad przyciskiem, a fokus wraca do pola, którego dotyczy.
 - **Urządzenia:** wiersz z nazwą („iPhone · Safari”), datą logowania i ostatniej aktywności. Bieżące stoi pierwsze z dopiskiem „· To urządzenie” i nie ma przycisku. Pozostałe mają ciche „Wyloguj”, a pod listą jest drugorzędne „Wyloguj pozostałe”. Fokus przechodzi na odpowiedź, bo wiersz z przyciskiem znika.
 - **Eksport danych:** krótki opis, co jest w pliku, i drugorzędne „Pobierz moje dane”.
+
+### Strony błędów
+
+Ekran jak logowanie: biała karta (do `25rem`) na środku papieru, bez ramy aplikacji, bo rama wymaga danych, które mogły się nie wczytać. Znak słowny „Life OS”, tytuł `1.65rem`, jedno zdanie o tym, co się stało, i przyciski obok siebie. Bez ilustracji, kodów HTTP i szczegółów technicznych.
+
+- **Nie ma takiej strony** (404): główny „Wróć do Pulpitu”. Ten sam tekst dla złego adresu, usuniętej rzeczy i braku dostępu, żeby nie zdradzać, co istnieje.
+- **Coś poszło nie tak** (błąd): główny „Spróbuj ponownie”, drugorzędny „Wróć do Pulpitu”, pod nimi wyciszony „Kod błędu: …”, jeśli serwer go nadał.
 
 ### Wpis wydatku
 

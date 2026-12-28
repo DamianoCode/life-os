@@ -180,6 +180,58 @@ Testy: `tests/unit/calendar-feed.test.ts` porównuje rozwinięcie kanału przez 
 - Limity są w pamięci jednego procesu. Przy kilku instancjach każda liczy osobno, więc wtedy limit na proxy jest właściwym miejscem.
 - Konfiguracja dla Dokploy (Traefik, `TRUST_PROXY=x-real-ip`, access log bez ścieżek): [wdrozenie.md](wdrozenie.md#limit-kanału-ics-i-trust_proxy).
 
+## Nagłówki bezpieczeństwa
+
+Kod: `src/lib/security-headers.ts`. Stałe nagłówki ustawia `next.config.ts` dla każdej odpowiedzi, a CSP i HSTS `src/proxy.ts` dla stron.
+
+| Nagłówek | Wartość |
+| --- | --- |
+| `Content-Security-Policy` | wszystko tylko z własnego adresu, skrypty z `nonce`, `frame-ancestors 'none'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY`, dla odpowiedzi bez CSP i starszych przeglądarek |
+| `Referrer-Policy` | `same-origin`: inne strony nie poznają adresu instancji |
+| `Permissions-Policy` | wyłączone m.in. mikrofon i lokalizacja; aparat tylko dla własnych stron |
+| `Strict-Transport-Security` | rok, bez subdomen; tylko w produkcji, gdy `BETTER_AUTH_URL` zaczyna się od `https://` |
+
+`X-Powered-By` jest wyłączony.
+
+### Dlaczego `nonce`
+
+Next wstawia w każdą stronę skrypty inline. Bez `nonce` trzeba by zezwolić na wszystkie (`script-src 'unsafe-inline'`), a wtedy CSP nie zatrzyma wstrzykniętego skryptu. Aplikacja trzyma dane domowe i pokazuje treść z zewnątrz (przepisy z linków, odczyty AI), więc wybrany jest `nonce`: `proxy` losuje go dla każdego żądania, a Next dopisuje do swoich skryptów.
+
+- **Koszt:** każda strona musi powstawać na żądanie. Tu wszystkie poza 404 i tak czytają sesję, więc zmieniło się tylko 404. Pilnuje tego `await connection()` w `src/app/layout.tsx`. Nie można włączyć Partial Prerendering ani cache'u stron w CDN.
+- **Bez `'strict-dynamic'`:** wszystkie skrypty są z własnego adresu, więc wystarcza `'self'`.
+- **`style-src 'unsafe-inline'` zostaje:** szerokości pasków i położenie na wykresach to atrybuty `style`, a `nonce` ich nie obejmuje. Style nie uruchamiają kodu, a CSP nie pozwala im pobrać niczego z obcego adresu.
+- `next dev` dostaje dodatkowo `'unsafe-eval'` (stosy błędów Reacta) i `ws:` (odświeżanie na żywo).
+
+### Na co uważać przy zmianach
+
+- **Nagłówek z `next.config.ts` wygrywa z tym samym nagłówkiem z Route Handlera.** Trasa z ostrzejszym `Referrer-Policy` musi być też na liście `noReferrerSources`. Dziś są tam kanał ICS i `/przepisy/udostepnij`.
+- `matcher` w `src/proxy.ts` pomija pliki statyczne i Route Handlery. Nie zwracają HTML, a `proxy` trzymałby przesyłane pliki w pamięci drugi raz. Nową trasę API warto tam dopisać. Pominięcie jej niczego nie psuje.
+- Nowy obcy adres (obraz, font, skrypt, `fetch` z przeglądarki) trzeba dodać do CSP.
+- `worker-src 'self'` obejmuje worker PDF.js i ewentualny service worker z tego samego adresu.
+- Zod sprawdza w przeglądarce, czy może użyć `new Function`, i CSP zgłasza to jako naruszenie. Wyłącza to `src/instrumentation-client.ts` (`jitless`).
+- `upgrade-insecure-requests` jest tylko przy HTTPS, bo Safari podnosiłby też `http://localhost`.
+
+`tests/e2e/security-headers.spec.ts` otwiera główne ekrany i nie dopuszcza żadnego naruszenia. Sprawdza też zdjęcie paragonu, eksport danych, worker PDF, manifest, nagłówki tras i HSTS.
+
+## Strony błędów
+
+Wspólny ekran to `src/app/_errors/error-screen.tsx` (bez hooków i danych). Używają go:
+
+- `src/app/not-found.tsx`: nieznany adres i każde `notFound()`. Status zostaje 404. Działa bez JavaScriptu.
+- `src/app/error.tsx`: błąd strony, np. niedostępna baza. Status 500. „Spróbuj ponownie” wywołuje `retry()` z Next, czyli pobiera i rysuje stronę jeszcze raz bez przeładowania.
+- `src/app/global-error.tsx`: błąd głównego układu. Ma własne `<html>`, `<body>` i style.
+
+Na ekranie jest tylko `digest`, czyli kod błędu. Ten sam kod stoi przy pełnym błędzie w logu serwera.
+
+Ograniczenia Next.js 16.4:
+
+- Ekrany `error` i `global-error` rysuje dopiero przeglądarka. Bez JavaScriptu odpowiedź 500 jest pustą stroną.
+- Gdy zawiedzie sam serwer Next, zanim zacznie rysować aplikację, pokazuje własną stronę po angielsku (`_global-error`, tworzona przy budowaniu). `global-error.tsx` jej nie zastępuje.
+
+Testy: `tests/e2e/errors.spec.ts` odcina bazę jednemu serwerowi (przekaźnik TCP z `tests/e2e/extra-server.ts`) i sprawdza powrót po „Spróbuj ponownie”. `tests/unit/error-screens.test.tsx` sprawdza treść obu ekranów.
+
 ## Wydatek za zakupy z listy
 
 „Zapisz wydatek” na liście zakupów (`settleShoppingExpenseAction` w `src/modules/kitchen/settlement-action.ts`, serwis `shopping-settlement.ts`, czysta logika `settlement.ts`) w jednej transakcji zapisuje wydatek i łączy z nim wybrane kupione pozycje (`shopping_list_items.expense_id`). Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy).
@@ -615,7 +667,7 @@ Link do przepisu z telefonu. Kod: `src/app/manifest.ts`, ikony `src/app/icon.tsx
 - **iPhone:** Safari nie obsługuje Web Share Target, więc skrót w aplikacji Skróty otwiera ten sam adres `?link=`. `appleWebApp` w `layout.tsx` daje tryb pełnoekranowy i nazwę na ekranie początkowym, a `apple-icon.tsx` ikonę.
 - **Automatyczne wczytanie (`autoReadAllowed`):** wczytanie otwiera stronę na serwerze i może zużyć zapytanie AI z limitu, więc obcy link nie może go uruchomić. Strona czyta wczytanie sama tylko wtedy, gdy żądanie dokumentu ma `Sec-Fetch-Site: none`, `Sec-Fetch-Mode: navigate` i `Sec-Fetch-Dest: document`, czyli nawigację, którą przeglądarka zrobiła sama: arkusz udostępniania, skrót iOS, wpisany adres, zakładka. 303 z trasy udostępniania nie zmienia tej wartości (przekierowanie w tym samym źródle). Zmiana gospodarstwa i „Wstecz” nie wczytują drugi raz (miękka nawigacja Next, komponent zostaje albo wraca z pamięci routera), co sprawdza e2e. Każda inna wartość (`cross-site`, `same-site`, `same-origin`) i brak nagłówka tylko wpisują link w pole. Zostaje ryzyko: link `…?link=…` otwarty z aplikacji (SMS, poczta, komunikator) też przychodzi jako `none` i wczytuje się sam. Kosztuje to najwyżej jedno miejsce w limicie osoby i zapytanie AI, nic nie zapisuje, a strona i tak przechodzi przez `fetchPublicPage` (tylko publiczne adresy). `same-origin` też nie wystarcza: powrót po logowaniu to nawigacja wewnątrz aplikacji, a obcy link mógłby ją wywołać przez stronę logowania. Odświeżenie strony to znowu `none`, więc wczytuje link jeszcze raz (kolejne miejsce w limicie). Komponent startuje automatyczne wczytanie raz na zamontowanie. Chromium wysyła `none` przy `page.goto` i `cross-site` przy kliknięciu linku z innej domeny (sprawdzone na zwykłym serwerze HTTP; obiekt żądania Playwrighta nie pokazuje tych nagłówków), co sprawdza `tests/e2e/recipe-share.spec.ts`.
 - **Powrót po logowaniu:** `recipeSession(returnTo)` przekierowuje na `/logowanie?powrot=<ścieżka>`. Strona logowania przyjmuje `powrot` tylko przez `safeReturnPath`: sama ścieżka zaczynająca się od `/`, bez `//`, `\` i znaków sterujących, sprawdzona parserem URL na sztucznym źródle i ograniczona do listy `returnablePaths` (dziś tylko `/przepisy/nowy`, z zapytaniem, bez fragmentu). Zaproszenie (`?zaproszenie=`) ma pierwszeństwo. Inna wartość daje `/` jak dotąd.
-- **Manifest i ikony** są publiczne (aplikacja nie ma `proxy`, a strony same sprawdzają sesję). Ikony generuje `ImageResponse` z tego samego znaku co w ramie aplikacji, w czasie budowania (prerender), więc w repozytorium nie ma plików PNG do aktualizowania ręcznie. `icon.tsx` (64 px, karta przeglądarki) i `apple-icon.tsx` (180 px, nieprzezroczyste, iOS sam zaokrągla rogi) dodają linki w `<head>`. Ikony manifestu leżą pod stałymi adresami `/ikony/192.png`, `/ikony/512.png` i `/ikony/maskable-512.png`, bo `icon.tsx` dodaje do adresu skrót i nie ma osobnego pliku `maskable`. Wersja `maskable` ma tło na całej powierzchni i znak w bezpiecznym środku (80%). Kolory (`theme_color` zieleń lasu `#1c3a30`, `background_color` papier `#f3f4ef`) są w `src/app/_brand/colors.ts`.
+- **Manifest i ikony** są publiczne (`proxy` ustawia tylko nagłówki, a strony same sprawdzają sesję). Ikony generuje `ImageResponse` z tego samego znaku co w ramie aplikacji, w czasie budowania (prerender), więc w repozytorium nie ma plików PNG do aktualizowania ręcznie. `icon.tsx` (64 px, karta przeglądarki) i `apple-icon.tsx` (180 px, nieprzezroczyste, iOS sam zaokrągla rogi) dodają linki w `<head>`. Ikony manifestu leżą pod stałymi adresami `/ikony/192.png`, `/ikony/512.png` i `/ikony/maskable-512.png`, bo `icon.tsx` dodaje do adresu skrót i nie ma osobnego pliku `maskable`. Wersja `maskable` ma tło na całej powierzchni i znak w bezpiecznym środku (80%). Kolory (`theme_color` zieleń lasu `#1c3a30`, `background_color` papier `#f3f4ef`) są w `src/app/_brand/colors.ts`.
 - **Bez service workera.** Chrome od wersji 108 na telefonie nie wymaga service workera do instalacji z menu (blog Chrome „Revisiting Chrome's installability criteria”, wątek blink-dev o usunięciu wymogu dla WebAPK), a share target wymaga instalacji. Źródła nie mówią wprost, że instalacja bez workera daje pozycję w „Udostępnij” na Androidzie: to trzeba sprawdzić na telefonie, a jeśli się nie pojawi, dodać minimalny worker bez cache'u. Chromium z testów (159) nie zgłasza błędów instalowalności (`Page.getInstallabilityErrors`) bez workera. Bez workera nie ma też automatycznej propozycji instalacji (Chrome wymaga do niej obsługi `fetch`), więc domownik instaluje z menu przeglądarki. Worker z cache'em stron i danych to osobna decyzja: to dane rodziny, a offline nie jest dziś potrzebne.
 - PWA wymaga HTTPS ([wdrozenie.md](wdrozenie.md)); lokalnie wystarcza `localhost`.
 

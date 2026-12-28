@@ -288,6 +288,10 @@ Hasła zmieniasz według [Zmiany hasła](#zmiana-hasła), nie samą zmienną.
 - PDF.js działa w przeglądarce, `ical.js` tylko w testach, `drizzle/` jest potrzebny tylko migracjom. Obraz ma `public`, `.next/static`, `drizzle` i `migrate.cjs`.
 - Zmierzone lokalnie (grudzień 2026): obraz ok. 410 MB po rozpakowaniu, ok. 97 MB do pobrania. Aplikacja w spoczynku 90–110 MB RAM, a przy limicie 1 GB Node ustawia stertę na ok. 560 MB.
 
+### Nagłówki bezpieczeństwa
+
+Aplikacja sama wysyła CSP, HSTS i pozostałe nagłówki (opis w [rozwoj.md](rozwoj.md#nagłówki-bezpieczeństwa)), więc w Traefiku ich nie ustawiaj. HSTS włącza się, gdy `BETTER_AUTH_URL` zaczyna się od `https://`, i obowiązuje rok: po pierwszym wejściu przeglądarka nie otworzy tej domeny przez HTTP. Nie obejmuje subdomen.
+
 ### Zatrzymanie i wdrożenie
 
 Na SIGTERM serwer Next przestaje przyjmować połączenia, kończy trwające żądania i wychodzi. Zmierzone na obrazie z Traefikiem: żądanie trwające 30 s, przerwane `docker stop` po 5 s, kończy się `502` przy domyślnych 10 s Compose, a `200` przy dłuższym czasie. Proces wychodzi wtedy po ok. 116 s, bo czeka jeszcze na zamknięcie połączenia keep-alive z Traefikiem (`KEEP_ALIVE_TIMEOUT` 95 s). Bez żądań w toku wychodzi od razu. Stąd `stop_grace_period: 200s` dla `app`.
