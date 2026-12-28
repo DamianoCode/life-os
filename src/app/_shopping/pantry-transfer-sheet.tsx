@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { transferSuggestion, type TransferSuggestion } from "@/modules/kitchen/transfer-suggestion";
 import { ingredientUnits, unitLabels } from "@/modules/kitchen/vocabulary";
@@ -26,7 +26,7 @@ const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "poz
  * The same drawer / bottom sheet as "Dodaj do listy zakupów"; the action state lives in the list, because after a
  * transfer there may be nothing left to offer and the sheet with its trigger disappears.
  */
-export function PantryTransferSheet({ householdId, items, state, action, pending, fresh, onOpen }: {
+export function PantryTransferSheet({ householdId, items, state, action, pending, fresh, waiting, onOpen }: {
   householdId: string;
   /** Bought and not yet transferred. */
   items: readonly ShoppingRowData[];
@@ -35,6 +35,8 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
   pending: boolean;
   /** The state belongs to this visit of the sheet (not an answer seen before it was reopened). */
   fresh: boolean;
+  /** Why nothing can be moved yet: ticks still on their way to the server (`waitingReason`). */
+  waiting?: string;
   onOpen: () => void;
 }) {
   const [rows, setRows] = useState<Record<string, Row>>({});
@@ -46,6 +48,16 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
     if (!fresh || !stale?.length) return;
     setRows((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !stale.includes(id))));
   }, [state, fresh]);
+
+  useLayoutEffect(() => {
+    // React resets the form after every answer, also a refusal: selects and checkboxes would show (and send) their first
+    // state while React still holds the chosen one. As in `ExpenseForm`.
+    for (const field of sheetRef.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-controlled]") ?? []) {
+      const value = field.dataset.controlled ?? "";
+      if (field.type === "checkbox") field.checked = value === "true";
+      else field.value = value;
+    }
+  }, [state]);
 
   // Once per item and render of the list: the field values and the note come from the same suggestion.
   const suggestions = useMemo(() => new Map(items.map((item) => [item.id, transferSuggestion(item)])), [items]);
@@ -102,7 +114,7 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
                 {/* The version this row's suggestion came from: changed meanwhile, the transfer is refused. */}
                 <input type="hidden" name={`ver_${item.id}`} value={item.updatedAt} />
                 <label className="list-sheet-include">
-                  <input type="checkbox" name={`sel_${item.id}`} checked={current.include}
+                  <input type="checkbox" name={`sel_${item.id}`} checked={current.include} data-controlled={String(current.include)}
                     onChange={(event) => update(item, { include: event.target.checked })} />
                   <span className="sr-only">Przenieś: {item.name}</span>
                 </label>
@@ -114,22 +126,22 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
                   <div className="transfer-row-fields">
                     <label>Ilość
                       <input name={`q_${item.id}`} inputMode="decimal" maxLength={12} autoComplete="off" required={!off} disabled={off}
-                        aria-label={`Ilość: ${item.name}`} value={current.quantity}
+                        aria-label={`Ilość: ${item.name}`} value={current.quantity} data-controlled={current.quantity}
                         onChange={(event) => update(item, { quantity: event.target.value })} />
                     </label>
                     <label>Jednostka
-                      <select name={`unit_${item.id}`} aria-label={`Jednostka: ${item.name}`} disabled={off} value={current.unit}
+                      <select name={`unit_${item.id}`} aria-label={`Jednostka: ${item.name}`} disabled={off} value={current.unit} data-controlled={current.unit}
                         onChange={(event) => update(item, { unit: event.target.value })}>
                         <option value="">bez jednostki</option>
                         {ingredientUnits.map((unit) => <option key={unit} value={unit}>{unitLabels[unit]}</option>)}
                       </select>
                     </label>
                     <label>Termin <span className="optional">(opcjonalnie)</span>
-                      <input type="date" name={`exp_${item.id}`} aria-label={`Termin: ${item.name}`} disabled={off} value={current.expiresOn}
+                      <input type="date" name={`exp_${item.id}`} aria-label={`Termin: ${item.name}`} disabled={off} value={current.expiresOn} data-controlled={current.expiresOn}
                         onChange={(event) => update(item, { expiresOn: event.target.value })} />
                     </label>
                     <label>Miejsce
-                      <select name={`loc_${item.id}`} aria-label={`Miejsce: ${item.name}`} disabled={off} value={current.location}
+                      <select name={`loc_${item.id}`} aria-label={`Miejsce: ${item.name}`} disabled={off} value={current.location} data-controlled={current.location}
                         onChange={(event) => update(item, { location: event.target.value })}>
                         {pantryLocations.map((location) => <option key={location} value={location}>{pantryLocationLabels[location]}</option>)}
                       </select>
@@ -141,7 +153,8 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
           })}
         </ul>
         {fresh && state.error && <FormMessage state={{ error: state.error }} />}
-        <button className="primary" disabled={pending || chosen.length === 0}>
+        {waiting && <p id="transfer-waiting" className="expense-hint">{waiting}</p>}
+        <button className="primary" disabled={pending || chosen.length === 0 || Boolean(waiting)} aria-describedby={waiting ? "transfer-waiting" : undefined}>
           {pending ? "Przenoszenie…" : chosen.length === 0 ? "Zaznacz pozycje" : `Przenieś ${countLabel(chosen.length)}`}
         </button>
       </form>

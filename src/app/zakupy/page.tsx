@@ -19,8 +19,9 @@ const first = (value: string | string[] | undefined) => Array.isArray(value) ? v
 const shoppingHref = (household?: Household) => household ? `/zakupy?dom=${encodeURIComponent(household.id)}` : "/zakupy";
 
 export default async function ShoppingPage({ searchParams }: { searchParams: Promise<{ dom?: string | string[] }> }) {
-  const { user, households } = await recipeSession();
   const dom = first((await searchParams).dom);
+  // Back to this list after signing in: ticks may be waiting here to be sent.
+  const { user, households } = await recipeSession(dom ? `/zakupy?dom=${encodeURIComponent(dom)}` : "/zakupy");
   const household = dom ? households.find(({ id }) => id === dom) : households[0];
   const today = householdDay();
   const month = today.slice(0, 7);
@@ -50,14 +51,14 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
           <div className="shopping-layout">
             <AutoRefresh />
             <QuickAdd householdId={household.id} />
-            <ShoppingList householdId={household.id} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
+            <ShoppingList key={`${user.id}:${household.id}`} userId={user.id} householdId={household.id} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
               transferKey={randomUUID()}
               items={items.map(({
                 id, name, quantity, unit, boughtQuantity, boughtUnit, aisle, checked, checkedAt, updatedAt, recipeTitle, transferredAt,
-                settled, expense,
+                settled, expense, expenseId,
               }) => ({
                 id, name, quantity, unit, bought: boughtQuantity === null ? null : { quantity: boughtQuantity, unit: boughtUnit }, aisle, checked, checkedAt: checkedAt?.toISOString() ?? null, updatedAt: updatedAt.toISOString(), recipeTitle,
-                transferred: transferredAt !== null, pantryLocation: guessLocation(name), settled, expense,
+                transferred: transferredAt !== null, pantryLocation: guessLocation(name), settled, expense, expenseId,
               }))}
               expense={budget && {
                 householdId: household.id, month, today, requestKey: randomUUID(), currentUserId: user.id,
