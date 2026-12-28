@@ -802,9 +802,12 @@ p.bill-overdue { font-size: .875rem; }
   .budget-views[data-view="plan"] [data-tab]:not([data-tab="plan"]) { display: none; }
   .budget-header { gap: .65rem; }
   .budget-header > .page-title { flex: 1 1 100%; }
-  .month-nav { flex: 1; justify-content: space-between; }
+  .month-nav { flex: 1; justify-content: space-between; min-width: 0; }
   .month-nav-form { flex: 1; justify-content: center; }
   .month-nav-form input { width: 100%; text-align: center; }
+  /* Beside "Pokaż" (another month picked, or no JavaScript) the month gives way, so the row fits at 320px. */
+  .month-nav-form:has(.month-nav-submit) label { flex: 0 1 9.5rem; }
+  .month-nav-form:has(.month-nav-submit) input { padding-inline: .15rem; }
 
   .budget-tabbar { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 3px; min-width: 0; padding: 3px; border-radius: 12px; background: var(--track); }
   .budget-tabbar a {

@@ -264,6 +264,12 @@ test("stałe opłaty bez JavaScriptu: dodanie, zapłacenie i błąd w formularzu
   await form.getByLabel("Zapłacona kwota").fill("104,20");
   await form.getByRole("button", { name: "Zapisz zapłatę" }).click();
   await expect(row(noScript, "Prąd")).toContainText(`Zapisano wydatek: ${plain(zl(104.2))}`);
+  await noScript.setViewportSize({ width: 320, height: 640 });
+  for (const view of ["oplaty", "przeglad"]) {
+    await noScript.goto(bills(dom, view));
+    if (process.env.BILLS_SHOTS) await noScript.screenshot({ path: `${process.env.BILLS_SHOTS}/bez-js-${view}-320.png` });
+    expect(await noScript.evaluate(() => document.documentElement.scrollWidth), view).toBeLessThanOrEqual(320);
+  }
   await context.close();
 });
 
