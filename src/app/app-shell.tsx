@@ -50,9 +50,11 @@ function Mark() {
 /**
  * The frame shared by every module: a green sidebar on wide screens, a compact top bar on narrow ones.
  */
-export function AppShell({ module, userName, households, household, householdHref, children }: {
+export function AppShell({ module, account: onAccount = false, userName, households, household, householdHref, children }: {
   /** Highlighted module; screens outside the modules (e.g. household settings) leave it out. */
   module?: ModuleId;
+  /** The account screen (/konto): highlights the account block instead of a module. */
+  account?: boolean;
   userName: string;
   households: Household[];
   household?: Household;
@@ -85,8 +87,10 @@ export function AppShell({ module, userName, households, household, householdHre
   const brand = <Link className="shell-brand" href={moduleHref(pulpitPath, household)}><Mark /><span>Life OS</span></Link>;
   const account = (
     <div className="shell-account">
-      <span className="shell-account-avatar" aria-hidden="true">{userName.trim().charAt(0).toUpperCase()}</span>
-      <span className="shell-account-name">{userName}</span>
+      <Link className="shell-account-link" href={moduleHref("/konto", household)} aria-current={onAccount ? "page" : undefined}>
+        <span className="shell-account-avatar" aria-hidden="true">{userName.trim().charAt(0).toUpperCase()}</span>
+        <span className="shell-account-name"><small>Konto</small> {userName}</span>
+      </Link>
       <LogOutButton />
     </div>
   );

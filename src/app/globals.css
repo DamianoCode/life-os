@@ -184,7 +184,14 @@ button:disabled { cursor: wait; opacity: .7; }
 }
 .shell-household-create:hover { background: var(--shell-hover); }
 .shell-account { display: flex; align-items: center; gap: .6rem; padding-top: .75rem; border-top: 1px solid rgb(255 255 255 / .1); color: var(--shell-ink); font-size: .9rem; }
-.shell-account-name { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-account-link {
+  display: flex; flex: 1; align-items: center; gap: .6rem; min-width: 0; min-height: 44px; padding: .3rem .5rem; border-radius: 10px;
+  color: inherit; text-decoration: none;
+}
+.shell-account-link:hover { background: var(--shell-hover); }
+.shell-account-link[aria-current] { background: var(--shell-active); }
+.shell-account-name { min-width: 0; overflow: hidden; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.shell-account-name small { display: block; color: var(--shell-muted); font-size: .75rem; font-weight: 600; }
 .shell-account .quiet { color: var(--shell-muted); }
 .shell-account .quiet:hover { background: var(--shell-hover); color: var(--shell-ink); }
 @media (width < 60rem) {
@@ -2234,3 +2241,17 @@ p.cal-private { gap: .35rem; }
 .feed-confirm[open] { flex-basis: 100%; }
 .feed-confirm .recipe-delete-confirm { margin-top: .6rem; }
 .feed-save { font-size: .875rem; }
+
+/* Konto: one column of cards; devices as rows with a quiet "Wyloguj" */
+.account-layout { display: grid; gap: 1rem; max-width: 44rem; }
+.account-layout .household-note { margin: 0 0 .95rem; }
+.account-layout .field-stack > :where(.primary, .secondary) { justify-self: start; }
+.account-layout .field-stack > div:empty { display: none; }
+.account-email dt { font-size: .9rem; font-weight: 600; color: var(--ink); }
+.account-email dd { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.field-stack .account-check { display: flex; align-items: center; gap: .65rem; min-height: 44px; cursor: pointer; }
+.field-stack .account-check input { flex: none; width: 1.3rem; height: 1.3rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.account-device-name { font-weight: 650; }
+.account-device-meta { color: var(--muted); font-size: .875rem; }
+.account-devices-status:focus { outline: none; }
+.account-devices-others { margin-top: .5rem; }

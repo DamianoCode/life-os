@@ -46,6 +46,23 @@ Zaproszenie do gospodarstwa wpuszcza do wspólnej przestrzeni. Zaproszenie do ap
 - Usunięcie działa od następnego żądania tej osoby. Jej prywatne zadania i sesja zostają.
 - Usunięcie anuluje też oczekujące zaproszenia do tego gospodarstwa wysłane na adres tej osoby.
 
+## Twoje konto
+
+Ekran `/konto` otwiera blok z Twoim imieniem na dole menu (na telefonie: „Menu”). Działa też bez gospodarstwa.
+
+- **Dane:** adres e-mail (tylko do odczytu) i zmiana imienia. Nowe imię widzą domownicy. Zapisane wcześniej wydatki i plany budżetu zachowują dawne imię.
+- **Hasło:** podaj obecne i dwa razy nowe (12–128 znaków). „Wyloguj pozostałe urządzenia” jest domyślnie włączone. Po zmianie dostajesz maila. Limit to 5 prób na kwadrans i 20 na dobę; udana zmiana też się liczy.
+- **Urządzenia:** lista zalogowanych urządzeń. „Wyloguj” kończy jedną sesję, „Wyloguj pozostałe” wszystkie oprócz tej. Wylogowane urządzenie traci dostęp od następnego żądania.
+- **Eksport danych:** jeden plik JSON z Twoimi prywatnymi zadaniami i wydarzeniami oraz wspólnymi danymi Twoich gospodarstw ([format pliku](eksport-format.md)). Do 10 pobrań na godzinę. Plik nie jest zaszyfrowany.
+
+Zgubiony telefon: wyloguj go na liście i zmień hasło.
+
+O liście urządzeń warto wiedzieć:
+
+- Nazwa pochodzi z tego, jak przedstawia się przeglądarka. iPad zwykle wygląda jak „Mac · Safari”, a Life OS z ekranu początkowego iPhone’a jak samo „iPhone”.
+- Ostatnia aktywność zapisuje się najwyżej raz na dobę, dlatego lista podaje dzień, bez godziny.
+- Przeglądarka z wyczyszczonymi danymi może zostać na liście, dopóki jej sesja nie wygaśnie (do 7 dni od ostatniej aktywności).
+
 ## Nie pamiętam hasła
 
 1. Na ekranie logowania wybierz „Nie pamiętam hasła” i podaj adres e-mail konta.

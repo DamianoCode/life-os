@@ -1,0 +1,215 @@
+import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
+import { budgetLines, budgetMonths, monthlyContributionPlans } from "../../db/budget-schema";
+import { calendarEventExceptions, calendarEvents } from "../../db/calendar-schema";
+import { asUser, type AppTransaction } from "../../db/database";
+import { expenses } from "../../db/expense-schema";
+import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
+import { mealPlanEntries } from "../../db/meal-plan-schema";
+import { pantryItems } from "../../db/pantry-schema";
+import { taskLists, tasks } from "../../db/task-schema";
+import { maskToWeekdays } from "../calendar/recurrence";
+
+/** The file format, described in docs/eksport-format.md. Raise the version with every change that breaks a reader. */
+export const exportFormat = "life-os/eksport";
+export const exportVersion = 1;
+
+type Person = { id: string; name: string; email: string };
+type Household = { id: string; name: string };
+
+/**
+ * Everything the person may read, in one snapshot. All of it goes through the application role with RLS (`asUser`), and
+ * every query also names its owner or household. Columns are listed one by one, so a new column never leaks into the
+ * file by itself; user ids never go in, other members appear only by name.
+ */
+export async function buildAccountExport(user: Person, households: readonly Household[], now = new Date()) {
+  return asUser(user.id, async (tx) => {
+    const personalTasks = await readTasks(tx, eq(taskLists.ownerUserId, user.id));
+    const personalEvents = await readEvents(tx, and(eq(calendarEvents.visibility, "private"), eq(calendarEvents.ownerUserId, user.id)));
+    const shared = [];
+    for (const household of [...households].sort((a, b) => a.name.localeCompare(b.name, "pl") || a.id.localeCompare(b.id))) {
+      const data = await readHousehold(tx, user.id, household);
+      if (data) shared.push(data);
+    }
+    return {
+      format: exportFormat,
+      version: exportVersion,
+      exportedAt: now.toISOString(),
+      account: { name: user.name, email: user.email },
+      private: { tasks: personalTasks.map(({ assignee: _, ...task }) => task), events: personalEvents },
+      households: shared,
+    };
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+async function readHousehold(tx: AppTransaction, userId: string, { id, name }: Household) {
+  // The roster is empty for anyone who is not an active member at this moment.
+  const { rows: members } = await tx.execute<{ userId: string; name: string }>(sql`
+    select user_id as "userId", name from public.budget_household_members(${id}) order by name, user_id
+  `);
+  if (members.length === 0) return null;
+  return {
+    name,
+    members: members.map((member) => ({ name: member.name, me: member.userId === userId })),
+    tasks: await readTasks(tx, eq(taskLists.householdId, id)),
+    events: await readEvents(tx, and(eq(calendarEvents.visibility, "shared"), eq(calendarEvents.householdId, id))),
+    recipes: await readRecipes(tx, id),
+    mealPlan: await tx.select({
+      id: mealPlanEntries.id, day: mealPlanEntries.day, slot: mealPlanEntries.slot, position: mealPlanEntries.position,
+      recipeId: mealPlanEntries.recipeId, title: mealPlanEntries.title, servings: mealPlanEntries.servings,
+      note: mealPlanEntries.note, addedToListAt: mealPlanEntries.addedToListAt,
+    }).from(mealPlanEntries).where(eq(mealPlanEntries.householdId, id))
+      .orderBy(asc(mealPlanEntries.day), asc(mealPlanEntries.slot), asc(mealPlanEntries.position), asc(mealPlanEntries.id)),
+    shoppingList: await tx.select({
+      id: shoppingListItems.id, name: shoppingListItems.name, quantity: shoppingListItems.quantity, unit: shoppingListItems.unit,
+      aisle: shoppingListItems.aisle, checked: shoppingListItems.checked, checkedAt: shoppingListItems.checkedAt,
+      transferredAt: shoppingListItems.transferredAt, boughtQuantity: shoppingListItems.boughtQuantity,
+      boughtUnit: shoppingListItems.boughtUnit, recipeId: shoppingListItems.recipeId, expenseId: shoppingListItems.expenseId,
+      createdAt: shoppingListItems.createdAt,
+    }).from(shoppingListItems).where(eq(shoppingListItems.householdId, id))
+      .orderBy(asc(shoppingListItems.createdAt), asc(shoppingListItems.id)),
+    pantry: await tx.select({
+      id: pantryItems.id, name: pantryItems.name, quantity: pantryItems.quantity, unit: pantryItems.unit,
+      location: pantryItems.location, expiresOn: pantryItems.expiresOn, createdAt: pantryItems.createdAt, updatedAt: pantryItems.updatedAt,
+    }).from(pantryItems).where(eq(pantryItems.householdId, id)).orderBy(asc(pantryItems.name), asc(pantryItems.id)),
+    budget: await readBudget(tx, id),
+  };
+}
+
+type Condition = ReturnType<typeof and>;
+
+function readTasks(tx: AppTransaction, scope: Condition) {
+  return tx.select({
+    id: tasks.id, title: tasks.title, status: tasks.status, plannedFor: tasks.plannedFor,
+    assignee: sql<string | null>`assignee.name`, completedAt: tasks.completedAt, createdAt: tasks.createdAt, updatedAt: tasks.updatedAt,
+  }).from(tasks).innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
+    .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`)
+    .where(scope).orderBy(asc(tasks.createdAt), asc(tasks.id));
+}
+
+const minutes = (time: string | null) => time?.slice(0, 5) ?? null;
+
+async function readEvents(tx: AppTransaction, scope: Condition) {
+  const rows = await tx.select().from(calendarEvents).where(scope).orderBy(asc(calendarEvents.day), asc(calendarEvents.id));
+  const exceptions = await tx.select(getTableColumns(calendarEventExceptions)).from(calendarEventExceptions)
+    .innerJoin(calendarEvents, eq(calendarEventExceptions.eventId, calendarEvents.id))
+    .where(scope).orderBy(asc(calendarEventExceptions.occurrenceDay));
+  const byEvent = Map.groupBy(exceptions, ({ eventId }) => eventId);
+  return rows.map((event) => ({
+    id: event.id, day: event.day, startTime: minutes(event.startTime), endTime: minutes(event.endTime),
+    title: event.title, location: event.location, note: event.note,
+    repeat: event.repeatFrequency && {
+      frequency: event.repeatFrequency, interval: event.repeatInterval,
+      weekdays: event.repeatWeekdays === null ? null : maskToWeekdays(event.repeatWeekdays),
+      monthlyMode: event.repeatMonthly, until: event.repeatUntil, count: event.repeatCount,
+    },
+    exceptions: (byEvent.get(event.id) ?? []).map((exception) => exception.cancelled
+      ? { occurrenceDay: exception.occurrenceDay, cancelled: true }
+      : {
+        occurrenceDay: exception.occurrenceDay, cancelled: false, day: exception.day, startTime: minutes(exception.startTime),
+        endTime: minutes(exception.endTime), title: exception.title, location: exception.location, note: exception.note,
+      }),
+    createdAt: event.createdAt, updatedAt: event.updatedAt,
+  }));
+}
+
+async function readRecipes(tx: AppTransaction, householdId: string) {
+  const rows = await tx.select({
+    id: recipes.id, title: recipes.title, servings: recipes.servings, prepMinutes: recipes.prepMinutes,
+    instructions: recipes.instructions, sourceUrl: recipes.sourceUrl, sourceBook: recipes.sourceBook,
+    sourcePage: recipes.sourcePage, sourcePageInFile: recipes.sourcePageInFile,
+    createdAt: recipes.createdAt, updatedAt: recipes.updatedAt,
+  }).from(recipes).where(eq(recipes.householdId, householdId)).orderBy(asc(recipes.title), asc(recipes.id));
+  const ingredients = await tx.select({
+    recipeId: recipeIngredients.recipeId, quantity: recipeIngredients.quantity, unit: recipeIngredients.unit,
+    name: recipeIngredients.name, shoppingName: recipeIngredients.shoppingName, note: recipeIngredients.note,
+    usuallyAtHome: recipeIngredients.usuallyAtHome,
+  }).from(recipeIngredients).innerJoin(recipes, eq(recipeIngredients.recipeId, recipes.id))
+    .where(eq(recipes.householdId, householdId)).orderBy(asc(recipeIngredients.position));
+  const byRecipe = Map.groupBy(ingredients, ({ recipeId }) => recipeId);
+  return rows.map((recipe) => ({
+    ...recipe, ingredients: (byRecipe.get(recipe.id) ?? []).map(({ recipeId: _, ...ingredient }) => ingredient),
+  }));
+}
+
+const month = (day: string) => day.slice(0, 7);
+
+/**
+ * Amounts are strings of whole grosze: a JSON number would lose precision above 2^53. The journal and the goals' history
+ * are closed to the application role, so the pool's contributions are monthly sums, as on the budget screen, and goal
+ * plans are read month by month through the same functions the screen uses.
+ */
+async function readBudget(tx: AppTransaction, householdId: string) {
+  const months = await tx.select({ month: budgetMonths.month }).from(budgetMonths)
+    .where(eq(budgetMonths.householdId, householdId)).orderBy(asc(budgetMonths.month));
+  const limits = await tx.select().from(budgetLines).where(eq(budgetLines.householdId, householdId)).orderBy(asc(budgetLines.category));
+  const contributions = await tx.select().from(monthlyContributionPlans).where(eq(monthlyContributionPlans.householdId, householdId))
+    .orderBy(asc(monthlyContributionPlans.participantName), asc(monthlyContributionPlans.participantUserId));
+
+  const purchases = await tx.select({
+    id: expenses.id, date: expenses.expenseDate, title: expenses.title, category: expenses.category,
+    amountMinor: expenses.amountMinor, payerName: expenses.payerName,
+  }).from(expenses).where(eq(expenses.householdId, householdId)).orderBy(asc(expenses.expenseDate), asc(expenses.id));
+  const { rows: goalPurchases } = await tx.execute<{ expenseId: string; goal: string }>(sql`
+    select expense_id as "expenseId", goal_title as goal
+    from public.read_household_expense_goals(${householdId}, '1000-01-01'::date, '9999-12-31'::date)
+  `);
+  const goalOf = new Map(goalPurchases.map(({ expenseId, goal }) => [expenseId, goal]));
+  // Each correction belongs to one purchase, so reading the months with purchases finds every one of them once.
+  const { rows: adjustments } = await tx.execute<{ expenseId: string; kind: string; date: string; amountMinor: string; reason: string | null }>(sql`
+    select a.expense_id as "expenseId", a.kind, a.adjustment_date as date, a.amount_minor::text as "amountMinor", a.reason
+    from (select distinct to_char(expense_date, 'YYYY-MM') as month from public.expenses where household_id = ${householdId}) as m
+    cross join lateral public.read_household_expense_adjustments(${householdId}, (m.month || '-01')::date) as a
+    where left(a.expense_date, 7) = m.month
+    order by a.adjustment_date, a.id
+  `);
+  const adjustmentsOf = Map.groupBy(adjustments, ({ expenseId }) => expenseId);
+
+  const { rows: [pool] } = await tx.execute<{ balance: string }>(sql`
+    select balance_minor::text as balance from public.read_household_pool(${householdId}, '2000-01-01'::date)
+  `);
+  const { rows: poolContributions } = await tx.execute<{ month: string; amountMinor: string }>(sql`
+    select to_char(m, 'YYYY-MM') as month, p.month_contributions_minor::text as "amountMinor"
+    from generate_series(timestamp '2000-01-01', now()::timestamp + interval '1 day', interval '1 month') as m
+    cross join lateral public.read_household_pool(${householdId}, m::date) as p
+    where p.month_contributions_minor > 0 order by m
+  `);
+  const { rows: goals } = await tx.execute<{ id: string; title: string; targetMinor: string; reservedMinor: string }>(sql`
+    select id, title, target_minor::text as "targetMinor", reserved_minor::text as "reservedMinor"
+    from public.read_household_savings_goals(${householdId}, '2000-01-01'::date)
+  `);
+  const { rows: goalPlans } = goals.length === 0 ? { rows: [] } : await tx.execute<{ goalId: string; month: string; amountMinor: string }>(sql`
+    select g.id as "goalId", to_char(m, 'YYYY-MM') as month, g.planned_minor::text as "amountMinor"
+    from generate_series(timestamp '2000-01-01', timestamp '2100-12-01', interval '1 month') as m
+    cross join lateral public.read_household_savings_goals(${householdId}, m::date) as g
+    where g.planned_minor > 0 order by m
+  `);
+
+  return {
+    currency: "PLN",
+    plans: months.map((plan) => ({
+      month: month(plan.month),
+      limits: limits.filter((line) => line.month === plan.month)
+        .map(({ category, plannedMinor }) => ({ category, amountMinor: String(plannedMinor) })),
+      contributions: contributions.filter((line) => line.month === plan.month)
+        .map(({ participantName, plannedMinor }) => ({ name: participantName, amountMinor: String(plannedMinor) })),
+    })),
+    expenses: purchases.map(({ amountMinor, payerName, ...purchase }) => ({
+      ...purchase,
+      amountMinor: String(amountMinor),
+      paidFrom: goalOf.has(purchase.id) ? "goal" : payerName === null ? "pool" : "member",
+      payerName,
+      goal: goalOf.get(purchase.id) ?? null,
+      adjustments: (adjustmentsOf.get(purchase.id) ?? []).map(({ expenseId: _, ...adjustment }) => adjustment),
+    })),
+    pool: {
+      balanceMinor: pool?.balance ?? "0",
+      reservedMinor: String(goals.reduce((sum, goal) => sum + BigInt(goal.reservedMinor), 0n)),
+      contributions: poolContributions,
+    },
+    goals: goals.map((goal) => ({
+      ...goal, plans: goalPlans.filter(({ goalId }) => goalId === goal.id).map(({ goalId: _, ...plan }) => plan),
+    })),
+  };
+}
+
+export type AccountExport = Awaited<ReturnType<typeof buildAccountExport>>;

@@ -93,6 +93,19 @@ Konto zakłada się tylko z linku z maila: z zaproszenia do gospodarstwa, z zapr
 - Lokalnie i w CI `REGISTRATION_OPEN=true` (`.env.example`, krok testów integracyjnych, serwer Playwright). Wtedy formularz bierze adres z pola. Drugi serwer Playwright (projekt `rejestracja-zamknieta`, port aplikacji + 1) działa bez niej, z dwoma świeżymi adresami w `ADMIN_EMAILS` (pierwsze konto i zaproszenia do aplikacji), i sprawdza tryb zamknięty.
 - Na produkcji `REGISTRATION_OPEN=true` daje ostrzeżenie przy starcie (`src/instrumentation.ts`), ale nie blokuje.
 
+## Konto
+
+Ekran `/konto` (`src/app/konto`), logika w `src/modules/account/` (opis dla domowników w [gospodarstwo-i-konto.md](gospodarstwo-i-konto.md#twoje-konto)).
+
+- **Tylko przez serwer.** Imię, hasło i sesje zmieniają Server Actions przez `auth.api`. Odpowiednie adresy HTTP Better Auth są wyłączone (`disabledPaths` w `src/lib/auth.ts`): `/list-sessions` zwraca tokeny wszystkich sesji, a `/change-password` omijałby limit na konto i maila.
+- **Limit prób hasła.** Limity Better Auth (3 na 10 s dla `/change-password`) dotyczą żądań HTTP, a nie `auth.api`. Dlatego `changePassword` liczy próby sam, na konto: 5 na 15 minut i 20 na dobę, w pamięci procesu. Miejsce zajmuje się przed sprawdzeniem hasła, więc równoległe próby go nie omijają.
+- **Zmiana hasła** z wylogowaniem pozostałych urządzeń usuwa w Better Auth wszystkie sesje i tworzy nową dla tego urządzenia. Akcja przepisuje jej `Set-Cookie` do `cookies()`. Strona renderuje się w tym samym żądaniu, więc `/konto` czyta sesję z `cookies()`: `headers()` ma tam jeszcze stare ciasteczko.
+- **Mail** o zmianie wychodzi po odpowiedzi (`sendMailAfterResponse`). Awaria poczty zostawia tylko wpis w logu.
+- **Lista urządzeń** czyta tabelę `session` wprost. `listSessions` wymaga „świeżej” sesji (`freshAge`, doba od logowania) i zwraca tokeny. Pozostałe użyte operacje (`revokeSession`, `revokeOtherSessions`, `changePassword`) nie wymagają świeżej sesji. Przeglądarka dostaje tylko id sesji, a `revokeDevice` szuka go wśród aktywnych sesji tej osoby. Cudza, zakończona i nieznana sesja dają tę samą odpowiedź.
+- **Co jest zapisane:** `created_at` (logowanie), `updated_at` (najwyżej raz na dobę, `updateAge`), `user_agent` i `ip_address`. Adresu IP ekran nie pokazuje.
+- **Rejestracja** przez `signUpWithProof` usuwa sesję, którą Better Auth tworzy razem z kontem. Nie trafia ona do żadnej przeglądarki, więc na liście byłaby „Nieznanym urządzeniem”.
+- **Eksport** (`POST /konto/eksport`): kolejno to samo pochodzenie (403), sesja (401), limit 10 na godzinę na osobę (429), potem plik. Wszystko czyta jedna transakcja `asUser` (`repeatable read`, tylko odczyt), a każde zapytanie zawęża też właściciela albo gospodarstwo. Kolumny są wypisane jawnie, więc nowa kolumna nie trafi do pliku sama. Zmiana, która psuje czytanie pliku, podnosi `exportVersion` i wymaga zmiany w [eksport-format.md](eksport-format.md).
+
 ## Kanał ICS kalendarza
 
 Prywatny link, który osoba dodaje w innym kalendarzu (opis dla domowników w [pulpit-i-kalendarz.md](pulpit-i-kalendarz.md#subskrypcja-w-innym-kalendarzu)). Kod: `src/modules/calendar/feed/` (`ics.ts`: czysty generator, `service.ts`: baza, `http.ts`: odpowiedź, `token.ts`, `actions.ts`), trasa `src/app/kalendarz/ics/[token]/route.ts`, ekran `src/app/kalendarz/subskrypcja`.
