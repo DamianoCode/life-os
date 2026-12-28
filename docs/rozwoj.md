@@ -78,6 +78,15 @@ Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapyta
 
 Nową migrację generuje `pnpm run db:generate`.
 
+### Sonda dostępu
+
+Dwa testy integracyjne pilnują granic między gospodarstwami. Próbują wszystkiego jako właściciel innego gospodarstwa, osoba bez gospodarstwa, były domownik i ktoś niezalogowany.
+
+- `access-database.test.ts`: każda tabela i funkcja dostępna dla `life_app`, według listy z samej bazy. Nowa tabela potrzebuje RLS i wiersza w `tests/fixtures/full-home.ts`, a nowa funkcja z identyfikatorem gospodarstwa musi odmówić obcym.
+- `access-entry-points.test.ts`: każda Server Action i każdy Route Handler, według listy ze źródeł. Obcy wysyła to, co wysłałby domownik: nic w gospodarstwie nie może się zmienić ani z niego wrócić. Potem to samo wysyła domownik i musi zadziałać. Nowa akcja lub trasa potrzebuje wpisu w `actions`, `posts` albo `open` (z powodem, dlaczego nie wymaga sesji).
+
+**Błędy bazy bez wartości.** Drizzle wpisuje parametry zapytania do treści błędu, a nieobsłużony błąd trafia do logu. `src/db/private-errors.ts` usuwa z niego wartości dla obu pul (`life_app` i `life_auth`). Zostaje tekst zapytania, SQLSTATE i nazwa ograniczenia.
+
 ## Zadania cykliczne
 
 Opis dla domowników: [zadania.md](zadania.md#powtarzanie). Kod: `src/modules/tasks/repeat.ts` (terminy, bez bazy), `series.ts` (zapisy serii), `service.ts`, `repeat-form.ts` (pola formularza).
@@ -149,6 +158,9 @@ Konto zakłada się tylko z linku z maila: z zaproszenia do gospodarstwa, z zapr
 - Zalogowana przeglądarka, która otwiera link zaproszenia do aplikacji albo link startowy, widzi „Jesteś zalogowany jako …” z przyciskiem wylogowania (`SignedInNotice`). Po wylogowaniu wraca na ten sam link, a sekret z fragmentu czeka w `sessionStorage`.
 - Przyjęcie zaproszenia: wystarcza id (Better Auth wymaga też tego samego adresu konta), bo konto na ten adres powstaje tylko z sekretu ze skrzynki. Konto bez linku nie pozna id, bo `listUserInvitations` wymaga potwierdzonego adresu.
 - `/verify-email` i `/send-verification-email` są wyłączone (`disabledPaths`): adresy potwierdzają tylko sekrety, a stare linki potwierdzające z wcześniejszych wersji nie działają.
+- **Limity maili**, w pamięci procesu: reset hasła 3 na kwadrans na skrzynkę (ponad limit odpowiedź jest ta sama, a mail nie wychodzi; okno jest krótsze niż godzina ważności linku, więc działający link zawsze jest w skrzynce), zaproszenia do gospodarstwa 20 na dobę na osobę, licząc ponowne wysłania i wszystkie jej gospodarstwa.
+- **Rozmiar żądania:** `POST /api/auth/*` przyjmuje do 16 KB (`withLimitedBody`), bo Next nie ogranicza treści w Route Handlerach, a Better Auth czyta ją całą przed sprawdzeniem sesji.
+- **Adres klienta** dla limitów Better Auth (np. 3 logowania na 10 s) pochodzi z nagłówka `TRUST_PROXY`, jak w kanale ICS. Bez tej zmiennej Better Auth czyta `x-forwarded-for`.
 - Pula `AUTH_DATABASE_URL` ma `connectionTimeoutMillis: 10000`: żądanie bez wolnego połączenia kończy się błędem, zamiast czekać bez końca.
 - Lokalnie i w CI `REGISTRATION_OPEN=true` (`.env.example`, krok testów integracyjnych, serwer Playwright). Wtedy formularz bierze adres z pola. Drugi serwer Playwright (projekt `rejestracja-zamknieta`, port aplikacji + 1) działa bez niej, z dwoma świeżymi adresami w `ADMIN_EMAILS` (pierwsze konto i zaproszenia do aplikacji), i sprawdza tryb zamknięty.
 - Na produkcji `REGISTRATION_OPEN=true` daje ostrzeżenie przy starcie (`src/instrumentation.ts`), ale nie blokuje.
