@@ -312,7 +312,7 @@ describe("recurring bills", () => {
     expect(sent.map(({ userId, message, urgent }) => [userId, message.title, message.body, urgent]).sort()).toEqual([
       [ola.id, "Jutro termin opłat (2)", "Czynsz\nWoda", false], [jan.id, "Jutro termin opłat (2)", "Czynsz\nPrąd", false],
     ].sort());
-    expect(JSON.stringify(sent.map(({ message }) => message))).not.toMatch(/1234|1 234|zł/);
+    expect(JSON.stringify(sent.map(({ message }) => message))).not.toMatch(/(?<![\w-])1234(?![\w-])|1 234|zł/);
     expect(sent[0].message.path).toBe(`/budzet?dom=${home}&miesiac=${month}&widok=oplaty`);
     expect(power.payerId).toBe(jan.id);
   });

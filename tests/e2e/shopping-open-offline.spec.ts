@@ -147,8 +147,10 @@ test("na urządzeniu zostaje tylko lista i pliki statyczne", async ({ page }) =>
   const rest = saved.filter(([path]) => !path.startsWith("/_next/static/") && !path.startsWith("/fonts/")).map(([path]) => path);
   expect([...new Set(rest)].sort()).toEqual(["/bez-sieci", "/zakupy/zapisana-lista"]);
   for (const [path, text] of saved) {
-    for (const secret of ["Iga testowa", "example.test", "Zakupy spożywcze", "8,75", "875"]) {
-      if (path === "/zakupy/zapisana-lista" || path === "/bez-sieci") expect(text, path).not.toContain(secret);
+    if (path === "/zakupy/zapisana-lista" || path === "/bez-sieci") {
+      for (const secret of ["Iga testowa", "example.test", "Zakupy spożywcze", "8,75"]) expect(text, path).not.toContain(secret);
+      // The amount as a value of its own: random ids and times may contain the same digits ("…-475fc31e8756").
+      expect(text, path).not.toMatch(/(?<![\w-])875(?![\w-])/);
     }
     if (path === "/bez-sieci") expect(text).not.toContain(householdId);
   }
