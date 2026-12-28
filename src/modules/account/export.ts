@@ -6,8 +6,9 @@ import { expenses } from "../../db/expense-schema";
 import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
 import { mealPlanEntries } from "../../db/meal-plan-schema";
 import { pantryItems } from "../../db/pantry-schema";
-import { taskLists, tasks } from "../../db/task-schema";
+import { taskLists, taskSeries, tasks } from "../../db/task-schema";
 import { maskToWeekdays } from "../calendar/recurrence";
+import { seriesRule } from "../tasks/series";
 
 /** The file format, described in docs/eksport-format.md. Raise the version with every change that breaks a reader. */
 export const exportFormat = "life-os/eksport";
@@ -77,13 +78,26 @@ async function readHousehold(tx: AppTransaction, userId: string, { id, name }: H
 
 type Condition = ReturnType<typeof and>;
 
-function readTasks(tx: AppTransaction, scope: Condition) {
-  return tx.select({
+async function readTasks(tx: AppTransaction, scope: Condition) {
+  const rows = await tx.select({
     id: tasks.id, title: tasks.title, status: tasks.status, plannedFor: tasks.plannedFor,
     assignee: sql<string | null>`assignee.name`, completedAt: tasks.completedAt, createdAt: tasks.createdAt, updatedAt: tasks.updatedAt,
+    seriesId: tasks.seriesId, seriesDay: tasks.seriesDay,
   }).from(tasks).innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
     .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`)
     .where(scope).orderBy(asc(tasks.createdAt), asc(tasks.id));
+  const series = await tx.select({
+    id: taskSeries.id, repeatMode: taskSeries.repeatMode, startDay: taskSeries.startDay, repeatFrequency: taskSeries.repeatFrequency,
+    repeatInterval: taskSeries.repeatInterval, repeatWeekdays: taskSeries.repeatWeekdays, repeatMonthly: taskSeries.repeatMonthly,
+    repeatUntil: taskSeries.repeatUntil, repeatCount: taskSeries.repeatCount,
+  }).from(taskSeries).innerJoin(taskLists, eq(taskSeries.taskListId, taskLists.id)).where(scope);
+  const repeats = new Map(series.map(({ id, ...columns }) => {
+    const rule = seriesRule(columns);
+    return [id, rule.mode === "calendar"
+      ? { mode: rule.mode, startDay: rule.startDay, ...rule.rule }
+      : { mode: rule.mode, frequency: rule.frequency, interval: rule.interval }];
+  }));
+  return rows.map((task) => ({ ...task, repeat: (task.seriesId && repeats.get(task.seriesId)) ?? null }));
 }
 
 const minutes = (time: string | null) => time?.slice(0, 5) ?? null;

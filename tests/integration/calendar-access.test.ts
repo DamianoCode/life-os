@@ -134,9 +134,9 @@ describe("calendar data and household access", () => {
     const href = `/zadania?dom=${home}`;
     await expect(listTaskCalendarItems(member.id, home, from, to)).resolves.toEqual([
       { kind: "task", id: memberTask, date: from, time: null, title: "Prywatne domownika", href,
-        private: true, done: false, shared: false, assigneeName: null },
+        private: true, done: false, shared: false, assigneeName: null, repeats: false, forecast: false },
       { kind: "task", id: sharedTask, date: to, time: null, title: "Wspólne", href,
-        private: false, done: true, shared: true, assigneeName: "Domownik" },
+        private: false, done: true, shared: true, assigneeName: "Domownik", repeats: false, forecast: false },
     ]);
   });
 

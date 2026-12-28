@@ -8,20 +8,21 @@ import { calendarKinds, type CalendarItem, type CalendarKind } from "./types";
 
 /**
  * Rank of an item inside its day, lowest first:
- * 0 timed events, 1 all-day events, 2 open tasks, 3 done tasks, 4 meals, 5 expiry, 6 expenses.
+ * 0 timed events, 1 all-day events, 2 open tasks, 3 forecasts of repeating tasks, 4 done tasks, 5 meals, 6 expiry, 7 expenses.
  */
 function dayRank(item: CalendarItem): number {
   switch (item.kind) {
     case "event": return item.time === null ? 1 : 0;
-    case "task": return item.done ? 3 : 2;
-    case "meal": return 4;
-    case "expiry": return 5;
-    case "expenses": return 6;
+    case "task": return item.done ? 4 : item.forecast ? 3 : 2;
+    case "meal": return 5;
+    case "expiry": return 6;
+    case "expenses": return 7;
   }
 }
 
-/** A stable key for an item: a repeating event's occurrences share the id, so the occurrence date is added. */
+/** A stable key for an item: occurrences of a repeating event or task share the id, so their date is added. */
 export function calendarItemKey(item: CalendarItem): string {
+  if (item.kind === "task" && item.forecast) return `task:${item.id}:${item.date}`;
   return item.kind === "event" && item.occurrence ? `event:${item.id}:${item.occurrence}` : `${item.kind}:${item.id}`;
 }
 

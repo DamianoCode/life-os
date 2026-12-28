@@ -317,7 +317,8 @@ const calendarPreview = 8;
  */
 export async function CalendarWeekWidget({ userId, household, today }: PulpitWidgetProps) {
   const { items } = await getCalendarSnapshot(userId, household?.id, today, addDays(today, 6), weekKinds);
-  const { days, more } = previewByDay(items, calendarPreview);
+  // Forecasts of repeating tasks stay in the calendar: this card has room for what is really there.
+  const { days, more } = previewByDay(items.filter((item) => item.kind !== "task" || !item.forecast), calendarPreview);
   const href = calendarHref({ householdId: household?.id, view: "agenda", month: today.slice(0, 7), anchor: today, kinds: null }, today);
   return (
     <section className="panel side-card pulpit-calendar" aria-labelledby="pulpit-calendar-heading">

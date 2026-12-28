@@ -9,6 +9,7 @@ Adres: `/zadania`.
 - Zadanie jest **prywatne** (widzisz je tylko Ty) albo **wspólne** (widzą je wszyscy aktywni domownicy).
 - Każde konto ma jedną listę prywatną, a każde gospodarstwo jedną listę wspólną.
 - Zadania układają się same według terminu.
+- Zadanie może się [powtarzać](#powtarzanie). Na liście jest wtedy zawsze jedno, najbliższe.
 
 ## Sekcje
 
@@ -23,7 +24,38 @@ Filtry „Wszystkie”, „Prywatne” i „Wspólne” zawężają widok. Bez g
 1. **Zaplanować dzień.**
 2. **Oznaczyć jako ukończone** albo przywrócić do zrobienia.
 3. **Edytować**: tytuł, dzień, a w zadaniu wspólnym także osobę.
-4. **Usunąć**: „Usuń zadanie” i potwierdzenie. Usunięcia nie da się cofnąć.
+4. **Powtarzać**: opis niżej.
+5. **Usunąć**: „Usuń zadanie” i potwierdzenie. Usunięcia nie da się cofnąć.
+
+## Powtarzanie
+
+W formularzu dodawania i edycji rozwiń „Powtarzanie” i wybierz rodzaj:
+
+- **Według kalendarza**: np. co wtorek, co 2 tygodnie w pn i czw, co miesiąc 10., w ostatni piątek, co rok. Pola są takie jak w [wydarzeniach cyklicznych](pulpit-i-kalendarz.md#wydarzenia-cykliczne), razem z końcem: nigdy, do dnia albo po N razach. Domyślnie: co tydzień w dzień tygodnia zadania.
+- **Po wykonaniu**: co 1–99 dni, tygodni albo miesięcy od dnia, w którym naprawdę ukończysz zadanie. Dobre do sprzątania i podlewania. Domyślnie: 14 dni. Miesiąc od 31 stycznia to ostatni dzień lutego.
+
+Zadanie bez dnia zaczyna się dziś. Gdy wpisany dzień nie pasuje do reguły, zadanie zaczyna się w pierwszym pasującym dniu.
+
+### Co się dzieje po ukończeniu
+
+- Ukończone zadanie trafia do „Ukończonych”, a na liście pojawia się następne, z tą samą nazwą i osobą.
+- Według kalendarza następny jest pierwszy dzień reguły po bieżącym terminie, ale nie wcześniejszy niż dziś. Pominięte terminy się nie zbierają. Liczą się jednak do „po N razach”.
+- Ukończenie przed terminem przechodzi do kolejnego terminu po planowanym.
+- Podwójne dotknięcie i dwie osoby naraz tworzą jedno następne zadanie.
+- Osoba, która przestała być domownikiem, nie przechodzi na następne zadanie. Powstaje ono bez osoby.
+
+### Cofnięcie, pominięcie, zmiana i usunięcie
+
+- **Przywróć** zabiera następne zadanie z listy i przywraca ukończone. Jeśli ktoś następne już zmienił, pominął albo ukończył, nic się nie zmienia i zobaczysz powód. Przywrócić można tylko ostatnie wykonanie.
+- **Pomiń tym razem** przechodzi do następnego terminu bez zapisywania wykonania. „Po wykonaniu” liczy się wtedy od pominiętego dnia, a gdy zadanie było zaległe, od dziś.
+- **Edycja**: nazwa, osoba i powtarzanie zmieniają się od tego razu na stałe. Zmiana samej daty przesuwa tylko ten jeden raz i nie psuje rytmu. Żeby przesunąć cały rytm (np. z 10. na 12. dzień miesiąca), wpisz datę i zaznacz „Licz od nowa od wpisanej wyżej daty”. „Po N razach” w edycji liczy się od bieżącego zadania.
+- „Nie powtarzaj” robi z zadania zwykłe. Zwykłe zadanie też można zmienić w powtarzane.
+- **Usunięcie** pyta: „Tylko to” (to samo co pominięcie) albo „Całe powtarzanie”. Ukończone zadania zostają w obu przypadkach, a po usunięciu całego powtarzania stają się zwykłymi.
+- Gdy ktoś w międzyczasie zmieni powtarzanie albo ukończy zadanie, Twoja zmiana powtarzania nie zapisze się po cichu. Formularz poprosi o odświeżenie strony.
+
+W wierszu widać ikonkę dwóch strzałek z opisem („co 2 tygodnie”, „14 dni po wykonaniu”). Po rozwinięciu widać pełną regułę i ostatnie wykonanie, a w zadaniu wspólnym także kto je zrobił (tylko obecny domownik). Dla zadań ukończonych przed wprowadzeniem powtarzania osoby nie zapisywano.
+
+Kalendarz pokazuje przyszłe terminy zadań „według kalendarza” jako [zapowiedzi](pulpit-i-kalendarz.md#zapowiedzi-zadań).
 
 ## Przypisanie osoby
 

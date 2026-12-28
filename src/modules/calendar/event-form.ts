@@ -71,7 +71,7 @@ function numberField(value: FormDataEntryValue | null) {
  * The repeat rule from the form. Every repeat field is always in the form (CSS shows the ones for the chosen
  * frequency, also without JavaScript), so only those of the chosen frequency and ending are read.
  */
-function repeatInput(form: FormData) {
+export function repeatInput(form: FormData) {
   const frequency = blankToNull(form.get("repeat"));
   if (frequency === null) return null;
   const end = form.get("repeatEnd");

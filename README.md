@@ -30,7 +30,7 @@ Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.en
 | --- | --- | --- | --- |
 | Pulpit | `/` | Dzień na jednym ekranie: zadania na dziś i karty do wyboru | [docs/pulpit-i-kalendarz.md](docs/pulpit-i-kalendarz.md#pulpit) |
 | Kalendarz | `/kalendarz` | Zadania, dania, terminy z zapasów, wydatki i własne wydarzenia, także cykliczne, z subskrypcją w innym kalendarzu (ICS) | [docs/pulpit-i-kalendarz.md](docs/pulpit-i-kalendarz.md#kalendarz) |
-| Zadania | `/zadania` | Prywatne i wspólne zadania pogrupowane według terminu | [docs/zadania.md](docs/zadania.md) |
+| Zadania | `/zadania` | Prywatne i wspólne zadania pogrupowane według terminu, także powtarzane | [docs/zadania.md](docs/zadania.md) |
 
 **Kuchnia i dom**
 

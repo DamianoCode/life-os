@@ -7,7 +7,7 @@ import { calendarKinds, type CalendarItem, type CalendarKind } from "@/modules/c
 import { slotLabels, dayNumber, shortWeekdayLabel } from "../_meal-plan/plan-text";
 import { expiryPhrase, expiryTone } from "../_pantry/pantry-text";
 import { servingsLabel } from "../_recipes/recipe-text";
-import { StrokeIcon } from "../icons";
+import { RepeatIcon, StrokeIcon } from "../icons";
 import { chipText, dayLabel, dayName, emptyRunLabel, expenseCountLabel } from "./calendar-text";
 
 const kindPaths: Record<CalendarKind, ReactNode> = {
@@ -28,15 +28,12 @@ export function LockIcon({ size = 14 }: { size?: number }) {
   return <StrokeIcon size={size}><path d="M6.5 10.5h11v9h-11zM9 10.5V8a3 3 0 0 1 6 0v2.5" /></StrokeIcon>;
 }
 
-/** Two arrows in a circle: the mark of a repeating event. */
-export function RepeatIcon({ size = 14 }: { size?: number }) {
-  return <StrokeIcon size={size}><path d="M19 9.5A7.5 7.5 0 0 0 5.6 7.6M5 4.5v3.5h3.5M5 14.5a7.5 7.5 0 0 0 13.4 1.9M19 19.5V16h-3.5" /></StrokeIcon>;
-}
-
-/** Said after a repeating event's title, for screen readers. */
+/** Said after a repeating entry's title, for screen readers. */
 export const repeatsText = " (powtarza się)";
 
-const repeats = (item: CalendarItem) => item.kind === "event" && item.occurrence !== null;
+const repeats = (item: CalendarItem) => item.kind === "event" ? item.occurrence !== null : item.kind === "task" && item.repeats;
+/** A coming day of a repeating task: drawn with a dashed outline, so it does not look like a task to do. */
+const isForecast = (item: CalendarItem) => item.kind === "task" && item.forecast;
 
 /** Where an entry leads; the calendar passes its own for events, so the open view and filters are kept. */
 export type EntryHref = (item: CalendarItem) => string;
@@ -49,7 +46,7 @@ const toneOf = (item: CalendarItem, today: string) => item.kind === "expiry" ? e
 function Chip({ item, today }: { item: CalendarItem; today: string }) {
   return (
     <span className="cal-chip" data-kind={item.kind} data-done={(item.kind === "task" && item.done) || undefined}
-      data-tone={toneOf(item, today)}>
+      data-forecast={isForecast(item) || undefined} data-tone={toneOf(item, today)}>
       <span className="cal-dot" aria-hidden="true" />
       <span className="cal-chip-text">{chipText(item)}</span>
       {repeats(item) && <span className="cal-chip-repeat"><RepeatIcon size={12} /><span className="sr-only">{repeatsText}</span></span>}
@@ -64,7 +61,7 @@ export function entryMeta(item: CalendarItem, today: string): string | null {
   switch (item.kind) {
     case "task": {
       const who = item.shared ? (item.assigneeName ?? "Wspólne") : "Prywatne";
-      return item.done ? `Zrobione · ${who}` : who;
+      return item.done ? `Zrobione · ${who}` : item.forecast ? `Zapowiedź · ${who}` : who;
     }
     case "meal": return `${slotLabels[item.slot]} · ${servingsLabel(item.servings)}`;
     case "expiry": {
@@ -87,7 +84,8 @@ export function EntryLink({ item, today, href = ownHref }: { item: CalendarItem;
   const title = item.kind === "expenses" ? `Wydatki ${formatExpenseTotal(item.totalMinor)}` : item.title;
   return (
     <Link className="cal-entry" href={href(item)} data-kind={item.kind}
-      data-done={(item.kind === "task" && item.done) || undefined} data-tone={toneOf(item, today)}>
+      data-done={(item.kind === "task" && item.done) || undefined} data-forecast={isForecast(item) || undefined}
+      data-tone={toneOf(item, today)}>
       <span className="cal-entry-icon" aria-hidden="true"><KindIcon kind={item.kind} /></span>
       <span className="cal-entry-text">
         <span className="cal-entry-title">
