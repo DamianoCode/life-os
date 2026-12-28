@@ -444,6 +444,7 @@ Ograniczenie: urządzenie bez sieci nie wie o odebraniu członkostwa ani o zdaln
 - Otwarta lista prosi worker o sprawdzenie strony (`postMessage`). Gdy treść się zmieniła (bez `nonce`), powstaje nowa wersja. Zostaje najwyżej jedna poprzednia, dla karty, która właśnie się z niej otwiera.
 - Nowy `sw.js` przejmuje pracę od razu (`skipWaiting`), bo traktuje strony wszystkich wdrożeń tak samo. Plik ma `Cache-Control: no-cache` (`next.config.ts`), a rejestracja `updateViaCache: "none"`.
 - Samoczynny powrót na stronę serwera ma rosnące przerwy (30 s, 1 min, 2 min…), więc słaba sieć nie robi pętli przeładowań (`return-to-server.ts`).
+- Lista otwarta z urządzenia nie prosi od razu o nowe dane, nawet gdy serwer przed chwilą przyjął zmianę (`start({ fromServer: false })`): serwer właśnie nie odpowiedział w 4 s. Przeładowanie podmieniłoby listę po kolejnych 4 s, razem z wpisywanym tekstem. Wraca po ok. 15 s, gdy serwer odpowiada, albo po wysłaniu kolejki.
 - Kształt zapisanej listy (`SavedList`) i kolejki zmieniaj tylko przez dodawanie albo z nową `version`.
 - Obraz produkcyjny ma worker, bo Dockerfile kopiuje cały `public/`.
 

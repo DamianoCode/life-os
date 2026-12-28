@@ -352,6 +352,19 @@ describe("the list under waiting changes", () => {
     expect(storage.length).toBe(0);
   });
 
+  it("a list opened from the device shows the saved tick and stays: the server has just not answered", async () => {
+    const { sync, storage } = phone();
+    await sync.check(milk, true, seenItem(row()));
+    const opened = phone({ storage });
+    await opened.sync.start({ fromServer: false });
+    const state = opened.sync.getState();
+    expect(overlayChanges(knownItems([row()], state), state)[0]).toMatchObject({ checked: true, updatedAt: v2 });
+    expect(opened.onSaved).not.toHaveBeenCalled();
+    // What still waits is sent, and then the server's page is worth asking for.
+    await opened.sync.check(milk, false, seenItem(row({ checked: true, updatedAt: v2 })));
+    expect(opened.onSaved).toHaveBeenCalledTimes(1);
+  });
+
   it("un-ticking clears the marks of the purchase, and another product shows as it is", () => {
     const bought = row({ checked: true, checkedAt: v1, transferred: true, settled: true, expenseId: uuid(9), bought: { quantity: 2, unit: null } });
     const change = { kind: "check" as const, id: uuid(3), itemId: milk, checked: false, seen: seenItem(bought), at: 5 };

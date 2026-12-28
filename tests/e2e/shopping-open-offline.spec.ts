@@ -266,10 +266,18 @@ test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", asy
     });
 
     await test.step("Lista bez odpowiedzi przez 4 s otwiera się z urządzenia i nie przeładowuje się w kółko", async () => {
+      await page.goto(list);
+      await expect(item(page, "mleko")).toBeVisible();
       relay.answer = async ({ url, method }) => {
         if (method === "GET" && url!.startsWith("/zakupy?")) await new Promise((resolve) => setTimeout(resolve, 7_000));
         return false;
       };
+      // Saved, but the list read after it does not come: the answer is still kept on the device when the list opens again.
+      // The saved list then used to reload itself at once and take another 4 s (CI run 52281214702).
+      await add(page, "chleb");
+      await expect(item(page, "chleb")).toBeVisible();
+      await expect(page.locator(".shopping-row-waiting")).toHaveCount(0);
+      expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes(":zapisane:")).length)).toBe(1);
       const started = Date.now();
       await page.goto(list);
       await expect(savedPage(page)).toBeVisible();
