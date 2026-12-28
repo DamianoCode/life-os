@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import "dotenv/config";
+import { Client } from "pg";
+import { requiredEnv } from "../../src/lib/env";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { mailLink } from "./mailpit";
 
@@ -131,4 +134,25 @@ test("eksport danych: plik JSON, z JavaScriptem i bez, tylko z własnej strony",
   await expect(plain.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.")).toBeVisible();
   await plain.goto("/konto");
   await expect(plain.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();
+});
+
+test("otwarcie aplikacji przedłuża zalogowanie w przeglądarce na 60 dni", async ({ page, context }) => {
+  const day = 24 * 60 * 60;
+  const { email } = await signUp(page);
+
+  // As if the person had signed in 59 days ago and last used the app 30 days ago.
+  const sessionCookie = async () => (await context.cookies()).find(({ name }) => name.endsWith("session_token"))!;
+  const now = Date.now() / 1000;
+  await context.addCookies([{ ...await sessionCookie(), expires: now + day }]);
+  const database = new Client({ connectionString: requiredEnv("AUTH_DATABASE_URL") });
+  await database.connect();
+  try {
+    await database.query(`update session set expires_at = now() at time zone 'utc' + interval '30 days'
+      where user_id = (select id from "user" where email = $1)`, [email]);
+  } finally {
+    await database.end();
+  }
+
+  await page.goto("/zadania");
+  await expect.poll(async () => (await sessionCookie()).expires - now).toBeGreaterThan(59 * day);
 });

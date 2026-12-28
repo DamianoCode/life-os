@@ -12,6 +12,7 @@ import { PushSetup } from "./_notifications/push-setup";
 import { OfflineSetup } from "./_offline/offline-setup";
 import { LogOutButton } from "./forms";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
+import { KeepSignedIn } from "./keep-signed-in";
 import { ShellMenu } from "./shell-menu";
 import { ShellTabbar } from "./shell-tabbar";
 
@@ -146,6 +147,7 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
 
   return (
     <div className="shell">
+      <KeepSignedIn />
       <OfflineSetup userId={userId} householdIds={households.map(({ id }) => id)} enabled={offlineWorkerEnabled()} />
       <PushSetup userId={userId} publicKey={pushKeys()?.publicKey ?? null} />
       <aside className="shell-sidebar" aria-label="Life OS">

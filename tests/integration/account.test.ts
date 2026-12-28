@@ -77,6 +77,32 @@ describe("devices", () => {
     expect(await sessionOf(phone)).not.toBeNull();
   });
 
+  it("stays signed in for 60 days from the last use, in the database and in the browser", async () => {
+    const day = 86_400_000;
+    const person = await account("Iga");
+    const { sessionId } = await current(person.headers);
+    const expiry = async () => (await authDb.select({ at: session.expiresAt }).from(session).where(eq(session.id, sessionId)))[0].at.getTime();
+    const keep = () => auth.handler(new Request(new URL("/api/auth/get-session", process.env.BETTER_AUTH_URL), {
+      method: "POST", body: "{}",
+      headers: { cookie: person.headers.get("cookie")!, origin: new URL(process.env.BETTER_AUTH_URL!).origin, "content-type": "application/json" },
+    }));
+    expect(Math.abs(await expiry() - Date.now() - 60 * day)).toBeLessThan(60_000);
+
+    // Used within the last day: nothing to extend.
+    expect((await keep()).headers.getSetCookie()).toEqual([]);
+
+    // Last used 30 days ago. A page only reads it, as it could not give the browser the new cookie.
+    const old = Date.now() + 30 * day;
+    await authDb.update(session).set({ expiresAt: new Date(old) }).where(eq(session.id, sessionId));
+    expect(await sessionOf(person.headers)).not.toBeNull();
+    expect(await expiry()).toBe(old);
+
+    const response = await keep();
+    expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie().join()).toMatch(/session_token=[^;]+;.*Max-Age=5184000/);
+    expect(Math.abs(await expiry() - Date.now() - 60 * day)).toBeLessThan(60_000);
+  });
+
   it("starts with no device: signing up leaves no session behind", async () => {
     const email = `${randomUUID()}@example.test`;
     expect(await signUpWithProof({ name: "Iga", email, password: randomUUID() })).toEqual({ ok: true, email });
