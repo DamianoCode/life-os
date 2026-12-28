@@ -126,7 +126,7 @@ function phone({ storage = memoryStorage(), userId = "ala" } = {}) {
   const onSaved = vi.fn();
   const queue = queueFor(storage, userId);
   const sync = createShoppingSync({
-    queue, userId, householdId: "dom", onSaved,
+    queue, userId, householdId: "dom", onSaved, now: () => clock,
     fetch: async (_path, init) => {
       const request = JSON.parse(String(init.body)) as ChangesRequest;
       requests.push(request);
@@ -329,6 +329,23 @@ describe("the list under waiting changes", () => {
     sync.dataArrived(new Map([[milk, newer.updatedAt]]));
     expect(sync.getState().confirmed.size).toBe(0);
     expect(show([newer]).checked).toBe(false);
+  });
+
+  it("a page read before the save, opened after the queue was emptied, still shows the saved tick", async () => {
+    const { sync, storage } = phone();
+    // The old page gets the answer while it is being replaced; the new one has the server's data from before the save.
+    await sync.check(milk, true, seenItem(row()));
+    const next = phone({ storage });
+    await next.sync.start();
+    next.sync.dataArrived(new Map([[milk, v1]]));
+    const state = next.sync.getState();
+    expect(state.changes).toEqual([]);
+    expect(overlayChanges(knownItems([row()], state), state)[0]).toMatchObject({ checked: true, updatedAt: v2 });
+    // And it asks for the current data instead of waiting for the next auto-refresh.
+    expect(next.onSaved).toHaveBeenCalledTimes(1);
+    next.sync.dataArrived(new Map([[milk, v2]]));
+    expect(next.sync.getState().confirmed.size).toBe(0);
+    expect(storage.length).toBe(0);
   });
 
   it("un-ticking clears the marks of the purchase, and another product shows as it is", () => {

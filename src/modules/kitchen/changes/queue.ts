@@ -1,4 +1,4 @@
-import type { CheckChange, ConflictReason, SeenItem, SentChange, ShoppingChange } from "./protocol";
+import type { ChangedItem, CheckChange, ConflictReason, SeenItem, SentChange, ShoppingChange } from "./protocol";
 
 /**
  * Changes of the shopping list waiting on this device, in `localStorage`. Chosen over IndexedDB because writing is
@@ -23,8 +23,12 @@ export type QueuedChange = ShoppingChange & {
 /** What the person still has to be told: a change that was not saved, kept until they close the message. */
 export type ChangeNotice = { id: string; name: string; reason: ConflictReason | "invalid" | "no_access"; now?: string };
 
+/** A row the server has just confirmed, shown until the page's own data is at least as new. */
+export type ConfirmedItem = { item: ChangedItem; at: number };
+
 const root = "life-os:zakupy:1:";
 const noticesPart = "uwagi";
+const confirmedPart = "zapisane:";
 const maxNotices = 50;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -41,6 +45,11 @@ function isQueued(value: unknown): value is QueuedChange {
   return isObject(value) && value.kind === "check" && typeof value.id === "string" && typeof value.itemId === "string"
     && typeof value.checked === "boolean" && typeof value.at === "number"
     && isObject(value.seen) && typeof value.seen.name === "string" && typeof value.seen.updatedAt === "string";
+}
+
+function isConfirmed(value: unknown): value is ConfirmedItem {
+  return isObject(value) && typeof value.at === "number" && isObject(value.item) && typeof value.item.checked === "boolean"
+    && typeof value.item.updatedAt === "string";
 }
 
 function keysWith(storage: KeyValueStorage, prefix: string): string[] {
@@ -78,6 +87,7 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
 }) {
   const prefix = `${accountPrefix(userId)}${encodeURIComponent(householdId)}:`;
   const noticesKey = `${prefix}${noticesPart}`;
+  const confirmedPrefix = `${prefix}${confirmedPart}`;
   // The kind is in the key, so another kind of change will have its own entries.
   const keyOf = ({ kind, itemId }: Pick<ShoppingChange, "kind" | "itemId">) => `${prefix}${kind}:${itemId}`;
   const write = (change: QueuedChange) => storage.setItem(keyOf(change), JSON.stringify(change));
@@ -160,6 +170,22 @@ export function createChangeQueue({ storage, userId, householdId, newId, now = D
     },
 
     isCurrent: (change: QueuedChange) => current(change) !== null,
+
+    /**
+     * What the server answered for an item, kept next to the queue and not only in the page's memory: a page being
+     * reloaded may still get the answer and empty the queue, while the new page was read before the save.
+     */
+    confirm: (itemId: string, item: ChangedItem) =>
+      storage.setItem(`${confirmedPrefix}${itemId}`, JSON.stringify({ item, at: now() } satisfies ConfirmedItem)),
+
+    confirmed(): Map<string, ConfirmedItem> {
+      return new Map(keysWith(storage, confirmedPrefix).flatMap((key) => {
+        const value = readJson(storage, key);
+        return isConfirmed(value) ? [[key.slice(confirmedPrefix.length), value] as const] : [];
+      }));
+    },
+
+    forgetConfirmed: (itemId: string) => storage.removeItem(`${confirmedPrefix}${itemId}`),
 
     addNotices(added: readonly ChangeNotice[]) {
       if (added.length > 0) storage.setItem(noticesKey, JSON.stringify([...notices(), ...added].slice(-maxNotices)));

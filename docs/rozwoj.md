@@ -263,7 +263,7 @@ Paczka to jedna transakcja: członkostwo, blokada listy (`lockShoppingList`), wi
 
 ### Lista
 
-- `overlayChanges` nakłada kolejkę na dane z serwera przy każdym renderze, więc odświeżenie nie cofa odhaczenia. Wiersz z odpowiedzi serwera przykrywa starsze dane strony, dopóki nie przyjdą nowsze (`knownItems`).
+- `overlayChanges` nakłada kolejkę na dane z serwera przy każdym renderze, więc odświeżenie nie cofa odhaczenia. Wiersz z odpowiedzi serwera przykrywa starsze dane strony, dopóki nie przyjdą nowsze (`knownItems`). Leży w `localStorage` obok kolejki (`…:zapisane:<pozycja>`, najwyżej 30 s), a nie w pamięci: przeładowywana strona może jeszcze odebrać odpowiedź i opróżnić kolejkę, gdy nowa ma już dane sprzed zapisu.
 - `AutoRefresh` (Zakupy, Zapasy, Jadłospis) najpierw pyta `/zdrowie/proces`. `router.refresh()` bez sieci przechodzi w zwykłe ładowanie strony, a to zastąpiłoby listę stroną błędu przeglądarki.
 - `useOnlineAction` zamienia brak sieci w Server Action na błąd formularza. Samo `useActionState` wyrzuca wtedy całą stronę. Bez JavaScriptu formularz wysyła akcję jak dotąd.
 - Bez JavaScriptu wiersz jest formularzem z `setShoppingItemCheckedAction`.

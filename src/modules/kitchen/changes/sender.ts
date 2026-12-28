@@ -1,5 +1,5 @@
-import { changesPerRequest, shoppingChangesPath, type ChangedItem, type ChangesRequest, type ChangesResponse } from "./protocol";
-import { toSentChange, type ChangeNotice, type ChangeQueue, type QueuedChange } from "./queue";
+import { changesPerRequest, shoppingChangesPath, type ChangesRequest, type ChangesResponse } from "./protocol";
+import { toSentChange, type ChangeNotice, type ChangeQueue, type ConfirmedItem, type QueuedChange } from "./queue";
 
 /**
  * Why the queue is not empty:
@@ -9,9 +9,6 @@ import { toSentChange, type ChangeNotice, type ChangeQueue, type QueuedChange } 
  * - `refused`: the server does not accept the request at all. Kept, but not repeated on a timer.
  */
 export type SendTrouble = "offline" | "server" | "signed_out" | "other_account" | "refused";
-
-/** A row the server has just confirmed, shown until the page's own data is at least as new. */
-export type ConfirmedItem = { item: ChangedItem; at: number };
 
 export type SyncState = {
   changes: readonly QueuedChange[];
@@ -27,8 +24,11 @@ export const emptySyncState: SyncState = { changes: [], notices: [], confirmed: 
 export const requestTimeoutMs = 15_000;
 /** Pauses between tries; the last one repeats. Any sign of a connection tries at once. */
 export const retryDelaysMs = [2_000, 5_000, 10_000, 20_000, 40_000, 60_000] as const;
-/** After this long a confirmed row gives way to the page's data, whatever its version says. */
-const confirmedMaxMs = 5_000;
+/**
+ * After this long a confirmed row gives way to the page's data, whatever its version says: longer than a page read before
+ * the save takes to load on a weak connection.
+ */
+export const confirmedMaxMs = 30_000;
 
 export type SenderDependencies = {
   queue: ChangeQueue;
@@ -67,7 +67,7 @@ export function createShoppingSync(dependencies: SenderDependencies) {
   let announced = false;
 
   function publish(change: Partial<SyncState> = {}) {
-    state = { ...state, ...change, changes: queue.list(), notices: queue.notices() };
+    state = { ...state, ...change, changes: queue.list(), notices: queue.notices(), confirmed: queue.confirmed() };
     for (const listener of listeners) listener();
   }
 
@@ -125,7 +125,6 @@ export function createShoppingSync(dependencies: SenderDependencies) {
       return true;
     }
     const results = new Map(answer.response.results.map((result) => [result.id, result]));
-    const confirmed = new Map(state.confirmed);
     const notices: ChangeNotice[] = [];
     let answered = 0;
     for (const change of batch) {
@@ -138,13 +137,14 @@ export function createShoppingSync(dependencies: SenderDependencies) {
           : { id: change.id, name: change.seen.name, reason: result.reason, ...(result.name ? { now: result.name } : {}) });
       }
       const item = result.status === "invalid" ? undefined : result.item;
-      if (item) confirmed.set(change.itemId, { item, at: now() });
+      // Before the change leaves the queue: at every moment one of the two holds the choice.
+      if (item) queue.confirm(change.itemId, item);
       queue.settle(change, item);
     }
     queue.addNotices(notices);
     // An answer about none of them would be asked for again and again.
     if (answered === 0) announced = true;
-    publish({ confirmed, trouble: answered === 0 ? "refused" : null });
+    publish({ trouble: answered === 0 ? "refused" : null });
     return answered > 0;
   }
 
@@ -217,6 +217,8 @@ export function createShoppingSync(dependencies: SenderDependencies) {
       stopped = false;
       announced = queue.list().length > 0;
       publish();
+      // Saved a moment ago, perhaps after this page was read.
+      if ([...state.confirmed.values()].some(({ at }) => now() - at < confirmedMaxMs)) dependencies.onSaved?.();
       return flush();
     },
     stop() {
@@ -247,9 +249,10 @@ export function createShoppingSync(dependencies: SenderDependencies) {
 
     /** New data from the server: a confirmed row stays only over older data. */
     dataArrived(versions: ReadonlyMap<string, string>) {
-      const kept = [...state.confirmed].filter(([id, { item, at }]) =>
-        (versions.get(id) ?? "") < item.updatedAt && now() - at < confirmedMaxMs);
-      if (kept.length !== state.confirmed.size) publish({ confirmed: new Map(kept) });
+      const old = [...queue.confirmed()].filter(([id, { item, at }]) =>
+        (versions.get(id) ?? "") >= item.updatedAt || now() - at >= confirmedMaxMs);
+      for (const [id] of old) queue.forgetConfirmed(id);
+      if (old.length > 0) publish();
     },
   };
 }
