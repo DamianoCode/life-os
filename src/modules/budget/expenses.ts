@@ -79,6 +79,19 @@ export async function readExpenseLabels(tx: AppTransaction, householdId: string,
   return labels;
 }
 
+export type PurchaseFacts = { title: string; day: string; cancelled: boolean };
+
+/** Title, day and whether it was cancelled, for expenses whose receipt prices are kept. A refund changes none of them. */
+export async function readPurchases(tx: AppTransaction, householdId: string, expenseIds: readonly string[]): Promise<Map<string, PurchaseFacts>> {
+  if (expenseIds.length === 0) return new Map();
+  const { rows } = await tx.execute<{ id: string } & PurchaseFacts>(sql`
+    select x.id, x.title, to_char(x.expense_date, 'YYYY-MM-DD') as day, l.cancelled
+    from public.read_household_expense_labels(${householdId}, ${`{${[...new Set(expenseIds)].join(",")}}`}::uuid[]) as l
+    join public.expenses as x on x.household_id = ${householdId} and x.id = l.expense_id
+  `);
+  return new Map(rows.map(({ id, title, day, cancelled }) => [id, { title, day, cancelled }]));
+}
+
 /** Who paid each private purchase, by user id; pool and goal purchases have no entry. */
 async function readPayerIds(tx: AppTransaction, householdId: string, expenseIds: string[]) {
   if (expenseIds.length === 0) return new Map<string, string>();

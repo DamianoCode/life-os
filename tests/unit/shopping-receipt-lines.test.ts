@@ -350,16 +350,17 @@ describe("the read request of Zakupy", () => {
       values: { amount: "23,45", title: "Sklep Testowy Sp. z o.o.", category: "food", expenseDate: "2026-03-14" },
       warnings: [],
       today: "2026-03-20",
+      seller: "Sklep Testowy Sp. z o.o.",
       lines: [
         {
-          receiptName: "MLEKO UHT3,2% 1L", name: "Mleko UHT 3,2%", quantity: 1, unit: "l", amount: expect.stringMatching(/^3,49\szł$/), itemId: ids[0],
+          receiptName: "MLEKO UHT3,2% 1L", name: "Mleko UHT 3,2%", quantity: 1, unit: "l", amount: expect.stringMatching(/^3,49\szł$/), priceMinor: "349", itemId: ids[0],
           readAs: { name: "mleko", checked: false, version: v1 },
         },
         {
-          receiptName: "CHLEB ZYTNI 500G", name: "Chleb żytni", quantity: null, unit: null, amount: expect.stringMatching(/^5,99\szł$/), itemId: ids[1],
+          receiptName: "CHLEB ZYTNI 500G", name: "Chleb żytni", quantity: null, unit: null, amount: expect.stringMatching(/^5,99\szł$/), priceMinor: "599", itemId: ids[1],
           readAs: { name: "chleb", checked: false, version: v1 },
         },
-        { receiptName: "BATON CZEKOL. 50G", name: "Baton czekoladowy", quantity: 2, unit: "szt", amount: expect.stringMatching(/^5,98\szł$/), itemId: null, readAs: null },
+        { receiptName: "BATON CZEKOL. 50G", name: "Baton czekoladowy", quantity: 2, unit: "szt", amount: expect.stringMatching(/^5,98\szł$/), priceMinor: "598", itemId: null, readAs: null },
       ],
     });
   });
@@ -410,7 +411,7 @@ describe("the groups of the Z paragonu sheet", () => {
   const toBuy = (id: string, name: string, updatedAt = at): Item => ({ id, name, checked: false, checkedAt: null, updatedAt });
   const bought = (id: string, name: string, checkedAt = at): Item => ({ id, name, checked: true, checkedAt, updatedAt: checkedAt });
   const read = (itemId: string | null, name = "x", readAs: ShoppingReceiptLine["readAs"] = null): ShoppingReceiptLine =>
-    ({ receiptName: name, name, quantity: null, unit: null, amount: null, itemId, readAs });
+    ({ receiptName: name, name, quantity: null, unit: null, amount: null, priceMinor: null, itemId, readAs });
   const asToBuy = (name: string) => ({ name, checked: false, version: at });
   const asBought = (name: string) => ({ name, checked: true, version: at });
   const [milk, bread, eggs] = ids;

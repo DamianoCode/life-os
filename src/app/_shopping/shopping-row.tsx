@@ -65,8 +65,10 @@ function CheckIcon() {
  * Without JavaScript the button posts the row's form (`postCheck`); otherwise `onToggle` takes over.
  * The pencil on the right opens the editor under the row; an open editor pauses the auto-refresh.
  */
-export function ShoppingRow({ item, open, onOpenChange, onToggle, onRemoveAdded, postCheck }: {
+export function ShoppingRow({ item, price, open, onOpenChange, onToggle, onRemoveAdded, postCheck }: {
   item: ShownRow;
+  /** What it usually costs, in grosze; only on items to buy. */
+  price?: bigint;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onToggle: (item: ShownRow) => void;
@@ -79,7 +81,7 @@ export function ShoppingRow({ item, open, onOpenChange, onToggle, onRemoveAdded,
   const inPantry = item.checked && item.transferred;
   const expense = item.checked && item.expense ? settlementLabel(item.expense) : null;
   const { waiting } = item;
-  const descriptions = [item.recipeTitle && `${panelId}-recipe`, waiting && `${panelId}-waiting`].filter(Boolean).join(" ");
+  const descriptions = [item.recipeTitle && `${panelId}-recipe`, waiting && `${panelId}-waiting`, price && `${panelId}-price`].filter(Boolean).join(" ");
 
   return (
     <li className="shopping-row" data-checked={item.checked || undefined} data-open={open || undefined}>
@@ -98,6 +100,7 @@ export function ShoppingRow({ item, open, onOpenChange, onToggle, onRemoveAdded,
             {inPantry && <span className="shopping-row-pantry">w zapasach</span>}
             {expense && <span className="shopping-row-expense">{expense}</span>}
             {item.recipeTitle && <span id={`${panelId}-recipe`} className="shopping-row-recipe">z przepisu: {item.recipeTitle}</span>}
+            {price && <span id={`${panelId}-price`} className="shopping-row-price">zwykle ok. {formatAmount(price)}</span>}
             {waiting && <span id={`${panelId}-waiting`} className="shopping-row-waiting"><WaitIcon />czeka na wysłanie</span>}
           </span>
           {amount && <span className="shopping-row-amount">{amount}</span>}

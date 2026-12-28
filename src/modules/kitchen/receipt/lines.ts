@@ -1,7 +1,7 @@
 /**
  * The product lines of a receipt read in Zakupy ("Ze zdjęcia" in the settlement sheet, "Mam paragon"): the extra part
  * of the answer schema and its normalisation. Pure, no database and no provider. Lines are never stored; only the
- * amount and unit of a line the person saves are kept on its list item (`boughtQuantity`, `boughtUnit`).
+ * amount and unit of a line the person saves are kept on its list item (`boughtQuantity`, `boughtUnit`), and prices in the history (`prices/`).
  */
 import { cleanText, parseReceiptAmount, rawTextMaxLength, receiptOutputSchema, truncate } from "../../budget/receipt/draft";
 import { shoppingItemInputSchema } from "../validation";
@@ -40,8 +40,10 @@ export type ReceiptLine = {
   name: string;
   quantity: number | null;
   unit: IngredientUnit | null;
-  /** The line's price in grosze, after its discount; shown only, never stored. */
+  /** The line's price in grosze, after its discount; kept in the price history (`prices/`). */
   amountMinor: bigint | null;
+  /** The answer also had a discount or return line for it, so its price may be from before that: not kept. */
+  priceUnsure?: true;
   itemId: string | null;
   /** The matched entry as read with the receipt; `null` with `itemId`. */
   readAs: ReceiptMatchedItem | null;
@@ -110,6 +112,13 @@ const isNotProduct = (name: string) => {
 };
 
 /**
+ * Of the lines dropped above, those that take money off a product: the model was told to subtract them itself, so when it
+ * lists one anyway, nobody knows whether it did. A deposit or a returned bottle changes no price.
+ */
+const priceChange = /( |^)(rabat|upust|opust|obnizka|promocja|promocje|storno|zwrot)( |$)/;
+const depositLine = /( |^)(kaucja|kaucje|kaucji|zwrotn\w*|butelka|butelki|skrzynka|opakowanie|opakowania)( |$)/;
+
+/**
  * The line's amount in grosze and whether it is negative. Currency words and symbols go first, so "zł -3,49", "-3,49"
  * and "0,50-" (a discount printed with a trailing minus) are all negative. `null` amount when unreadable.
  */
@@ -149,9 +158,17 @@ export function normalizeReceiptLines(raw: unknown, candidates: readonly Receipt
     const line = entry as Record<string, unknown>;
     const receiptName = text(line.receiptName);
     const name = text(line.name) || receiptName;
-    if (!/\p{L}/u.test(name) || isNotProduct(name) || isNotProduct(receiptName)) continue;
+    if (!/\p{L}/u.test(name)) continue;
     const { amountMinor, negative } = readLineAmount(line.amount);
-    if (negative) continue;
+    if (negative || isNotProduct(name) || isNotProduct(receiptName)) {
+      const label = `${key(name)} ${key(receiptName)}`;
+      if (!depositLine.test(label) && (negative || priceChange.test(label))) {
+        // Printed under its product, or (a return) under the same name anywhere above.
+        const last = lines.at(-1);
+        for (const above of lines) if (above === last || key(above.receiptName) === key(receiptName)) above.priceUnsure = true;
+      }
+      continue;
+    }
     const parsedQuantity = shoppingItemInputSchema.shape.quantity.safeParse(line.quantity ?? null);
     const quantity = parsedQuantity.success ? parsedQuantity.data : null;
     // A unit without an amount means nothing on the list ("kg" of what?).

@@ -53,7 +53,7 @@ const positions = (count: number) => {
  * With a receipt reader the bar also offers "Mam paragon", even before anything is ticked off, and the sheet "Dopasuj z
  * paragonu": a photo is read with its lines (`/zakupy/paragon`, slower and dearer). The sheet then becomes "Z paragonu":
  * the receipt's matches in groups (`ReceiptMatch`), saved by the same action, which also ticks off the chosen items to
- * buy and adds chosen lines that are not on the list. "Ze zdjęcia" in the sheet stays the budget's cheap read of five
+ * buy, adds chosen lines that are not on the list and keeps the prices (`src/modules/kitchen/prices/`). "Ze zdjęcia" in the sheet stays the budget's cheap read of five
  * fields. Nothing changes before the save; closing the sheet or leaving the page changes nothing.
  *
  * `items` may be empty while the sheet is open (all settled just now): the list keeps it mounted until it closes,
@@ -86,6 +86,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, waiting, actionStat
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   // The last read's lines, only in memory; `null` outside the "Z paragonu" sheet.
   const [lines, setLines] = useState<ShoppingReceiptLine[] | null>(null);
+  const [seller, setSeller] = useState<string | null>(null);
   // The person's ticks in "Z paragonu" by item id or line (`receiptKey`), over what the receipt matched; corrected names.
   const [choices, setChoices] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [names, setNames] = useState<ReadonlyMap<number, string>>(new Map());
@@ -154,6 +155,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, waiting, actionStat
     setReceiptRead(true);
     if (read && read.length > 0) {
       setLines(read);
+      setSeller(typeof body.seller === "string" ? body.seller : null);
       setPicked(null);
       setNoLines(false);
       const matched = read.filter(({ itemId }) => itemId !== null).length;
@@ -239,7 +241,7 @@ export function SettleBar({ items, toBuy, knownIds, expense, waiting, actionStat
           </div>
         )}
         {groups ? (
-          <ReceiptMatch groups={groups} isChecked={isChecked} onCheck={check} names={names}
+          <ReceiptMatch lines={lines!} seller={seller} groups={groups} isChecked={isChecked} onCheck={check} names={names}
             onName={(index, name) => setNames(new Map(names).set(index, name))} />
         ) : (
           <>

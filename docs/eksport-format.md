@@ -18,6 +18,7 @@
       "name": "Dom pod lasem",
       "members": [{ "name": "Iga", "me": true }, { "name": "Olek", "me": false }],
       "tasks": [], "events": [], "recipes": [], "mealPlan": [], "shoppingList": [], "pantry": [],
+      "prices": { "products": [], "shopNames": [], "receipts": [] },
       "budget": {
         "currency": "PLN",
         "plans": [], "expenses": [], "goals": [],
@@ -57,6 +58,12 @@
 | `mealPlan` | `id`, `day`, `slot` (jak w [imporcie jadłospisu](jadlospis-format.md)), `position`, `recipeId`, `title`, `servings`, `note`, `addedToListAt` |
 | `shoppingList` | `id`, `name`, `quantity`, `unit`, `aisle`, `checked`, `checkedAt`, `transferredAt`, `boughtQuantity`, `boughtUnit`, `recipeId`, `expenseId`, `createdAt` |
 | `pantry` | `id`, `name`, `quantity`, `unit`, `location`, `expiresOn`, `createdAt`, `updatedAt` |
+
+`prices` (ceny z paragonów, w złotych):
+
+- `products`: `id`, `name` i `names` (wszystkie nazwy połączone w ten produkt),
+- `shopNames`: poprawki nazw sklepów: `from` (rozpoznana nazwa małymi literami, bez polskich znaków) i `name`,
+- `receipts`: paragony od najstarszego: `expenseId` (wydatek), `date` (dzień wydatku), `seller` (sprzedawca z paragonu), `shop` (sklep pokazywany w aplikacji) i `lines`: `productId`, `receiptName` (nazwa z paragonu), `quantity`, `unit`, `amountMinor` (zapłacono za całą linię, po rabacie na produkt). Są tu też paragony anulowanych wydatków, których aplikacja nie liczy: poznasz je po `cancellation` w `adjustments` wydatku.
 
 `budget`:
 

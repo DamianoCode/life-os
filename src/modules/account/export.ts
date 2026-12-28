@@ -9,6 +9,7 @@ import { pantryItems } from "../../db/pantry-schema";
 import { taskLists, taskSeries, taskSteps, tasks } from "../../db/task-schema";
 import { readBills } from "../budget/bills/service";
 import { maskToWeekdays } from "../calendar/recurrence";
+import { readPricesForExport } from "../kitchen/prices/service";
 import { seriesRule } from "../tasks/series";
 
 /** The file format, described in docs/eksport-format.md. Raise the version with every change that breaks a reader. */
@@ -73,6 +74,7 @@ async function readHousehold(tx: AppTransaction, userId: string, { id, name }: H
       id: pantryItems.id, name: pantryItems.name, quantity: pantryItems.quantity, unit: pantryItems.unit,
       location: pantryItems.location, expiresOn: pantryItems.expiresOn, createdAt: pantryItems.createdAt, updatedAt: pantryItems.updatedAt,
     }).from(pantryItems).where(eq(pantryItems.householdId, id)).orderBy(asc(pantryItems.name), asc(pantryItems.id)),
+    prices: await readPricesForExport(tx, id),
     budget: await readBudget(tx, id),
   };
 }

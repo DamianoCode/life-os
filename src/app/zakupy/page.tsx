@@ -4,6 +4,8 @@ import { offlineWorkerEnabled } from "@/lib/offline-worker";
 import { householdDay } from "@/modules/budget/plan";
 import { receiptFormOptions } from "@/modules/budget/receipt/config";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
+import { pricesHref } from "@/modules/kitchen/prices/href";
+import { readListPrices } from "@/modules/kitchen/prices/service";
 import { readShoppingList } from "@/modules/kitchen/shopping";
 import { guessLocation } from "@/modules/pantry/locations";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
@@ -24,10 +26,15 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
   const household = dom ? households.find(({ id }) => id === dom) : households[0];
   const today = householdDay();
   const month = today.slice(0, 7);
-  const [list, budget] = household ? await Promise.all([
+  const [list, budget, prices] = household ? await Promise.all([
     readShoppingList(user.id, household.id),
     getBudgetSnapshot(user.id, household.id, month, month),
-  ]) : [null, null];
+    // Only a hint: without it the list is complete.
+    readListPrices(user.id, household.id, today).catch((error: unknown) => {
+      console.warn("[ceny] Lista bez cen:", error instanceof Error ? error.name : "nieznany błąd");
+      return {};
+    }),
+  ]) : [null, null, {}];
 
   return (
     <AppShell module="zakupy" userId={user.id} userName={user.name} households={households} household={household} householdHref={shoppingHref}>
@@ -37,6 +44,7 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
             <h1>Zakupy</h1>
             {household && <p>{household.name}</p>}
           </div>
+          {household && <Link className="secondary shopping-prices-link" href={pricesHref(household.id)}>Ceny</Link>}
           {dom && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
         </header>
         {!household || !list ? (
@@ -48,7 +56,7 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
           </div>
         ) : (
           <div className="shopping-layout">
-            <ShoppingList key={`${user.id}:${household.id}`} userId={user.id} householdId={household.id} householdName={household.name} readAt={list.readAt} savedOffline={offlineWorkerEnabled()} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
+            <ShoppingList prices={prices} key={`${user.id}:${household.id}`} userId={user.id} householdId={household.id} householdName={household.name} readAt={list.readAt} savedOffline={offlineWorkerEnabled()} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
               transferKey={randomUUID()}
               items={list.items.map(({
                 id, name, quantity, unit, boughtQuantity, boughtUnit, aisle, checked, checkedAt, updatedAt, recipeTitle, transferredAt,

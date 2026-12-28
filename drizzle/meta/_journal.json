@@ -246,6 +246,13 @@
       "when": 1798459418897,
       "tag": "0034_capture_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798462129833,
+      "tag": "0035_price_history",
+      "breakpoints": true
     }
   ]
 }

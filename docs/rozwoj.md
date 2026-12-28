@@ -70,6 +70,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0032_recurring_bills`: stałe opłaty, opis w [Stałe opłaty](#stałe-opłaty). Tabele `recurring_bills`, `recurring_bill_versions` (kwota i termin od miesiąca) i `recurring_bill_settlements` (termin zapłacony albo pominięty). RLS: członkowie gospodarstwa. Rola aplikacji nie ma prawa zapisu do `recurring_bill_settlements` ani do `recurring_bills.created_on`. Do eksportu dochodzą funkcje `read_household_pool_contributions` i `read_household_savings_history`, bo rola aplikacji nie czyta księgi.
 - `0033_notifications`: powiadomienia, opis w [Powiadomienia](#powiadomienia). Tabele `push_subscriptions` (przeglądarki), `notification_settings` i `push_deliveries` (kolejka), każda z RLS „tylko własne wiersze”. Kolumny `tasks.reminder_minutes`, `assigned_at`, `assigned_by_user_id`, `scheduled_at` oraz `calendar_events.reminder_minutes` i `scheduled_at`, puste w istniejących wierszach. Funkcje `push_recipients()` i `release_push_endpoint()` (`SECURITY DEFINER`). Triggery `task_notices` i `calendar_event_schedule`.
 - `0034_capture_keys`: klucze wpisów zapisanych z „Dodaj cokolwiek” (`capture_keys`: osoba, identyfikator wpisu, rodzaj, SHA-256 treści), opis w [Dodaj cokolwiek](#dodaj-cokolwiek). RLS: osoba widzi i wstawia tylko własne klucze, `DELETE` dotyczy tylko kluczy starszych niż 90 dni, `UPDATE` nie ma. Starsza wersja aplikacji nie używa tej tabeli.
+- `0035_price_history`: ceny z paragonów, opis w [Historia cen](#historia-cen). Tabele `price_receipts`, `price_entries`, `price_products`, `price_product_names` i `price_shop_names`, klucze obce w obrębie gospodarstwa. RLS: członkowie gospodarstwa. Zapisanej ceny nie można zmienić, tylko usunąć. Funkcja `current_household_ids()` to ta sama reguła co `is_household_member`, ale jako zbiór: polityka pyta o członkostwo raz na zapytanie, a nie raz na wiersz (przy 20 tys. cen podpowiedź na liście trwała ponad sekundę, teraz ok. 50 ms). Same nowe obiekty, więc starsza wersja aplikacji działa bez zmian.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -330,6 +331,27 @@ Odhaczenie z powrotem (`setShoppingItemChecked(false)`) zeruje `expense_id` raze
 **Testy współbieżności** (`tests/integration/shopping-settlement.test.ts`, `whileLocked`): osobna transakcja trzyma blokadę listy albo wiersza, test czeka, aż `pg_blocking_pids` pokaże czekające operacje, potem zmienia dane i zatwierdza. Pokryte są: rozliczenie kontra odhaczenie z powrotem, usunięcie i ponowne odhaczenie, czyszczenie w obu kolejnościach, dwa rozliczenia różnych pozycji (czekają tylko na blokadę listy) i podwójne wysłanie. Z paragonu: odhaczenie, edycja i usunięcie pozycji do kupienia, gdy zapis czeka, oraz dwóch domowników z tą samą pozycją (jeden `saved`, drugi `items_changed` z `ticked`).
 
 **Reset formularza.** React po każdej akcji formularza (także zakończonej błędem) wywołuje `form.reset()`. Kontrolowany `select` pokazuje wtedy pierwszą opcję, a React nadal trzyma wybraną wartość, więc ponowny zapis wysłałby inne dane albo zatrzymałby go pusty płatnik. `ExpenseForm` przywraca po każdej odpowiedzi pola z `data-controlled` (selecty i zaznaczenia pozycji).
+
+## Historia cen
+
+Kod: `src/modules/kitchen/prices/`, ekrany `src/app/zakupy/ceny/` i `src/app/_prices/`. Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#ceny).
+
+**Zapis.** Arkusz „Z paragonu” wysyła wszystkie linie z pewną ceną jednym polem `priceLines` (JSON, `receiptPriceLines` w `receipt/groups.ts`), sprzedawcę w `priceSeller` i pole wyboru `priceAll`. `parseReceiptPrices` sprawdza je ponownie, bo przechodzą przez przeglądarkę. `settleShoppingExpense` zapisuje ceny w swojej transakcji, już po rozpoznaniu ponowienia, więc nie powstają drugi raz.
+
+**Linia bez ceny w historii.** `priceMinor` w odpowiedzi `/zakupy/paragon` jest `null`, gdy paragon nie jest w złotych (`pricesInZloty`), kwoty nie odczytano albo model mimo promptu wypisał rabat lub zwrot jako linię (`priceUnsure`). Prompt się nie zmienił: już wcześniej kazał podać cenę po rabacie, a wielkość opakowania jest w nazwie z paragonu.
+
+**Co jest liczone przy odczycie, a co zapisane.** W bazie jest to, co na paragonie: nazwa, ilość, jednostka i kwota linii. Reszta powstaje przy odczycie, więc poprawka reguł działa też wstecz:
+
+- `package.ts`: wielkość opakowania z nazwy i cena za kg, l albo sztukę. Dwie wielkości w nazwie, brak ilości albo „6x1,5L” z ilością 6 to brak pewności, czyli `null`.
+- `stats.ts`: jedna podstawa (kg, l, szt.) na produkt, mediana, zakres, najtańszy sklep, trend i szacunek dla listy. „1 szt.” z kasy jest sztuką tylko wtedy, gdy żadna linia produktu nie ma wielkości.
+- `shops.ts`: sklep z opisu wydatku, potem ze sprzedawcy, na końcu poprawki gospodarstwa. Lista sieci jest w tym pliku.
+- Dzień i anulowanie pochodzą z wydatku (`readPurchases` w module Budżetu), więc nie mogą się rozjechać z cenami.
+
+**Produkty.** Cena wskazuje klucz nazwy (`productKey`: nazwa bez opakowania przez `matchKey`), a klucz wskazuje produkt. Połączenie i rozłączenie przenoszą klucze, nigdy ceny. Klucz jest zapisany w bazie, więc zmiana `matchKey` albo `withoutPackage` wymaga migracji `price_product_names` i `price_entries`. Zmiany nazw idą pod blokadą `kitchen-prices`, zawsze po blokadzie listy.
+
+**Lista zakupów.** `readListPrices` czyta równolegle z listą, ma limit 1 s na zapytanie, a błąd oznacza listę bez cen. Ceny idą osobnym propem `prices`, nie w `items`, bo `items` zapisuje się na urządzeniu ([Prywatność](#prywatność)).
+
+**Testy.** `tests/unit/prices.test.ts` ma wymyślone układy paragonów, `tests/integration/prices.test.ts` zapis, dostęp i poprawki, `tests/e2e/prices.spec.ts` całą drogę z atrapą dostawcy.
 
 ## Odhaczenia bez sieci
 
@@ -604,7 +626,7 @@ Parametry wywołania w Budżecie i na Pulpicie (oraz „Ze zdjęcia” w arkuszu
 2. Uruchom `pnpm run receipt:try <plik>` ze zdjęciem (JPG, PNG, WebP) albo PDF.
 3. Skrypt drukuje szkic, ostrzeżenia, czas i zużycie tokenów. Każde uruchomienie to płatne zapytanie do dostawcy (poza Ollamą).
 
-Tryb Zakupów: `pnpm run receipt:try <plik> --pozycje "mleko 2 l, chleb, jajka 10 szt"`. Lista jest czytana jak szybkie dodawanie (pozycje po przecinku). Skrypt drukuje czas, tokeny, tabelę linii (nazwa z paragonu, nazwa po polsku, ilość, kwota, dopasowana pozycja albo „spoza listy”) i liczbę dopasowań. Porównanie obu trybów na tym samym pliku daje koszt Zakupów względem Budżetu.
+Tryb Zakupów: `pnpm run receipt:try <plik> --pozycje "mleko 2 l, chleb, jajka 10 szt"`. Lista jest czytana jak szybkie dodawanie (pozycje po przecinku). Skrypt drukuje czas, tokeny, tabelę linii (nazwa z paragonu, nazwa po polsku, ilość, kwota, cena do historii albo powód, że jej nie ma, dopasowana pozycja albo „spoza listy”), rozpoznany sklep i liczbę dopasowań. Porównanie obu trybów na tym samym pliku daje koszt Zakupów względem Budżetu.
 
 ### Route Handler odczytu
 
@@ -655,7 +677,7 @@ Kolejność po `checkReceiptUpload`:
 6. Odpowiedź ucięta na limicie (`output_too_long`) albo wywołanie z liniami poza czasem: odczyt samej sumy jak w Budżecie, z osobnym ostrzeżeniem („Odpowiedź z pozycjami była za długa” albo „Odczyt pozycji trwał za długo”), w czasie, który został z 90 s (najwyżej 30 s). Tylko gdy zostało co najmniej 20 s (`shoppingReceiptTotalsMinMs`), inaczej błąd „Odczyt paragonu trwał za długo”. Ten drugi odczyt zajmuje osobne miejsce w limitach (`take()`); bez miejsca odpowiedź mówi, że sumy nie odczytano, i podaje komunikat limitu. Ponad 150 linii (`receiptLinesMax`): pięć pól z tej samej odpowiedzi, bez kolejnego wywołania, z ostrzeżeniem „ponad 150 pozycji”.
 7. Przerwanie: `request.signal` Route Handlera idzie do obu wywołań (jak w `/przepisy/import/fragment`), więc zamknięcie arkusza, „Przerwij odczyt” albo wyjście ze strony zatrzymuje też płatne wywołanie, jeśli środowisko przekaże przerwanie połączenia. Log dostaje wtedy tylko cichy kod `cancelled` (`console.info`). Koszt, który dostawca już naliczył, nie wraca.
 8. `normalizeReceiptLines` (`receipt/lines.ts`): nazwy przez `cleanText` i `truncate` z modułu Budżetu, do 120 znaków (`shopping_item_name_length`). Linia bez nazwy albo bez żadnej litery jest odrzucana. Odrzucane są też pełne etykiety paragonu i jednoznaczne frazy (zapas na wypadek, gdyby model nie posłuchał promptu): rabat, opust, promocja (także „MLEKO OPUST” na końcu nazwy), kaucja, zwrot, butelka i opakowanie zwrotne, torba w opłacie („Torba”, „Torba foliowa”, ale nie „Torba termiczna”), reklamówka, opłata, suma, PTU, VAT, reszta (ale nie „Resztki kurczaka”), gotówka, karta płatnicza, „Sprzed. opod.”. Znak kwoty jest czytany po usunięciu waluty, więc „zł -3,49” i „0,50-” to linie ujemne i odpadają. Numer pozycji liczy się tylko jako liczba całkowita z zakresu listy, której nie wzięła wcześniejsza linia. Zły albo powtórzony numer robi z linii pozycję spoza listy. Ilość i jednostka muszą przejść schemat listy, inaczej są pomijane; jednostka bez ilości też. Brak `lines` to brak linii.
-9. Odpowiedź: kwota linii jako tekst w walucie paragonu („3,49 zł” tylko przy PLN, „3,49 EUR” przy innym kodzie, sama liczba bez waluty; bez przeliczania), dopasowanie jako identyfikator pozycji z odciskiem z odczytu (`readAs`). Linie trafiają tylko do pamięci arkusza: nie ma ich w bazie, w `sessionStorage` ani w logu. Log ma tylko kod błędu, jak w Budżecie.
+9. Odpowiedź: kwota linii jako tekst w walucie paragonu („3,49 zł” tylko przy PLN, „3,49 EUR” przy innym kodzie, sama liczba bez waluty; bez przeliczania), dopasowanie jako identyfikator pozycji z odciskiem z odczytu (`readAs`). Linie trafiają tylko do pamięci arkusza: nie ma ich w `sessionStorage` ani w logu, a do bazy ceny trafiają dopiero z zapisem wydatku. Log ma tylko kod błędu, jak w Budżecie.
 
 **Przeglądarka.** W trakcie odczytu obok „Ze zdjęcia” jest „Przerwij odczyt” (`cancel` w `useReceiptReader`): przerywa żądanie, zostawia szkic z ostatniego ukończonego odczytu i ogłasza to w `aria-live`. Po 20 s (`receiptSlowAfterMs`) `aria-live` mówi „Długi paragon, jeszcze chwilę…”. „Zamknij” i Escape przy odczycie w toku też go przerywają, więc spóźniona odpowiedź nie nadpisze szkicu za zamkniętym arkuszem. To samo dotyczy Budżetu i Pulpitu.
 
@@ -665,7 +687,7 @@ Kolejność po `checkReceiptUpload`:
 
 **Najgorszy czas.** Jedno żądanie w Zakupach trwa najwyżej ok. 90 s (oba wywołania) plus wysłanie zdjęcia i odczyt listy z bazy, w praktyce kilka sekund. W Budżecie 30 s. Proxy przed aplikacją musi czekać na odpowiedź co najmniej ok. 100 s. Darmowy Cloudflare (125 s według dokumentacji Cloudflare z grudnia 2026) wystarcza, ale import książek i tak wymaga ok. 190 s (opis w [Import książek kucharskich](#import-książek-kucharskich)).
 
-**Prywatność.** Do dostawcy AI idzie zdjęcie paragonu i nazwy pozycji listy z ilościami. Zdjęcie nie jest przechowywane. Z linii paragonu zostaje tylko ilość i jednostka przy zapisanych pozycjach (`bought_quantity`, `bought_unit`, opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy)).
+**Prywatność.** Do dostawcy AI idzie zdjęcie paragonu i nazwy pozycji listy z ilościami. Zdjęcie nie jest przechowywane. Z linii paragonu zostaje ilość i jednostka przy zapisanych pozycjach (`bought_quantity`, `bought_unit`, opis w [Wydatek za zakupy z listy](#wydatek-za-zakupy-z-listy)) i ceny ([Historia cen](#historia-cen)).
 
 ### Atrapa dostawcy w testach e2e
 
