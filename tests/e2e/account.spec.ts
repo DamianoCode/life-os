@@ -57,7 +57,7 @@ test("konto bez gospodarstwa: wejście z menu, imię i wylogowanie urządzeń", 
   await expect(first).toHaveURL(/\/logowanie$/);
 
   const second = await phone(browser, person);
-  // The phone reaches the screen from its menu, and nothing is wider than the phone.
+  // The phone reaches the screen from "Więcej", and nothing is wider than the phone.
   await second.locator(".shell-menu > summary").click();
   await second.locator(".shell-menu-panel").getByRole("link", { name: "Konto Iga Nowa" }).click();
   await expect(second.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();

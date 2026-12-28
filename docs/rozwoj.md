@@ -229,6 +229,18 @@ Next wstawia w każdą stronę skrypty inline. Bez `nonce` trzeba by zezwolić n
 
 `tests/e2e/security-headers.spec.ts` otwiera główne ekrany i nie dopuszcza żadnego naruszenia. Sprawdza też zdjęcie paragonu, eksport danych, worker PDF, manifest, nagłówki tras i HSTS.
 
+## Dolny pasek na telefonie
+
+Poniżej `60rem` `AppShell` pokazuje dolny pasek (`src/app/app-shell.tsx`, `shell-tabbar.tsx`, `shell-menu.tsx`): cztery linki i „Więcej” (natywne `<details>`). Pasek stoi w dokumencie po treści, tak jak na ekranie. Linki i „Więcej” działają bez JavaScriptu.
+
+- **Dwie zmienne CSS** na `:root` (`globals.css`) mówią, co zajmuje dół ekranu. `--dock` to pasek razem z bezpiecznym obszarem iPhone'a, a gdy paska nie ma, sam bezpieczny obszar. `--float` to pływające przyciski nad paskiem. Dolny odstęp strony, `scroll-padding-bottom` i pozycje przyklejonych rzeczy liczą się z nich. Nowy element u dołu ustaw przez `bottom: calc(1rem + var(--dock))`, a nowy pływający przycisk dopisz do selektora `--float`.
+- **Kiedy paska nie ma.** Jedna reguła: ekran z własnym paskiem zapisu u dołu pokazuje go zamiast nawigacji. Dziś to `.recipe-form-actions`, `.cookbook-save-actions` i `.pantry-review-bar`. Przegląd zapasów ukrywa pasek także bez zmian, żeby dół ekranu nie skakał po pierwszej poprawce. Z takiego ekranu wychodzi się linkiem powrotu, „Anuluj” albo logo. Plan w Budżecie to zakładka, nie osobny ekran, więc pasek zostaje, a nad nim jest tylko podsumowanie planu.
+- **Arkusze** zakrywają pasek (`z-index` paska to 15, przycisków 20, arkuszy od 30). Otwarte „Więcej” podnosi pasek na 26.
+- **Klawiatura ekranowa.** Safari i Chrome kładą ją na stronie, więc pasek zostaje pod nią. Przeglądarka, która zmniejsza stronę, podniosłaby pasek nad klawiaturę. Wtedy `shell-tabbar.tsx` go ukrywa: fokus jest w polu tekstowym, a widoczna wysokość spadła o ponad 150 px. Sam fokus nie wystarcza, bo Android może schować klawiaturę i zostawić fokus.
+- **Każda strona z ramą** eksportuje `viewport = { viewportFit: "cover" }`. Bez tego `env(safe-area-inset-*)` jest zerem.
+
+Pilnuje tego `tests/e2e/bottom-bar.spec.ts`: nową stronę z ramą dopisz tam do listy ekranów.
+
 ## Strony błędów
 
 Wspólny ekran to `src/app/_errors/error-screen.tsx` (bez hooków i danych). Używają go:

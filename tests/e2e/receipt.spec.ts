@@ -46,7 +46,9 @@ const budgetUrl = (householdId: string, view = "") =>
 
 async function openBudgetExpenseForm(page: Page, householdId: string, opener = "Dodaj wydatek") {
   await page.goto(budgetUrl(householdId));
-  return openExpenseSheet(page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true }).getByText(opener, { exact: true }));
+  // A new expense starts from the floating button; a draft is picked up again in the month's card.
+  return openExpenseSheet(opener === "Dodaj wydatek" ? page.getByRole("button", { name: opener })
+    : page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true }).getByText(opener, { exact: true }));
 }
 
 const shoppingUrl = (householdId: string) => `/zakupy?dom=${encodeURIComponent(householdId)}`;

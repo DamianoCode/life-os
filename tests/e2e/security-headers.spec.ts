@@ -109,7 +109,7 @@ test("zdjęcie paragonu i eksport danych (blob:), import PDF (worker) i manifest
   const dom = `dom=${encodeURIComponent(household)}`;
 
   await page.goto(`/budzet?${dom}`);
-  const form = await openExpenseSheet(page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true }).getByText("Dodaj wydatek", { exact: true }));
+  const form = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Ze zdjęcia" }).click();
   await (await chooser).setFiles({ name: "paragon.png", mimeType: "image/png", buffer: syntheticPng(3000, 600) });

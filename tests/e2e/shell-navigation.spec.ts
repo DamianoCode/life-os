@@ -17,7 +17,7 @@ const menuButton = (page: Page) => page.locator(".shell-menu > summary");
 const menuPanel = (page: Page) => page.locator(".shell-menu-panel");
 const isOpen = (page: Page) => page.locator(".shell-menu").evaluate((menu: HTMLDetailsElement) => menu.open);
 
-test("rama: kolejność modułów, logo w tym samym domu i menu telefonu nad paskiem Budżetu", async ({ page, browser }) => {
+test("rama: kolejność modułów, logo w tym samym domu i menu „Więcej” na telefonie", async ({ page, browser }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/logowanie");
   await page.getByRole("button", { name: "Utwórz konto" }).click();
@@ -52,11 +52,11 @@ test("rama: kolejność modułów, logo w tym samym domu i menu telefonu nad pas
 
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(budget);
-  const tabbar = page.getByRole("navigation", { name: "Sekcje budżetu" });
-  await expect(tabbar).toBeVisible();
+  const sections = page.getByRole("navigation", { name: "Sekcje budżetu" });
+  await expect(sections).toBeVisible();
 
-  await test.step("375×667: każdy moduł i Wyloguj osiągalne nad paskiem Budżetu, także z rozwiniętym domem", async () => {
-    await expect(menuButton(page)).toHaveText("Menu", { useInnerText: true });
+  await test.step("375×667: każdy moduł i Wyloguj osiągalne w „Więcej”, także z rozwiniętym domem", async () => {
+    await expect(menuButton(page)).toContainText("Więcej", { useInnerText: true });
     await menuButton(page).click();
     await expect(menuButton(page)).toHaveText("Zamknij", { useInnerText: true });
     const box = (await menuPanel(page).boundingBox())!;
@@ -70,18 +70,17 @@ test("rama: kolejność modułów, logo w tym samym domu i menu telefonu nad pas
     }
     await menuPanel(page).getByRole("button", { name: "Wyloguj" }).click({ trial: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-    // Nothing of the budget bar takes taps while the menu is open.
-    const barBox = (await tabbar.boundingBox())!;
-    const hit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".budget-tabbar"), [barBox.x + barBox.width / 2, barBox.y + barBox.height / 2]);
+    // Nothing of the page takes taps while the menu is open.
+    const hit = await page.evaluate(() => !!document.elementFromPoint(190, 640 - 60)?.closest(".shell-main"));
     expect(hit).toBe(false);
   });
 
-  await test.step("Escape zamyka menu i oddaje fokus przyciskowi; pasek Budżetu działa", async () => {
+  await test.step("Escape zamyka menu i oddaje fokus przyciskowi; sekcje Budżetu działają", async () => {
     await page.keyboard.press("Escape");
     expect(await isOpen(page)).toBe(false);
     await expect(menuButton(page)).toBeFocused();
-    await expect(menuButton(page)).toHaveText("Menu", { useInnerText: true });
-    await tabbar.getByRole("link").first().click({ trial: true });
+    await expect(menuButton(page)).toContainText("Więcej", { useInnerText: true });
+    await sections.getByRole("link").first().click({ trial: true });
   });
 
   await test.step("Klawiatura: Enter otwiera, Tab prowadzi po panelu, wyjście fokusem zamyka", async () => {
@@ -91,17 +90,17 @@ test("rama: kolejność modułów, logo w tym samym domu i menu telefonu nad pas
     await expect(menuPanel(page).locator(".shell-household > summary")).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
-    await expect(page.locator(".shell-topbar .shell-brand")).toBeFocused();
+    await expect(page.locator(".shell-tabs").getByRole("link", { name: "Zakupy" })).toBeFocused();
     expect(await isOpen(page)).toBe(false);
   });
 
   await test.step("390×844: stuknięcie poza panelem zamyka menu bez działania pod spodem", async () => {
-    // At 375×667 the open panel takes the whole height; the taller phone leaves page below it.
+    // At 375×667 the open panel takes the whole height; the taller phone leaves page above it.
     await page.setViewportSize({ width: 390, height: 844 });
     await menuButton(page).click();
     const box = (await menuPanel(page).boundingBox())!;
-    expect(box.y + box.height).toBeLessThan(800);
-    await page.mouse.click(195, 830);
+    expect(box.y).toBeGreaterThan(100);
+    await page.mouse.click(195, 80);
     expect(await isOpen(page)).toBe(false);
     await expect(page).toHaveURL(budget);
     await page.setViewportSize({ width: 375, height: 667 });
@@ -112,7 +111,7 @@ test("rama: kolejność modułów, logo w tym samym domu i menu telefonu nad pas
     await menuPanel(page).getByRole("link", { name: "Budżet" }).click();
     await expect.poll(() => isOpen(page)).toBe(false);
     await expect(page).toHaveURL(budget);
-    await tabbar.getByRole("link").first().click({ trial: true });
+    await sections.getByRole("link").first().click({ trial: true });
   });
 
   await test.step("Poszerzenie okna zamyka ukryte menu", async () => {
@@ -131,7 +130,7 @@ test("rama: kolejność modułów, logo w tym samym domu i menu telefonu nad pas
     await expect(menuPanel(plain).getByRole("link", { name: "Zapasy" })).toBeVisible();
     await expect(plain.locator(".shell-topbar .shell-brand")).toHaveAttribute("href", `/?dom=${encodeURIComponent(second)}`);
     await menuButton(plain).click();
-    await expect(menuButton(plain)).toHaveText("Menu", { useInnerText: true });
+    await expect(menuButton(plain)).toContainText("Więcej", { useInnerText: true });
     await menuButton(plain).click();
     await menuPanel(plain).getByRole("link", { name: "Zapasy" }).click();
     await expect(plain).toHaveURL(`/zapasy?dom=${encodeURIComponent(second)}`);

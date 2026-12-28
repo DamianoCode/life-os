@@ -34,7 +34,7 @@ test("nowe konto tworzy gospodarstwo z ramy, a właściciel otwiera jego ustawie
   await page.goto("/gospodarstwo?dom=cudze-gospodarstwo");
   await expect(page.getByText("To gospodarstwo jest niedostępne.")).toBeVisible();
 
-  // Phone: the same entries live in the top bar menu, and nothing scrolls sideways.
+  // Phone: the same entries live in "Więcej" in the bottom bar, and nothing scrolls sideways.
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(`/gospodarstwo?dom=${householdId}`);
   await page.locator(".shell-menu > summary").click();

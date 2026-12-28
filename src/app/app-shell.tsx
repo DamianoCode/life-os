@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { LogOutButton } from "./forms";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
 import { ShellMenu } from "./shell-menu";
+import { ShellTabbar } from "./shell-tabbar";
 
 type Household = { id: string; name: string };
 
@@ -32,6 +33,11 @@ const moduleGroups: { label?: string; modules: Module[] }[] = [
   },
 ];
 
+/** The phone's bottom bar: the modules one tap away. The rest stays in "Więcej", in the order above. */
+const tabbarIds: ModuleId[] = ["pulpit", "kalendarz", "zadania", "zakupy"];
+const allModules = moduleGroups.flatMap(({ modules }) => modules);
+const tabbarModules = tabbarIds.map((id) => allModules.find((item) => item.id === id)!);
+
 /** A module's address, keeping the selected household. */
 function moduleHref(path: string, household?: Household) {
   return household ? `${path}?dom=${encodeURIComponent(household.id)}` : path;
@@ -48,7 +54,8 @@ function Mark() {
 }
 
 /**
- * The frame shared by every module: a green sidebar on wide screens, a compact top bar on narrow ones.
+ * The frame shared by every module: a green sidebar on wide screens, the logo on top and a bottom bar on narrow ones.
+ * The bar comes last in the document, where it is on the screen, so reading and focus order follow what is seen.
  */
 export function AppShell({ module, account: onAccount = false, userName, households, household, householdHref, children }: {
   /** Highlighted module; screens outside the modules (e.g. household settings) leave it out. */
@@ -125,6 +132,9 @@ export function AppShell({ module, account: onAccount = false, userName, househo
     </details>
   );
 
+  // What "Więcej" stands for on this screen: a module missing from the bar, or the account.
+  const inMore = onAccount ? "Konto" : allModules.find(({ id }) => id === module && !tabbarIds.includes(id))?.label;
+
   return (
     <div className="shell">
       <aside className="shell-sidebar" aria-label="Life OS">
@@ -135,13 +145,26 @@ export function AppShell({ module, account: onAccount = false, userName, househo
       </aside>
       <header className="shell-topbar">
         {brand}
-        <ShellMenu>
+      </header>
+      <div className="shell-main">{children}</div>
+      <ShellTabbar>
+        <nav aria-label="Najczęstsze moduły">
+          <ul className="shell-tabs">
+            {tabbarModules.map(({ id, label, path }) => (
+              <li key={id}>
+                <Link className="shell-tab" href={moduleHref(path, household)} aria-current={module === id ? "page" : undefined}>
+                  <ModuleIcon module={id} size={24} /><span>{label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <ShellMenu current={inMore}>
           {switcher}
           {nav("menu")}
           {account}
         </ShellMenu>
-      </header>
-      <div className="shell-main">{children}</div>
+      </ShellTabbar>
     </div>
   );
 }

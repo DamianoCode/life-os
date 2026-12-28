@@ -5,7 +5,7 @@ import { openExpenseSheet } from "./expense-sheet";
 
 const amount = (pln: number) => formatAmount(BigInt(pln) * 100n);
 
-/** The budget shows one section at a time; the switcher sits beside the title on wide screens and at the bottom on phones. */
+/** The budget shows one section at a time; the switcher sits beside the title on wide screens and under it on phones. */
 async function openTab(page: Page, name: "Przegląd" | "Wydatki" | "Cele" | "Plan") {
   await page.getByRole("navigation", { name: "Sekcje budżetu" }).locator("a", { hasText: name }).click();
 }
@@ -54,15 +54,19 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await expect(page.getByLabel("Podsumowanie planu").getByText(amount(200))).toBeVisible();
   await page.getByRole("button", { name: "Zapisz plan" }).click();
   await expect(page.getByText("Zapisano plan miesiąca.")).toBeVisible();
-  const addFromTabBar = page.getByRole("navigation", { name: "Sekcje budżetu" }).getByRole("button", { name: "Dodaj wydatek" });
+  // On a phone the plan's own summary floats at the bottom instead; the expense button is in the other sections.
+  const addFromTabBar = page.getByRole("button", { name: "Dodaj wydatek" });
+  await expect(addFromTabBar).toBeHidden();
+  await openTab(page, "Cele");
   await openExpenseSheet(addFromTabBar);
   await page.keyboard.press("Escape");
   await expect(addFromTabBar).toBeFocused();
   await expect(page.getByRole("heading", { name: "Nowy wydatek" })).toBeHidden();
 
+  await openTab(page, "Plan");
   await food.fill("432,00");
   await openTab(page, "Przegląd");
-  await openExpenseSheet(overview.getByText("Dodaj wydatek", { exact: true }));
+  await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
   await page.getByLabel("Opis wydatku").fill("Zakupy spożywcze");
   await page.getByLabel("Kwota w PLN").fill("0");
   await page.getByLabel("Kategoria", { exact: true }).selectOption("food");
@@ -129,7 +133,7 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await expect(food).toHaveValue("432,00");
   await expect(bills).toHaveValue("75,00");
   await openTab(page, "Przegląd");
-  await expect(overview.getByText("Dodaj wydatek", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dodaj wydatek" })).toBeVisible();
 });
 
 test("wspólna pula przyjmuje wpłatę i odrzuca zakup przekraczający saldo", async ({ page }) => {
@@ -156,7 +160,7 @@ test("wspólna pula przyjmuje wpłatę i odrzuca zakup przekraczający saldo", a
   await expect(spent).toHaveText(amount(0));
 
   await openTab(page, "Przegląd");
-  const purchase = await openExpenseSheet(monthSummary.getByText("Dodaj wydatek", { exact: true }));
+  const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
   await purchase.getByLabel("Opis wydatku").fill("Zakupy do domu");
   await purchase.getByLabel("Kwota w PLN").fill("120");
   await purchase.getByLabel("Kategoria").selectOption("food");
@@ -198,7 +202,7 @@ test("zwrot wcześniejszego zakupu liczy się w miesiącu zwrotu, a błędny wpi
   await test.step("Zakup w poprzednim miesiącu dostaje częściowy zwrot z dzisiejszą datą", async () => {
     await monthInput.fill(previous);
     await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
-    const purchase = await openExpenseSheet(summary.getByText("Dodaj wydatek", { exact: true }));
+    const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
     await purchase.getByLabel("Opis wydatku").fill("Kurtka zimowa");
     await purchase.getByLabel("Kwota w PLN").fill("80");
     await purchase.getByLabel("Kategoria").selectOption("other");
@@ -240,7 +244,7 @@ test("zwrot wcześniejszego zakupu liczy się w miesiącu zwrotu, a błędny wpi
 
   await test.step("Błędny wpis wymaga powodu i znika z wydatków netto", async () => {
     await openTab(page, "Przegląd");
-    const purchase = await openExpenseSheet(summary.getByText("Dodaj wydatek", { exact: true }));
+    const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
     await purchase.getByLabel("Opis wydatku").fill("Zakupy zapisane dwa razy");
     await purchase.getByLabel("Kwota w PLN").fill("20");
     await purchase.getByLabel("Kategoria").selectOption("food");
@@ -327,7 +331,7 @@ test("cel oszczędzania oddziela plan, rezerwację i zakup", async ({ page }) =>
   await expect(spending).toHaveText(amount(0));
 
   await openTab(page, "Przegląd");
-  const purchase = await openExpenseSheet(monthSummary.getByText("Dodaj wydatek", { exact: true }));
+  const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
   await purchase.getByLabel("Opis wydatku").fill("Bilety na wyjazd");
   await purchase.getByLabel("Kwota w PLN").fill("160");
   await purchase.getByLabel("Kategoria").selectOption("transport");

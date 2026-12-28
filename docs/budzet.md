@@ -7,7 +7,7 @@ Adres: `/budzet`. Wymaga gospodarstwa.
 ## Najważniejsze
 
 - Budżet planuje się na miesiąc, w PLN. Kwoty przyjmują przecinek albo kropkę i są zapisywane w groszach.
-- Ekran ma cztery zakładki: **Przegląd**, **Wydatki**, **Cele** i **Plan**. Strzałki obok miesiąca przechodzą do poprzedniego lub następnego.
+- Ekran ma cztery zakładki: **Przegląd**, **Wydatki**, **Cele** i **Plan**. Na telefonie są pod nazwą miesiąca, a „Dodaj wydatek” unosi się w prawym dolnym rogu (poza zakładką Plan, gdzie u dołu jest podsumowanie z „Zapisz plan”). Strzałki obok miesiąca przechodzą do poprzedniego lub następnego.
 - Kategorie są stałe: Mieszkanie, Rachunki, Żywność, Transport, Pozostałe.
 - Domyślny miesiąc i data liczą się w strefie `Europe/Warsaw`.
 

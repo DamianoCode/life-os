@@ -9,6 +9,7 @@ import { CreateHouseholdForm } from "../forms";
 import { HouseholdManagement } from "../household-management";
 
 export const metadata = { title: "Gospodarstwo" };
+export const viewport = { viewportFit: "cover" };
 
 export default async function HouseholdPage({ searchParams }: {
   searchParams: Promise<{ dom?: string | string[] }>;
