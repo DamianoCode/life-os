@@ -602,6 +602,13 @@ Tytuł ekranu to nazwa gospodarstwa, pod nim „Domownicy i zaproszenia”.
 - **Zaproś domownika** (tylko właściciel): pole e-mail i „Wyślij zaproszenie”, pod nimi oczekujące zaproszenia z „Anuluj zaproszenie”.
 - **Nowe gospodarstwo:** nazwa i „Utwórz gospodarstwo”. Na nowym koncie to jedyna karta pod tytułem „Twoje gospodarstwo” i zarazem pierwszy krok. Po utworzeniu aplikacja wraca do Zadań w nowym gospodarstwie.
 
+### Strony błędów
+
+Ekran jak logowanie: biała karta (do `25rem`) na środku papieru, bez ramy aplikacji, bo rama wymaga danych, które mogły się nie wczytać. Znak słowny „Life OS”, tytuł `1.65rem`, jedno zdanie o tym, co się stało, i przyciski obok siebie. Bez ilustracji, kodów HTTP i szczegółów technicznych.
+
+- **Nie ma takiej strony** (404): główny „Wróć do Pulpitu”. Ten sam tekst dla złego adresu, usuniętej rzeczy i braku dostępu, żeby nie zdradzać, co istnieje.
+- **Coś poszło nie tak** (błąd): główny „Spróbuj ponownie”, drugorzędny „Wróć do Pulpitu”, pod nimi wyciszony „Kod błędu: …”, jeśli serwer go nadał.
+
 ### Wpis wydatku
 
 Na desktopie szuflada z prawej (`min(27rem, 100vw)`, wjazd 280 ms), na telefonie arkusz od dołu z rączką (do `100dvh − 2.5rem`, wjazd od dołu). Nagłówek arkusza jest przyklejony. Natywny dialog blokuje fokus i przewijanie strony pod spodem, zamyka się przez Escape i oddaje fokus przyciskowi otwierającemu. Bez JavaScriptu formularz rozwija się w miejscu. Przy wyborze wspólnej puli pojawia się kwota dostępna na zakupy.

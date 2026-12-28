@@ -167,6 +167,23 @@ Testy: `tests/unit/calendar-feed.test.ts` porównuje rozwinięcie kanału przez 
 - Limity są w pamięci jednego procesu. Przy kilku instancjach każda liczy osobno, więc wtedy limit na proxy jest właściwym miejscem.
 - Konfiguracja dla Dokploy (Traefik, `TRUST_PROXY=x-real-ip`, access log bez ścieżek): [wdrozenie.md](wdrozenie.md#limit-kanału-ics-i-trust_proxy).
 
+## Strony błędów
+
+Wspólny ekran to `src/app/_errors/error-screen.tsx` (bez hooków i danych). Używają go:
+
+- `src/app/not-found.tsx`: nieznany adres i każde `notFound()`. Status zostaje 404. Działa bez JavaScriptu.
+- `src/app/error.tsx`: błąd strony, np. niedostępna baza. Status 500. „Spróbuj ponownie” wywołuje `retry()` z Next, czyli pobiera i rysuje stronę jeszcze raz bez przeładowania.
+- `src/app/global-error.tsx`: błąd głównego układu. Ma własne `<html>`, `<body>` i style.
+
+Na ekranie jest tylko `digest`, czyli kod błędu. Ten sam kod stoi przy pełnym błędzie w logu serwera.
+
+Ograniczenia Next.js 16.4:
+
+- Ekrany `error` i `global-error` rysuje dopiero przeglądarka. Bez JavaScriptu odpowiedź 500 jest pustą stroną.
+- Gdy zawiedzie sam serwer Next, zanim zacznie rysować aplikację, pokazuje własną stronę po angielsku (`_global-error`, tworzona przy budowaniu). `global-error.tsx` jej nie zastępuje.
+
+Testy: `tests/e2e/errors.spec.ts` odcina bazę jednemu serwerowi (przekaźnik TCP z `tests/e2e/extra-server.ts`) i sprawdza powrót po „Spróbuj ponownie”. `tests/unit/error-screens.test.tsx` sprawdza treść obu ekranów.
+
 ## Wydatek za zakupy z listy
 
 „Zapisz wydatek” na liście zakupów (`settleShoppingExpenseAction` w `src/modules/kitchen/settlement-action.ts`, serwis `shopping-settlement.ts`, czysta logika `settlement.ts`) w jednej transakcji zapisuje wydatek i łączy z nim wybrane kupione pozycje (`shopping_list_items.expense_id`). Opis dla domowników: [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy).
