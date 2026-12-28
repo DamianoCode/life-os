@@ -1,9 +1,12 @@
 "use client";
 
-import { useActionState, useRef } from "react";
-import { createTaskAction } from "@/app/actions";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { createTaskAction, type TaskFormState } from "@/app/actions";
 import { FormMessage } from "@/app/forms";
 import type { Person } from "@/app/person";
+import { todayInWarsaw } from "@/lib/warsaw-date";
+import { useHydrated } from "../use-hydrated";
+import { TaskRepeatFields } from "./task-repeat-fields";
 
 /**
  * "Dodaj zadanie": a drawer from the right on wide screens and a bottom sheet on phones, like "Dodaj wydatek".
@@ -14,8 +17,19 @@ export function AddTaskSheet({ household, people = [], defaultScope = "personal"
   people?: readonly Person[];
   defaultScope?: "personal" | "household";
 }) {
-  const [state, action, pending] = useActionState(createTaskAction, {});
+  const [state, action, pending] = useActionState<TaskFormState, FormData>(createTaskAction, {});
+  // The browser would refuse a wrong number in folded or hidden repeat fields without saying where; the server names the field.
+  const hydrated = useHydrated();
+  const [added, setAdded] = useState(0);
+  // A page answering a form sent without JavaScript shows the sheet with its message. Fixed for the page's life, so
+  // an answer arriving after "Zamknij" does not open the sheet again.
+  const [answered] = useState(() => Boolean(state.error || state.notice) || undefined);
   const sheetRef = useRef<HTMLDetailsElement>(null);
+
+  // A saved task empties the form for the next one; a refused one stays as typed.
+  useEffect(() => {
+    if (state.notice) setAdded((count) => count + 1);
+  }, [state]);
 
   function close() {
     if (!sheetRef.current) return;
@@ -24,7 +38,8 @@ export function AddTaskSheet({ household, people = [], defaultScope = "personal"
   }
 
   return (
-    <details ref={sheetRef} className="expense-entry expense-sheet task-add" onToggle={(event) => {
+    <details ref={sheetRef} className="expense-entry expense-sheet task-add"
+      open={answered} onToggle={(event) => {
       if (event.currentTarget.open) event.currentTarget.querySelector<HTMLInputElement>("input[name=title]")?.focus();
     }} onKeyDown={(event) => {
       if (event.key === "Escape" && sheetRef.current?.open) {
@@ -38,37 +53,61 @@ export function AddTaskSheet({ household, people = [], defaultScope = "personal"
         <span>Dodaj zadanie</span>
       </summary>
       <div className="sheet-backdrop" aria-hidden="true" onClick={close} />
-      <form className="form-panel field-stack task-add-form" action={action} aria-label="Dodaj zadanie">
+      <form className="form-panel field-stack task-add-form" action={action} aria-label="Dodaj zadanie" noValidate={hydrated}
+        onSubmit={(submit) => {
+          // Not React's form action: it resets the form afterwards, also a refused one. Without JavaScript the browser posts it.
+          submit.preventDefault();
+          const data = new FormData(submit.currentTarget);
+          startTransition(() => action(data));
+        }}>
         <div className="sheet-header">
           <span className="sheet-handle" aria-hidden="true" />
           <h2>Nowe zadanie</h2>
           <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>
         </div>
         <fieldset className="field-stack expense-fields" disabled={pending}>
-          <label>Nazwa zadania<input name="title" maxLength={160} placeholder="np. Odebrać paczkę" required /></label>
-          <label>Zaplanowany dzień <span className="optional">(opcjonalnie)</span><input name="plannedFor" type="date" /></label>
-          {household ? (
-            <>
-              <input type="hidden" name="householdId" value={household.id} />
-              <label>Widoczność
-                <select name="scope" defaultValue={defaultScope}>
-                  <option value="personal">Prywatne · tylko ja</option>
-                  <option value="household">Wspólne · {household.name}</option>
-                </select>
-              </label>
-              {/* Hidden by CSS while the task is private; the action ignores it for private tasks anyway. */}
-              <label className="task-assignee-field">Osoba <span className="optional">(dla zadań wspólnych)</span>
-                <select name="assignedUserId" defaultValue="">
-                  <option value="">Bez osoby</option>
-                  {people.map(({ userId, name }) => <option key={userId} value={userId}>{name}</option>)}
-                </select>
-              </label>
-            </>
-          ) : <input type="hidden" name="scope" value="personal" />}
+          <TaskFields key={added} state={state} household={household} people={people} defaultScope={defaultScope} />
         </fieldset>
         <FormMessage state={state} />
         <button className="primary" disabled={pending}>{pending ? "Zapisywanie…" : "Zapisz zadanie"}</button>
       </form>
     </details>
+  );
+}
+
+function TaskFields({ state, household, people, defaultScope }: {
+  state: TaskFormState;
+  household?: { id: string; name: string };
+  people: readonly Person[];
+  defaultScope: "personal" | "household";
+}) {
+  const sent = state.values;
+  const [day, setDay] = useState(sent?.plannedFor ?? "");
+  return (
+    <>
+      <label>Nazwa zadania<input name="title" maxLength={160} placeholder="np. Odebrać paczkę" required defaultValue={sent?.title} /></label>
+      <label>Zaplanowany dzień <span className="optional">(opcjonalnie)</span>
+        <input name="plannedFor" type="date" value={day} onChange={(change) => setDay(change.target.value)} />
+      </label>
+      {household ? (
+        <>
+          <input type="hidden" name="householdId" value={household.id} />
+          <label>Widoczność
+            <select name="scope" defaultValue={sent?.scope || defaultScope}>
+              <option value="personal">Prywatne · tylko ja</option>
+              <option value="household">Wspólne · {household.name}</option>
+            </select>
+          </label>
+          {/* Hidden by CSS while the task is private; the action ignores it for private tasks anyway. */}
+          <label className="task-assignee-field">Osoba <span className="optional">(dla zadań wspólnych)</span>
+            <select name="assignedUserId" defaultValue={sent?.assignedUserId ?? ""}>
+              <option value="">Bez osoby</option>
+              {people.map(({ userId, name }) => <option key={userId} value={userId}>{name}</option>)}
+            </select>
+          </label>
+        </>
+      ) : <input type="hidden" name="scope" value="personal" />}
+      <TaskRepeatFields repeat={null} day={day} today={todayInWarsaw()} sent={sent} errors={state.repeatErrors} />
+    </>
   );
 }

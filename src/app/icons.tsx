@@ -48,3 +48,8 @@ export function CategoryChip({ category, size = "md" }: { category: CategoryCode
     </span>
   );
 }
+
+/** Two arrows in a circle: the mark of a repeating event or task. */
+export function RepeatIcon({ size = 14 }: { size?: number }) {
+  return <StrokeIcon size={size}><path d="M19 9.5A7.5 7.5 0 0 0 5.6 7.6M5 4.5v3.5h3.5M5 14.5a7.5 7.5 0 0 0 13.4 1.9M19 19.5V16h-3.5" /></StrokeIcon>;
+}

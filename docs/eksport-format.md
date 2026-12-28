@@ -39,7 +39,11 @@
 
 ## Pola
 
-`private.tasks` i `tasks` gospodarstwa: `id`, `title`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `plannedFor`, `completedAt`, `createdAt`, `updatedAt`. Zadania gospodarstwa mają też `assignee` (imię).
+`private.tasks` i `tasks` gospodarstwa: `id`, `title`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `plannedFor`, `completedAt`, `createdAt`, `updatedAt`. Zadania gospodarstwa mają też `assignee` (imię). Zadania powtarzane mają do tego (w zwykłych `null`):
+
+- `seriesId`: wspólny identyfikator wykonań jednego powtarzania,
+- `seriesDay`: dzień z reguły (`plannedFor` jest inny, gdy przesunięto tylko ten jeden raz); `null` przy `completion`,
+- `repeat`: reguła z polem `mode`. `calendar` ma `startDay` (od niego liczy się reguła) i pola jak `repeat` wydarzeń. `completion` ma `frequency` (`daily`, `weekly`, `monthly`) i `interval`: tyle dni, tygodni albo miesięcy po wykonaniu. To bieżąca reguła, także przy wcześniejszych wykonaniach.
 
 `private.events` i `events`: `id`, `day`, `startTime`, `endTime`, `title`, `location`, `note`, `createdAt`, `updatedAt` oraz:
 

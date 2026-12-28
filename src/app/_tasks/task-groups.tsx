@@ -17,7 +17,7 @@ export function TaskRows({ rows, today, people, markShared, group }: {
   return (
     <ul className="task-list">
       {rows.map((task) => (
-        <TaskRow key={task.id} task={task} people={people} shared={markShared && task.householdId !== null}
+        <TaskRow key={task.id} task={task} people={people} today={today} shared={markShared && task.householdId !== null}
           overdue={task.status !== "DONE" && task.plannedFor !== null && task.plannedFor < today}
           date={task.plannedFor && !(group && headingNamesDay.has(group)) ? taskDateLabel(task.plannedFor, today) : undefined} />
       ))}

@@ -85,7 +85,7 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await page.getByText("Zapłacić rachunek", { exact: true }).click();
   const edit = page.getByRole("form", { name: "Edytuj zadanie Zapłacić rachunek" });
   await edit.getByLabel("Nazwa zadania").fill("Zapłacić rachunek za prąd");
-  await edit.getByLabel("Dzień").fill(addDays(today, 1));
+  await edit.getByLabel("Dzień (opcjonalnie)").fill(addDays(today, 1));
   await edit.getByLabel("Osoba").selectOption({ label: "Bez osoby" });
   await edit.getByRole("button", { name: "Zapisz zmiany" }).click();
   const renamed = group(page, "Jutro").getByRole("listitem").filter({ hasText: "Zapłacić rachunek za prąd" });

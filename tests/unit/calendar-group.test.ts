@@ -11,7 +11,7 @@ const event = (id: string, time: string | null, extra: { title?: string; endTime
   ...base(id, extra.title ?? id, extra.date), kind: "event", time, endTime: extra.endTime ?? null, location: null, occurrence: null,
 });
 const task = (id: string, done = false, date = day): CalendarItem => ({
-  ...base(id, id, date), kind: "task", time: null, done, shared: false, assigneeName: null,
+  ...base(id, id, date), kind: "task", time: null, done, shared: false, assigneeName: null, repeats: false, forecast: false,
 });
 const meal = (id: string, slot: "sniadanie" | "obiad" | "kolacja" | "przekaska"): CalendarItem => ({
   ...base(id), kind: "meal", time: null, slot, recipeId: null, servings: 2,
