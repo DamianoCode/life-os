@@ -7,6 +7,7 @@ import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-
 import { mealPlanEntries } from "../../db/meal-plan-schema";
 import { pantryItems } from "../../db/pantry-schema";
 import { taskLists, taskSeries, taskSteps, tasks } from "../../db/task-schema";
+import { weekReviews, weekReviewSteps } from "../../db/week-review-schema";
 import { readBills } from "../budget/bills/service";
 import { maskToWeekdays } from "../calendar/recurrence";
 import { readPricesForExport } from "../kitchen/prices/service";
@@ -38,7 +39,7 @@ export async function buildAccountExport(user: Person, households: readonly Hous
       version: exportVersion,
       exportedAt: now.toISOString(),
       account: { name: user.name, email: user.email },
-      private: { tasks: personalTasks.map(({ assignee: _, turns: __, ...task }) => task), events: personalEvents },
+      private: { tasks: personalTasks.map(({ assignee: _, turns: __, ...task }) => task), events: personalEvents, weekReviews: await readWeekReviews(tx, eq(weekReviews.ownerUserId, user.id), new Map([[user.id, user.name]])) },
       households: shared,
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -76,10 +77,27 @@ async function readHousehold(tx: AppTransaction, userId: string, { id, name }: H
     }).from(pantryItems).where(eq(pantryItems.householdId, id)).orderBy(asc(pantryItems.name), asc(pantryItems.id)),
     prices: await readPricesForExport(tx, id),
     budget: await readBudget(tx, id),
+    weekReviews: await readWeekReviews(tx, eq(weekReviews.householdId, id), new Map(members.map((member) => [member.userId, member.name]))),
   };
 }
 
 type Condition = ReturnType<typeof and>;
+
+/** Weekly reviews, oldest first. Someone who is no longer a member has no name here, only `null`. */
+async function readWeekReviews(tx: AppTransaction, scope: Condition, names: ReadonlyMap<string, string>) {
+  const rows = await tx.select({
+    id: weekReviews.id, week: weekReviews.week, startedAt: weekReviews.startedAt, finishedAt: weekReviews.finishedAt, finishedBy: weekReviews.finishedByUserId,
+  }).from(weekReviews).where(scope).orderBy(asc(weekReviews.week));
+  const steps = Map.groupBy(await tx.select({
+    reviewId: weekReviewSteps.reviewId, step: weekReviewSteps.step, status: weekReviewSteps.status, at: weekReviewSteps.at, by: weekReviewSteps.userId,
+  }).from(weekReviewSteps).innerJoin(weekReviews, eq(weekReviewSteps.reviewId, weekReviews.id)).where(scope)
+    .orderBy(asc(weekReviewSteps.at)), ({ reviewId }) => reviewId);
+  const name = (id: string | null) => id === null ? null : names.get(id) ?? null;
+  return rows.map(({ id, finishedBy, ...review }) => ({
+    ...review, finishedBy: name(finishedBy),
+    steps: (steps.get(id) ?? []).map(({ step, status, at, by }) => ({ step, status, at, by: name(by) })),
+  }));
+}
 
 async function readTasks(tx: AppTransaction, scope: Condition) {
   const rows = await tx.select({

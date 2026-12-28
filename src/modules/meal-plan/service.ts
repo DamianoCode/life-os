@@ -1,4 +1,4 @@
-import { and, between, DrizzleQueryError, eq, gt, gte, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, between, DrizzleQueryError, eq, gt, gte, inArray, isNotNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import { DatabaseError } from "pg";
 import { z } from "zod";
 import { asUser, type AppTransaction } from "../../db/database";
@@ -94,25 +94,69 @@ export function listMealPlan(userId: string, householdId: string, from: string, 
 export function addMealPlanEntry(userId: string, householdId: string, input: AddMealPlanEntryInput): Promise<{ id: string }> {
   return asMealPlanUser(userId, async (tx) => {
     await requireMealPlanMembership(tx, householdId);
-    const { day, slot, recipeId, title, servings, note, position } = addMealPlanEntrySchema.parse(input);
+    const entry = addMealPlanEntrySchema.parse(input);
     await lockMealPlan(tx, householdId);
-    let recipe: { title: string; servings: number } | undefined;
-    if (recipeId) {
-      [recipe] = await tx.select({ title: recipes.title, servings: recipes.servings }).from(recipes)
-        .where(and(eq(recipes.id, recipeId), eq(recipes.householdId, householdId))).for("key share");
-      if (!recipe) throw new MealPlanAccessError();
-    }
+    return insertEntry(tx, userId, householdId, entry);
+  });
+}
 
-    const cell = inCell(householdId, { day, slot });
-    const size = await tx.$count(entries, cell);
-    const index = Math.min(Math.max(position ?? size, 0), size);
-    await shiftPositions(tx, and(cell, gte(entries.position, index)), 1);
-    const [entry] = await tx.insert(entries).values({
-      householdId, day, slot, recipeId, note, position: index, createdByUserId: userId,
-      title: mealPlanTitleSchema.parse(recipe?.title ?? title),
-      servings: servings ?? recipe?.servings ?? 2,
-    }).returning({ id: entries.id });
-    return entry;
+/** The caller has checked membership and holds the plan's lock. */
+async function insertEntry(
+  tx: AppTransaction, userId: string, householdId: string, { day, slot, recipeId, title, servings, note, position }: z.output<typeof addMealPlanEntrySchema>,
+): Promise<{ id: string }> {
+  let recipe: { title: string; servings: number } | undefined;
+  if (recipeId) {
+    [recipe] = await tx.select({ title: recipes.title, servings: recipes.servings }).from(recipes)
+      .where(and(eq(recipes.id, recipeId), eq(recipes.householdId, householdId))).for("key share");
+    if (!recipe) throw new MealPlanAccessError();
+  }
+
+  const cell = inCell(householdId, { day, slot });
+  const size = await tx.$count(entries, cell);
+  const index = Math.min(Math.max(position ?? size, 0), size);
+  await shiftPositions(tx, and(cell, gte(entries.position, index)), 1);
+  const [entry] = await tx.insert(entries).values({
+    householdId, day, slot, recipeId, note, position: index, createdByUserId: userId,
+    title: mealPlanTitleSchema.parse(recipe?.title ?? title),
+    servings: servings ?? recipe?.servings ?? 2,
+  }).returning({ id: entries.id });
+  return entry;
+}
+
+export type MealToFill = { day: string; slot: MealSlot; recipeId: string };
+export type FilledMeal = MealToFill & { outcome: "planned" | "already" | "taken" | "gone" };
+
+/**
+ * Plans recipes for meals that are still empty; a planned meal is never changed. `already`: this very recipe is there, so a
+ * repeated request adds nothing. `taken`: something else is. `gone`: the recipe was deleted.
+ */
+export function fillEmptyMeals(userId: string, householdId: string, meals: readonly MealToFill[]): Promise<FilledMeal[]> {
+  return asMealPlanUser(userId, async (tx) => {
+    await requireMealPlanMembership(tx, householdId);
+    await lockMealPlan(tx, householdId);
+    const result: FilledMeal[] = [];
+    for (const meal of meals) {
+      const input = addMealPlanEntrySchema.parse(meal);
+      const there = await tx.select({ recipeId: entries.recipeId }).from(entries).where(inCell(householdId, input));
+      const outcome = there.some(({ recipeId }) => recipeId === meal.recipeId) ? "already" : there.length > 0 ? "taken"
+        : await insertEntry(tx, userId, householdId, input).then(() => "planned" as const, (error: unknown) => {
+          // Thrown before anything is written, so the others still go in.
+          if (error instanceof MealPlanAccessError) return "gone" as const;
+          throw error;
+        });
+      result.push({ ...meal, outcome });
+    }
+    return result;
+  });
+}
+
+/** For every recipe ever planned before `before`: on which meals, and the last day of each. */
+export function listRecipeUses(userId: string, householdId: string, before: string): Promise<{ recipeId: string; slot: MealSlot; lastDay: string }[]> {
+  return asMealPlanUser(userId, async (tx) => {
+    await requireMealPlanMembership(tx, householdId);
+    return tx.select({ recipeId: sql<string>`${entries.recipeId}`, slot: entries.slot, lastDay: sql<string>`max(${entries.day})::text` }).from(entries)
+      .where(and(eq(entries.householdId, householdId), isNotNull(entries.recipeId), lt(entries.day, before)))
+      .groupBy(entries.recipeId, entries.slot);
   });
 }
 

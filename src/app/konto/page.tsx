@@ -77,7 +77,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 </p>
                 <ThisDevice userId={session.user.id} sessionId={session.session.id} publicKey={publicKey} />
                 <NotificationSettingsForm settings={{
-                  muted: settings.muted, digestTime: settings.digestTime, quiet: settings.quiet, hideContent: settings.hideContent,
+                  muted: settings.muted, digestTime: settings.digestTime, reviewWeekday: settings.reviewWeekday, reviewTime: settings.reviewTime, quiet: settings.quiet, hideContent: settings.hideContent,
                 }} />
               </>
             ) : (

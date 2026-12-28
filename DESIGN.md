@@ -497,6 +497,18 @@ Jedno spojrzenie na dzień domu, nie ściana kart. Nagłówek mówi zdaniem: „
 - **Dostosuj:** cichy przycisk z ikoną suwaków obok tytułu (na telefonie zostaje u góry, bo dół należy do paska). Otwiera tę samą szufladę co „Dodaj zadanie” (z prawej, na telefonie arkusz od dołu), szerszą: do `30rem`. Krótki wstęp mówi, że powitanie, pole dodawania i „Na dziś” zostają zawsze. Lista obejmuje cały katalog: najpierw włączone w zapisanej kolejności, potem wyłączone. Wiersz to pole wyboru z nazwą, opis kart pod spodem (wcięty pod nazwę) i dwa przyciski strzałek 44×44 po prawej („Cele: w górę”, „Cele: w dół” dla czytników), wygaszone na krańcach listy. Wyłączona karta ma nazwę w kolorze wyciszonym. Bez gospodarstwa karty budżetu i lista zakupów mają dopisek „Pokaże się, gdy będziesz mieć gospodarstwo.”. Na dole „Zapisz układ” (główny) i „Przywróć domyślne” (cichy) z komunikatem formularza nad nimi. Przesunięcie zostawia fokus na tym samym przycisku przesuniętego wiersza (na krańcu na drugim) i ogłasza „Cele: pozycja 1 z 8.”. Bez JavaScriptu działa wybór kart i oba przyciski; strzałki pojawiają się dopiero z JavaScriptem.
 - **Wszystko ukryte:** zostają nagłówek z polem dodawania i „Na dziś”, a nad nimi cicha karta „Wszystkie karty są ukryte. Zostaje to, co na dziś.” z linkiem „Dostosuj Pulpit ›”, który otwiera szufladę (także bez JavaScriptu, przez `?dostosuj=1`).
 
+### Przegląd tygodnia
+
+Najspokojniejszy ekran aplikacji: jeden krok naraz, dużo papieru, jedno działanie główne przy kciuku.
+
+- **Postęp:** „Przegląd tygodnia · krok 2 z 5” i pięć kresek na torze. Bieżąca jest grubsza i w zieleni działania, przejrzana w jasnej zieleni. Kreski to linki o wysokości `44px`. Krok zrobiony przez kogoś ma pas `soft`: „Ten krok już ktoś przeszedł: Ola, dziś o 18:12”.
+- **Dolny pasek kroku:** „wstecz” jako ikona, ciche „Pomiń” i główny przycisk, który mówi, co zrobi („Dalej”, „Zaplanuj 9 dań”, „Dodaj 12 pozycji”, „Gotowe”). Nad nimi jedno zdanie o ostatniej zmianie albo błąd. Na telefonie zastępuje nawigację, od `60rem` jest przyklejoną kartą z działaniem po prawej.
+- **Kafelki dni:** siedem w rzędzie także przy 320 px, skrót, numer i do pięciu kropek. Ochrowe kropki to pełny dzień (czytnik słyszy „pełny dzień”). Wybrany dzień ma wypełnienie zieleni działania. Zadanie po decyzji zostaje na miejscu, żeby lista nie skakała pod palcem.
+- **Dzień:** biała karta. Pusty dzień jest samym obrysem na papierze z „wolne”, przeładowany ma ochrową pastylkę „pełny dzień”.
+- **Propozycja dania** leży na papierze wewnątrz karty dnia, z powodem pod nazwą. Zaplanowane danie jest zwykłym wierszem z ptaszkiem „W planie”.
+- **Zakończenie:** „Tydzień ułożony” z ptaszkiem, który rysuje się raz (520 ms). Bez konfetti, punktów i porównywania domowników.
+- **Ruch:** treść kroku wjeżdża o `.5rem` w 260 ms. Przy `prefers-reduced-motion` bez ruchu.
+
 ### Kalendarz
 
 Jeden ekran, trzy widoki tych samych danych z modułów. Nagłówek jak w Jadłospisie: tytuł „Kalendarz” z nazwą gospodarstwa, przełącznik okresu w ramce `month-nav` („grudzień 2026”, „7–13 grudnia 2026” albo „Najbliższe 14 dni”), drugorzędne „Dziś” (wyciszone, gdy okres jest bieżący), tor widoków Miesiąc / Tydzień / Agenda jak filtr Zadań, rozwijane „Filtry” obok widoków i główny przycisk „Dodaj wydarzenie” z plusem przy prawej krawędzi (na telefonie przycisk stoi obok tytułu, przy 360 px pod nim, przed przełącznikiem okresu). Przycisk otwiera formularz wydarzenia w panelu dnia: otwartego dnia albo dziś.

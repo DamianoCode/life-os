@@ -1,0 +1,117 @@
+"use client";
+
+import { useState } from "react";
+import { formatQuantity, unitAbbreviations } from "@/modules/kitchen/ingredients";
+import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitchen/vocabulary";
+import { planWeekShopping, type WeekShoppingItem } from "@/modules/meal-plan/shopping-plan";
+import type { WeekShoppingSource } from "@/modules/meal-plan/shopping-source";
+import { ChevronIcon } from "../_tasks/task-icons";
+import { quantityField } from "../_pantry/pantry-text";
+import { plural } from "../_recipes/recipe-text";
+
+/** What the user changed in a row; anything left out follows the computed proposal. */
+type RowEdit = { include?: boolean; quantity?: string; unit?: string };
+
+export const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "pozycje", "pozycji")}`;
+
+/**
+ * The prefilled amount: what is left to buy, else (unknown, or nothing left because the pantry covers it) what the
+ * meals need, else nothing. Never 0, so ticking a covered row buys the meals' amount instead of being refused.
+ */
+const proposedQuantity = (item: WeekShoppingItem) => {
+  const amount = item.toBuy ? item.toBuy : item.needed;
+  return amount === null ? "" : quantityField(amount);
+};
+
+/** "potrzeba 750 g · w zapasach 500 g": only when the pantry has something to say about this product. */
+function pantryHint(item: WeekShoppingItem): string | null {
+  if (item.inPantry === null) return null;
+  const inPantry = `w zapasach ${formatQuantity(item.inPantry, item.unit)}`;
+  return item.needed === null ? inPantry : `potrzeba ${formatQuantity(item.needed, item.unit)} · ${inPantry}`;
+}
+
+/**
+ * The week's shopping proposal (`planWeekShopping`, the same as the server's) with what the person changed in it. Shared by
+ * the sheet in Jadłospis and the shopping step of "Przegląd tygodnia".
+ */
+export function useWeekShopping(source: WeekShoppingSource) {
+  const [usePantry, setUsePantry] = useState(true);
+  const [includeAdded, setIncludeAdded] = useState(false);
+  const [edits, setEdits] = useState<Record<string, RowEdit>>({});
+  const items = planWeekShopping(source.entries, { pantry: usePantry ? source.pantry : undefined, includeAlreadyAdded: includeAdded });
+  const row = (item: WeekShoppingItem) => {
+    const edit = edits[item.key] ?? {};
+    return { include: edit.include ?? item.selected, quantity: edit.quantity ?? proposedQuantity(item), unit: edit.unit ?? item.unit ?? "" };
+  };
+  return {
+    items, row, usePantry, setUsePantry, includeAdded, setIncludeAdded,
+    chosen: items.filter((item) => row(item).include),
+    entryIds: [...new Set(items.flatMap(({ entryIds }) => entryIds))],
+    addedCount: source.entries.filter(({ addedToListAt }) => addedToListAt !== null).length,
+    update: (item: WeekShoppingItem, change: RowEdit) => setEdits((current) => ({ ...current, [item.key]: { ...current[item.key], ...change } })),
+    reset: () => {
+      setUsePantry(true);
+      setIncludeAdded(false);
+      setEdits({});
+    },
+  };
+}
+const amountText = (quantity: string, unit: string) =>
+  quantity.trim() === "" ? "dowolnie" : [quantity, unitAbbreviations[unit as IngredientUnit] ?? ""].filter(Boolean).join(" ");
+
+export type WeekShopping = ReturnType<typeof useWeekShopping>;
+
+/** Rows with a checkbox, the quantity to buy and its unit, named as `parseAddWeekToShoppingForm` reads them. `rows`: some of `week.items`. */
+export function WeekShoppingRows({ week, rows, entryTitles, label, compact = false }: {
+  week: WeekShopping; rows: readonly WeekShoppingItem[]; entryTitles: Readonly<Record<string, string>>; label: string;
+  /** The amount as text; its fields unfold on a tap. */
+  compact?: boolean;
+}) {
+  return (
+    <ul className="list-sheet-rows" aria-label={label}>
+      {rows.map((item) => {
+        const index = week.items.indexOf(item);
+        const current = week.row(item);
+        const off = !current.include;
+        const hint = pantryHint(item);
+        const from = [...new Set(item.entryIds.map((id) => entryTitles[id]).filter(Boolean))];
+        const amount = (
+          <div className="week-list-amount">
+            <input name={`q_${index}`} inputMode="decimal" maxLength={12} autoComplete="off" disabled={off}
+              aria-label={`Ilość: ${item.name}`} placeholder="ilość" value={current.quantity}
+              onChange={(event) => week.update(item, { quantity: event.target.value })} />
+            <select name={`unit_${index}`} aria-label={`Jednostka: ${item.name}`} disabled={off} value={current.unit}
+              onChange={(event) => week.update(item, { unit: event.target.value })}>
+              <option value="">bez jednostki</option>
+              {ingredientUnits.map((unit) => <option key={unit} value={unit}>{unitLabels[unit]}</option>)}
+            </select>
+          </div>
+        );
+        return (
+          <li key={item.key} className="list-sheet-row week-list-row" data-skipped={off || undefined}>
+            <label className="list-sheet-include">
+              <input type="checkbox" name={`sel_${index}`} checked={current.include}
+                onChange={(event) => week.update(item, { include: event.target.checked })} />
+              <span className="sr-only">Kup: {item.name}</span>
+            </label>
+            <div className="list-sheet-fields">
+              <input type="hidden" name={`name_${index}`} value={item.name} />
+              <span className="week-list-name">
+                <span>{item.name}</span>
+                {item.usuallyAtHome && <span className="recipe-at-home">zwykle w domu</span>}
+              </span>
+              {compact ? (
+                <details className="week-list-change">
+                  <summary><span className="sr-only">Zmień ilość: {item.name}, teraz </span>{amountText(current.quantity, current.unit)}<ChevronIcon /></summary>
+                  {amount}
+                </details>
+              ) : amount}
+              {hint && <span className="week-list-hint">{hint}</span>}
+              {from.length > 0 && <span className="week-list-hint week-list-from">z: {from.join(", ")}</span>}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

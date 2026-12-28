@@ -32,12 +32,17 @@ export const notificationSettings = pgTable("notification_settings", {
   digestTime: time("digest_time").default("07:30").notNull(),
   /** When the digest was last turned on or moved: a time already past by then does not count for that day. */
   digestSetAt: timestamp("digest_set_at", { withTimezone: true }).defaultNow().notNull(),
+  /** When "Przegląd tygodnia" invites: ISO weekday (1 = Monday) and time; the timestamp as for the digest. */
+  reviewWeekday: smallint("review_weekday").default(7).notNull(),
+  reviewTime: time("review_time").default("18:00").notNull(),
+  reviewSetAt: timestamp("review_set_at", { withTimezone: true }).defaultNow().notNull(),
   /** Both or neither (no quiet hours). `quietFrom` later than `quietTo` goes through midnight. */
   quietFrom: time("quiet_from").default("22:00"),
   quietTo: time("quiet_to").default("07:00"),
   hideContent: boolean("hide_content").default(false).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
+  check("notification_settings_review_weekday", sql`${table.reviewWeekday} BETWEEN 1 AND 7`),
   check("notification_settings_quiet", sql`(${table.quietFrom} IS NULL) = (${table.quietTo} IS NULL)`),
 ]);
 

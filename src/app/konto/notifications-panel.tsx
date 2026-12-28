@@ -93,7 +93,9 @@ export function ThisDevice({ userId, sessionId, publicKey }: { userId: string; s
   );
 }
 
-export type SettingsView = { muted: readonly string[]; digestTime: string; quiet: { from: string; to: string } | null; hideContent: boolean };
+export type SettingsView = { muted: readonly string[]; digestTime: string; reviewWeekday: number; reviewTime: string; quiet: { from: string; to: string } | null; hideContent: boolean };
+
+const weekdays = ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"];
 
 /** What comes, for the whole account. A plain form, so it works without JavaScript as well. */
 export function NotificationSettingsForm({ settings }: { settings: SettingsView }) {
@@ -116,6 +118,16 @@ export function NotificationSettingsForm({ settings }: { settings: SettingsView 
             {kind === "digest" && (
               <label className="notice-time notice-digest-time">Godzina skrótu<input name="digestTime" type="time" defaultValue={settings.digestTime} /></label>
             )}
+            {kind === "review" && (
+              <div className="notice-review-times">
+                <label className="notice-time">Dzień przeglądu
+                  <select name="reviewWeekday" defaultValue={settings.reviewWeekday}>
+                    {weekdays.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="notice-time">Godzina przeglądu<input name="reviewTime" type="time" defaultValue={settings.reviewTime} /></label>
+              </div>
+            )}
           </div>
         ))}
       </fieldset>
@@ -124,7 +136,7 @@ export function NotificationSettingsForm({ settings }: { settings: SettingsView 
         <label className="account-check">
           <input type="checkbox" name="quiet" defaultChecked={settings.quiet !== null} />
           <span>Nie przeszkadzaj w nocy
-            <small>Skrót, opłaty i nowe zadania poczekają do rana. Zadania i wydarzenia z godziną przypomną się zawsze.</small></span>
+            <small>Skrót, opłaty, nowe zadania i przegląd tygodnia poczekają do rana. Zadania i wydarzenia z godziną przypomną się zawsze.</small></span>
         </label>
         <div className="notice-times">
           <label className="notice-time">Od<input name="quietFrom" type="time" defaultValue={settings.quiet?.from ?? "22:00"} /></label>

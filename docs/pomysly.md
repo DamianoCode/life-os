@@ -71,7 +71,7 @@ Do rozważenia zostaje:
 - „Do jadłospisu” prosto z karty w „Z tego, co mam” (dziś ekran Jadłospisu nie przyjmuje przepisu w adresie),
 - porównywanie ilości, nie tylko obecności produktu (wymaga przeliczania jednostek, np. łyżki na gramy),
 - pełniejsze rozpoznawanie nazw: dziś działają typowe odmiany („mleka” → „mleko”), ale nie nazwy wielowyrazowe z dodatkiem („mąki” ↔ „Mąka pszenna”); import przepisów z książek zapisze nazwę zakupową w mianowniku od modelu, przepisy wpisane ręcznie jej nie mają,
-- układanie całego tygodnia jadłospisu tak, żeby w pierwszej kolejności wykorzystać produkty z bliskim terminem.
+- układanie całego tygodnia jadłospisu przez AI (bez AI robi to już [przegląd tygodnia](przeglad-tygodnia.md)).
 
 ## Kalendarz
 

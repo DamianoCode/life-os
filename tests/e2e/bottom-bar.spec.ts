@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { todayInWarsaw } from "../../src/lib/warsaw-date";
+import { weekOf } from "../../src/modules/meal-plan/week";
 import { openExpenseSheet } from "./expense-sheet";
 import { listReadAgain } from "./shopping-list";
 
@@ -146,7 +148,7 @@ test("dolny pasek: na każdym ekranie jeden, bez zasłaniania końca treści prz
 
   // A task with its own save bar shows that bar instead of the navigation.
   const focused: Record<string, string> = {
-    "/zapasy/przeglad": "pantry-review-bar", "/przepisy/nowy": "recipe-form-actions", [`${recipe}/edytuj`]: "recipe-form-actions",
+    "/zapasy/przeglad": "pantry-review-bar", [`/przeglad?tydzien=${weekOf(todayInWarsaw())}`]: "review-bar", "/przepisy/nowy": "recipe-form-actions", [`${recipe}/edytuj`]: "recipe-form-actions",
   };
   const screens = ["/", "/kalendarz", "/kalendarz/subskrypcja", "/zadania", "/zakupy", "/budzet", "/budzet?widok=wydatki", "/budzet?widok=oplaty", "/budzet?widok=cele",
     "/budzet?widok=plan", "/jadlospis", "/jadlospis/import", "/zapasy", "/przepisy", "/przepisy?widok=z-zapasow", "/przepisy/import", recipe,

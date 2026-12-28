@@ -24,6 +24,7 @@ export async function saveSettingsAction(_: NotificationFormState, form: FormDat
   const userId = await currentUserId();
   const input = settingsSchema.safeParse({
     on: form.getAll("on"), digestTime: form.get("digestTime"),
+    reviewWeekday: form.get("reviewWeekday") ?? undefined, reviewTime: form.get("reviewTime") ?? undefined,
     quiet: form.has("quiet") ? { from: form.get("quietFrom"), to: form.get("quietTo") } : null,
     hideContent: form.has("hideContent"),
   });

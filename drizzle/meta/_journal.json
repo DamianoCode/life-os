@@ -260,6 +260,13 @@
       "when": 1798462992552,
       "tag": "0036_household_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798464080481,
+      "tag": "0037_week_review",
+      "breakpoints": true
     }
   ]
 }

@@ -72,6 +72,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0034_capture_keys`: klucze wpisów zapisanych z „Dodaj cokolwiek” (`capture_keys`: osoba, identyfikator wpisu, rodzaj, SHA-256 treści), opis w [Dodaj cokolwiek](#dodaj-cokolwiek). RLS: osoba widzi i wstawia tylko własne klucze, `DELETE` dotyczy tylko kluczy starszych niż 90 dni, `UPDATE` nie ma. Starsza wersja aplikacji nie używa tej tabeli.
 - `0035_price_history`: ceny z paragonów, opis w [Historia cen](#historia-cen). Tabele `price_receipts`, `price_entries`, `price_products`, `price_product_names` i `price_shop_names`, klucze obce w obrębie gospodarstwa. RLS: członkowie gospodarstwa. Zapisanej ceny nie można zmienić, tylko usunąć. Funkcja `current_household_ids()` to ta sama reguła co `is_household_member`, ale jako zbiór: polityka pyta o członkostwo raz na zapytanie, a nie raz na wiersz (przy 20 tys. cen podpowiedź na liście trwała ponad sekundę, teraz ok. 50 ms). Same nowe obiekty, więc starsza wersja aplikacji działa bez zmian.
 - `0036_household_policies`: polityki odczytu `expenses`, `recipes`, `meal_plan_entries` i `calendar_events` pytają o członkostwo raz na zapytanie (`current_household_ids()`), a nie raz na wiersz. Zasada dostępu i `WITH CHECK` bez zmian. Powód i pomiar: [Wyszukiwarka](#wyszukiwarka).
+- `0037_week_review`: przegląd tygodnia, opis w [Przegląd tygodnia](#przegląd-tygodnia). Tabele `week_reviews` (jedna na gospodarstwo i tydzień albo na osobę bez gospodarstwa), `week_review_steps`, `week_review_rejections` i `week_review_dismissals`. RLS: przegląd widzą członkowie gospodarstwa albo właściciel, podpisać można tylko siebie, a zakończonego przeglądu nie da się zakończyć drugi raz. Kolumny `notification_settings.review_*` z wartościami domyślnymi. Powiadomienie powstaje bez żądania, więc gospodarstwa osoby podaje mu `current_household_ids()`. Starsza wersja aplikacji nie używa żadnej z tych rzeczy.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -113,6 +114,20 @@ Kod: `src/modules/budget/bills`, ekran: `src/app/budzet/bill*.tsx`. Działanie o
 - **Anulowanie** przywraca termin triggerem na `journal_entries`, więc działa też z wersji aplikacji sprzed opłat.
 - **Zmiana od terminu** usuwa wersje od tego miesiąca i dodaje nową. `revision` opłaty wykrywa równoległą edycję.
 - **Przypomnienia:** `listDueBills(userId, householdId, days, today)` zwraca zaległe (`overdue`) i nadchodzące (`upcoming`) terminy gospodarstwa. Czyta przez RLS, więc potrzebuje aktywnego członka.
+
+## Przegląd tygodnia
+
+Opis dla domowników: [przeglad-tygodnia.md](przeglad-tygodnia.md). Kod: `src/modules/week-review`, ekran: `src/app/przeglad` i `src/app/_review`.
+
+- **Bez kopii danych.** Baza trzyma tylko postęp: kto przeszedł krok, kto zakończył, których propozycji nie chciano. Odczyt nie zakłada przeglądu, robi to pierwszy zapis (`openReview`).
+- **Krok w adresie.** Bez `?krok=` strona przekierowuje na pierwszy nieprzejrzany krok (`steps.ts`). Dzięki temu krok nie znika po załatwieniu ostatniej rzeczy.
+- **Zadania** (`tasks/replan.ts`): `moveTask` i `handOverTask` dostają dzień albo osobę, które ktoś widział. Ten sam cel to brak zmiany, inny stan to `TaskConflictError`. Wszystkie decyzje kroku mają jeden stan akcji (`DecisionStep`), bo wiersz może zniknąć razem z odpowiedzią, a komunikat zostaje w dolnym pasku.
+- **Propozycje** (`meals.ts`) są czystą funkcją: to samo wejście daje to samo. Zapisane są tylko odmowy. Pierwsza runda liczy się tak, jakby odmów nie było, a zmieniane posiłki wybierają na końcu z tego, co zostało. Dlatego „Inne danie” nie rusza pozostałych. Zaplanowanie jednego dania może zmienić inną propozycję tylko wtedy, gdy oba zużywają ten sam produkt.
+- **Planowanie** (`fillEmptyMeals`) pod blokadą jadłospisu wypełnia tylko puste posiłki. Powtórka znajduje swoje danie i nic nie dodaje.
+- **Zakupy:** `addWeekToShopping` pamięta dodane dania. Szybkie dopisanie używa kluczy `shopping_list_changes`, z identyfikatorem liczonym z klucza formularza.
+- **Odejmowanie zapasów** (`meal-plan/shopping-plan.ts`) porównuje nazwy z odmianą (`inflectionKey`), prawie jak „Z tego, co mam”: słowa miary zostają, bo tu liczą się ilości („2 ząbki czosnku” to nie dwie główki). Inaczej propozycja mówiłaby „zużyje szpinak”, a zakupy kazałyby kupić „szpinaku”. Jeden zapas liczy się raz także dla dwóch form nazwy.
+
+Testy: `tests/unit/week-review.test.ts` (wymyślony dom z 30 przepisami), `tests/integration/week-review.test.ts`, `tests/e2e/week-review.spec.ts`.
 
 ## Rejestracja
 
@@ -267,7 +282,7 @@ Next wstawia w każdą stronę skrypty inline. Bez `nonce` trzeba by zezwolić n
 Poniżej `60rem` `AppShell` pokazuje dolny pasek (`src/app/app-shell.tsx`, `shell-tabbar.tsx`, `shell-menu.tsx`): cztery linki, „Dodaj” pośrodku i „Więcej” (natywne `<details>`). Pasek stoi w dokumencie po treści, tak jak na ekranie. Linki i „Więcej” działają bez JavaScriptu.
 
 - **Dwie zmienne CSS** na `:root` (`globals.css`) mówią, co zajmuje dół ekranu. `--dock` to pasek razem z bezpiecznym obszarem iPhone'a, a gdy paska nie ma, sam bezpieczny obszar. `--float` to pływające przyciski nad paskiem. Dolny odstęp strony, `scroll-padding-bottom` i pozycje przyklejonych rzeczy liczą się z nich. Nowy element u dołu ustaw przez `bottom: calc(1rem + var(--dock))`, a nowy pływający przycisk dopisz do selektora `--float`.
-- **Kiedy paska nie ma.** Jedna reguła: ekran z własnym paskiem zapisu u dołu pokazuje go zamiast nawigacji, a „Dodaj” przechodzi do górnego paska. Dziś to `.recipe-form-actions`, `.cookbook-save-actions` i `.pantry-review-bar`. Przegląd zapasów ukrywa pasek także bez zmian, żeby dół ekranu nie skakał po pierwszej poprawce. Z takiego ekranu wychodzi się linkiem powrotu, „Anuluj” albo logo. Plan w Budżecie to zakładka, nie osobny ekran, więc pasek zostaje, a nad nim jest tylko podsumowanie planu.
+- **Kiedy paska nie ma.** Jedna reguła: ekran z własnym paskiem zapisu u dołu pokazuje go zamiast nawigacji, a „Dodaj” przechodzi do górnego paska. Dziś to `.recipe-form-actions`, `.cookbook-save-actions`, `.pantry-review-bar` i `.review-bar`. Przegląd zapasów ukrywa pasek także bez zmian, żeby dół ekranu nie skakał po pierwszej poprawce. Z takiego ekranu wychodzi się linkiem powrotu, „Anuluj” albo logo. Plan w Budżecie to zakładka, nie osobny ekran, więc pasek zostaje, a nad nim jest tylko podsumowanie planu.
 - **Arkusze** zakrywają pasek (`z-index` paska to 15, przycisków 20, arkuszy od 30). Otwarte „Więcej” podnosi pasek na 26.
 - **Klawiatura ekranowa.** Safari i Chrome kładą ją na stronie, więc pasek zostaje pod nią. Przeglądarka, która zmniejsza stronę, podniosłaby pasek nad klawiaturę. Wtedy `shell-tabbar.tsx` go ukrywa: fokus jest w polu tekstowym, a widoczna wysokość spadła o ponad 150 px. Sam fokus nie wystarcza, bo Android może schować klawiaturę i zostawić fokus.
 - **Każda strona z ramą** eksportuje `viewport = { viewportFit: "cover" }`. Bez tego `env(safe-area-inset-*)` jest zerem.
@@ -512,6 +527,7 @@ Kto przypisał zadanie, zapisuje trigger `task_notices` w samym zadaniu. Odbiorc
 | `task`, `event` | godzina minus wyprzedzenie | godzinę później albo do rozpoczęcia, jeśli to później | nie dotyczy |
 | `bill` | 18:00 dzień przed terminem | 12:00 w dniu terminu | czeka |
 | `assigned` | minutę po przypisaniu (czas na cofnięcie pomyłki) | dobę później | czeka |
+| `review` | wybrany dzień tygodnia i godzina, raz na tydzień (klucz to poniedziałek) | 4 godziny później | czeka |
 
 - **Domyślne wyprzedzenie:** zadanie o czasie, bo godzina mówi, kiedy je zrobić. Wydarzenie 15 minut wcześniej, bo o tej godzinie trzeba już być. `null` w bazie to domyślne, `-1` bez przypomnienia. W serii wydarzeń przypomnienie jest wspólne dla całej serii.
 - **Klucz** zawiera chwilę przypomnienia. Przełożone zadanie dostaje nowe, a stare znika, bo źródło już go nie zwraca.

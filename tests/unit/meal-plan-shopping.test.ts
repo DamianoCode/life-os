@@ -10,6 +10,23 @@ const entry = (entryId: string, ingredients: PlannedIngredient[], extra: Partial
 });
 const brief = (items: ReturnType<typeof planWeekShopping>) => items.map(({ name, unit, needed }) => [name, unit, needed]);
 
+describe("planWeekShopping: the pantry's own words", () => {
+  it("finds the product in another form of its name, in the same unit only", () => {
+    const items = planWeekShopping([entry("a", [ing("szpinaku", 200, "g"), ing("makaronu", 250, "g"), ing("mąki", 1, "kg")])], {
+      pantry: [{ name: "szpinak", unit: "g", quantity: 200 }, { name: "Makaron", unit: "g", quantity: 100 }, { name: "mąka", unit: "g", quantity: 500 }],
+    });
+    expect(items.map(({ name, inPantry, toBuy, selected }) => [name, inPantry, toBuy, selected]))
+      .toEqual([["szpinaku", 200, 0, false], ["makaronu", 100, 150, true], ["mąki", null, 1, true]]);
+  });
+
+  it("counts one stock once for two forms of the same product", () => {
+    const items = planWeekShopping([entry("a", [ing("dynia", 300, "g")]), entry("b", [ing("dyni", 400, "g")])], {
+      pantry: [{ name: "dynia", unit: "g", quantity: 500 }],
+    });
+    expect(items.map(({ toBuy }) => toBuy)).toEqual([0, 200]);
+  });
+});
+
 describe("planWeekShopping: amounts", () => {
   it("scales each entry from recipe servings to planned servings", () => {
     const items = planWeekShopping([

@@ -62,8 +62,14 @@ export const updateTaskSchema = z.strictObject({
   /** Count the calendar rule anew from `plannedFor`, although its fields stay as they were. */
   restart: z.boolean().optional(),
 });
-export const deleteTaskSchema = z.strictObject({ id: z.uuid(), scope: z.enum(["series"]).optional() });
+export const deleteTaskSchema = z.strictObject({ id: z.uuid(), scope: z.enum(["series"]).optional(), seenDay });
 export const skipTaskSchema = z.strictObject({ id: z.uuid(), seenDay });
+
+/** One decision about an open task, from what the person saw: its day (`null` = none) and its person. */
+export const moveTaskSchema = z.strictObject({ id: z.uuid(), day: z.iso.date("Wybierz prawidłowy dzień."), seenDay: z.iso.date().nullable() });
+export const handOverTaskSchema = z.strictObject({
+  id: z.uuid(), person: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, "Wybierz domownika."), seenPerson: z.string().max(128).nullable(),
+});
 
 export const newStepsSchema = z.strictObject({
   taskId: z.uuid(), steps: steps.refine((titles) => titles.length > 0, "Wpisz nazwę podpunktu."),
@@ -83,6 +89,8 @@ export type NewTask = z.output<typeof newTaskSchema>;
 export type UpdateTask = z.output<typeof updateTaskSchema>;
 export type DeleteTask = z.output<typeof deleteTaskSchema>;
 export type SkipTask = z.output<typeof skipTaskSchema>;
+export type MoveTask = z.output<typeof moveTaskSchema>;
+export type HandOverTask = z.output<typeof handOverTaskSchema>;
 export type NewSteps = z.output<typeof newStepsSchema>;
 export type ChangeStep = z.output<typeof changeStepSchema>;
 export type TaskStatus = z.output<typeof taskStatusSchema>;

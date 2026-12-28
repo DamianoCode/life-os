@@ -17,6 +17,7 @@ export default defineConfig({
     "./src/db/calendar-schema.ts",
     "./src/db/notification-schema.ts",
     "./src/db/capture-schema.ts",
+    "./src/db/week-review-schema.ts",
   ],
   out: "./drizzle",
   strict: true,

@@ -77,6 +77,7 @@ Co przychodzi (każdy rodzaj można wyłączyć, ustawienia dotyczą całego kon
 - **Zadania z godziną**: o czasie. **Wydarzenia z godziną**: 15 minut wcześniej. Inny czas albo „Bez przypomnienia” wybierzesz w samym zadaniu i wydarzeniu.
 - **Stałe opłaty**: dzień przed terminem o 18:00, bez kwot.
 - **Zadania dla mnie**: gdy ktoś przypisze Ci zadanie albo przyjdzie Twoja kolej. O tym, co robisz sam, nie przychodzi nic.
+- **Przegląd tygodnia**: raz w tygodniu, domyślnie w niedzielę o 18:00. Dzień i godzinę wybierasz sam. Nie przychodzi po zrobionym [przeglądzie](przeglad-tygodnia.md) ani po „Nie w tym tygodniu”.
 
 Kto dostaje: prywatne tylko Ty. Wspólne zadanie z osobą dostaje ta osoba, a bez osoby wszyscy domownicy. Opłatę dostaje osoba, która zwykle płaci, a opłatę z puli wszyscy.
 

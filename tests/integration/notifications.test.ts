@@ -159,7 +159,7 @@ describe("browsers and sessions", () => {
   it("settings belong to one person and keep kinds this version does not know", async () => {
     await asUser(ola.id, (tx) => tx.execute(sql`insert into public.notification_settings (user_id, muted_kinds) values (${ola.id}, '{przyszly}')`));
     await saveSettings(ola.id, { ...everything, on: ["task"], quiet: { from: "23:00", to: "06:00" }, hideContent: true });
-    expect(await getSettings(ola.id)).toMatchObject({ muted: ["digest", "event", "bill", "assigned", "przyszly"], quiet: { from: "23:00", to: "06:00" }, hideContent: true });
+    expect(await getSettings(ola.id)).toMatchObject({ muted: ["digest", "event", "bill", "assigned", "review", "przyszly"], quiet: { from: "23:00", to: "06:00" }, hideContent: true });
     expect(await getSettings(jan.id)).toMatchObject({ muted: [], digestTime: "07:30", quiet: { from: "22:00", to: "07:00" } });
     expect(await sqlCode(asUser(jan.id, (tx) => tx.execute(sql`insert into public.notification_settings (user_id) values (${ola.id})`)))).toBe("42501");
   });

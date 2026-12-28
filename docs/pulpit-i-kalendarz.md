@@ -17,6 +17,10 @@ Adres: `/`. Otwiera się po zalogowaniu.
 - **Pole „Dodaj cokolwiek”** przyjmuje jedno zdanie i rozkłada je na wpisy (opis [niżej](#dodaj-cokolwiek)). Zastąpiło przyciski „Dodaj zadanie” i „Dodaj wydatek”. Pełne formularze są w Zadaniach i Budżecie, a prowadzą do nich też linki w „Dodaj”.
 - **„Na dziś”** zbiera zadania zaległe i zaplanowane na dziś. Pokazuje do 6 zadań, a resztę pod linkiem „Jeszcze N” do `/zadania`.
 
+### Przegląd tygodnia
+
+Od soboty do poniedziałku nad kartami jest zaproszenie do [przeglądu tygodnia](przeglad-tygodnia.md), dopóki ktoś z domu go nie zrobi albo nie wybierzesz „Nie w tym tygodniu”. Na dole Pulpitu link jest zawsze.
+
 ### Dodaj cokolwiek
 
 Najszybszy sposób na dodanie czegokolwiek: „jutro 17 dentysta, kup mleko i chleb, 45 zł paliwo, co tydzień podlać kwiaty” zamienia się w wydarzenie, dwie pozycje na liście zakupów, wydatek i zadanie cykliczne.

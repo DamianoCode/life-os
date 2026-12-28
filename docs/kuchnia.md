@@ -198,7 +198,7 @@ Otwarty ekran sam się odświeża, ale nie w trakcie przeciągania ani przy otwa
    - ilości są przeliczone na porcje każdego dania i zsumowane po nazwie zakupowej („dyni” trafia do wiersza „dynia”),
    - różne jednostki zostają osobnymi wierszami,
    - pod nazwą widać, z których dań pochodzi wiersz.
-3. Przy włączonym „Uwzględnij zapasy” (domyślnie) aplikacja odejmuje to, co jest w zapasach, np. „potrzeba 1000 g · w zapasach 500 g”.
+3. Przy włączonym „Uwzględnij zapasy” (domyślnie) aplikacja odejmuje to, co jest w zapasach, np. „potrzeba 1000 g · w zapasach 500 g”. Rozpoznaje typowe odmiany nazw („szpinaku” i „szpinak”), ale tylko w tej samej jednostce.
 4. Popraw ilości i jednostki, zaznacz wiersze i dodaj.
 
 Składniki „zwykle w domu” i produkty, których w zapasach wystarczy, są odznaczone. Dodane pozycje scalają się z listą zakupów, a dania dostają znacznik „na liście”.
