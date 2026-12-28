@@ -121,7 +121,8 @@ async function saveVersion() {
   const saved = versions.length > 0 ? await (await caches.open(versions[0])).match(offlinePage) : null;
   if (saved && await pageText(saved) === await pageText(response.clone())) return;
 
-  const name = `${offlinePrefix}${Date.now()}`;
+  // Always later than the newest one, also when the device has just set its clock back: the name is the order.
+  const name = `${offlinePrefix}${Math.max(Date.now(), Number(versions[0]?.slice(offlinePrefix.length) ?? 0) + 1)}`;
   const cache = await caches.open(name);
   try {
     const html = await response.text();
