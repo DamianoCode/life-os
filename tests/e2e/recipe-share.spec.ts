@@ -78,7 +78,9 @@ test("manifest, ikony i udostępnianie są dostępne bez logowania", async ({ br
   await page.goto("/logowanie");
   const head = page.locator("head");
   await expect(head.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-  await expect(head.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#1c3a30");
+  // Without a chosen theme the browser picks by the system (theme.spec.ts).
+  await expect(head.locator('meta[name="theme-color"][media*="light"]')).toHaveAttribute("content", "#1c3a30");
+  await expect(head.locator('meta[name="theme-color"][media*="dark"]')).toHaveAttribute("content", "#11291f");
   await expect(head.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "Life OS");
   await expect(head.locator('meta[name="mobile-web-app-capable"]')).toHaveAttribute("content", "yes");
   for (const [selector, size] of [['link[rel="apple-touch-icon"]', 180], ['link[rel="icon"][type="image/png"]', 64]] as const) {
