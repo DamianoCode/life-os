@@ -220,7 +220,7 @@ export function PantryEmptyRow({ product, householdId, shoppingHref }: {
   const unit = product.unit ? unitLabels[product.unit] : null;
 
   return (
-    <li className="pantry-empty-row">
+    <li id={productDomId(product.key)} className="pantry-empty-row">
       <div className="pantry-empty-main">
         <span className="shopping-row-name">{product.name}{unit && <span className="pantry-empty-unit"> · {unit}</span>}</span>
         <div className="pantry-empty-actions">

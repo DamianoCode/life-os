@@ -83,6 +83,24 @@ Stare odnośniki do widoków zadań, np. `/?widok=wspolne`, nadal prowadzą do Z
 
 ---
 
+## Szukaj
+
+[Pulpit](#pulpit) · [Dodaj cokolwiek](#dodaj-cokolwiek)
+
+Jedno pole znajduje wszystko, co jest w aplikacji: zadania (także ukończone, z notatką i podpunktami), wydarzenia, przepisy (po nazwie i składniku), jadłospis, zakupy, ceny z paragonów, zapasy, wydatki, stałe opłaty, cele oraz ekrany i ustawienia („hasło”, „powiadomienia”, „eksport”).
+
+- **Gdzie:** „Szukaj” w górnym pasku telefonu i w pasku bocznym na komputerze. Na klawiaturze klawisz `/`, gdy nie piszesz w polu. `Ctrl+K` nadal otwiera „Dodaj”.
+- **Jak pisać:** wystarczą dwie litery. Wielkość liter i polskie znaki nie mają znaczenia („zolw” znajdzie „Żółw”). Działa początek i środek słowa. Przy kilku słowach muszą pasować wszystkie, w dowolnej kolejności. Typowe odmiany też pasują („mąka” znajdzie „mąki”).
+- **Kwota:** „45,50” znajdzie wydatek, opłatę albo cel o tej kwocie, a „120” kwoty od 120,00 do 120,99 zł.
+- **Literówka:** gdy nic nie pasuje, pokazują się nazwy różniące się jedną literą, podpisane „Podobne”.
+- **Wyniki** są w grupach, najtrafniejsze pierwsze. W grupie są cztery, „Pokaż wszystkie” otwiera resztę. Seria wydarzeń albo powtarzane zadanie to jeden wynik.
+- **Dotknięcie** prowadzi do tej rzeczy: rozwiniętego zadania, wydarzenia w panelu dnia, wydatku we właściwym miesiącu, pozycji na liście.
+- **Puste pole** pokazuje sześć ostatnio otwieranych wyników. Zapisuje je tylko to urządzenie, osobno dla konta i gospodarstwa, a wylogowanie je usuwa.
+- **Brak wyników:** „Dodaj „…”” przenosi tekst do „Dodaj cokolwiek”. Nic nie zapisuje się samo.
+- **Klawiatura:** strzałki chodzą po wynikach, Enter otwiera wynik. Enter w polu otwiera stronę wyników `/szukaj`, a Escape zamyka okno.
+
+Widzisz tylko swoje prywatne rzeczy i wspólne rzeczy wybranego gospodarstwa. Szukanie nie używa AI i wymaga sieci. Strona `/szukaj?q=…` działa bez JavaScriptu, z odświeżeniem i „Wstecz”.
+
 ## Kalendarz
 
 Adres: `/kalendarz`. W menu stoi zaraz po Pulpicie.

@@ -12,6 +12,9 @@ import { PushSetup } from "./_notifications/push-setup";
 import { OfflineSetup } from "./_offline/offline-setup";
 import { LogOutButton } from "./forms";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
+import { RevealFound } from "./_search/reveal-found";
+import { SearchHost } from "./_search/search-host";
+import { SearchShortcut, SearchTrigger } from "./_search/search-trigger";
 import { KeepSignedIn } from "./keep-signed-in";
 import { ShellMenu } from "./shell-menu";
 import { ShellTabbar } from "./shell-tabbar";
@@ -55,16 +58,19 @@ function moduleHref(path: string, household?: Household) {
 }
 
 const plus = <path d="M12 5v14M5 12h14" />;
+const lens = <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" />;
 
 /**
  * The frame shared by every module: a green sidebar on wide screens, the logo on top and a bottom bar on narrow ones.
  * The bar comes last in the document, where it is on the screen, so reading and focus order follow what is seen.
  */
-export async function AppShell({ module, account: onAccount = false, adding = false, userId, userName, households, household, householdHref, children }: {
+export async function AppShell({ module, account: onAccount = false, adding = false, searching = false, userId, userName, households, household, householdHref, children }: {
   /** Highlighted module; screens outside the modules (e.g. household settings) leave it out. */
   module?: ModuleId;
   /** The `/dodaj` screen, which "Dodaj" in the frame leads to without JavaScript. */
   adding?: boolean;
+  /** The `/szukaj` screen. */
+  searching?: boolean;
   /** The account screen (/konto): highlights the account block instead of a module. */
   account?: boolean;
   userId: string;
@@ -79,6 +85,7 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
   const captureHousehold = household ?? households[0];
   const people = captureHousehold ? await listHouseholdPeople(userId, captureHousehold.id) : [];
   const captureHref = moduleHref("/dodaj", household);
+  const findHref = moduleHref("/szukaj", household);
   const nav = (instance: string) => (
     <nav aria-label="Moduły" className="shell-nav">
       {moduleGroups.map(({ label, modules }) => {
@@ -156,13 +163,19 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
         <CaptureTrigger href={captureHref} className="shell-add" current={adding}>
           <StrokeIcon size={20}>{plus}</StrokeIcon><span>Dodaj</span><CaptureShortcut />
         </CaptureTrigger>
+        <SearchTrigger href={findHref} className="shell-search" current={searching}>
+          <StrokeIcon size={20}>{lens}</StrokeIcon><span>Szukaj</span><SearchShortcut />
+        </SearchTrigger>
         {nav("sidebar")}
         {account}
       </aside>
       <header className="shell-topbar">
         {brand}
-        {/* Only where a screen's own save bar takes the place of the bottom one. */}
-        <CaptureTrigger href={captureHref} className="shell-topbar-add"><StrokeIcon size={20}>{plus}</StrokeIcon><span>Dodaj</span></CaptureTrigger>
+        <div className="shell-topbar-actions">
+          {/* Only where a screen's own save bar takes the place of the bottom one. */}
+          <CaptureTrigger href={captureHref} className="shell-topbar-add"><StrokeIcon size={20}>{plus}</StrokeIcon><span>Dodaj</span></CaptureTrigger>
+          <SearchTrigger href={findHref} className="shell-topbar-search" current={searching}><StrokeIcon size={22}>{lens}</StrokeIcon><span>Szukaj</span></SearchTrigger>
+        </div>
       </header>
       <div className="shell-main">{children}</div>
       <ShellTabbar>
@@ -194,6 +207,9 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
       </ShellTabbar>
       <CaptureHost key={captureHousehold?.id ?? "personal"} userId={userId} household={captureHousehold && { id: captureHousehold.id, name: captureHousehold.name }}
         people={people} ai={aiEnabled()} />
+      <SearchHost key={`search:${captureHousehold?.id ?? "personal"}`} userId={userId} household={captureHousehold && { id: captureHousehold.id, name: captureHousehold.name }} />
+      {/* Last: the page's own effects (a switched section, its first scroll) come before it. */}
+      <RevealFound />
     </div>
   );
 }

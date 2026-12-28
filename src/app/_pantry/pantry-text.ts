@@ -1,8 +1,8 @@
-import { parseIsoDay } from "@/lib/iso-day";
-import { formatQuantity } from "@/modules/kitchen/ingredients";
-import { daysUntil, type ExpiryStatus } from "@/modules/pantry/expiry";
-import type { PantryBatch, PantryProduct } from "@/modules/pantry/group";
-import type { PantryLocation } from "@/modules/pantry/vocabulary";
+import { parseIsoDay } from "../../lib/iso-day";
+import { formatQuantity } from "../../modules/kitchen/ingredients";
+import { daysUntil, type ExpiryStatus } from "../../modules/pantry/expiry";
+import type { PantryBatch, PantryProduct } from "../../modules/pantry/group";
+import type { PantryLocation } from "../../modules/pantry/vocabulary";
 import { plural } from "../_recipes/recipe-text";
 
 /** Where things live at home, in the order the screen lists them. */

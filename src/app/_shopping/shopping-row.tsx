@@ -84,7 +84,7 @@ export function ShoppingRow({ item, price, open, onOpenChange, onToggle, onRemov
   const descriptions = [item.recipeTitle && `${panelId}-recipe`, waiting && `${panelId}-waiting`, price && `${panelId}-price`].filter(Boolean).join(" ");
 
   return (
-    <li className="shopping-row" data-checked={item.checked || undefined} data-open={open || undefined}>
+    <li id={`zakup-${item.id}`} className="shopping-row" data-checked={item.checked || undefined} data-open={open || undefined}>
       <form action={postCheck} className="shopping-row-toggle-form" onSubmit={(event) => {
         event.preventDefault();
         onToggle(item);

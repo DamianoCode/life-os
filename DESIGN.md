@@ -476,6 +476,12 @@ Ta sama szuflada i arkusz co w Jadłospisie (natywny `<dialog>`, do `32rem`), na
 - **Zapis** to jeden przycisk główny z liczbą wpisów, przyklejony u dołu arkusza. „Zmień tekst” obok jest ciche i znika, gdy część mogła się już zapisać.
 - **Czekanie na AI** pokazuje wpisany tekst i „Pokaż od razu, bez AI”.
 
+### Szukaj
+
+„Szukaj” w ramie to przycisk: na telefonie lupa z podpisem na prawym końcu górnego paska, na desktopie wiersz z obrysem i klawiszem `/` pod „Dodaj”. Nie jest wypełniony listkiem, bo listek należy do „Dodaj”. Na telefonie otwiera cały ekran z polem u góry, żeby klawiatura nie zasłaniała wyników. Od `52rem` to okno `42rem` u góry ekranu, o rogu `sheet`, wysokie jak wyniki.
+
+Wyniki stoją w grupach z nagłówkiem `title-card`, liczbą i „Pokaż wszystkie”. Wiersz ma ikonę modułu na `soft`, tytuł, opcjonalną linię z dopasowaniem i przygaszone szczegóły, a kwotę po prawej. Dopasowanie zaznacza tło `leaf` pod tekstem `ink`. Zrobione rzeczy mają tytuł w `muted` i słowo („zrobione wczoraj”, „kupione”), bez przekreślenia. Rzecz, do której wynik doprowadził, dostaje na 4 sekundy obrys `primary` i tło `soft`.
+
 ### Pulpit
 
 Jedno spojrzenie na dzień domu, nie ściana kart. Nagłówek mówi zdaniem: „Dzień dobry, Iga” (od 18:00 „Dobry wieczór”, liczone w Warszawie), pod nim „Poniedziałek, 7 grudnia · Mieszkanie na Woli”. Obok, a na telefonie pod spodem, stoi pole „Dodaj cokolwiek”: jedna linia, która rośnie z tekstem, i „Dalej”. Gdy karty czekają na sprawdzenie, w miejscu pola jest przycisk „Dokończ dodawanie: 3 wpisy czekają na sprawdzenie”.

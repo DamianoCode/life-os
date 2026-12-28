@@ -139,6 +139,15 @@ export function resumeSeries(userId: string, householdId?: string) {
   return resumeInterruptedSeries(userId, visibleLists(userId, householdId));
 }
 
+/** One task the person sees, done ones too, for a link that leads to it; `null` when it is gone or not theirs to see. */
+export async function findTask(userId: string, householdId: string | undefined, id: string) {
+  if (!uuidPattern.test(id)) return null;
+  const [row] = await asUser(userId, (tx) => selectTasks(tx).where(and(visibleLists(userId, householdId), eq(tasks.id, id))));
+  return row ? withSeries(row) : null;
+}
+
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /** Which lists a view shows: both, the private one or the household's. */
 export type TaskScope = "all" | "personal" | "household";
 

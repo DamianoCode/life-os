@@ -47,7 +47,7 @@ const openRows = new Set<string>();
  * One task: a round toggle that completes or restores it, and a disclosure with its note, steps and, one level
  * deeper, the edit form. Everything is a plain form posting a server action, so it works before hydration too.
  */
-export function TaskRow({ task, people, today, date, overdue = false, late = false, shared = false }: {
+export function TaskRow({ task, people, today, date, overdue = false, late = false, shared = false, startOpen = false }: {
   task: TaskRowData;
   /** Active household members, in the order that gives each one their colour. */
   people: readonly Person[];
@@ -60,6 +60,8 @@ export function TaskRow({ task, people, today, date, overdue = false, late = fal
   late?: boolean;
   /** Mark the task as shared (in views that mix private and shared tasks). */
   shared?: boolean;
+  /** Unfolded when first shown. */
+  startOpen?: boolean;
 }) {
   const done = task.status === "DONE";
   const [statusState, statusAction, statusPending] = useActionState(setTaskStatusAction, {});
@@ -67,7 +69,7 @@ export function TaskRow({ task, people, today, date, overdue = false, late = fal
   const steps = useActionState<StepFormState, FormData>(changeStepAction, {});
   const add = useActionState<StepFormState, FormData>(addStepsAction, {});
   // Without JavaScript the page after a refused edit or a ticked step comes back with its row open.
-  const [open, setOpen] = useState(() => openRows.has(task.id) || Boolean(edit[0].error || steps[0].keepOpen || add[0].keepOpen));
+  const [open, setOpen] = useState(() => startOpen || openRows.has(task.id) || Boolean(edit[0].error || steps[0].keepOpen || add[0].keepOpen));
   const former = task.assignedUserId !== null && !task.assigneeIsActive;
   const assignee = task.assignedUserId ? (task.assigneeName ?? "Nieznana osoba") : null;
   const shownDone = statusPending ? !done : done;

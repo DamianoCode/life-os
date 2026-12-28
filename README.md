@@ -29,6 +29,7 @@ Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.en
 | Moduł | Adres | W skrócie | Opis |
 | --- | --- | --- | --- |
 | Pulpit | `/` | Dzień na jednym ekranie: zadania na dziś, karty do wyboru i „Dodaj cokolwiek”, czyli jedno zdanie zamienione na wpisy | [docs/pulpit-i-kalendarz.md](docs/pulpit-i-kalendarz.md#pulpit) |
+| Szukaj | `/szukaj` | Jedno pole, które znajduje wszystko: zadania, wydarzenia, przepisy, zakupy, wydatki i ustawienia | [docs/pulpit-i-kalendarz.md](docs/pulpit-i-kalendarz.md#szukaj) |
 | Kalendarz | `/kalendarz` | Zadania, dania, terminy z zapasów, wydatki i własne wydarzenia, także cykliczne, z subskrypcją w innym kalendarzu (ICS) | [docs/pulpit-i-kalendarz.md](docs/pulpit-i-kalendarz.md#kalendarz) |
 | Zadania | `/zadania` | Prywatne i wspólne zadania pogrupowane według terminu, także powtarzane | [docs/zadania.md](docs/zadania.md) |
 

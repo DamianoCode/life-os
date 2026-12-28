@@ -76,18 +76,30 @@ async function readRows(tx: AppTransaction, householdId: string, { productIds, s
 
 export type ProductSummary = PriceSummary & { id: string; name: string; otherNames: string[] };
 
+/**
+ * Products with a price, by name, in the caller's transaction. `accepts` picks them by all their names before any price is
+ * read (the search).
+ */
+export async function readProductSummaries(
+  tx: AppTransaction, householdId: string, today: string, accepts?: (name: string, otherNames: string[]) => boolean,
+): Promise<ProductSummary[]> {
+  const names = Map.groupBy(await tx.select({ productId: priceProductNames.productId, label: priceProductNames.label }).from(priceProductNames)
+    .where(eq(priceProductNames.householdId, householdId)), ({ productId }) => productId);
+  const products = (await tx.select({ id: priceProducts.id, name: priceProducts.name }).from(priceProducts).where(eq(priceProducts.householdId, householdId)))
+    .map(({ id, name }) => ({ id, name, otherNames: (names.get(id) ?? []).map(({ label }) => label).filter((label) => label !== name) }))
+    .filter(({ name, otherNames }) => !accepts || accepts(name, otherNames));
+  const rows = Map.groupBy(await readRows(tx, householdId, accepts ? { productIds: products.map(({ id }) => id) } : {}), ({ productId }) => productId);
+  return products.flatMap((product) => {
+    const summary = summarize(productPrices(rows.get(product.id) ?? [], today), today);
+    return summary ? [{ ...summary, ...product }] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name, "pl"));
+}
+
 /** Every product with a price, by name. */
 export function listProductPrices(userId: string, householdId: string, today: string): Promise<ProductSummary[]> {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
-    const rows = Map.groupBy(await readRows(tx, householdId), ({ productId }) => productId);
-    const products = await tx.select({ id: priceProducts.id, name: priceProducts.name }).from(priceProducts).where(eq(priceProducts.householdId, householdId));
-    const names = Map.groupBy(await tx.select({ productId: priceProductNames.productId, label: priceProductNames.label }).from(priceProductNames)
-      .where(eq(priceProductNames.householdId, householdId)), ({ productId }) => productId);
-    return products.flatMap(({ id, name }) => {
-      const summary = summarize(productPrices(rows.get(id) ?? [], today), today);
-      return summary ? [{ ...summary, id, name, otherNames: (names.get(id) ?? []).map(({ label }) => label).filter((label) => label !== name) }] : [];
-    }).sort((a, b) => a.name.localeCompare(b.name, "pl"));
+    return readProductSummaries(tx, householdId, today);
   });
 }
 
