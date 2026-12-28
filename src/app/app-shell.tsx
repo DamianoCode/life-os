@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { offlineWorkerEnabled } from "@/lib/offline-worker";
+import { pushKeys } from "@/modules/notifications/config";
 import { Mark } from "./_brand/mark";
+import { PushSetup } from "./_notifications/push-setup";
 import { OfflineSetup } from "./_offline/offline-setup";
 import { LogOutButton } from "./forms";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
@@ -132,6 +134,7 @@ export function AppShell({ module, account: onAccount = false, userId, userName,
   return (
     <div className="shell">
       <OfflineSetup userId={userId} householdIds={households.map(({ id }) => id)} enabled={offlineWorkerEnabled()} />
+      <PushSetup userId={userId} publicKey={pushKeys()?.publicKey ?? null} />
       <aside className="shell-sidebar" aria-label="Life OS">
         {brand}
         {switcher}

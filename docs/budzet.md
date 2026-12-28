@@ -141,7 +141,7 @@ Zapłata to zwykły wydatek: te same zasady puli, celów i miesięcy co w „Dod
 - Przy opłacie widać ostatnią kwotę i zmianę, np. „o 12,00 zł więcej niż poprzednio”, a w „Zapłacone rachunki” ostatnie 12 wpłat.
 - Opłaty nie można usunąć, tylko zakończyć.
 
-Opłaty widać też w [Kalendarzu](pulpit-i-kalendarz.md#kalendarz) (rodzaj „Opłaty”) i na [Pulpicie](pulpit-i-kalendarz.md#dostępne-karty). Przypomnień jeszcze nie ma. W kanale ICS opłat nie ma.
+Opłaty widać też w [Kalendarzu](pulpit-i-kalendarz.md#kalendarz) (rodzaj „Opłaty”) i na [Pulpicie](pulpit-i-kalendarz.md#dostępne-karty). Dzień przed terminem o 18:00 przychodzi [powiadomienie](gospodarstwo-i-konto.md#powiadomienia), a zaległe i dzisiejsze opłaty są w porannym skrócie. W kanale ICS opłat nie ma.
 
 ## Wspólna pula
 

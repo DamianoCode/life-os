@@ -190,3 +190,26 @@ export async function fetchPublicPage(raw: string, options: SafeFetchOptions = {
     throw new SafeFetchError("network", error instanceof Error ? error.name : undefined);
   }
 }
+
+/**
+ * Sends one POST to a public HTTPS address that came from a person's browser (a push service), by the same rules: the
+ * URL, every address of its host, a connection pinned to the checked one and one deadline. Never follows a redirect and
+ * never reads the answer's body; only its status and headers come back.
+ */
+export async function postToPublicAddress(raw: string, { headers, body, resolve = systemResolve, transport = nodeTransport, timeoutMs = pageFetchTimeoutMs }:
+Pick<SafeFetchOptions, "resolve" | "transport" | "timeoutMs"> & { headers: Record<string, string>; body: Uint8Array },
+): Promise<Pick<TransportResponse, "status" | "headers">> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  const url = checkPageUrl(raw);
+  if (url.protocol !== "https:") throw new SafeFetchError("invalid_url", url.protocol);
+  try {
+    const { address, family } = await checkedAddress(url, resolve, signal);
+    const response = await Promise.race([transport({ url, address, family, headers, body, signal }), aborted(signal)]);
+    response.close();
+    return { status: response.status, headers: response.headers };
+  } catch (error) {
+    if (signal.aborted) throw new SafeFetchError("timeout");
+    if (error instanceof SafeFetchError) throw error;
+    throw new SafeFetchError("network", error instanceof Error ? error.name : undefined);
+  }
+}

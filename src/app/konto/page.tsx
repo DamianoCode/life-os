@@ -2,9 +2,13 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { householdTimeZone } from "@/lib/warsaw-date";
+import { offlineWorkerEnabled } from "@/lib/offline-worker";
 import { listDevices } from "@/modules/account/service";
+import { pushKeys } from "@/modules/notifications/config";
+import { getSettings } from "@/modules/notifications/settings";
 import { AppShell } from "../app-shell";
 import { DeviceList, ExportForm, NameForm, PasswordForm } from "./account-forms";
+import { NotificationSettingsForm, ThisDevice } from "./notifications-panel";
 
 export const metadata = { title: "Konto" };
 export const viewport = { viewportFit: "cover" };
@@ -23,9 +27,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   if (!session) redirect("/logowanie");
 
   const query = await searchParams;
-  const [organizations, devices] = await Promise.all([
+  const publicKey = pushKeys()?.publicKey;
+  const [organizations, devices, settings] = await Promise.all([
     auth.api.listOrganizations({ headers: requestHeaders }),
     listDevices(session.user.id, session.session.id),
+    getSettings(session.user.id),
   ]);
   const households = organizations.sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = households.find(({ id }) => id === query.dom) ?? households[0];
@@ -36,7 +42,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <main className="page account-page">
         <div className="page-title household-title">
           <h1>Konto</h1>
-          <p>Twoje dane, hasło i urządzenia</p>
+          <p>Twoje dane, hasło, urządzenia i powiadomienia</p>
         </div>
         <div className="account-layout">
           <section className="panel" aria-labelledby="account-data-heading">
@@ -60,6 +66,26 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <DeviceList devices={devices.map(({ id, name, current, signedInAt, lastActiveAt }) => ({
               id, name, current, signedIn: time.format(signedInAt), lastActive: day.format(lastActiveAt),
             }))} />
+          </section>
+          <section className="panel" id="powiadomienia" aria-labelledby="account-notifications-heading">
+            <div className="panel-heading"><h2 id="account-notifications-heading">Powiadomienia</h2></div>
+            {publicKey ? (
+              <>
+                <p className="household-note">
+                  Włączasz je osobno na każdym urządzeniu. Ustawienia poniżej dotyczą całego konta. Wylogowanie urządzenia
+                  kończy na nim powiadomienia.
+                </p>
+                <ThisDevice userId={session.user.id} sessionId={session.session.id} publicKey={publicKey} />
+                <NotificationSettingsForm settings={{
+                  muted: settings.muted, digestTime: settings.digestTime, quiet: settings.quiet, hideContent: settings.hideContent,
+                }} />
+              </>
+            ) : (
+              <p className="household-note">
+                Powiadomienia są wyłączone na tej instancji.{" "}
+                {offlineWorkerEnabled() ? "Włącza je administrator, ustawiając klucz VAPID." : "Wymagają service workera, który jest tu wyłączony."}
+              </p>
+            )}
           </section>
           <section className="panel" aria-labelledby="account-export-heading">
             <div className="panel-heading"><h2 id="account-export-heading">Eksport danych</h2></div>

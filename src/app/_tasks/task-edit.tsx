@@ -3,6 +3,7 @@
 import { startTransition, useEffect, useRef, useState } from "react";
 import type { TaskFormState } from "@/app/actions";
 import { FormMessage } from "@/app/forms";
+import { reminderValue } from "@/app/_notifications/reminder-field";
 import type { Person } from "@/app/person";
 import { useHydrated } from "@/app/use-hydrated";
 import { taskLimits } from "@/modules/tasks/details";
@@ -24,7 +25,7 @@ export function TaskEdit({ task, people, former, today, edit }: Props) {
   const answered = useRef(state);
   // The form follows the task (a skipped day, someone else's change) until somebody types in it; then it waits for a save.
   const saved = JSON.stringify([
-    task.title, task.plannedFor, task.plannedTime, task.note, task.assignedUserId, task.turns, task.status, task.seriesDay, task.series,
+    task.title, task.plannedFor, task.plannedTime, task.reminderMinutes, task.note, task.assignedUserId, task.turns, task.status, task.seriesDay, task.series,
   ]);
   const [typedOver, setTypedOver] = useState<string>();
 
@@ -78,12 +79,14 @@ function TaskEditForm({ task, people, former, today, edit: [state, action, pendi
       <input type="hidden" name="seenTitle" value={seen.task.title} />
       <input type="hidden" name="seenDay" value={seen.task.plannedFor ?? ""} />
       <input type="hidden" name="seenTime" value={seen.task.plannedTime ?? ""} />
+      <input type="hidden" name="seenReminder" value={reminderValue("task", seen.task.reminderMinutes)} />
       <input type="hidden" name="seenNote" value={sent?.seenNote ?? seen.task.note ?? ""} />
       <input type="hidden" name="seenWho" value={seen.who} />
       <label>Nazwa zadania
         <input name="title" maxLength={160} required defaultValue={sent?.title ?? task.title} />
       </label>
-      <TaskWhenFields dayLabel="Dzień" day={day} time={time} onChange={(nextDay, nextTime) => setWhen({ day: nextDay, time: nextTime })} />
+      <TaskWhenFields dayLabel="Dzień" day={day} time={time}
+        reminder={sent?.reminder || reminderValue("task", seen.task.reminderMinutes)} onChange={(nextDay, nextTime) => setWhen({ day: nextDay, time: nextTime })} />
       {task.householdId ? (
         <TaskPeopleField people={people} assignedUserId={task.assignedUserId ?? ""} turns={seen.turns} sent={sent}
           former={former && task.assignedUserId ? { userId: task.assignedUserId, name: task.assigneeName ?? "Nieznana osoba" } : undefined} />

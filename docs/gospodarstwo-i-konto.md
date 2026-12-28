@@ -63,6 +63,28 @@ O liście urządzeń warto wiedzieć:
 - Ostatnia aktywność zapisuje się najwyżej raz na dobę, dlatego lista podaje dzień, bez godziny.
 - Przeglądarka z wyczyszczonymi danymi może zostać na liście, dopóki jej sesja nie wygaśnie (do 7 dni od ostatniej aktywności).
 
+## Powiadomienia
+
+Konto → „Powiadomienia”. Działają na Androidzie, na komputerze i na iPhonie z iOS 16.4 lub nowszym. Jeśli zobaczysz „wyłączone na tej instancji”, włącza je [administrator](wdrozenie.md#powiadomienia).
+
+1. Otwórz Konto na urządzeniu, które ma dostawać powiadomienia. Na iPhonie najpierw dodaj Life OS do ekranu początkowego (Udostępnij → „Do ekranu początkowego”) i otwórz go z ikony.
+2. Dotknij „Włącz na tym urządzeniu” i zgódź się w przeglądarce.
+3. Dotknij „Wyślij próbne”.
+
+Co przychodzi (każdy rodzaj można wyłączyć, ustawienia dotyczą całego konta):
+
+- **Poranny skrót**, domyślnie o 7:30: zadania na dziś i zaległe, wydarzenia, opłaty na dziś i zaległe, jadłospis i terminy zapasów do 3 dni. Gdy nic nie ma, nie przychodzi.
+- **Zadania z godziną**: o czasie. **Wydarzenia z godziną**: 15 minut wcześniej. Inny czas albo „Bez przypomnienia” wybierzesz w samym zadaniu i wydarzeniu.
+- **Stałe opłaty**: dzień przed terminem o 18:00, bez kwot.
+- **Zadania dla mnie**: gdy ktoś przypisze Ci zadanie albo przyjdzie Twoja kolej. O tym, co robisz sam, nie przychodzi nic.
+
+Kto dostaje: prywatne tylko Ty. Wspólne zadanie z osobą dostaje ta osoba, a bez osoby wszyscy domownicy. Opłatę dostaje osoba, która zwykle płaci, a opłatę z puli wszyscy.
+
+- **Cisza nocna** (domyślnie 22–7) wstrzymuje wszystko do rana, poza zadaniami i wydarzeniami z godziną.
+- **„Zrobione”** w powiadomieniu o zadaniu kończy je bez otwierania aplikacji. Na iPhonie nie ma przycisku: dotknij powiadomienia.
+- **Ukryj treść**: na zablokowanym ekranie widać samo „Masz przypomnienie”.
+- Wylogowanie urządzenia, także zdalne, kończy na nim powiadomienia. Urządzenie, na którym nikt nie otworzył aplikacji przez 7 dni, wylogowuje się samo i też przestaje je dostawać.
+
 ## Nie pamiętam hasła
 
 1. Na ekranie logowania wybierz „Nie pamiętam hasła” i podaj adres e-mail konta.

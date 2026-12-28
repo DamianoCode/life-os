@@ -1,7 +1,8 @@
 /*
- * Life OS service worker, written by hand. It does one thing: without a connection it opens one saved page, `/bez-sieci`,
+ * Life OS service worker, written by hand. It does two things. Without a connection it opens one saved page, `/bez-sieci`,
  * under whatever address was asked for. That page has no one's data in its HTML; it reads the saved shopping list on its
- * own (`src/app/_offline/`). With a connection every page comes from the server. Design: docs/rozwoj.md, "Service worker".
+ * own (`src/app/_offline/`). With a connection every page comes from the server. And it shows notifications (at the end).
+ * Design: docs/rozwoj.md, "Service worker" and "Powiadomienia".
  *
  * Not bundled and not typed: plain JavaScript for the browser. How to switch it off: OFFLINE_WORKER=off.
  */
@@ -41,6 +42,8 @@ self.addEventListener("install", (event) => {
 self.addEventListener("message", (event) => {
   // The open list asks, so the page is as new as the last visited deployment.
   if (event.data === "zapisz-strone-bez-sieci") event.waitUntil(saveOfflinePage().catch(() => {}));
+  // Before turning notifications on the page makes sure that this worker, not one from before them, will get them.
+  if (event.data === "powiadomienia?") event.ports[0]?.postMessage("tak");
 });
 
 self.addEventListener("fetch", (event) => {
@@ -53,8 +56,6 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(staticFile(request));
   }
 });
-
-/* Room for `push` and `notificationclick`. */
 
 async function openPage(request) {
   try {
@@ -141,3 +142,78 @@ async function saveVersion() {
   const kept = [name, versions[0]];
   for (const other of await caches.keys()) if (other.startsWith(offlinePrefix) && !kept.includes(other)) await caches.delete(other);
 }
+
+/*
+ * Notifications. The content comes from `src/modules/notifications/message.ts`; fields are only ever added to it, because a phone may
+ * have an older worker for a while. Every push must show something: iPhones take the permission away otherwise.
+ */
+const notificationLook = { lang: "pl", icon: "/ikony/192.png" };
+
+self.addEventListener("push", (event) => {
+  // iOS 18.4 and later reads the message itself and offers it here; left alone, it is shown as it is.
+  if (!event.data && event.notification) return;
+  event.waitUntil(showPush(event.data));
+});
+
+async function showPush(data) {
+  let content = {};
+  try {
+    content = data?.json() ?? {};
+  } catch {
+    // Not ours or damaged: still a notification, without details.
+  }
+  const { title = "Life OS", body = "Masz przypomnienie.", navigate = "/", tag } = content.notification ?? {};
+  const task = content.lifeOs?.task;
+  // The same tag replaces a copy that is already there.
+  await self.registration.showNotification(title, {
+    ...notificationLook, body, tag, data: { navigate, task },
+    // Not everywhere (no buttons on an iPhone); a browser without them ignores the list.
+    actions: task ? [{ action: "zrobione", title: "Zrobione" }] : [],
+  });
+}
+
+self.addEventListener("notificationclick", (event) => {
+  const { navigate = "/", task } = event.notification.data ?? {};
+  event.notification.close();
+  event.waitUntil(event.action === "zrobione" && task ? completeTask(task, navigate) : openAddress(navigate));
+});
+
+/** An open window that shows this address already, or a new one: a window with something half typed is left alone. */
+async function openAddress(navigate) {
+  const url = new URL(navigate, self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const same = windows.find((client) => client.url === url.href);
+  await (same ? same.focus() : self.clients.openWindow(url.href));
+}
+
+/** "Zrobione" without opening the app. When it did not work, another notification says so; a tap on it opens the task. */
+async function completeTask({ id, day, userId }, navigate) {
+  let problem;
+  try {
+    const response = await fetch("/powiadomienia/zrobione", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskId: id, day, userId }),
+    });
+    if (response.ok) return;
+    problem = { 401: "Zaloguj się i oznacz je w aplikacji.", 404: "Zadania już nie ma.", 409: "Zadanie zmieniło się w międzyczasie. Sprawdź je w aplikacji." }[response.status];
+  } catch {
+    problem = "Brak połączenia. Oznacz je w aplikacji.";
+  }
+  await self.registration.showNotification("Nie oznaczono jako zrobione", {
+    ...notificationLook, body: problem ?? "Spróbuj ponownie w aplikacji.", tag: `zrobione-${id}`, data: { navigate },
+  });
+}
+
+/** The browser changed its address on its own: the server gets the new one, if the old one was this person's. */
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil((async () => {
+    const old = event.oldSubscription;
+    if (!old) return;
+    const next = event.newSubscription ?? await self.registration.pushManager.subscribe(old.options);
+    const { endpoint, keys } = next.toJSON();
+    await fetch("/powiadomienia/subskrypcja", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "on", endpoint, ...keys, replaces: old.endpoint }),
+    });
+  })().catch(() => {}));
+});

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import { INVITATION_SECRET_PARAM } from "@/modules/households/invitation-link";
+import { forgetPush, keepPushOf } from "../_notifications/push-client";
 import { forgetSavedList, keepSavedListOf } from "../_offline/saved-list";
 import { signUpAction } from "./actions";
 import { useFragmentSecret } from "./fragment-secret";
@@ -42,14 +43,14 @@ export function LoginForm({ returnTo, invitationId, invitedEmail, openRegistrati
         const result = await signUpAction(invitedEmail
           ? { name, password, invitationId, invitationSecret }
           : { name, password, email });
-        // Whoever used this device before: their saved shopping list must not open for the new account.
-        await forgetSavedList();
+        // Whoever used this device before: their saved shopping list and notifications are not for the new account.
+        await Promise.all([forgetSavedList(), forgetPush()]);
         setError(await finishSignUp(result, password, returnTo) ?? "");
         return;
       }
       const result = await authClient.signIn.email({ email, password });
       if (!result.error) {
-        await keepSavedListOf(result.data.user.id);
+        await Promise.all([keepSavedListOf(result.data.user.id), keepPushOf(result.data.user.id)]);
         window.location.assign(returnTo);
         return;
       }

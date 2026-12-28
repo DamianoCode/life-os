@@ -16,6 +16,7 @@ import {
   repeatLimits, ruleEndDay, ruleProblem, sameRule, shiftExceptions, splitRule,
   weekdaysToMask, type Occurrence, type OccurrenceException, type OccurrenceFields, type RepeatRule,
 } from "./recurrence";
+import { defaultReminder } from "../notifications/reminder";
 import type { CalendarItem } from "./types";
 
 export class CalendarEventAccessError extends Error {
@@ -52,6 +53,7 @@ export type CalendarEvent = EventRow & {
 type EventCalendarItem = Extract<CalendarItem, { kind: "event" }>;
 
 export const visibilityOnlyForSeries = "Widoczność zmienisz tylko dla wszystkich wydarzeń serii.";
+export const reminderNotForSingle = "Przypomnienie zmienisz dla „To i następne” albo „Wszystkie wydarzenia”.";
 export const repeatNotForSingle = "Powtarzanie zmienisz dla „To i następne” albo „Wszystkie wydarzenia”.";
 
 function rethrowWriteError(error: unknown): never {
@@ -130,9 +132,9 @@ const dayNumber = (day: string) => parseIsoDay(day).getTime() / 86_400_000;
 export async function createCalendarEvent(
   userId: string, householdId: string | undefined, input: CreateCalendarEventInput,
 ): Promise<{ id: string }> {
-  const { repeat, ...event } = createCalendarEventSchema.parse({ ...input, householdId });
+  const { repeat, reminder, ...event } = createCalendarEventSchema.parse({ ...input, householdId });
   return asUser(userId, async (tx) => {
-    const [created] = await tx.insert(calendarEvents).values({ ...event, ...ruleColumns(event.day, repeat), ownerUserId: userId })
+    const [created] = await tx.insert(calendarEvents).values({ ...event, ...ruleColumns(event.day, repeat), reminderMinutes: reminder, ownerUserId: userId })
       .returning({ id: calendarEvents.id });
     return created;
   }).catch(rethrowWriteError);
@@ -162,7 +164,7 @@ function checkDayRange(day: string) {
 
 /**
  * Saves an edit. A single event is simply updated. For an occurrence of a repeating event `scope` decides:
- * - `only`: an exception for that date (the rule and visibility cannot change here),
+ * - `only`: an exception for that date (the rule, the reminder and visibility cannot change here),
  * - `following`: the series ends the day before and a new one starts from the opened occurrence (the first occurrence
  *   means the whole series); a COUNT rule left as it was keeps only the remaining occurrences,
  * - `all`: the series changes; moving the opened occurrence by N days moves the series by N days.
@@ -173,15 +175,16 @@ function checkDayRange(day: string) {
  * refused. Everything happens in one transaction, with the series locked.
  */
 export async function updateCalendarEvent(userId: string, input: UpdateCalendarEventInput): Promise<UpdateCalendarEventResult> {
-  const { id, occurrence, scope, confirmDrop, revision, visibility, repeat, ...fields } = updateCalendarEventSchema.parse(input);
+  const { id, occurrence, scope, confirmDrop, revision, visibility, repeat, reminder, ...fields } = updateCalendarEventSchema.parse(input);
   return asUser(userId, async (tx): Promise<UpdateCalendarEventResult> => {
     const { series, rule, exceptions } = await lockSeries(tx, id, revision);
     if (visibility === "shared" && series.householdId === null) throw new CalendarEventAccessError(sharedEventRequiresHousehold);
     const now = new Date();
+    const reminderMinutes = reminder ?? series.reminderMinutes;
 
     if (!rule) {
       checkRuleStart(fields.day, repeat);
-      await tx.update(calendarEvents).set({ ...fields, visibility, ...ruleColumns(fields.day, repeat), ...bump, updatedAt: now })
+      await tx.update(calendarEvents).set({ ...fields, visibility, reminderMinutes, ...ruleColumns(fields.day, repeat), ...bump, updatedAt: now })
         .where(eq(calendarEvents.id, id));
       return { status: "saved", day: fields.day, dropped: 0, restored: 0 };
     }
@@ -195,6 +198,9 @@ export async function updateCalendarEvent(userId: string, input: UpdateCalendarE
 
     if (effective === "only") {
       if (!sameRule(repeat, rule)) throw new CalendarEventInputError(repeatNotForSingle, "repeat");
+      if (reminder !== undefined && reminder !== (series.reminderMinutes ?? defaultReminder.event)) {
+        throw new CalendarEventInputError(reminderNotForSingle, "reminder");
+      }
       const same = fields.day === at && fields.startTime === base.startTime && fields.endTime === base.endTime
         && fields.title === base.title && fields.location === base.location && fields.note === base.note;
       if (same) {
@@ -226,7 +232,7 @@ export async function updateCalendarEvent(userId: string, input: UpdateCalendarE
       const carried = carryExceptions(base, { ...changed, rule: repeat }, moved);
       const token = dropToken(carried);
       if (token !== "" && confirmDrop !== token) return { status: "confirm", dropped: carried.dropped.length, restored: carried.restored.length, token };
-      await tx.update(calendarEvents).set({ ...changed, visibility, ...ruleColumns(changed.day, repeat), ...bump, updatedAt: now })
+      await tx.update(calendarEvents).set({ ...changed, visibility, reminderMinutes, ...ruleColumns(changed.day, repeat), ...bump, updatedAt: now })
         .where(eq(calendarEvents.id, id));
       await replaceExceptions(tx, id, carried.kept);
       return { status: "saved", day: savedDay, dropped: carried.dropped.length, restored: carried.restored.length };
@@ -245,6 +251,7 @@ export async function updateCalendarEvent(userId: string, input: UpdateCalendarE
       eq(calendarEventExceptions.eventId, id), gte(calendarEventExceptions.occurrenceDay, at)));
     const [created] = await tx.insert(calendarEvents).values({
       ...changed, ...ruleColumns(changed.day, nextRule), householdId: series.householdId, ownerUserId: userId, visibility: series.visibility,
+      reminderMinutes,
     }).returning({ id: calendarEvents.id });
     await replaceExceptions(tx, created.id, carried.kept);
     return { status: "saved", day: savedDay, dropped: carried.dropped.length, restored: carried.restored.length };
@@ -335,11 +342,38 @@ export async function listEventCalendarItems(
 export async function loadEventCalendarItems(
   userId: string, householdId: string | undefined, from: string, to: string,
 ): Promise<{ items: EventCalendarItem[]; truncated: boolean }> {
-  validateCalendarRange(from, to);
   const personal = and(eq(calendarEvents.visibility, "private"), eq(calendarEvents.ownerUserId, userId));
   const shared = householdId
     ? and(eq(calendarEvents.visibility, "shared"), eq(calendarEvents.householdId, householdId))
     : undefined;
+  const items = (await readOccurrences(userId, or(personal, shared), from, to))
+    .map(({ row, shown }) => eventItem(row, shown, row.repeatFrequency === null ? null : shown.occurrence, householdId));
+  const sorted = sortCalendarItems(items);
+  return { items: sorted.slice(0, maxOccurrencesPerRange), truncated: sorted.length > maxOccurrencesPerRange };
+}
+
+export type EventNotice = Pick<Occurrence, "day" | "startTime" | "endTime" | "title" | "location"> & {
+  id: string; householdId: string | null;
+  /** The rule date of a repeating event's occurrence, `null` for a single event. */
+  occurrence: string | null;
+  reminderMinutes: number | null; scheduledAt: Date | null;
+};
+
+/** What notifications read about events, as the person they are for: their private ones and the shared ones of every household of theirs. */
+export async function listEventNotices(userId: string, from: string, to: string): Promise<EventNotice[]> {
+  const mine = or(eq(calendarEvents.visibility, "shared"), and(eq(calendarEvents.visibility, "private"), eq(calendarEvents.ownerUserId, userId)));
+  const later = (left: Date | null, right: Date | null) => left && right ? (left > right ? left : right) : left ?? right;
+  return (await readOccurrences(userId, mine, from, to)).map(({ row, shown, exceptionScheduledAt }) => ({
+    id: row.id, householdId: row.visibility === "shared" ? row.householdId : null,
+    day: shown.day, startTime: shown.startTime, endTime: shown.endTime, title: shown.title, location: shown.location,
+    occurrence: row.repeatFrequency === null ? null : shown.occurrence,
+    reminderMinutes: row.reminderMinutes, scheduledAt: later(row.scheduledAt, exceptionScheduledAt),
+  }));
+}
+
+/** Occurrences of the events `which` allows between two days, single events included. RLS decides about each event as well. */
+async function readOccurrences(userId: string, which: ReturnType<typeof or>, from: string, to: string) {
+  validateCalendarRange(from, to);
   const movedIn = sql`${calendarEvents.id} in (select ${calendarEventExceptions.eventId} from ${calendarEventExceptions}
     where not ${calendarEventExceptions.cancelled} and ${calendarEventExceptions.day} between ${from} and ${to})`;
   const inRange = or(
@@ -350,7 +384,7 @@ export async function loadEventCalendarItems(
   );
 
   const { rows, exceptions } = await asUser(userId, async (tx) => {
-    const rows = await tx.select().from(calendarEvents).where(and(or(personal, shared), inRange)).orderBy(calendarEvents.id);
+    const rows = await tx.select().from(calendarEvents).where(and(which, inRange)).orderBy(calendarEvents.id);
     const repeating = rows.filter((row) => row.repeatFrequency !== null).map((row) => row.id);
     const exceptions = repeating.length === 0 ? [] : await tx.select().from(calendarEventExceptions).where(and(
       inArray(calendarEventExceptions.eventId, repeating),
@@ -359,18 +393,18 @@ export async function loadEventCalendarItems(
     return { rows, exceptions };
   }, snapshot);
 
-  const byEvent = new Map<string, OccurrenceException[]>();
-  for (const exception of exceptions) byEvent.set(exception.eventId, [...byEvent.get(exception.eventId) ?? [], exceptionOf(exception)]);
-  const items: EventCalendarItem[] = [];
-  for (const row of rows) {
-    const rule = ruleOf(row);
-    const occurrences = rule
-      ? expandSeries(seriesOf(row), byEvent.get(row.id) ?? [], from, to, maxOccurrencesPerRange + 1)
+  const byEvent = new Map<string, ExceptionRow[]>();
+  for (const exception of exceptions) byEvent.set(exception.eventId, [...byEvent.get(exception.eventId) ?? [], exception]);
+  return rows.flatMap((row) => {
+    const changes = byEvent.get(row.id) ?? [];
+    const occurrences: Occurrence[] = ruleOf(row)
+      ? expandSeries(seriesOf(row), changes.map(exceptionOf), from, to, maxOccurrencesPerRange + 1)
       : [{ ...fieldsOf(row), occurrence: row.day, changed: false }];
-    for (const shown of occurrences) items.push(eventItem(row, shown, rule ? shown.occurrence : null, householdId));
-  }
-  const sorted = sortCalendarItems(items);
-  return { items: sorted.slice(0, maxOccurrencesPerRange), truncated: sorted.length > maxOccurrencesPerRange };
+    return occurrences.map((shown) => ({
+      row, shown,
+      exceptionScheduledAt: shown.changed ? changes.find(({ occurrenceDay }) => occurrenceDay === shown.occurrence)?.scheduledAt ?? null : null,
+    }));
+  });
 }
 
 function eventItem(row: EventRow, shown: OccurrenceFields, occurrence: string | null, householdId: string | undefined): EventCalendarItem {

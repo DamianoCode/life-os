@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { loginPath } from "@/lib/return-path";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { agendaRange, daysBetween, monthGrid, parseCalendarView, parseMonthParam, weekRangeOf, type CalendarView } from "@/modules/calendar/grid";
 import { calendarItemKey, groupByDay, parseKindsParam } from "@/modules/calendar/group";
@@ -40,9 +41,19 @@ export default async function CalendarPage({ searchParams }: {
 }) {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
-  if (!session) redirect("/logowanie");
-
   const query = await searchParams;
+  if (!session) {
+    const event = first(query.wydarzenie);
+    if (!event) redirect("/logowanie");
+    // From a notification: signing in comes back to the event.
+    const params = new URLSearchParams();
+    for (const name of ["dom", "panel", "wydarzenie", "wystapienie"] as const) {
+      const value = first(query[name]);
+      if (value) params.set(name, value);
+    }
+    redirect(loginPath(`/kalendarz?${params}`));
+  }
+
   const households = (await auth.api.listOrganizations({ headers: requestHeaders }))
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const dom = first(query.dom);
@@ -224,6 +235,7 @@ export default async function CalendarPage({ searchParams }: {
             startTime: shown.startTime, endTime: shown.endTime, title: shown.title,
             location: shown.location, note: shown.note, repeat: editedEvent.rule,
             occurrence: editedEvent.occurrence?.occurrence ?? null, exceptionCount: editedEvent.exceptionCount,
+            reminderMinutes: editedEvent.reminderMinutes,
             seriesStart: editedEvent.day, revision: editedEvent.revision,
           }}
             canChooseVisibility={owner && editedEvent.householdId !== null}

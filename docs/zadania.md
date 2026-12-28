@@ -32,7 +32,8 @@ Filtry „Wszystkie”, „Prywatne” i „Wspólne” zawężają widok. Bez g
 
 W formularzu dodawania godzina stoi obok dnia, a notatka i podpunkty są zwinięte. Do szybkiego wpisu wystarczą nazwa i dzień.
 
-- **Godzina** działa tylko z dniem. Zadania z godziną stoją w swoim dniu pierwsze, według godziny. Widać ją w wierszu, na Pulpicie i w Kalendarzu. Gdy godzina minie, zadanie nadal jest dzisiejsze, a godzina zmienia kolor. Usunięcie dnia usuwa też godzinę. Przypomnień jeszcze nie ma.
+- **Godzina** działa tylko z dniem. Zadania z godziną stoją w swoim dniu pierwsze, według godziny. Widać ją w wierszu, na Pulpicie i w Kalendarzu. Gdy godzina minie, zadanie nadal jest dzisiejsze, a godzina zmienia kolor. Usunięcie dnia usuwa też godzinę.
+- **Przypomnienie** pojawia się po wpisaniu godziny. Domyślnie przychodzi o czasie; możesz wybrać od 5 minut do dnia wcześniej albo „Bez przypomnienia”. Przechodzi na następne razy. Trzeba mieć włączone [powiadomienia](gospodarstwo-i-konto.md#powiadomienia).
 - **Notatka** ma do 2000 znaków i zachowuje podział na linie. Adresy `https://` są linkami i otwierają się w nowej karcie. HTML i Markdown nie działają: zobaczysz je jako zwykły tekst.
 - **Podpunkty**: do 50, każdy do 160 znaków. W wierszu widać postęp, np. „2/5”.
 

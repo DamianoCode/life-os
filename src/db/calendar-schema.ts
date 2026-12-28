@@ -29,6 +29,10 @@ export const calendarEvents = pgTable("calendar_events", {
   repeatCount: smallint("repeat_count"),
   /** No occurrence after this day: set with every rule (`ruleEndDay`), `null` for a single event. For the ICS feed. */
   repeatEndDay: date("repeat_end_day", { mode: "string" }),
+  /** How long before its start the event (every occurrence) reminds: `src/modules/notifications/reminder.ts`. `null` = the default. */
+  reminderMinutes: smallint("reminder_minutes"),
+  /** When the day, the start, the rule or the reminder last changed (trigger `calendar_event_schedule`), as in tasks. */
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   /** Grows with every change of the series or of one of its occurrences; a form saved against an older one is refused. */
   revision: integer("revision").default(1).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -44,6 +48,7 @@ export const calendarEvents = pgTable("calendar_events", {
   check("calendar_event_end_minute", sql`${table.endTime} < '24:00' AND EXTRACT(SECOND FROM ${table.endTime}) = 0`),
   check("calendar_event_title_length", sql`char_length(${table.title}) BETWEEN 1 AND 120 AND ${table.title} !~ '^[[:space:]]|[[:space:]]$'`),
   check("calendar_event_location_length", sql`char_length(${table.location}) <= 120`),
+  check("calendar_event_reminder_minutes", sql`${table.reminderMinutes} BETWEEN -1 AND 10080`),
   check("calendar_event_note_length", sql`char_length(${table.note}) <= 500`),
   check("calendar_event_repeat_frequency", sql`${table.repeatFrequency} IN ('daily', 'weekly', 'monthly', 'yearly')`),
   check("calendar_event_repeat_interval", sql`${table.repeatInterval} BETWEEN 1 AND 99 AND (${table.repeatFrequency} IS NOT NULL OR ${table.repeatInterval} = 1)`),
@@ -79,6 +84,8 @@ export const calendarEventExceptions = pgTable("calendar_event_exceptions", {
   title: text("title"),
   location: text("location"),
   note: text("note"),
+  /** As in the event, for this occurrence's own day and start. */
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [

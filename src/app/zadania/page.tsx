@@ -7,6 +7,7 @@ import { completedPageSize, completedShown } from "@/modules/tasks/completed-pag
 import { listCompletedTasks } from "@/modules/tasks/service";
 import { getOpenTaskSnapshot } from "@/modules/tasks/snapshot";
 import { AddTaskSheet } from "../_tasks/add-task-sheet";
+import { OpenTask } from "../_tasks/open-task";
 import { TaskGroups } from "../_tasks/task-groups";
 import { AppShell } from "../app-shell";
 
@@ -26,13 +27,15 @@ function parseScope(value: string | string[] | undefined): Scope {
 }
 
 export default async function TasksPage({ searchParams }: {
-  searchParams: Promise<Record<"dom" | "widok" | "ukonczone", string | string[] | undefined>>;
+  searchParams: Promise<Record<"dom" | "widok" | "ukonczone" | "zadanie", string | string[] | undefined>>;
 }) {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect("/logowanie");
 
   const query = await searchParams;
+  // From a notification.
+  const opened = typeof query.zadanie === "string" ? query.zadanie : undefined;
   const households = (await auth.api.listOrganizations({ headers: requestHeaders }))
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
   const household = query.dom ? households.find(({ id }) => id === query.dom) : households[0];
@@ -77,9 +80,13 @@ export default async function TasksPage({ searchParams }: {
           )}
           <AddTaskSheet key={household?.id ?? "personal"} household={household} people={people}
             defaultScope={scope === "wspolne" ? "household" : "personal"} />
+          {opened && !shown.some(({ id }) => id === opened) && (
+            <p className="form-notice" role="status">Tego zadania nie ma już na liście. Ktoś je ukończył, usunął albo zmienił jego osobę lub gospodarstwo.</p>
+          )}
           {query.dom && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
         </header>
         <div className="tasks-layout">
+          {opened && <OpenTask id={opened} />}
           <div className="panel task-board">
             <TaskGroups rows={shown} today={today} people={people} markShared={scope === "wszystkie"} empty={scopes[scope].empty}
               completed={{ ...completed, open: asked !== undefined, olderHref: scopeHref(scope, completedLimit + completedPageSize) }} />

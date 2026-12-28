@@ -1,10 +1,11 @@
 import type { ZodError } from "zod";
+import { reminderField } from "../notifications/reminder";
 import {
   createCalendarEventSchema, deleteCalendarEventSchema, updateCalendarEventSchema,
 } from "./event-validation";
 
 const fields = [
-  "title", "day", "startTime", "endTime", "location", "note",
+  "title", "day", "startTime", "endTime", "reminder", "location", "note",
   "repeat", "repeatInterval", "repeatWeekdays", "repeatMonthly", "repeatUntil", "repeatCount",
 ] as const;
 export type EventField = (typeof fields)[number];
@@ -27,7 +28,7 @@ export type CalendarEventFormState = {
 
 /** The form's fields as sent (text as typed), to fill the form again after a refused save. */
 export type SubmittedEventValues = {
-  title: string; day: string; startTime: string; endTime: string; location: string; note: string; visibility: string;
+  title: string; day: string; startTime: string; endTime: string; reminder: string; location: string; note: string; visibility: string;
   scope: string; repeat: string; repeatInterval: string; repeatWeekdays: string[]; repeatMonthly: string;
   repeatEnd: string; repeatUntil: string; repeatCount: string;
 };
@@ -38,7 +39,7 @@ export function submittedValues(form: FormData): SubmittedEventValues {
     return typeof value === "string" ? value.slice(0, 1000) : "";
   };
   return {
-    title: text("title"), day: text("day"), startTime: text("startTime"), endTime: text("endTime"), location: text("location"),
+    title: text("title"), day: text("day"), startTime: text("startTime"), endTime: text("endTime"), reminder: text("reminder"), location: text("location"),
     note: text("note"), visibility: text("visibility"), scope: text("scope"), repeat: text("repeat"),
     repeatInterval: text("repeatInterval"),
     repeatWeekdays: form.getAll("repeatWeekdays").filter((value): value is string => typeof value === "string").slice(0, 7),
@@ -93,6 +94,7 @@ function eventFields(form: FormData) {
     title: form.get("title"),
     location: blankToNull(form.get("location")),
     note: blankToNull(form.get("note")),
+    reminder: reminderField(form),
     repeat: repeatInput(form),
   };
 }

@@ -68,6 +68,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0030_task_details`: szczegóły zadań, opis w [Szczegóły zadań](#szczegóły-zadań). Kolumny `tasks.planned_time` i `tasks.note` oraz tabele `task_steps` (podpunkty) i `task_series_people` (kolejność osób). RLS: podpunkt jest dostępny razem ze swoim zadaniem, kolejność razem ze swoją serią. Trigger `task_series_person_check` wpuszcza do kolejności tylko aktywnych domowników. Migracja ustawia też `ROWS` funkcjom czytanym w liście zadań.
 - `0031_shopping_list_changes`: klucze zapisanych zmian listy zakupów (`shopping_list_changes`, opis w [Konflikty i ponowienia](#konflikty-i-ponowienia-decidets-servicets)). RLS: członkowie gospodarstwa czytają jego klucze, wstawić klucz można tylko we własnym imieniu, `UPDATE` dotyczy samej kolumny `item_id`, a `DELETE` tylko kluczy starszych niż 90 dni.
 - `0032_recurring_bills`: stałe opłaty, opis w [Stałe opłaty](#stałe-opłaty). Tabele `recurring_bills`, `recurring_bill_versions` (kwota i termin od miesiąca) i `recurring_bill_settlements` (termin zapłacony albo pominięty). RLS: członkowie gospodarstwa. Rola aplikacji nie ma prawa zapisu do `recurring_bill_settlements` ani do `recurring_bills.created_on`. Do eksportu dochodzą funkcje `read_household_pool_contributions` i `read_household_savings_history`, bo rola aplikacji nie czyta księgi.
+- `0033_notifications`: powiadomienia, opis w [Powiadomienia](#powiadomienia). Tabele `push_subscriptions` (przeglądarki), `notification_settings` i `push_deliveries` (kolejka), każda z RLS „tylko własne wiersze”. Kolumny `tasks.reminder_minutes`, `assigned_at`, `assigned_by_user_id`, `scheduled_at` oraz `calendar_events.reminder_minutes` i `scheduled_at`, puste w istniejących wierszach. Funkcje `push_recipients()` i `release_push_endpoint()` (`SECURITY DEFINER`). Triggery `task_notices` i `calendar_event_schedule`.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -448,7 +449,7 @@ Ograniczenie: urządzenie bez sieci nie wie o odebraniu członkostwa ani o zdaln
 
 ### Wyłącznik
 
-`OFFLINE_WORKER=off` i restart aplikacji, bez budowania. `src/proxy.ts` oddaje wtedy pod `/sw.js` plik `public/sw-wylacznik.js`: przeglądarka bierze go za nową wersję, a on usuwa zapisane dane i sam się wyrejestrowuje. Strony przestają też rejestrować worker i sprzątają po nim. Działa na każdym urządzeniu przy następnym otwarciu z siecią. `next dev` zachowuje się tak samo, bo tam pliki zmieniają się pod tą samą nazwą.
+`OFFLINE_WORKER=off` i restart aplikacji, bez budowania. Wyłącza też [powiadomienia](#powiadomienia): serwer przestaje wysyłać, a Konto mówi, że są wyłączone na instancji. `src/proxy.ts` oddaje wtedy pod `/sw.js` plik `public/sw-wylacznik.js`: przeglądarka bierze go za nową wersję, a on usuwa zapisane dane i sam się wyrejestrowuje. Strony przestają też rejestrować worker i sprzątają po nim. Działa na każdym urządzeniu przy następnym otwarciu z siecią. `next dev` zachowuje się tak samo, bo tam pliki zmieniają się pod tą samą nazwą.
 
 Nie usuwaj samego pliku `sw.js`: przeglądarka z zainstalowanym workerem trzymałaby starą wersję.
 
@@ -458,7 +459,76 @@ Nie usuwaj samego pliku `sw.js`: przeglądarka z zainstalowanym workerem trzyma�
 - Worker potrzebuje HTTPS (lokalnie wystarcza `localhost`). Bez niego lista działa jak dotąd, tylko nie otwiera się bez sieci.
 - iPhone ma osobny magazyn dla Safari i dla ikony na ekranie początkowym: listę trzeba raz otworzyć tam, gdzie będzie używana. Safari kasuje dane stron nieużywanych przez 7 dni; ikona na ekranie początkowym ma własny licznik.
 - WebKit gubi wpisy z cache'u, który chwilę wcześniej usunięto i utworzono od nowa pod tą samą nazwą. Dlatego strony usuwają wpis z listą, a nie cały cache.
-- Miejsce na `push` i `notificationclick` jest zaznaczone w `public/sw.js`.
+- Ten sam worker pokazuje [powiadomienia](#powiadomienia).
+
+## Powiadomienia
+
+Opis dla domowników: [gospodarstwo-i-konto.md](gospodarstwo-i-konto.md#powiadomienia), klucz i lista do sprawdzenia na telefonach: [wdrozenie.md](wdrozenie.md#powiadomienia). Kod: `src/modules/notifications/`, `src/app/_notifications/`, trasy `src/app/powiadomienia/`, koniec `public/sw.js`.
+
+### Przepływ
+
+1. `src/instrumentation.ts` uruchamia `scheduler.ts`: co 30 s jedno `deliverDue`.
+2. `push_recipients()` mówi, które konta mają przeglądarkę do powiadamiania.
+3. Dla każdej osoby źródła (`sources/`) zwracają to, co jest już do wysłania. Kolejka zapisuje wiersz na przeglądarkę i powiadomienie (`push_deliveries`, unikalny klucz).
+4. Wiersz jest zajmowany, źródło pytane jeszcze raz, a wiadomość szyfrowana i wysyłana.
+
+### Uprawnienia
+
+Zadanie w tle nie ma roli omijającej RLS. `push_recipients()` zwraca tylko identyfikatory kont i subskrypcji z ważną sesją: ani adresów, ani terminów, ani treści. Resztę (ustawienia, zadania, wydarzenia, kolejkę) czyta i zapisuje `asUser` jako dana osoba. Prywatne dane domownika nie mogą więc trafić do kogoś innego, a członkostwo sprawdza się przy każdej wysyłce.
+
+Kto przypisał zadanie, zapisuje trigger `task_notices` w samym zadaniu. Odbiorca sam odczytuje „przypisane mi przez kogoś innego”, więc nikt nie pisze do cudzej kolejki. Trigger działa też przy starszej wersji aplikacji.
+
+### Co i kiedy
+
+| Rodzaj | Kiedy | Najpóźniej | Cisza nocna |
+| --- | --- | --- | --- |
+| `digest` | wybrana godzina | 4 godziny później | czeka |
+| `task`, `event` | godzina minus wyprzedzenie | godzinę później albo do rozpoczęcia, jeśli to później | nie dotyczy |
+| `bill` | 18:00 dzień przed terminem | 12:00 w dniu terminu | czeka |
+| `assigned` | minutę po przypisaniu (czas na cofnięcie pomyłki) | dobę później | czeka |
+
+- **Domyślne wyprzedzenie:** zadanie o czasie, bo godzina mówi, kiedy je zrobić. Wydarzenie 15 minut wcześniej, bo o tej godzinie trzeba już być. `null` w bazie to domyślne, `-1` bez przypomnienia. W serii wydarzeń przypomnienie jest wspólne dla całej serii.
+- **Klucz** zawiera chwilę przypomnienia. Przełożone zadanie dostaje nowe, a stare znika, bo źródło już go nie zwraca.
+- **`scheduled_at`**: chwila, która minęła, zanim ktoś ją ustawił, nie przypomina. Zadanie zapisane o 15:10 na 15:00 milczy.
+- **Do kogo:** wspólne zadanie z osobą do niej, bez osoby do wszystkich. Zadanie kogoś, kto odszedł, trafia do wszystkich. Tak samo opłata: do osoby, która zwykle płaci, a opłata z puli do wszystkich.
+- **Czas** liczy `warsawInstant` (`src/lib/warsaw-date.ts`). Godzina, która jesienią wypada dwa razy, to pierwsza z nich, a pominięta wiosną przesuwa się o godzinę.
+
+**Nowe źródło:** wpis w `kinds.ts` (nazwa w ustawieniach), `NoticeSource` czytające jako osoba i wiersz w `sources/index.ts`. Bez migracji, bo ustawienia trzymają listę wyłączonych rodzajów.
+
+### Kolejka
+
+- **Stan jest w bazie.** Po restarcie źródła znajdują to samo, a unikalny klucz nie pozwala zaplanować drugi raz.
+- **Dwa procesy:** wiersz zajmuje jeden `UPDATE … WHERE next_attempt_at <= teraz`, który przesuwa `next_attempt_at` o 2 minuty. Drugi proces nie trafia w ten warunek.
+- **Tuż przed wysyłką** źródło jest pytane ponownie. Ukończone, przełożone, usunięte i wyciszone kończą jako `dropped`.
+- **Dokładnie raz się nie da.** Gdy proces zginie między odpowiedzią usługi push a zapisem `sent`, wiadomość wyjdzie drugi raz. Ma wtedy ten sam `Topic` i `tag`, więc zastępuje pierwszą, zamiast stanąć obok.
+- **Błędy:** 404 i 410 usuwają subskrypcję. Reszta to ponowienia po 30 s, 1, 2, 5 i 15 minutach (albo `Retry-After`), do terminu z tabeli.
+- **Log** ma tylko rodzaj powiadomienia i kod błędu. Bez tytułów, adresów i osób.
+
+### Urządzenia
+
+- Subskrypcja należy do sesji (`ON DELETE CASCADE`). Wylogowanie, zdalne wylogowanie, reset hasła i usunięcie sesji kończą ją w bazie, a wygasłą sesję pomija `push_recipients()`.
+- Przeglądarka pamięta konto, które włączyło powiadomienia (`localStorage`). Każde otwarcie aplikacji potwierdza subskrypcję w bieżącej sesji, więc nowe hasło i ponowne zalogowanie tej samej osoby niczego nie wyłączają. Inne konto na tym urządzeniu od razu wypisuje przeglądarkę.
+- Najwyżej 10 przeglądarek na konto. Następna zastępuje najdawniej widzianą.
+- Przed włączeniem strona pyta workera, czy zna powiadomienia (`postMessage`). Telefon ze starszym workerem najpierw go aktualizuje.
+
+### Wiadomość
+
+- **Szyfrowanie na `node:crypto`, bez `web-push`.** To dwa krótkie, zamknięte standardy (RFC 8291 i 8292) z oficjalnym przykładem, który sprawdza test. Biblioteka wysyła własnym klientem HTTP, którego nie da się przypiąć do sprawdzonego adresu, i dokłada kilka zależności.
+- **Klasyczny Web Push wystarcza na iPhonie** od iOS 16.4. Treść ma kształt Declarative Web Push (`web_push: 8030`), bo nic to nie kosztuje: iOS od 18.4 może ją pokazać także wtedy, gdy worker zniknął albo zawiódł. Pozostałe przeglądarki czytają ten sam JSON w workerze.
+- Do treści tylko dodawaj pola: telefon może mieć przez chwilę starszy worker.
+- Adres otwiera `/powiadomienia/otworz?cel=…`, które w razie potrzeby najpierw prosi o zalogowanie. `cel` przechodzi przez `safeReturnPath`.
+- „Zrobione” idzie do `POST /powiadomienia/zrobione` (to samo pochodzenie, sesja, rozmiar, konto). Powtórzenie nic nie zmienia, a zadanie przełożone na inny dzień zostaje nietknięte (409).
+
+### SSRF
+
+Adres subskrypcji podaje przeglądarka. Serwer wysyła tylko na HTTPS do listy znanych usług (`pushServices` w `send.ts`). `postToPublicAddress` sprawdza potem adres IP, łączy się dokładnie z nim, nie podąża za przekierowaniami, nie czyta odpowiedzi i ma limit 10 s.
+
+### Testy
+
+- `tests/fixtures/push-browser.ts` to osobno napisana strona przeglądarki: odszyfrowuje wiadomość i sprawdza podpis VAPID.
+- `LIFE_OS_PUSH_RECEIVER` kieruje wszystkie wysyłki na serwer testowy. Działa tylko na lokalnym adresie HTTP, jak `LIFE_OS_DISABLE_RATE_LIMIT`. Zwykłe serwery Playwright mają pusty klucz, więc nic nie wyjdzie do prawdziwych usług.
+- Chromium w testach nie ma usługi push, więc subskrypcja jest podstawiona, a wiadomość trafia do workera przez CDP. Prawdziwe są worker, powiadomienie, szyfrowanie i kolejka. Spec używa pełnego Chromium (`channel: "chromium"`), bo wersja headless shell nie ma powiadomień.
+- Bez telefonu i HTTPS nie da się sprawdzić: zgody i dostarczenia przez Google, Apple i Mozillę, iPhone’a, przycisku w prawdziwym powiadomieniu i oszczędzania baterii.
 
 ## Dostawca AI
 

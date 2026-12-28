@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
+import { ReminderField, reminderValue } from "@/app/_notifications/reminder-field";
 import { useHydrated } from "@/app/use-hydrated";
 import {
   createCalendarEventAction, deleteCalendarEventAction, updateCalendarEventAction, type CalendarEventFormState,
@@ -27,6 +28,8 @@ export type EditedEvent = {
   location: string | null;
   note: string | null;
   repeat: RepeatRule | null;
+  /** Minutes before the start, of the whole series; `null` = the default. */
+  reminderMinutes: number | null;
   /** The rule date of the occurrence opened; `null` for a single event. */
   occurrence: string | null;
   /** Changed or deleted single occurrences of the series. */
@@ -87,6 +90,8 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
   const [allDay, setAllDay] = useState(sent ? sent.startTime === "" : event ? event.startTime === null : false);
   const [startTime, setStartTime] = useState(sent?.startTime ?? hhmm(event?.startTime));
   const [endTime, setEndTime] = useState(sent?.endTime ?? hhmm(event?.endTime));
+  const savedReminder = reminderValue("event", event?.reminderMinutes);
+  const [reminder, setReminder] = useState(sent?.reminder || savedReminder);
   const [location, setLocation] = useState(sent?.location ?? event?.location ?? "");
   const [note, setNote] = useState(sent?.note ?? event?.note ?? "");
   const [visibility, setVisibility] = useState(
@@ -123,8 +128,9 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
 
   // With JavaScript the scope follows what changed: the rule never changes for one occurrence, visibility only for all.
   const ruleChanged = recurring && !sameRule(ruleOfState(repeat), event?.repeat ?? null);
+  const reminderChanged = recurring && !allDay && reminder !== savedReminder;
   const visibilityChanged = recurring && visibility !== event?.visibility;
-  const allowed = (option: Scope) => !hydrated || (option === "all" || (!visibilityChanged && (option !== "only" || !ruleChanged)));
+  const allowed = (option: Scope) => !hydrated || (option === "all" || (!visibilityChanged && (option !== "only" || !(ruleChanged || reminderChanged))));
   const effectiveScope: Scope = allowed(scope) ? scope : allowed("following") ? "following" : "all";
   // The day the rule is counted from, as the service will count it: "Wszystkie" moves the series start, the other
   // scopes the opened occurrence's rule date (it may have been moved on its own), as far as the date field moved.
@@ -204,6 +210,12 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
           </>
         )}
       </fieldset>
+      {(!hydrated || (!allDay && startTime !== "")) && (
+        <div className="cal-field">
+          <ReminderField value={reminder} onChange={setReminder} />
+          {error("reminder")}
+        </div>
+      )}
       <RepeatFields day={ruleDay} hydrated={hydrated} state={repeat} onChange={setRepeat} error={error} invalid={invalid} />
       <div className="cal-field">
         <label>Miejsce <span className="optional">(opcjonalnie)</span>
@@ -252,7 +264,8 @@ export function EventForm({ mode, day, event, householdId, canChooseVisibility, 
           <p className="cal-hint">
             {visibilityChanged ? "Widoczność zmienia się dla wszystkich wydarzeń serii."
               : ruleChanged ? "Powtarzanie zmienia się dla tego i następnych albo dla wszystkich wydarzeń."
-                : "Powtarzanie zmienisz dla „To i następne” albo „Wszystkie wydarzenia”, widoczność tylko dla wszystkich."}
+                : reminderChanged ? "Przypomnienie zmienia się dla tego i następnych albo dla wszystkich wydarzeń."
+                  : "Powtarzanie i przypomnienie zmienisz dla „To i następne” albo „Wszystkie wydarzenia”, widoczność tylko dla wszystkich."}
           </p>
           {(event?.exceptionCount ?? 0) > 0 && (
             <p className="cal-hint">

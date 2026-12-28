@@ -22,3 +22,25 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "
 export function timeInWarsaw(now = new Date()): string {
   return timeFormat.format(now);
 }
+
+const minuteMs = 60_000;
+const dayMs = 86_400_000;
+
+/** How far Warsaw's clock is ahead of UTC at the instant, in ms. */
+function warsawOffset(instant: number): number {
+  const at = new Date(instant);
+  return Date.parse(`${todayInWarsaw(at)}T${timeInWarsaw(at)}:00Z`) - Math.floor(instant / minuteMs) * minuteMs;
+}
+
+/**
+ * The instant at which Warsaw's clock shows `time` (`HH:MM`) on `day`. When the clocks go back an hour comes twice: the first
+ * one counts. When they go forward an hour is missing: the instant is as long after midnight as the time says (02:30 → 03:30).
+ */
+export function warsawInstant(day: string, time: string): Date {
+  const local = Date.parse(`${day}T${time}:00Z`);
+  if (Number.isNaN(local)) throw new RangeError(`Invalid day or time: ${JSON.stringify([day, time])}`);
+  const before = warsawOffset(local - dayMs);
+  const after = warsawOffset(local + dayMs);
+  const fits = [before, after].find((offset) => warsawOffset(local - offset) === offset);
+  return new Date(local - (fits ?? before));
+}

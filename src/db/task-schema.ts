@@ -79,6 +79,13 @@ export const tasks = pgTable("tasks", {
   /** Plain text with line breaks. */
   note: text("note"),
   assignedUserId: text("assigned_user_id").references(() => user.id),
+  /** Who gave the task to the person and when; written only by the trigger `task_notices`. Empty when the person did not change. */
+  assignedByUserId: text("assigned_by_user_id").references(() => user.id),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }),
+  /** How long before its time the task reminds: see `src/modules/notifications/reminder.ts`. `null` = the default. */
+  reminderMinutes: smallint("reminder_minutes"),
+  /** When the day, the time or the reminder last changed (`task_notices`): a moment already past by then does not remind. */
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   /** Who completed it; written only by the trigger `task_completed_by` (older completions have none). */
   completedByUserId: text("completed_by_user_id").references(() => user.id),
@@ -105,6 +112,7 @@ export const tasks = pgTable("tasks", {
   check("task_title_length", sql`char_length(btrim(${table.title})) BETWEEN 1 AND 160`),
   check("task_planned_time", sql`${table.plannedTime} IS NULL OR (${table.plannedFor} IS NOT NULL
     AND ${table.plannedTime} < '24:00' AND EXTRACT(SECOND FROM ${table.plannedTime}) = 0)`),
+  check("task_reminder_minutes", sql`${table.reminderMinutes} BETWEEN -1 AND 10080`),
   check("task_note_length", sql`char_length(${table.note}) BETWEEN 1 AND 2000 AND btrim(${table.note}) <> ''`),
   check("task_completion_consistent", sql`(${table.status} = 'DONE') = (${table.completedAt} IS NOT NULL)`),
 ]);

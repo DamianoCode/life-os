@@ -81,7 +81,8 @@ type Condition = ReturnType<typeof and>;
 
 async function readTasks(tx: AppTransaction, scope: Condition) {
   const rows = await tx.select({
-    id: tasks.id, title: tasks.title, status: tasks.status, plannedFor: tasks.plannedFor, plannedTime: tasks.plannedTime, note: tasks.note,
+    id: tasks.id, title: tasks.title, status: tasks.status, plannedFor: tasks.plannedFor, plannedTime: tasks.plannedTime,
+    reminderMinutes: tasks.reminderMinutes, note: tasks.note,
     assignee: sql<string | null>`assignee.name`, completedAt: tasks.completedAt, createdAt: tasks.createdAt, updatedAt: tasks.updatedAt,
     seriesId: tasks.seriesId, seriesDay: tasks.seriesDay,
   }).from(tasks).innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
@@ -123,6 +124,7 @@ async function readEvents(tx: AppTransaction, scope: Condition) {
   const byEvent = Map.groupBy(exceptions, ({ eventId }) => eventId);
   return rows.map((event) => ({
     id: event.id, day: event.day, startTime: minutes(event.startTime), endTime: minutes(event.endTime),
+    reminderMinutes: event.reminderMinutes,
     title: event.title, location: event.location, note: event.note,
     repeat: event.repeatFrequency && {
       frequency: event.repeatFrequency, interval: event.repeatInterval,

@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { todayInWarsaw } from "@/lib/warsaw-date";
+import { reminderField } from "@/modules/notifications/reminder";
 import {
   submittedTask, taskDetailsError, taskPeopleInput, taskRepeatErrors, taskRepeatInput, type SubmittedTaskValues, type TaskRepeatErrors,
 } from "@/modules/tasks/repeat-form";
@@ -63,7 +64,7 @@ export async function createTaskAction(_: TaskFormState, form: FormData): Promis
   const scope = form.get("scope");
   const values = {
     scope, title: form.get("title"), plannedFor: form.get("plannedFor"), plannedTime: form.get("plannedTime") ?? undefined,
-    note: form.get("note") ?? undefined, steps: form.get("steps") ?? undefined, repeat: taskRepeatInput(form, todayInWarsaw()),
+    reminder: reminderField(form), note: form.get("note") ?? undefined, steps: form.get("steps") ?? undefined, repeat: taskRepeatInput(form, todayInWarsaw()),
   };
   const input = newTaskSchema.safeParse(scope === "household"
     ? { ...values, householdId: form.get("householdId"), ...taskPeopleInput(form) }
@@ -97,6 +98,7 @@ export async function updateTaskAction(_: TaskFormState, form: FormData): Promis
     title: form.get("title"),
     plannedFor: form.get("plannedFor") ?? undefined,
     plannedTime: form.get("plannedTime") ?? undefined,
+    reminder: reminderField(form),
     note: form.get("note") ?? undefined,
     ...taskPeopleInput(form),
     repeat: taskRepeatInput(form, todayInWarsaw()),
@@ -105,6 +107,7 @@ export async function updateTaskAction(_: TaskFormState, form: FormData): Promis
     seenTitle: form.get("seenTitle") ?? undefined,
     seenDay: form.get("seenDay") ?? undefined,
     seenTime: form.get("seenTime") ?? undefined,
+    seenReminder: reminderField(form, "seenReminder"),
     seenNote: form.get("seenNote") ?? undefined,
     restart: form.has("repeatRestart") || undefined,
   });

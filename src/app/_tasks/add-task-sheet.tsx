@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { createTaskAction, type TaskFormState } from "@/app/actions";
+import { reminderValue } from "@/app/_notifications/reminder-field";
 import { FormMessage } from "@/app/forms";
 import type { Person } from "@/app/person";
 import { taskLimits } from "@/modules/tasks/details";
@@ -90,7 +91,8 @@ function TaskFields({ state, household, people, defaultScope }: {
   return (
     <>
       <label>Nazwa zadania<input name="title" maxLength={160} placeholder="np. Odebrać paczkę" required defaultValue={sent?.title} /></label>
-      <TaskWhenFields dayLabel="Zaplanowany dzień" day={day} time={time} onChange={(nextDay, nextTime) => setWhen({ day: nextDay, time: nextTime })} />
+      <TaskWhenFields dayLabel="Zaplanowany dzień" day={day} time={time}
+        reminder={sent?.reminder || reminderValue("task", null)} onChange={(nextDay, nextTime) => setWhen({ day: nextDay, time: nextTime })} />
       {household ? (
         <>
           <input type="hidden" name="householdId" value={household.id} />

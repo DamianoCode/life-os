@@ -64,6 +64,7 @@ function selectTasks(tx: AppTransaction) {
     plannedFor: tasks.plannedFor,
     /** `HH:MM` */
     plannedTime: sql<string | null>`to_char(${tasks.plannedTime}, 'HH24:MI')`,
+    reminderMinutes: tasks.reminderMinutes,
     note: tasks.note,
     steps: sql<TaskStep[]>`(select coalesce(json_agg(json_build_object('id', step.id, 'title', step.title, 'done', step.done)
       order by step.position), '[]') from public.task_steps step where step.task_id = ${tasks.id})`,
@@ -210,7 +211,7 @@ export async function addTask(userId: string, input: NewTask, today = todayInWar
     const seriesId = repeat && plannedFor ? await createSeries(tx, userId, list.id, repeat, plannedFor) : null;
     if (turns && seriesId) await saveTurns(tx, seriesId, turns);
     const [task] = await tx.insert(tasks).values({
-      taskListId: list.id, title: input.title, plannedFor, plannedTime: input.plannedTime, note: input.note,
+      taskListId: list.id, title: input.title, plannedFor, plannedTime: input.plannedTime, reminderMinutes: input.reminder, note: input.note,
       assignedUserId: turns?.[0] ?? (shared ? input.assignedUserId : null),
       createdByUserId: userId, seriesId, seriesDay: repeat?.mode === "calendar" ? plannedFor : null,
     }).returning({ id: tasks.id });
@@ -244,6 +245,7 @@ export async function updateTask(userId: string, input: UpdateTask, today = toda
     if (input.plannedTime !== undefined && input.plannedTime !== (input.seenTime === undefined ? savedTime : input.seenTime)) {
       change.plannedTime = input.plannedTime;
     }
+    if (input.reminder !== undefined && input.reminder !== input.seenReminder) change.reminderMinutes = input.reminder;
     if (input.note !== undefined && input.note !== (input.seenNote === undefined ? task.note : input.seenNote)) {
       if (input.seenNote !== undefined && input.seenNote !== task.note && input.note !== task.note) throw new TaskNoteConflictError(task.note);
       change.note = input.note;
@@ -313,11 +315,15 @@ export async function deleteTask(userId: string, input: DeleteTask) {
   });
 }
 
-/** Completing an occurrence creates the next one, restoring it takes the next one back; repeating either does nothing. */
-export async function setTaskStatus(userId: string, input: TaskStatus, today = todayInWarsaw()) {
+/**
+ * Completing an occurrence creates the next one, restoring it takes the next one back; repeating either does nothing.
+ * `seenDay`: the day the person saw (in a notification). Another one means it was moved or skipped since: a conflict.
+ */
+export async function setTaskStatus(userId: string, input: TaskStatus & { seenDay?: string | null }, today = todayInWarsaw()) {
   return withLockedTask(userId, input.id, async (tx, task, series) => {
     const completing = input.status === "DONE";
     if (completing === (task.status === "DONE")) return;
+    if (input.seenDay !== undefined && input.seenDay !== task.plannedFor) throw new TaskConflictError();
     if (series && !completing) await rewindSeries(tx, series, task);
     await tx.update(tasks).set({
       status: input.status,
