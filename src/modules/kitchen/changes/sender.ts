@@ -220,13 +220,17 @@ export function createShoppingSync(dependencies: SenderDependencies) {
     },
     flush,
 
-    /** The list is on screen: show what an earlier visit left and send it. */
-    start() {
+    /**
+     * The list is on screen: show what an earlier visit left and send it. `fromServer`: the page's data has just been read
+     * by the server, so it is worth reading again when a save may be newer. A list opened from the device is there because
+     * the server did not answer: asking at once would only take it away from the person again.
+     */
+    start({ fromServer = true }: { fromServer?: boolean } = {}) {
       stopped = false;
       announced = queue.list().length > 0;
       publish();
       // Saved a moment ago, perhaps after this page was read.
-      if ([...state.confirmed.values()].some(({ at }) => now() - at < confirmedMaxMs)) dependencies.onSaved?.();
+      if (fromServer && [...state.confirmed.values()].some(({ at }) => now() - at < confirmedMaxMs)) dependencies.onSaved?.();
       return flush();
     },
     stop() {

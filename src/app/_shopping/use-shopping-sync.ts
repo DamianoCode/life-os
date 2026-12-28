@@ -57,12 +57,13 @@ export function useShoppingSync({ userId, householdId, items, readAt, refresh: o
     () => emptySyncState,
   );
   const connectionLost = useConnectionLost();
+  const fromServer = readAt !== null;
 
   useEffect(() => {
     if (!sync) return;
     const send = () => { if (document.visibilityState === "visible") void sync.flush(); };
     const onStorage = (event: StorageEvent) => sync.storageChanged(event.key);
-    void sync.start();
+    void sync.start({ fromServer });
     window.addEventListener("online", send);
     window.addEventListener("pageshow", send);
     document.addEventListener("visibilitychange", send);
@@ -74,7 +75,7 @@ export function useShoppingSync({ userId, householdId, items, readAt, refresh: o
       document.removeEventListener("visibilitychange", send);
       window.removeEventListener("storage", onStorage);
     };
-  }, [sync]);
+  }, [sync, fromServer]);
 
   // The two watchers of the connection tell each other: a failed save marks the list as possibly old, and the
   // auto-refresh finding the server again sends the queue without waiting for its timer.
