@@ -52,6 +52,12 @@ describe("sortDayItems / groupByDay ordering", () => {
     ]);
   });
 
+  it("puts tasks with a time first in their rank, by the time", () => {
+    const timed = (id: string, time: string, done = false): CalendarItem => ({ ...task(id, done), time } as CalendarItem);
+    expect(ids(sortDayItems([task("a"), timed("evening", "18:00"), timed("done", "06:00", true), task("b"), timed("morning", "07:30")])))
+      .toEqual(["morning", "evening", "a", "b", "done"]);
+  });
+
   it("breaks timed-event ties by end time, then title", () => {
     const items = [
       event("late-end", "09:00", { endTime: "11:00", title: "A" }),

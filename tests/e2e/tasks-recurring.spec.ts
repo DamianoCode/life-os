@@ -84,6 +84,7 @@ test("powtarzanie na telefonie: dodanie, ukończenie, cofnięcie, pominięcie, e
 
   // An ordinary edit keeps the repeat; "Całe powtarzanie" stops it and keeps the history.
   if (!(await skip.isVisible())) await trash.getByText("Wynieść śmieci", { exact: true }).click();
+  await trash.getByText("Edytuj zadanie", { exact: true }).click();
   const edit = trash.getByRole("form", { name: "Edytuj zadanie Wynieść śmieci" });
   await edit.getByLabel("Nazwa zadania").fill("Wynieść szkło");
   await edit.getByRole("button", { name: "Zapisz zmiany" }).click();
@@ -112,6 +113,12 @@ test("zwykłe zadanie staje się cykliczne i z powrotem, sam dzień przesuwa jed
   const task = row(page, "Zmienić pościel");
   await task.getByText("Zmienić pościel", { exact: true }).click();
   const edit = task.getByRole("form", { name: "Edytuj zadanie Zmienić pościel" });
+  // A saved edit folds the form.
+  const startEdit = async () => {
+    await expect(edit).toBeHidden();
+    await task.getByText("Edytuj zadanie", { exact: true }).click();
+  };
+  await startEdit();
   await edit.getByText("Powtarzanie", { exact: true }).click();
   await edit.getByLabel("Według kalendarza").check();
   await edit.getByLabel("Jak często").selectOption("daily");
@@ -119,11 +126,13 @@ test("zwykłe zadanie staje się cykliczne i z powrotem, sam dzień przesuwa jed
   await expect(task.locator(".task-row-meta")).toContainText("codziennie");
   await expect(day(page, "Zmienić pościel")).toHaveValue(today);
 
+  await startEdit();
   await day(page, "Zmienić pościel").fill(addDays(today, 3));
   await edit.getByRole("button", { name: "Zapisz zmiany" }).click();
   await expect(task.locator(".task-row-meta time")).toHaveAttribute("datetime", addDays(today, 3));
   await expect(task.locator(".task-row-meta")).toContainText("codziennie");
 
+  await startEdit();
   await edit.getByText("Powtarzanie", { exact: true }).click();
   await edit.getByLabel("Nie powtarzaj").check();
   await edit.getByRole("button", { name: "Zapisz zmiany" }).click();

@@ -33,17 +33,18 @@
 - **Wersja.** `version` rośnie, gdy zmiana psuje czytanie pliku. Nowe pola mogą dojść bez zmiany wersji, więc nieznane pola pomijaj.
 - **Kwoty** (`…Minor`) to napisy z liczbą groszy, np. `"1234"` to 12,34 zł. Liczba w JSON traci dokładność powyżej 2^53.
 - **Ilości** (`quantity`) to liczby, najwyżej trzy miejsca po przecinku.
-- **Dni** mają postać `RRRR-MM-DD`, miesiące `RRRR-MM`, godziny wydarzeń `GG:MM` (czas lokalny), a chwile (`…At`) ISO 8601 w UTC.
+- **Dni** mają postać `RRRR-MM-DD`, miesiące `RRRR-MM`, godziny wydarzeń i zadań `GG:MM` (czas lokalny), a chwile (`…At`) ISO 8601 w UTC.
 - **`id`** łączy wpisy w obrębie pliku: `recipeId` wskazuje przepis, `expenseId` wydatek.
 - Brak wartości to `null`.
 
 ## Pola
 
-`private.tasks` i `tasks` gospodarstwa: `id`, `title`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `plannedFor`, `completedAt`, `createdAt`, `updatedAt`. Zadania gospodarstwa mają też `assignee` (imię). Zadania powtarzane mają do tego (w zwykłych `null`):
+`private.tasks` i `tasks` gospodarstwa: `id`, `title`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `plannedFor`, `plannedTime` (tylko z dniem), `note` (zwykły tekst z podziałem na linie), `steps` (podpunkty w kolejności: `title`, `done`), `completedAt`, `createdAt`, `updatedAt`. Zadania gospodarstwa mają też `assignee` (imię). Zadania powtarzane mają do tego (w zwykłych `null`):
 
 - `seriesId`: wspólny identyfikator wykonań jednego powtarzania,
 - `seriesDay`: dzień z reguły (`plannedFor` jest inny, gdy przesunięto tylko ten jeden raz); `null` przy `completion`,
-- `repeat`: reguła z polem `mode`. `calendar` ma `startDay` (od niego liczy się reguła) i pola jak `repeat` wydarzeń. `completion` ma `frequency` (`daily`, `weekly`, `monthly`) i `interval`: tyle dni, tygodni albo miesięcy po wykonaniu. To bieżąca reguła, także przy wcześniejszych wykonaniach.
+- `repeat`: reguła z polem `mode`. `calendar` ma `startDay` (od niego liczy się reguła) i pola jak `repeat` wydarzeń. `completion` ma `frequency` (`daily`, `weekly`, `monthly`) i `interval`: tyle dni, tygodni albo miesięcy po wykonaniu. To bieżąca reguła, także przy wcześniejszych wykonaniach,
+- `turns` (tylko w gospodarstwie): imiona obecnych domowników, którzy robią zadanie na zmianę, w zapisanej kolejności. Kolej ma `assignee` otwartego zadania. `null` bez „na zmianę”.
 
 `private.events` i `events`: `id`, `day`, `startTime`, `endTime`, `title`, `location`, `note`, `createdAt`, `updatedAt` oraz:
 

@@ -1,26 +1,33 @@
-/** The repeat fields of the task forms (`TaskRepeatFields`): reading them, their errors and what was sent. */
+/** The task forms: reading the people and the repeat (`TaskRepeatFields`), the errors and what was sent. */
 import type { ZodError } from "zod";
 import { repeatInput, submittedValues, type EventField, type SubmittedEventValues } from "../calendar/event-form";
 import { isoWeekday } from "../calendar/recurrence";
+import { takeTurns } from "./rotation";
 
 export type TaskRepeatField = Extract<EventField, `repeat${string}`> | "completionInterval";
 export type TaskRepeatErrors = Partial<Record<TaskRepeatField, string>>;
 
 /** The task form as sent (text as typed), so a page rendered without JavaScript shows a refused form again. */
 export type SubmittedTaskValues = {
-  title: string; plannedFor: string; scope: string; assignedUserId: string;
+  title: string; plannedFor: string; plannedTime: string; note: string; steps: string; scope: string;
+  assignedUserId: string; turns: string[];
+  /** The note the form was opened with, so a second try still notices someone else's change. */
+  seenNote: string | null;
   repeatMode: string; completionInterval: string; completionFrequency: string; calendar: SubmittedEventValues;
 };
 
-const text = (form: FormData, name: string) => {
+const text = (form: FormData, name: string, max = 1000) => {
   const value = form.get(name);
-  return typeof value === "string" ? value.slice(0, 1000) : "";
+  return typeof value === "string" ? value.slice(0, max) : "";
 };
+const turnsOf = (form: FormData) => form.getAll("turns").filter((value) => typeof value === "string").slice(0, 50);
 
 export function submittedTask(form: FormData): SubmittedTaskValues {
   return {
-    title: text(form, "title"), plannedFor: text(form, "plannedFor"), scope: text(form, "scope"),
-    assignedUserId: text(form, "assignedUserId"), repeatMode: text(form, "repeatMode"),
+    title: text(form, "title"), plannedFor: text(form, "plannedFor"), plannedTime: text(form, "plannedTime"),
+    note: text(form, "note", 5000), steps: text(form, "steps", 20_000), scope: text(form, "scope"),
+    assignedUserId: text(form, "assignedUserId"), turns: turnsOf(form),
+    seenNote: form.has("seenNote") ? text(form, "seenNote", 5000) : null, repeatMode: text(form, "repeatMode"),
     completionInterval: text(form, "completionInterval"), completionFrequency: text(form, "completionFrequency"),
     calendar: submittedValues(form),
   };
@@ -50,6 +57,17 @@ export function taskRepeatInput(form: FormData, today: string) {
   }
   return { mode, rule };
 }
+
+/** "Osoba": a person, nobody or "Na zmianę" with the people ticked, in the order of the page. */
+export function taskPeopleInput(form: FormData) {
+  const chosen = form.get("assignedUserId") ?? undefined;
+  return chosen === takeTurns ? { turns: turnsOf(form) } : { assignedUserId: chosen };
+}
+
+const detailFields = new Set<PropertyKey>(["plannedTime", "note", "steps", "turns"]);
+
+/** The message of the first refused time, note, step or turn. */
+export const taskDetailsError = (error: ZodError) => error.issues.find(({ path }) => detailFields.has(path[0]))?.message;
 
 const ruleFields: Record<string, TaskRepeatField> = {
   frequency: "repeat", interval: "repeatInterval", weekdays: "repeatWeekdays", monthlyMode: "repeatMonthly",

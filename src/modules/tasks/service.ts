@@ -3,15 +3,22 @@ import { asUser, type AppTransaction } from "../../db/database";
 import { taskLists, taskSeries, tasks } from "../../db/task-schema";
 import { todayInWarsaw } from "../../lib/warsaw-date";
 import { repeatLimits } from "../calendar/recurrence";
-import { TaskAccessError, TaskAssigneeError, TaskConflictError, TaskRepeatEndError } from "./errors";
-import { firstDay, repeatFrom, repeatToken, type TaskRepeat } from "./repeat";
 import {
-  continueSeries, databaseError, isAssigneeViolation, removeSeries, resumeInterruptedSeries, rewindSeries, ruleColumns, seriesRule,
-  skipOccurrence, withLockedTask,
+  TaskAccessError, TaskAssigneeError, TaskConflictError, TaskNoteConflictError, TaskRepeatEndError, TaskTimeError, TaskTurnsError,
+} from "./errors";
+import { firstDay, repeatFrom, repeatToken, type TaskRepeat } from "./repeat";
+import { turnsFrom, whoToken, type TurnPerson } from "./rotation";
+import {
+  continueSeries, databaseError, isAssigneeViolation, readTurns, removeSeries, resumeInterruptedSeries, rewindSeries, ruleColumns,
+  saveTurns, seriesRule, skipOccurrence, withLockedTask,
 } from "./series";
+import { insertSteps } from "./steps";
 import type { DeleteTask, NewTask, SkipTask, TaskStatus, UpdateTask } from "./validation";
 
 export * from "./errors";
+export { addSteps, changeStep } from "./steps";
+
+export type TaskStep = { id: string; title: string; done: boolean };
 
 function rethrowTaskWriteError(error: unknown): never {
   if (isAssigneeViolation(error)) throw new TaskAssigneeError();
@@ -55,6 +62,11 @@ function selectTasks(tx: AppTransaction) {
     title: tasks.title,
     status: tasks.status,
     plannedFor: tasks.plannedFor,
+    /** `HH:MM` */
+    plannedTime: sql<string | null>`to_char(${tasks.plannedTime}, 'HH24:MI')`,
+    note: tasks.note,
+    steps: sql<TaskStep[]>`(select coalesce(json_agg(json_build_object('id', step.id, 'title', step.title, 'done', step.done)
+      order by step.position), '[]') from public.task_steps step where step.task_id = ${tasks.id})`,
     householdId: taskLists.householdId,
     assignedUserId: tasks.assignedUserId,
     assigneeName: sql<string | null>`assignee.name`,
@@ -65,23 +77,35 @@ function selectTasks(tx: AppTransaction) {
     lastDoneOn: sql<string | null>`to_char(last_done.completed_at at time zone 'Europe/Warsaw', 'YYYY-MM-DD')`,
     /** Who completed it, in a household and while they belong to it. */
     lastDoneBy: sql<string | null>`last_done.name`,
+    /** The saved order of turns of an open occurrence, with those who have left. */
+    queue: sql<TurnPerson[] | null>`turns.queue`,
   })
     .from(tasks)
     .innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
     .leftJoin(taskSeries, eq(tasks.seriesId, taskSeries.id))
     .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`)
     .leftJoin(sql`lateral public.read_task_series_last_completion(
-      case when ${tasks.status} <> 'DONE' then ${tasks.seriesId} end) as last_done`, sql`true`);
+      case when ${tasks.status} <> 'DONE' then ${tasks.seriesId} end) as last_done`, sql`true`)
+    .leftJoin(sql`lateral (select json_agg(json_build_object('userId', person.user_id, 'name', person.name, 'active', person.is_active)
+      order by person.queue_position) as queue from public.read_task_series_people(
+      case when ${tasks.status} <> 'DONE' then ${tasks.seriesId} end) as person) as turns`, sql`true`);
 }
 
 type SelectedTask = Awaited<ReturnType<typeof selectTasks>>[number];
 
-/** A task with its repeat (`series`, `null` for an ordinary one). */
-const withSeries = ({ seriesColumns: columns, ...task }: SelectedTask) => ({ ...task, series: columns && seriesRule(columns) });
+/**
+ * A task with its repeat (`series`, `null` for an ordinary one) and its `turns`: the active people from the one whose turn
+ * it is, who is then also the assignee; empty without "na zmianę".
+ */
+function withSeries({ seriesColumns: columns, queue, ...task }: SelectedTask) {
+  const turns = turnsFrom(queue ?? [], task.assignedUserId).map(({ userId, name }) => ({ userId, name }));
+  const now = turns.length > 0 ? { assignedUserId: turns[0].userId, assigneeName: turns[0].name, assigneeIsActive: true } : {};
+  return { ...task, ...now, turns, series: columns && seriesRule(columns) };
+}
 
 /**
- * Tasks in display order: open before done, then by planned day (undated last), newest first within a day,
- * and by id when two tasks share a creation time, so the order is total. The calendar and the Pulpit keep it.
+ * Tasks in display order: open before done, then by planned day (undated last), within a day those with a time first and by
+ * that time, then newest first, and by id when two tasks share a creation time, so the order is total. The calendar and the Pulpit keep it.
  * Order among same-day tasks follows created_at (the database's now()), so it can flip only if the database
  * clock steps backwards between two inserts (seen with a drifting Docker/WSL2 test container).
  *
@@ -97,7 +121,7 @@ export async function listTasks(userId: string, householdId?: string, { range, o
       range && between(tasks.plannedFor, range.from, range.to),
       openOnly ? ne(tasks.status, "DONE") : undefined,
     ))
-    .orderBy(sql`(${tasks.status} = 'DONE')`, asc(tasks.plannedFor), desc(tasks.createdAt), asc(tasks.id)));
+    .orderBy(sql`(${tasks.status} = 'DONE')`, asc(tasks.plannedFor), asc(tasks.plannedTime), desc(tasks.createdAt), asc(tasks.id)));
   return rows.map(withSeries);
 }
 
@@ -151,6 +175,12 @@ async function createSeries(tx: AppTransaction, userId: string, taskListId: stri
   return series.id;
 }
 
+/** Turns need a repeat and at least two people. */
+function checkTurns(turns: readonly string[], repeats: boolean) {
+  if (!repeats) throw new TaskTurnsError("repeat");
+  if (turns.length < 2) throw new TaskTurnsError("people");
+}
+
 /** A repeating task without a day starts today; a calendar rule starts on its first day from the one given. */
 export async function addTask(userId: string, input: NewTask, today = todayInWarsaw()) {
   return asUser(userId, async (tx) => {
@@ -174,20 +204,27 @@ export async function addTask(userId: string, input: NewTask, today = todayInWar
     if (!list) throw new TaskAccessError();
     const repeat = input.repeat ?? null;
     const plannedFor = repeat ? startOf(repeat, input.plannedFor ?? today) : input.plannedFor;
+    if (input.plannedTime && !plannedFor) throw new TaskTimeError();
+    const turns = shared ? distinct(input.turns) : undefined;
+    if (turns) checkTurns(turns, repeat !== null);
     const seriesId = repeat && plannedFor ? await createSeries(tx, userId, list.id, repeat, plannedFor) : null;
+    if (turns && seriesId) await saveTurns(tx, seriesId, turns);
     const [task] = await tx.insert(tasks).values({
-      taskListId: list.id, title: input.title, plannedFor,
-      assignedUserId: shared ? input.assignedUserId : null,
+      taskListId: list.id, title: input.title, plannedFor, plannedTime: input.plannedTime, note: input.note,
+      assignedUserId: turns?.[0] ?? (shared ? input.assignedUserId : null),
       createdByUserId: userId, seriesId, seriesDay: repeat?.mode === "calendar" ? plannedFor : null,
     }).returning({ id: tasks.id });
+    await insertSteps(tx, task.id, input.steps ?? []);
     return task.id;
   }).catch(rethrowTaskWriteError);
 }
 
+const distinct = (userIds: readonly string[] | undefined) => userIds && [...new Set(userIds)];
+
 /**
- * Title, person and repeat hold from this occurrence on: the next one copies them. A new day alone moves only this
- * occurrence. `seenRepeat` and `seenDay` are what the form was opened with: a field left alone never overwrites what
- * someone else has changed since, and two different changes of the repeat are a conflict.
+ * Title, time, note, people and repeat hold from this occurrence on: the next one copies them. A new day alone moves only
+ * this occurrence. The `seen…` fields are what the form was opened with: a field left alone never overwrites what someone
+ * else has changed since, and two different changes of the repeat, the note or the people are a conflict.
  */
 export async function updateTask(userId: string, input: UpdateTask, today = todayInWarsaw()) {
   return withLockedTask(userId, input.id, async (tx, task, series) => {
@@ -201,7 +238,34 @@ export async function updateTask(userId: string, input: UpdateTask, today = toda
 
     const seenDay = input.seenDay === undefined ? task.plannedFor : input.seenDay;
     const dayChanged = input.plannedFor !== seenDay;
-    const change: Partial<typeof tasks.$inferInsert> = { title: input.title, assignedUserId: input.assignedUserId };
+    const change: Partial<typeof tasks.$inferInsert> = {};
+    if (input.title !== input.seenTitle) change.title = input.title;
+    const savedTime = task.plannedTime?.slice(0, 5) ?? null;
+    if (input.plannedTime !== undefined && input.plannedTime !== (input.seenTime === undefined ? savedTime : input.seenTime)) {
+      change.plannedTime = input.plannedTime;
+    }
+    if (input.note !== undefined && input.note !== (input.seenNote === undefined ? task.note : input.seenNote)) {
+      if (input.seenNote !== undefined && input.seenNote !== task.note && input.note !== task.note) throw new TaskNoteConflictError(task.note);
+      change.note = input.note;
+    }
+
+    // A completed occurrence has the person who had the turn; the order belongs to the open one.
+    const queue = series && !done ? await readTurns(tx, series.id) : [];
+    const savedTurns = turnsFrom(queue, task.assignedUserId).map(({ userId: person }) => person);
+    const savedWho = whoToken(savedTurns, task.assignedUserId);
+    const turns = distinct(input.turns);
+    const who = turns || input.assignedUserId !== undefined ? whoToken(turns ?? [], input.assignedUserId ?? null) : savedWho;
+    const seenWho = input.seenWho ?? savedWho;
+    const whoChanged = who !== seenWho && who !== savedWho;
+    if (whoChanged && seenWho !== savedWho) throw new TaskConflictError();
+    if (whoChanged) {
+      if (turns) checkTurns(turns, repeat !== null && !done);
+      change.assignedUserId = turns ? turns[0] : input.assignedUserId;
+    } else if (repeatChanged && !repeat && savedTurns.length > 0) {
+      // The order goes with the repeat; the task stays with the person whose turn it is.
+      change.assignedUserId = savedTurns[0];
+    }
+
     if (!repeatChanged) {
       if (!series || done) change.plannedFor = input.plannedFor;
       else if (dayChanged) change.plannedFor = input.plannedFor ?? today;
@@ -220,6 +284,9 @@ export async function updateTask(userId: string, input: UpdateTask, today = toda
           .where(eq(taskSeries.id, series.id));
       } else change.seriesId = await createSeries(tx, userId, task.taskListId, repeat, start);
     }
+    if (change.plannedTime && (change.plannedFor === undefined ? task.plannedFor : change.plannedFor) === null) throw new TaskTimeError();
+    const seriesId = change.seriesId === undefined ? series?.id : change.seriesId;
+    if (whoChanged && seriesId && !done) await saveTurns(tx, seriesId, turns ?? []);
     await tx.update(tasks).set({ ...change, updatedAt: sql`now()` }).where(eq(tasks.id, task.id));
     // The task has left the series, so this deletes only the rule; completed occurrences become ordinary tasks.
     if (repeatChanged && !repeat && series) await tx.delete(taskSeries).where(eq(taskSeries.id, series.id));

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn, check, date, foreignKey, index, pgEnum, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid,
+  type AnyPgColumn, boolean, check, date, foreignKey, index, pgEnum, pgTable, primaryKey, smallint, text, time, timestamp, unique, uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 import { monthlyModes, repeatFrequencies } from "../modules/calendar/recurrence";
 import { taskRepeatModes } from "../modules/tasks/repeat";
@@ -73,6 +74,10 @@ export const tasks = pgTable("tasks", {
   title: text("title").notNull(),
   status: taskStatus("status").default("TODO").notNull(),
   plannedFor: date("planned_for"),
+  /** Local wall-clock time in whole minutes, no time zone, like events. Only with a day: the trigger `task_details` clears it with the day. */
+  plannedTime: time("planned_time"),
+  /** Plain text with line breaks. */
+  note: text("note"),
   assignedUserId: text("assigned_user_id").references(() => user.id),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   /** Who completed it; written only by the trigger `task_completed_by` (older completions have none). */
@@ -98,5 +103,40 @@ export const tasks = pgTable("tasks", {
     name: "tasks_series_fk", columns: [table.seriesId, table.taskListId], foreignColumns: [taskSeries.id, taskSeries.taskListId],
   }).onDelete("set null"),
   check("task_title_length", sql`char_length(btrim(${table.title})) BETWEEN 1 AND 160`),
+  check("task_planned_time", sql`${table.plannedTime} IS NULL OR (${table.plannedFor} IS NOT NULL
+    AND ${table.plannedTime} < '24:00' AND EXTRACT(SECOND FROM ${table.plannedTime}) = 0)`),
+  check("task_note_length", sql`char_length(${table.note}) BETWEEN 1 AND 2000 AND btrim(${table.note}) <> ''`),
   check("task_completion_consistent", sql`(${table.status} = 'DONE') = (${table.completedAt} IS NOT NULL)`),
+]);
+
+/**
+ * Steps of a task ("podpunkty"), numbered from 0 without gaps, so the CHECK also limits their number. Each is its own row:
+ * two people ticking different ones never overwrite each other. Copied to a series' next occurrence by the trigger
+ * `task_steps_continue`, not done.
+ */
+export const taskSteps = pgTable("task_steps", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  taskId: uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  position: smallint("position").notNull(),
+  title: text("title").notNull(),
+  done: boolean("done").default(false).notNull(),
+}, (table) => [
+  // DEFERRABLE in the migration (Drizzle cannot say it): one UPDATE may swap or shift positions.
+  unique("task_steps_position_unique").on(table.taskId, table.position),
+  check("task_step_position", sql`${table.position} BETWEEN 0 AND 49`),
+  check("task_step_title_length", sql`char_length(btrim(${table.title})) BETWEEN 1 AND 160`),
+]);
+
+/**
+ * "Na zmianę": the people of a shared series, in the order they take turns. Whose turn it is now is the open occurrence's
+ * `assigned_user_id`. Someone who left the household keeps the row and is passed over (see `src/modules/tasks/rotation.ts`).
+ */
+export const taskSeriesPeople = pgTable("task_series_people", {
+  seriesId: uuid("series_id").notNull().references(() => taskSeries.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id),
+  position: smallint("position").notNull(),
+}, (table) => [
+  primaryKey({ name: "task_series_people_pk", columns: [table.seriesId, table.userId] }),
+  unique("task_series_people_position_unique").on(table.seriesId, table.position),
+  check("task_series_people_position", sql`${table.position} BETWEEN 0 AND 49`),
 ]);

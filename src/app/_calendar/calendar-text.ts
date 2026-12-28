@@ -47,7 +47,7 @@ export const dayName = (day: string, count: number) => `${dayLabel(day)}: ${coun
 /** One line for a chip: the title, or the day total for expenses ("Wydatki 184,50 zł"). */
 export function chipText(item: CalendarItem): string {
   if (item.kind === "expenses") return `Wydatki ${formatExpenseTotal(item.totalMinor)}`;
-  if (item.kind === "event" && item.time) return `${item.time} ${item.title}`;
+  if ((item.kind === "event" || item.kind === "task") && item.time) return `${item.time} ${item.title}`;
   return item.title;
 }
 

@@ -83,6 +83,7 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
 
   // Edit title, day and assignee.
   await page.getByText("Zapłacić rachunek", { exact: true }).click();
+  await billRow.getByText("Edytuj zadanie", { exact: true }).click();
   const edit = page.getByRole("form", { name: "Edytuj zadanie Zapłacić rachunek" });
   await edit.getByLabel("Nazwa zadania").fill("Zapłacić rachunek za prąd");
   await edit.getByLabel("Dzień (opcjonalnie)").fill(addDays(today, 1));
