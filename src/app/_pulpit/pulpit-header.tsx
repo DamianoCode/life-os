@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { firstName, formatPulpitDay, greeting } from "./greeting";
 
-/** "Dzień dobry, Iga" with the day and household underneath; quick actions sit on the right. */
+/** "Dzień dobry, Iga" with the day and household underneath; the field for adding anything sits on the right, under it on phones. */
 export function PulpitHeader({ userName, today, household, now, tools, children }: {
   userName: string;
   /** Household calendar day, ISO `YYYY-MM-DD`. */
@@ -11,7 +11,7 @@ export function PulpitHeader({ userName, today, household, now, tools, children 
   now?: Date;
   /** Quiet page tools beside the title ("Dostosuj"); they stay at the top on phones. */
   tools?: ReactNode;
-  /** Quick actions. */
+  /** The field for adding anything. */
   children?: ReactNode;
 }) {
   const name = firstName(userName);
@@ -22,7 +22,7 @@ export function PulpitHeader({ userName, today, household, now, tools, children 
         <p><time dateTime={today}>{formatPulpitDay(today)}</time>{household && <> · {household.name}</>}</p>
       </div>
       {tools && <div className="pulpit-tools">{tools}</div>}
-      {children && <div className="pulpit-actions">{children}</div>}
+      {children && <div className="pulpit-capture">{children}</div>}
     </header>
   );
 }

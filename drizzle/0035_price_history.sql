@@ -65,7 +65,8 @@ ALTER TABLE "price_receipts" ADD CONSTRAINT "price_receipts_recorded_by_user_id_
 ALTER TABLE "price_receipts" ADD CONSTRAINT "price_receipts_expense_fk" FOREIGN KEY ("household_id","expense_id") REFERENCES "public"."expenses"("household_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "price_shop_names" ADD CONSTRAINT "price_shop_names_household_id_organization_id_fk" FOREIGN KEY ("household_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "price_entries_name_idx" ON "price_entries" USING btree ("household_id","name_key");--> statement-breakpoint
-CREATE INDEX "price_product_names_product_idx" ON "price_product_names" USING btree ("household_id","product_id");--> statement-breakpoint
+CREATE INDEX "price_product_names_product_idx" ON "price_product_names" USING btree ("household_id","product_id");
+--> statement-breakpoint
 ALTER TABLE public.price_receipts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.price_receipts FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.price_products ENABLE ROW LEVEL SECURITY;

@@ -4,7 +4,6 @@ import { nearDayLabel } from "../../src/app/_calendar/calendar-text";
 import { addDays } from "../../src/lib/iso-day";
 import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
-import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
 import { fillSignupEmail, invitationPage } from "./signup";
 import { allSent } from "./shopping-list";
@@ -32,8 +31,7 @@ test("pulpit bez gospodarstwa pokazuje dzień, zadania i drogę do gospodarstwa"
   await expect(main.locator("time").first()).toHaveAttribute("datetime", todayInWarsaw());
   await expect(page.locator(".shell-sidebar").getByRole("link", { name: "Pulpit" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("region", { name: "Na dziś" })).toContainText("Nic zaległego ani zaplanowanego na dziś.");
-  await expect(main.getByText("Dodaj zadanie", { exact: true })).toBeVisible();
-  await expect(main.getByText("Dodaj wydatek", { exact: true })).toHaveCount(0);
+  await expect(main.getByRole("textbox", { name: "Co dodać?" })).toBeVisible();
   await expect(main.getByRole("region", { name: "Budżet domu" }).getByRole("link", { name: /Utwórz gospodarstwo/ }))
     .toHaveAttribute("href", "/gospodarstwo");
 });
@@ -48,39 +46,18 @@ test("pulpit z gospodarstwem: szybkie dodawanie i linki do modułów", async ({ 
   const main = page.getByRole("main");
   await expect(main.locator(".pulpit-header .page-title").getByText(/· Dom pulpitu/)).toBeVisible();
 
-  // A task added from the Pulpit for today shows up in "Na dziś".
-  await main.getByText("Dodaj zadanie", { exact: true }).click();
-  const taskForm = page.getByRole("form", { name: "Dodaj zadanie" });
-  await taskForm.getByLabel("Nazwa zadania").fill("Wynieść śmieci");
-  await taskForm.getByLabel("Zaplanowany dzień").fill(todayInWarsaw());
-  await taskForm.getByRole("button", { name: "Zapisz zadanie" }).click();
-  await expect(taskForm.getByRole("status")).toHaveText("Dodano zadanie.");
-  await taskForm.getByRole("button", { name: "Zamknij" }).click();
-  await expect(page.getByRole("region", { name: "Na dziś" }).getByText("Wynieść śmieci", { exact: true })).toBeVisible();
-
-  // An expense added from the Pulpit updates the month card.
+  // What is written in the Pulpit's field shows up on its cards: the task in "Na dziś", the expense in the month.
   const month = page.getByRole("region", { name: "Podsumowanie miesiąca" });
   await expect(month).toContainText("Brak planu");
-  const addExpense = main.getByText("Dodaj wydatek", { exact: true });
-  const expenseForm = await openExpenseSheet(addExpense);
-  const expenseDialog = page.getByRole("dialog", { name: "Nowy wydatek" });
-  await expenseForm.getByRole("button", { name: "Zapisz wydatek" }).focus();
-  await page.keyboard.press("Tab");
-  await expect(page.locator("main :focus:not(dialog *)")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(expenseDialog).toBeHidden();
-  await expect(addExpense).toBeFocused();
-  await openExpenseSheet(addExpense);
-  const source = expenseForm.getByLabel("Źródło płatności");
-  await source.selectOption("pool");
-  await expect(source).toHaveAccessibleDescription(`Dostępne we wspólnej puli: ${formatAmount(0n)}`);
-  await source.selectOption("private");
-  await expenseForm.getByLabel("Kwota w PLN").fill("12,50");
-  await expenseForm.getByLabel("Opis wydatku").fill("Chleb");
-  await expenseForm.getByLabel("Kategoria").selectOption("food");
-  await expenseForm.getByRole("button", { name: "Zapisz wydatek" }).click();
-  await expect(expenseForm.getByRole("status")).toContainText("Zapisano wydatek.");
-  await expenseForm.getByRole("button", { name: "Zamknij" }).click();
+  await expect(page.locator(".shell-add kbd")).toHaveCount(1);
+  await main.getByRole("textbox", { name: "Co dodać?" }).fill("dziś wynieść śmieci, 12,50 zł chleb");
+  await page.keyboard.press("Enter");
+  const sheet = page.locator("dialog.capture-sheet");
+  await sheet.getByLabel("Kto płaci").selectOption({ label: "Iga testowa (Ty), prywatnie" });
+  await sheet.getByRole("button", { name: "Zapisz 2 wpisy" }).click();
+  await expect(sheet.getByRole("heading", { name: "Zapisano 2 wpisy" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Gotowe" }).click();
+  await expect(page.getByRole("region", { name: "Na dziś" }).getByText("Wynieść śmieci", { exact: true })).toBeVisible();
   await expect(month.getByText(formatAmount(1_250n))).toBeVisible();
 
   // Phone: one column, actions in reach, nothing scrolls sideways.

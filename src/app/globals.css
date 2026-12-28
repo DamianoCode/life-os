@@ -94,7 +94,7 @@
  * --float: the floating buttons above it. Everything placed at the bottom is measured from these two.
  */
 :root {
-  --tab-label: min(.75rem, 3.6vw);
+  --tab-label: min(.75rem, 3.25vw);
   --tabbar-height: calc(42px + 1.3 * var(--tab-label));
   --dock: env(safe-area-inset-bottom);
   --float: 0px;
@@ -108,7 +108,7 @@
   html { scroll-padding-bottom: calc(var(--dock) + var(--float) + 1rem); }
 }
 @media (width < 52rem) {
-  :root:has(.pulpit-actions, .task-add, .recipe-add-button:not(.recipe-add-button-header-only), .budget-views:not([data-view="plan"], [data-view="oplaty"]) .budget-tabbar-add) { --float: 4.25rem; }
+  :root:has(.task-add, .recipe-add-button:not(.recipe-add-button-header-only), .budget-views:not([data-view="plan"], [data-view="oplaty"]) .budget-tabbar-add) { --float: 4.25rem; }
 }
 html { scroll-padding-top: 1.5rem; }
 ::selection { background: var(--leaf); color: var(--ink); }
@@ -150,14 +150,14 @@ button:disabled { cursor: wait; opacity: .7; }
 }
 /* The phone's bottom bar. Under the floating actions, so their sheets cover it; over everything on the page while "Więcej" is open. */
 .shell-tabbar {
-  position: fixed; inset: auto 0 0; z-index: 15; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 1fr);
+  position: fixed; inset: auto 0 0; z-index: 15; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 1fr);
   box-sizing: border-box; height: var(--dock); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--shell); color: var(--shell-ink); box-shadow: 0 -4px 16px rgb(20 32 27 / .12);
 }
 .shell-tabbar:has(.shell-menu[open]) { z-index: 26; }
 /* Set by shell-tabbar.tsx while the on-screen keyboard is up. */
 .shell-tabbar[data-keyboard] { visibility: hidden; }
-.shell-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.shell-tabs { display: grid; grid-template-columns: minmax(48px, 1fr) minmax(48px, 1.2fr) minmax(48px, .92fr) repeat(2, minmax(48px, 1fr)); margin: 0; padding: 0; list-style: none; }
 .shell-tab {
   position: relative; display: grid; place-items: center; align-content: center; box-sizing: border-box; height: var(--tabbar-height);
   border-radius: 12px; color: var(--shell-muted); font-size: var(--tab-label); font-weight: 650; line-height: 1.3; text-align: center;
@@ -168,6 +168,19 @@ button:disabled { cursor: wait; opacity: .7; }
 .shell-tab > span { display: grid; justify-items: center; }
 .shell-tab:is(:hover, :active, [aria-current]), .shell-menu[open] > .shell-tab { color: var(--shell-ink); }
 .shell-tab[aria-current] .icon { color: var(--leaf); }
+/* "Dodaj" is an action, not a place: the plus stands on a leaf tile, the only filled one in the bar. */
+.shell-tab-add { color: var(--shell-ink); }
+.shell-tab-add .icon { box-sizing: border-box; width: 40px; padding: 1px 8px; border-radius: 9px; background: var(--leaf); color: var(--shell); stroke-width: 2.2; }
+.shell-tab-add[aria-current] .icon { color: var(--shell); }
+.shell-topbar-add, .shell-add {
+  display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .4rem .7rem; border-radius: 10px;
+  background: var(--leaf); color: var(--shell); font-weight: 750; text-decoration: none;
+}
+.shell-add { flex: none; }
+.shell-add:hover, .shell-topbar-add:hover { background: #c7e5a2; }
+.shell-add kbd { margin-left: auto; font: inherit; font-size: .75rem; font-weight: 650; opacity: .8; }
+.shell-topbar-add { display: none; padding-inline: .6rem .85rem; }
+:root:has(.recipe-form-actions, .cookbook-save-actions, .pantry-review-bar) .shell-topbar-add { display: flex; }
 /* Where you are, also without telling the colours apart. */
 .shell-tab[aria-current]::before {
   content: ""; position: absolute; top: 0; left: 50%; width: 2rem; height: 3px; translate: -50% 0; border-radius: 0 0 3px 3px; background: var(--leaf);
@@ -368,7 +381,9 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
   .budget-tabbar-add > span { display: inline-grid; }
   .budget-tabbar-add .icon { width: 18px; height: 18px; }
   .budget-tabbar-add:hover { background: var(--accent-hover); }
-  .month-status .expense-entry > summary { display: none; }
+  /* The bar's button needs JavaScript; without it the month's card keeps its own. */
+  @media (scripting: enabled) { .month-status .expense-entry > summary { display: none; } }
+  @media (scripting: none) { .budget-tabbar .budget-tabbar-add { display: none; } }
   .month-status-actions:has(> .expense-entry:only-of-type) > .budget-plan-link { margin-left: 0; }
   .budget-tabbar a {
     display: inline-flex; align-items: center; gap: .35rem; min-height: 40px; padding: .3rem .65rem .3rem .55rem; border-radius: 9px;
@@ -1111,10 +1126,7 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 .pulpit-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-bottom: 1.25rem; }
 .pulpit-header > .page-title { min-width: 0; margin-right: auto; }
 .pulpit-header > .page-title p::first-letter { text-transform: uppercase; }
-.pulpit-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
-.pulpit-actions > .expense-entry[open] { flex: none; }
-.pulpit-actions > .expense-entry:not(.task-add) > summary { border-color: var(--control-line); background: var(--surface); color: var(--accent); }
-.pulpit-actions > .expense-entry:not(.task-add) > summary:hover { background: var(--soft); }
+.pulpit-capture { flex: 1 1 24rem; max-width: 34rem; }
 .pulpit-layout {
   display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr); grid-template-areas: "agenda side" "grid side";
   grid-template-rows: auto 1fr; gap: 1rem; align-items: start;
@@ -1168,24 +1180,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 
 @media (width < 52rem) {
   .pulpit-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "agenda" "side" "grid"; grid-template-rows: none; }
-  /* Quick actions float in thumb reach, like "Dodaj zadanie" on Zadania; their sheets rise from the bottom. */
-  .pulpit-actions {
-    position: fixed; z-index: 20; left: max(1rem, env(safe-area-inset-left)); right: max(1rem, env(safe-area-inset-right));
-    bottom: calc(1rem + var(--dock)); pointer-events: none;
-  }
-  .pulpit-actions > * { pointer-events: auto; }
-  .pulpit-actions .task-add > summary { position: static; }
-  .pulpit-actions > .expense-entry > summary {
-    min-height: 3.25rem; padding: .5rem 1.15rem .5rem 1rem; border-radius: 999px; white-space: nowrap;
-    box-shadow: 0 8px 18px rgb(40 84 70 / .32);
-  }
 }
-/* Both quick actions side by side on the narrowest phones; with enlarged text they stack and the page leaves room for two. */
-@media (width < 24rem) {
-  .pulpit-actions { gap: .35rem; }
-  .pulpit-actions > .expense-entry > summary { gap: .25rem; padding-inline: .7rem .8rem; font-size: .85rem; }
-}
-@media (width < 20rem) { :root:has(.pulpit-actions) { --float: 8rem; } }
 .pulpit-error { margin-bottom: 1rem; }
 
 /* Dostosuj: a quiet entry by the title and a sheet listing every widget; checkbox, name, what it shows, move up/down */
@@ -1214,8 +1209,8 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .pulpit-config-actions .primary { flex: 1 1 10rem; }
 .pulpit > .pulpit-empty { align-items: center; }
 @media (width < 52rem) {
-  .pulpit-header > .page-title { flex: 1 1 0; }
-  .pulpit-header { flex-wrap: nowrap; align-items: start; }
+  .pulpit-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .pulpit-capture { grid-column: 1 / -1; max-width: none; }
   .pulpit-config-button { padding-inline: .5rem; }
 }
 
@@ -2183,6 +2178,96 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
 @media (width >= 52rem) and (prefers-reduced-motion: no-preference) {
   .plan-sheet[open] .plan-sheet-body { animation: drawer-in 280ms cubic-bezier(.16, 1, .3, 1); }
 }
+
+/* Dodaj cokolwiek: one field, then a card for every entry to check, then "Zapisano". In the sheet and on /dodaj. */
+.capture-composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+.capture-composer textarea {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; max-height: 40dvh; padding: .7rem .8rem; field-sizing: content;
+  border: 1px solid var(--control-line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; line-height: 1.45; resize: none;
+}
+.capture-composer textarea[aria-invalid] { border-color: var(--error); }
+.capture-composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.capture-composer textarea::placeholder { color: var(--muted); opacity: 1; }
+.capture-composer .primary { min-height: 48px; }
+.capture-body .capture-composer { grid-template-columns: minmax(0, 1fr); }
+.capture-body .capture-composer textarea { min-height: 6.2rem; }
+.capture-waiting { width: 100%; min-height: 48px; text-align: left; }
+.capture-body h2:focus { outline: none; }
+.capture-sheet { width: min(32rem, 100vw); }
+.capture-body { align-content: start; }
+.capture-forms { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; color: var(--muted); font-size: .9rem; }
+.capture-forms a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 650; }
+.capture-reading { display: grid; justify-items: start; gap: .85rem; }
+.capture-reading blockquote { margin: 0; padding-left: .85rem; border-left: 2px solid var(--line); overflow-wrap: anywhere; white-space: pre-wrap; }
+.capture-notice { margin: 0; padding: .65rem .8rem; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-soft); font-size: .9rem; }
+.capture-cards, .capture-saved { display: grid; margin: 0; padding: 0; list-style: none; }
+.capture-card { border-top: 1px solid var(--line); }
+.capture-card:first-child { border-top: 0; }
+.capture-card > fieldset { display: grid; gap: .15rem; min-width: 0; margin: 0; padding: .7rem 0 .55rem; border: 0; }
+.capture-card:first-child > fieldset { padding-top: 0; }
+.capture-card-head { display: flex; align-items: center; gap: .35rem; }
+.capture-card-head .receipt-mark { margin: 0; }
+.capture-kind { position: relative; display: inline-flex; align-items: center; color: var(--accent); }
+.capture-kind .icon { position: absolute; left: 0; pointer-events: none; }
+.capture-kind .icon:last-child { right: 0; left: auto; }
+.capture-kind select {
+  min-height: 44px; padding: 0 1.25rem 0 1.6rem; border: 0; border-radius: 8px; appearance: none; field-sizing: content; background: transparent; color: var(--accent);
+  font-size: .9rem; font-weight: 700; cursor: pointer;
+}
+.capture-remove { display: grid; place-items: center; width: 44px; min-height: 44px; margin: 0 -.6rem 0 auto; padding: 0; color: var(--muted); }
+.capture-main { display: flex; gap: .5rem; }
+.capture-text { flex: 1; min-width: 0; }
+.capture-amount { position: relative; flex: none; width: 7.5rem; }
+.capture-amount input { padding-right: 2rem !important; text-align: right; font-weight: 700; }
+.capture-amount > span:last-child { position: absolute; right: .7rem; bottom: .7rem; color: var(--muted); font-size: .9rem; line-height: 1.4; }
+.capture-quantity { flex: none; width: 4.25rem; }
+.capture-unit { flex: none; width: 4.75rem; }
+.capture-wide { grid-column: 1 / -1; }
+.capture-cell { display: grid; align-content: end; gap: .25rem; min-width: 0; font-size: .875rem; font-weight: 600; }
+.capture-quantity input, .capture-unit select { padding-inline: .4rem !important; }
+.capture-cell :is(input, select) {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: .5rem .65rem; border: 1px solid var(--control-line); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 1rem; font-weight: 400;
+}
+.capture-text input { font-weight: 650; }
+.capture-cell [aria-invalid] { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }
+.capture-marks { margin: .2rem 0 0; }
+.capture-marks .receipt-mark { margin: 0; }
+.capture-summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; min-height: 44px; padding: .25rem 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); font: inherit; font-size: .9rem; text-align: left; cursor: pointer;
+}
+.capture-summary > span:first-child { overflow-wrap: anywhere; }
+.capture-summary .receipt-mark { margin: 0; white-space: normal; }
+.capture-summary:hover { color: var(--accent); }
+.capture-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem .6rem; padding: .1rem 0 .5rem; }
+.capture-details[hidden] { display: none; }
+.capture-problem { margin: .2rem 0 .3rem; }
+.capture-save {
+  position: sticky; bottom: -1.5rem; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 -1.5rem; padding: .75rem 0 1.5rem;
+  border-top: 1px solid var(--line); background: var(--surface);
+}
+.capture-save .primary { flex: 1 1 9rem; padding-inline: .75rem; min-height: 48px; }
+.capture-save .form-error { flex: 1 1 100%; }
+.capture-saved li { border-top: 1px solid var(--line); }
+.capture-saved li:first-child { border-top: 0; }
+.capture-saved a { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 48px; text-decoration: none; }
+.capture-saved strong { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.capture-saved span { flex: none; color: var(--accent); font-size: .9rem; font-weight: 650; }
+.capture-saved span::after { content: " ›"; }
+.capture-screen { max-width: 42rem; margin-inline: 0; }
+.capture-screen > .page-title { margin-bottom: 1rem; }
+.capture-page { min-height: 14rem; }
+.capture-page .plan-sheet-body { height: auto; max-height: none; padding: 0; border-radius: 0; box-shadow: none; overflow: visible; animation: none; }
+.capture-page .plan-sheet-header { position: static; margin: 0; padding: 0; }
+.capture-page .capture-body[data-view="write"] .plan-sheet-header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.capture-page .capture-save { bottom: var(--dock); margin-bottom: 0; padding-bottom: .75rem; }
+@media (width < 52rem) {
+  .capture-sheet { bottom: var(--keyboard, 0px); width: 100%; max-height: calc(100dvh - 2.5rem - var(--keyboard, 0px)); }
+  .capture-sheet .capture-body { max-height: calc(100dvh - 2.5rem - var(--keyboard, 0px)); }
+  .capture-sheet .capture-save { bottom: calc(-1.25rem - env(safe-area-inset-bottom)); margin-bottom: calc(-1.25rem - env(safe-area-inset-bottom)); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+}
+@media (width < 22rem) { .capture-amount { width: 6.6rem; } }
 
 /* Jadłospis: import of a week from a JSON file. Source → preview → done, one column of cards. */
 .plan-import-link { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding-left: .7rem; text-decoration: none; }

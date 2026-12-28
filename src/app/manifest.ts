@@ -22,6 +22,8 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: Object.entries(manifestIcons).map(([file, { size, purpose }]) => ({
       src: `/ikony/${file}`, sizes: `${size}x${size}`, type: "image/png", purpose,
     })),
+    // A long press on the app's icon.
+    shortcuts: [{ name: "Dodaj", description: "Zadanie, wydarzenie, zakupy albo wydatek jednym zdaniem.", url: "/dodaj" }],
     share_target: {
       action: "/przepisy/udostepnij",
       method: "GET",

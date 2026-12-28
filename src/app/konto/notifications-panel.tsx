@@ -39,8 +39,15 @@ export function ThisDevice({ userId, sessionId, publicKey }: { userId: string; s
     }
   }
   const test = async () => {
-    const endpoint = await currentEndpoint();
-    const { off, ...answer } = endpoint ? await sendTestAction(endpoint) : { off: true, error: "To urządzenie nie dostaje już powiadomień. Włącz je ponownie." };
+    const send = async () => {
+      const endpoint = await currentEndpoint();
+      return endpoint ? sendTestAction(endpoint) : { off: true, error: "To urządzenie nie dostaje już powiadomień. Włącz je ponownie." };
+    };
+    let sent = await send();
+    // A new password replaces the session and the server forgets this browser until the page tells it again (the effect
+    // above), which may still be on its way. Turning off here would end notifications the person wants.
+    if (sent.off && await syncPush(userId, publicKey) === "on") sent = await send();
+    const { off, ...answer } = sent;
     if (off) await turnOff();
     return { ...answer, state: off ? "off" as const : undefined };
   };

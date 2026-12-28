@@ -270,10 +270,23 @@ test("nowe hasło zostawia powiadomienia na tym urządzeniu", async ({ page, con
   const next = randomUUID();
   await page.getByLabel("Nowe hasło", { exact: true }).fill(next);
   await page.getByLabel("Powtórz nowe hasło").fill(next);
+  // The new password replaced the session and the server's row with it; a slow phone tells the server about itself only later.
+  await page.evaluate(() => {
+    const send = window.fetch.bind(window);
+    let first = true;
+    window.fetch = async (input, init) => {
+      if (first && input === "/powiadomienia/subskrypcja") {
+        first = false;
+        await new Promise((resolve) => { setTimeout(resolve, 3_000); });
+      }
+      return send(input, init);
+    };
+  });
   await page.getByRole("button", { name: "Zmień hasło" }).click();
   await expect(page.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.")).toBeVisible();
   await panel(page).getByRole("button", { name: "Wyślij próbne" }).click();
   await expect(panel(page).getByText(/^Wysłano\./)).toBeVisible();
+  await expect(state(page)).toHaveText("To urządzenie: włączone");
 });
 
 test("zablokowane w przeglądarce i iPhone w Safari", async ({ page, context, browser }) => {
