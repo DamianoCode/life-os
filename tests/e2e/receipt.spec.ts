@@ -229,6 +229,23 @@ test("odczytany paragon przetrwa przeładowanie strony", async ({ page }) => {
   await expect(restored.getByText("Wybierz kategorię ręcznie.")).toBeVisible();
 });
 
+test("zdjęcie zmniejsza się od razu także wtedy, gdy strona jest zajęta w każdej klatce", async ({ page }) => {
+  const householdId = await signUpWithHousehold(page);
+  const form = await openBudgetExpenseForm(page, householdId);
+  // A slow phone: work in 15.6 ms of each 16.7 ms frame. The page still answers taps, but has almost no idle time, and
+  // `canvas.toBlob` waited for it, often longer than this check does (CI run 52274117165).
+  await page.evaluate(() => {
+    const frame = (start: number) => {
+      while (performance.now() < start + 15.6);
+      document.documentElement.dataset.frame = String(start);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await chooseReceipt(page, lastMonthReceipt);
+  await expect(form.getByLabel("Kwota w PLN")).toHaveValue("45,60");
+});
+
 test("wydatek w Zakupach nie wczytuje paragonu z Budżetu", async ({ page }) => {
   const householdId = await signUpWithHousehold(page);
   const form = await openBudgetExpenseForm(page, householdId);
