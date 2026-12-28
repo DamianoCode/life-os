@@ -1728,6 +1728,12 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 }
 .week-list-change > summary::-webkit-details-marker { display: none; }
 .week-list-change[open] .task-row-chevron { transform: rotate(180deg); }
+.week-list-name-change { min-width: 0; }
+.week-list-name-change[open] { flex: 1 1 100%; }
+.week-list-name-change > summary { display: inline-flex; align-items: center; gap: .15rem; min-height: 44px; list-style: none; }
+.week-list-name-change > summary::-webkit-details-marker { display: none; }
+.week-list-name-change[open] .task-row-chevron { transform: rotate(180deg); }
+.field-stack .week-list-rename { width: 100%; min-height: 44px; margin: 0 0 .5rem; }
 .week-list-hint { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .week-list-hint:first-of-type { margin-top: .15rem; }
 .week-list-row[data-skipped] .week-list-name > span:first-child { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }

@@ -126,15 +126,16 @@ test("jadłospis → zakupy: tydzień na listę ze scaleniem, zapasami, odmową 
     await expect(sheet.getByLabel("Jednostka: dynia")).toHaveValue("g");
     await expect(row(page, "dynia")).toContainText("potrzeba 1000 g · w zapasach 500 g");
     await expect(row(page, "dynia")).toContainText("z: Zupa krem z dyni, Curry z dynią");
-    await expect(sheet.getByLabel("Kup: soli")).not.toBeChecked();
-    await expect(row(page, "soli")).toContainText("zwykle w domu");
+    await expect(sheet.getByLabel("Kup: sól")).not.toBeChecked();
+    await expect(row(page, "sól")).toContainText("zwykle w domu");
     await expect(sheet.getByLabel("Ilość: mleczka kokosowego")).toHaveValue("400");
     await expect(row(page, "mleczka kokosowego")).toContainText("z: Curry z dynią");
     await expect(sheet.getByText("Zaznaczone: 2")).toBeVisible();
 
     // Without the pantry the whole amount is proposed; back on, the shortfall again.
     await sheet.getByLabel("Uwzględnij zapasy").uncheck();
-    await expect(sheet.getByLabel("Ilość: dynia")).toHaveValue("1000");
+    await expect(sheet.getByLabel("Ilość: dynia")).toHaveValue("1");
+    await expect(sheet.getByLabel("Jednostka: dynia")).toHaveValue("kg");
     await expect(row(page, "dynia")).not.toContainText("w zapasach");
     await sheet.getByLabel("Uwzględnij zapasy").check();
     await expect(sheet.getByLabel("Ilość: dynia")).toHaveValue("500");
@@ -151,7 +152,7 @@ test("jadłospis → zakupy: tydzień na listę ze scaleniem, zapasami, odmową 
     await page.goto(listUrl);
     await expect(page.getByRole("button", { name: "dynia, 500 g" })).toBeVisible();
     await expect(page.getByRole("button", { name: "mleczka kokosowego, 400 ml" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^soli/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^sól/ })).toHaveCount(0);
   });
 
   await test.step("Ponowne dodanie tego samego tygodnia jest odrzucane, chyba że zaznaczono „Uwzględnij już dodane”", async () => {

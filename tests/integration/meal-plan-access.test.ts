@@ -17,6 +17,7 @@ import {
   addMealPlanEntry, deleteMealPlanEntry, listMealPlan, listWeekIngredients,
   markEntriesAddedToList, MealPlanAccessError, moveMealPlanEntry, updateMealPlanEntry,
 } from "../../src/modules/meal-plan/service";
+import { planWeekShopping } from "../../src/modules/meal-plan/shopping-plan";
 import { addWeekToShopping } from "../../src/modules/meal-plan/shopping";
 import { getWeekShoppingSource } from "../../src/modules/meal-plan/shopping-source";
 import { getMealPlanSnapshot } from "../../src/modules/meal-plan/snapshot";
@@ -245,6 +246,27 @@ describe("household meal plan", () => {
       .rejects.toBeInstanceOf(MealPlanAccessError);
     await expect(queryAsUser(owner.id, insertEntry, [home, owner.id, foreignRecipe]))
       .rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("offers the week in the words and units of the list, so the items join there, and leaves the recipe as it is", async () => {
+    const target = await household(owner);
+    const recipeId = await createRecipe(owner.id, target, {
+      title: "Risotto", servings: 2, instructions: "",
+      ingredients: [{ name: "ryżu", quantity: 300, unit: "g" }, { name: "mleka", quantity: 500, unit: "ml" }],
+    });
+    const { id } = await addMealPlanEntry(owner.id, target, { ...lunch, recipeId });
+    await addPantryItems(owner.id, target, [{ name: "ryż", quantity: 0.2, unit: "kg", location: "szafka", expiresOn: null }, { name: "mleko", quantity: 1, unit: "l", location: "lodowka", expiresOn: null }]);
+    await addShoppingItems(owner.id, target, [{ name: "Ryż", quantity: 1, unit: "kg" }]);
+    const source = (await getWeekShoppingSource(owner.id, target, "2026-W50"))!;
+    const rows = planWeekShopping(source.entries, { pantry: source.pantry, list: source.list });
+    expect(rows.map(({ name, unit, toBuy, selected }) => [name, unit, toBuy, selected])).toEqual([["ryż", "kg", 0.1, true], ["mleko", "ml", 0, false]]);
+
+    await addWeekToShopping(owner.id, target, {
+      week: "2026-W50", entryIds: [id], includeAlreadyAdded: false, items: rows.filter(({ selected }) => selected).map(({ name, unit, toBuy }) => ({ name, unit, quantity: toBuy })),
+    });
+    expect((await listShoppingItems(owner.id, target)).map(({ name, quantity, unit }) => [name, quantity, unit])).toEqual([["Ryż", 1.1, "kg"]]);
+    expect((await listWeekIngredients(owner.id, target, monday, monday))[0].ingredients.map(({ name, shoppingName }) => [name, shoppingName]))
+      .toEqual([["ryżu", null], ["mleka", null]]);
   });
 
   it("merges shopping items and marks every entry once unless the user opts in to adding again", async () => {

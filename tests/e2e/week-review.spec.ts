@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { member } from "../../src/db/auth-schema";
-import { appPool } from "../../src/db/database";
 import { authDb } from "../../src/lib/auth";
 import { addDays } from "../../src/lib/iso-day";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
@@ -19,14 +18,13 @@ import { signUpWithHousehold } from "./signup";
 
 /*
  * "Przegląd tygodnia" on a phone. The data is made through the modules' services; the review itself only on the screen.
+ * The database pools stay open: with --fully-parallel one worker may come back to this file after its last hook.
  * Always the next week, which can be reviewed on any day and has all its days ahead.
  */
 const today = todayInWarsaw();
 const week = reviewableWeeks(today)[1];
 const day = (index: number) => addDays(week, index);
 const phone = { width: 390, height: 844 };
-
-test.afterAll(async () => { await Promise.all([appPool.end(), authDb.$client.end()]); });
 
 async function person(browser: Browser, options: Parameters<Browser["newContext"]>[0] = {}) {
   const context = await browser.newContext({ viewport: phone, hasTouch: true, ...options });
@@ -116,6 +114,10 @@ test("całe przejście na telefonie: zadania, dni, obiady, zakupy i „Gotowe”
   await test.step("Zakupy: tylko braki, dopisanie i lista", async () => {
     await expect(page.getByRole("list", { name: "Do kupienia" }).getByRole("listitem")).toHaveCount(1);
     await expect(page.getByText("Jest w domu: 2")).toBeVisible();
+    // The recipe says "makaronu"; the suggestion is ready to buy by and can still be changed.
+    await expect(page.getByLabel("Kup: makaron", { exact: true })).toBeChecked();
+    await page.locator(".week-list-change > summary", { hasText: "Zmień ilość: makaron" }).click();
+    await page.getByLabel("Nazwa na liście: makaron").fill("makaron świderki");
     const field = page.getByLabel("Dopisz do listy", { exact: true });
     await field.fill("mleko 2 l");
     await field.press("Enter");
@@ -123,7 +125,7 @@ test("całe przejście na telefonie: zadania, dni, obiady, zakupy i „Gotowe”
     await expect(field).toHaveValue("");
     await bar(page).getByRole("button", { name: "Dodaj 1 pozycję" }).click();
     await title(page, "Tydzień w skrócie");
-    expect((await listShoppingItems(id, home)).map(({ name }) => name).sort()).toEqual(["makaronu", "mleko"]);
+    expect((await listShoppingItems(id, home)).map(({ name }) => name).sort()).toEqual(["makaron świderki", "mleko"]);
   });
 
   await test.step("Podsumowanie i zakończenie", async () => {

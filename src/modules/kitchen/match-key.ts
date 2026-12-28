@@ -14,6 +14,7 @@ import { itemNameKey } from "./merge";
 /** Irregular or too-short forms of common products → the base form (written naturally, folded on load). */
 const irregular: Record<string, string> = {
   cukru: "cukier",
+  fety: "feta", fetą: "feta", fetę: "feta",
   jaj: "jajko", jajek: "jajko",
   sera: "ser", serem: "ser", sery: "ser", serów: "ser",
   serka: "serek", serkiem: "serek", serki: "serek", serków: "serek",

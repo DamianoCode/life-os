@@ -5,7 +5,9 @@
  */
 import { scaleIngredients } from "../kitchen/ingredients";
 import { inflectionKey } from "../kitchen/match-key";
-import { addQuantities, itemKey, tidy } from "../kitchen/merge";
+import { listName } from "../kitchen/list-name";
+import { addQuantities, itemKey, itemNameKey, tidy } from "../kitchen/merge";
+import { baseUnit, fitsLarger, fromBase, largerUnit, toBase } from "../kitchen/units";
 import type { IngredientUnit } from "../kitchen/vocabulary";
 
 export type PlannedIngredient = {
@@ -29,16 +31,20 @@ export type PlannedEntry = {
 /** One pantry batch; batches of the same product and unit add up. */
 export type PantryLike = { name: string; unit: IngredientUnit | null; quantity: number };
 
+/** An item still to buy. */
+export type ListLike = { name: string; unit: IngredientUnit | null };
+
 export type WeekShoppingItem = {
-  /** `itemKey(name, unit)`: case and diacritics ignored, unit included. */
+  /** `itemKey` of the name and the base unit: the same row whether it is shown in g or in kg. */
   key: string;
-  /** The first shopping name seen for this product, as written. */
+  /** The recipe's own shopping name, else a suggestion (see `nameFor`). */
   name: string;
+  /** The recipe's unit, or a handier one of the same measure; the three amounts below are in it. */
   unit: IngredientUnit | null;
   /** Total for the planned servings; `null` only when no contributing ingredient gives an amount. */
   needed: number | null;
   /**
-   * What the pantry has for this row: the same unit and the same product, also in another form of its name ("szpinaku" and
+   * What the pantry has for this row: the same measure (g and kg, ml and l) and the same product, also in another form of its name ("szpinaku" and
    * "szpinak"). `null` without a pantry or without a matching batch (0 is a match). Stock an earlier row uses is not counted again.
    */
   inPantry: number | null;
@@ -58,56 +64,108 @@ export type WeekShoppingItem = {
 
 export type WeekShoppingOptions = {
   pantry?: readonly PantryLike[];
+  /** What waits on the shopping list: a row takes over its name and unit, so that the two become one there. */
+  list?: readonly ListLike[];
+  /** Names of the household's products, for a suggestion; also when `pantry` is not to be subtracted. */
+  names?: readonly string[];
   /** Also count entries already sent to the shopping list. */
   includeAlreadyAdded?: boolean;
 };
 
+type Row = {
+  key: string; name: string; base: IngredientUnit | null; units: Set<IngredientUnit | null>;
+  needed: number | null; usuallyAtHome: boolean; entryIds: string[];
+};
+
 /**
  * Aggregates a week's plan into shopping rows, in order of first appearance (entry order, then ingredient order).
- * Different units stay separate rows (no g ↔ kg conversion), matching the shopping list's own merging.
+ * Grams and kilograms, millilitres and litres add up; any other units stay separate rows.
  * Throws RangeError for a non-positive serving count (from `scaleIngredients`).
  */
 export function planWeekShopping(entries: readonly PlannedEntry[], options: WeekShoppingOptions = {}): WeekShoppingItem[] {
-  const rows = new Map<string, Omit<WeekShoppingItem, "inPantry" | "toBuy" | "selected">>();
+  const { pantry, list = [], names = [], includeAlreadyAdded = false } = options;
+  const chosen = entries.flatMap(({ ingredients }) => ingredients.flatMap(({ shoppingName }) => shoppingName ?? []));
+  const suggest = suggestions(list, [...chosen, ...(pantry ?? []).map(({ name }) => name), ...names]);
+  const rows = new Map<string, Row>();
 
   for (const entry of entries) {
-    if (entry.addedToListAt && !options.includeAlreadyAdded) continue;
-    for (const ingredient of scaleIngredients(entry.ingredients, entry.recipeServings, entry.servings)) {
-      const name = (ingredient.shoppingName ?? ingredient.name).trim();
-      const key = itemKey(name, ingredient.unit);
+    if (entry.addedToListAt && !includeAlreadyAdded) continue;
+    // In base units before scaling: scaling rounds kilograms to 10 g, and grams to one.
+    const ingredients = entry.ingredients.map((item) => ({
+      ...item, writtenUnit: item.unit, unit: baseUnit(item.unit), quantity: item.quantity === null ? null : toBase(item.quantity, item.unit),
+    }));
+    for (const { shoppingName, name: written, quantity: needed, unit: base, writtenUnit, usuallyAtHome } of scaleIngredients(ingredients, entry.recipeServings, entry.servings)) {
+      const name = shoppingName?.trim() || suggest(written.trim());
+      const key = itemKey(name, base);
       const row = rows.get(key);
       if (!row) {
-        rows.set(key, {
-          key, name, unit: ingredient.unit, needed: ingredient.quantity,
-          usuallyAtHome: ingredient.usuallyAtHome, entryIds: [entry.entryId],
-        });
+        rows.set(key, { key, name, base, units: new Set([writtenUnit]), needed, usuallyAtHome, entryIds: [entry.entryId] });
         continue;
       }
-      row.needed = addQuantities(row.needed, ingredient.quantity);
-      row.usuallyAtHome &&= ingredient.usuallyAtHome;
+      row.units.add(writtenUnit);
+      row.needed = addQuantities(row.needed, needed);
+      row.usuallyAtHome &&= usuallyAtHome;
       if (!row.entryIds.includes(entry.entryId)) row.entryIds.push(entry.entryId);
     }
   }
 
-  const pantry = options.pantry ? pantryTotals(options.pantry) : null;
-  return [...rows.values()].map((row) => {
-    const stock = pantryKey(row.name, row.unit);
-    const inPantry = pantry?.get(stock) ?? null;
-    if (pantry && inPantry !== null && row.needed !== null) pantry.set(stock, tidy(Math.max(0, inPantry - row.needed)));
-    const toBuy = row.needed === null ? null : tidy(Math.max(0, row.needed - (inPantry ?? 0)));
+  const stocks = pantry ? pantryTotals(pantry) : null;
+  return [...rows.values()].map(({ base, units, needed, ...row }) => {
+    const stock = productKey(row.name, base);
+    const inPantry = stocks?.get(stock) ?? null;
+    if (stocks && inPantry !== null && needed !== null) stocks.set(stock, tidy(Math.max(0, inPantry - needed)));
+    const toBuy = needed === null ? null : tidy(Math.max(0, needed - (inPantry ?? 0)));
     const selected = !row.usuallyAtHome && (toBuy === null ? inPantry === null || inPantry === 0 : toBuy > 0);
-    return { ...row, inPantry, toBuy, selected };
+    const listed = list.filter((item) => baseUnit(item.unit) === base && itemKey(item.name, base) === row.key).map((item) => item.unit);
+    const unit = shownUnit(base, units, listed, [needed, inPantry, toBuy], toBuy || needed);
+    const shown = (amount: number | null) => amount === null ? null : fromBase(amount, unit);
+    return { ...row, unit, needed: shown(needed), inPantry: shown(inPantry), toBuy: shown(toBuy), selected };
   });
 }
 
-/** Inflection-tolerant, as in "Z tego, co mam", so what a proposal says is at home is not on the list to buy. */
-const pantryKey = (name: string, unit: IngredientUnit | null) => `${inflectionKey(name)}\u0000${unit ?? ""}`;
+/** The unit of the item already on the list, else the recipe's; kg and l from 1000 up, g and ml below a tenth of them. */
+function shownUnit(
+  base: IngredientUnit | null, units: ReadonlySet<IngredientUnit | null>, listed: readonly (IngredientUnit | null)[],
+  amounts: readonly (number | null)[], main: number | null,
+): IngredientUnit | null {
+  const larger = largerUnit(base);
+  // Never a unit that would round any of the amounts.
+  if (larger === null || !amounts.every((amount) => amount === null || fitsLarger(amount))) return base;
+  if (listed.length > 0) return listed.includes(base) && (units.has(base) || !listed.includes(larger)) ? base : larger;
+  if (main === null) return units.has(base) ? base : larger;
+  return main >= 1000 || (!units.has(base) && main >= 100) ? larger : base;
+}
 
+/**
+ * The name to buy by when the recipe has none of its own. Recipes say "200 g ryżu"; the list, another
+ * recipe of the week or the pantry may already call it "ryż" (the list first, so that the items join), and a few common words are known without them. Anything less
+ * sure stays as written.
+ */
+function suggestions(list: readonly ListLike[], names: readonly string[]): (written: string) => string {
+  const known = new Map<string, string>();
+  const add = (name: string, shown: string) => { if (!known.has(inflectionKey(name))) known.set(inflectionKey(name), shown); };
+  for (const { name } of list) add(name, name.trim());
+  for (const name of names) add(name, nominative(name.trim()));
+  return (written) => {
+    const ready = known.get(inflectionKey(written));
+    const own = nominative(written);
+    // The same word in other letters ("Makaron") says nothing new.
+    return ready === undefined || itemNameKey(ready) === itemNameKey(own) ? own : ready;
+  };
+}
+
+/** "maki" without its Polish letter may be sushi or poppies. */
+const nominative = (name: string) => name.toLowerCase() === "maki" ? name : listName(name, true);
+
+/** Inflection-tolerant, as in "Z tego, co mam", so what a proposal says is at home is not on the list to buy. */
+const productKey = (name: string, base: IngredientUnit | null) => `${inflectionKey(name)}\u0000${base ?? ""}`;
+
+/** In base units. */
 function pantryTotals(pantry: readonly PantryLike[]): Map<string, number> {
   const totals = new Map<string, number>();
-  for (const batch of pantry) {
-    const key = pantryKey(batch.name, batch.unit);
-    totals.set(key, tidy((totals.get(key) ?? 0) + batch.quantity));
+  for (const { name, unit, quantity } of pantry) {
+    const key = productKey(name, baseUnit(unit));
+    totals.set(key, tidy((totals.get(key) ?? 0) + toBase(quantity, unit)));
   }
   return totals;
 }

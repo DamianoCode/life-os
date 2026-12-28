@@ -9,8 +9,8 @@ import { ChevronIcon } from "../_tasks/task-icons";
 import { quantityField } from "../_pantry/pantry-text";
 import { plural } from "../_recipes/recipe-text";
 
-/** What the user changed in a row; anything left out follows the computed proposal. */
-type RowEdit = { include?: boolean; quantity?: string; unit?: string };
+/** What the user changed in a row; anything left out follows the computed proposal. An amount and its unit go together: a refresh may turn g into kg. */
+type RowEdit = { name?: string; include?: boolean; quantity?: string; unit?: string };
 
 export const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "pozycje", "pozycji")}`;
 
@@ -38,10 +38,12 @@ export function useWeekShopping(source: WeekShoppingSource) {
   const [usePantry, setUsePantry] = useState(true);
   const [includeAdded, setIncludeAdded] = useState(false);
   const [edits, setEdits] = useState<Record<string, RowEdit>>({});
-  const items = planWeekShopping(source.entries, { pantry: usePantry ? source.pantry : undefined, includeAlreadyAdded: includeAdded });
+  const items = planWeekShopping(source.entries, {
+    pantry: usePantry ? source.pantry : undefined, includeAlreadyAdded: includeAdded, list: source.list, names: source.pantry.map(({ name }) => name),
+  });
   const row = (item: WeekShoppingItem) => {
     const edit = edits[item.key] ?? {};
-    return { include: edit.include ?? item.selected, quantity: edit.quantity ?? proposedQuantity(item), unit: edit.unit ?? item.unit ?? "" };
+    return { name: edit.name ?? item.name, include: edit.include ?? item.selected, quantity: edit.quantity ?? proposedQuantity(item), unit: edit.unit ?? item.unit ?? "" };
   };
   return {
     items, row, usePantry, setUsePantry, includeAdded, setIncludeAdded,
@@ -75,13 +77,18 @@ export function WeekShoppingRows({ week, rows, entryTitles, label, compact = fal
         const off = !current.include;
         const hint = pantryHint(item);
         const from = [...new Set(item.entryIds.map((id) => entryTitles[id]).filter(Boolean))];
+        const rename = (
+          <input className="week-list-rename" name={`name_${index}`} maxLength={120} autoComplete="off" aria-label={`Nazwa na liście: ${item.name}`} value={current.name}
+            onChange={(event) => week.update(item, { name: event.target.value })}
+            onBlur={() => { if (current.name.trim() === "") week.update(item, { name: undefined }); }} />
+        );
         const amount = (
           <div className="week-list-amount">
             <input name={`q_${index}`} inputMode="decimal" maxLength={12} autoComplete="off" disabled={off}
               aria-label={`Ilość: ${item.name}`} placeholder="ilość" value={current.quantity}
-              onChange={(event) => week.update(item, { quantity: event.target.value })} />
+              onChange={(event) => week.update(item, { quantity: event.target.value, unit: current.unit })} />
             <select name={`unit_${index}`} aria-label={`Jednostka: ${item.name}`} disabled={off} value={current.unit}
-              onChange={(event) => week.update(item, { unit: event.target.value })}>
+              onChange={(event) => week.update(item, { unit: event.target.value, quantity: current.quantity })}>
               <option value="">bez jednostki</option>
               {ingredientUnits.map((unit) => <option key={unit} value={unit}>{unitLabels[unit]}</option>)}
             </select>
@@ -95,14 +102,19 @@ export function WeekShoppingRows({ week, rows, entryTitles, label, compact = fal
               <span className="sr-only">Kup: {item.name}</span>
             </label>
             <div className="list-sheet-fields">
-              <input type="hidden" name={`name_${index}`} value={item.name} />
               <span className="week-list-name">
-                <span>{item.name}</span>
+                {compact ? <span>{current.name}</span> : (
+                  <details className="week-list-name-change">
+                    <summary><span className="sr-only">Zmień nazwę: </span><span>{current.name}</span><ChevronIcon /></summary>
+                    {rename}
+                  </details>
+                )}
                 {item.usuallyAtHome && <span className="recipe-at-home">zwykle w domu</span>}
               </span>
               {compact ? (
                 <details className="week-list-change">
                   <summary><span className="sr-only">Zmień ilość: {item.name}, teraz </span>{amountText(current.quantity, current.unit)}<ChevronIcon /></summary>
+                  {rename}
                   {amount}
                 </details>
               ) : amount}

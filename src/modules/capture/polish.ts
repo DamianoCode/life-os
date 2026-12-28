@@ -5,6 +5,8 @@
 import { categoryCodes, type CategoryCode } from "../budget/plan";
 import { guessAisle } from "../kitchen/aisles";
 
+export { listName } from "../kitchen/list-name";
+
 /** Lowercase without diacritics, one character for one, so a place found in the folded text is the same place in the original. */
 export function fold(text: string): string {
   return Array.from({ length: text.length }, (_, index) => {
@@ -132,30 +134,6 @@ export function isProduct(name: string): boolean {
   // "pączki" are pastry, "paczki" are parcels; written without Polish letters nobody can tell.
   if (/^paczk/.test(key)) return /^pączk/i.test(name.trim());
   return !notProducts.test(key) && guessAisle(key.split(/\s+/).slice(0, 2).join(" ")) !== "inne" && guessAisle(key.split(/\s+/)[0]) !== "inne";
-}
-
-const nominatives: Record<string, string> = {
-  malin: "maliny", truskawek: "truskawki", borowek: "borówki", wisni: "wiśnie", czeresni: "czereśnie", sliwek: "śliwki", gruszek: "gruszki",
-  pieczarek: "pieczarki", kajzerek: "kajzerki", rzodkiewek: "rzodkiewki", twarogu: "twaróg", kefiru: "kefir", boczku: "boczek", kurczaka: "kurczak",
-  kaszy: "kasza", soli: "sól", miodu: "miód", winogron: "winogrona", pomaranczy: "pomarańcze", mandarynek: "mandarynki", kielbasy: "kiełbasa",
-  mleka: "mleko", jajek: "jajka", jaj: "jajka", chleba: "chleb", masla: "masło", maki: "mąka", cukru: "cukier", ryzu: "ryż", sera: "ser",
-  wody: "woda", ziemniakow: "ziemniaki", pomidorow: "pomidory", jablek: "jabłka", bananow: "banany", bulek: "bułki", cebuli: "cebula",
-  smietany: "śmietana", jogurtow: "jogurty", kawy: "kawa", herbaty: "herbata", soku: "sok", miesa: "mięso", cytryn: "cytryny",
-  ogorkow: "ogórki", makaronu: "makaron", oleju: "olej", szynki: "szynka", ziemniaczkow: "ziemniaki", marchewek: "marchewki", papryk: "papryki",
-};
-
-/**
- * The name for a list: "wodę" → "woda", "białą czekoladę" → "biała czekolada", "2 l mleka" → "mleko". Only endings that
- * cannot mean anything else, and a few common words after an amount; everything else stays as written.
- */
-export function listName(name: string, counted: boolean): string {
-  const [first, ...rest] = name.split(" ");
-  const known = counted && rest.every((word) => /^[\d,.%]+$/.test(word)) ? nominatives[fold(first)] : undefined;
-  if (known) return [known, ...rest].join(" ");
-  if (!/\p{L}ę(?!\p{L})/u.test(name) || /(?:^|\s)(?:imię|się|zwierzę|cielę|prosię|jagnię)(?:\s|$)/iu.test(name)) return name;
-  // "zeszyt w kratkę", "bułki z szynką": what follows a preposition is already as it should be.
-  const [thing] = name.split(/\s(?=(?:w|we|na|do|dla|z|ze|od|bez|pod|po|przez)\s)/iu);
-  return thing.replace(/(\p{L}{2,})ę(?!\p{L})/gu, "$1a").replace(/(\p{L}{2,})ą(?!\p{L})/gu, "$1a") + name.slice(thing.length);
 }
 
 /** A stem ending with a space is the whole word: "obi" is a shop, "obiad" is not. */

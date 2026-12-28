@@ -196,9 +196,10 @@ Otwarty ekran sam się odświeża, ale nie w trakcie przeciągania ani przy otwa
 1. Wybierz „Do listy zakupów” w nagłówku.
 2. Arkusz zbiera składniki wszystkich dań z przepisów w pokazanym tygodniu:
    - ilości są przeliczone na porcje każdego dania i zsumowane po nazwie zakupowej („dyni” trafia do wiersza „dynia”),
-   - różne jednostki zostają osobnymi wierszami,
+   - gramy i kilogramy oraz mililitry i litry sumują się w jednym wierszu (1500 g to 1,5 kg). Sztuki, łyżki, szklanki i opakowania zostają osobno,
+   - gdy przepis nie ma nazwy zakupowej, arkusz podpowiada gotową: z listy zakupów, z innego przepisu tygodnia albo z zapasów, a kilkadziesiąt częstych słów zna sam („ryżu” → „ryż”). Czego nie jest pewny, zostawia bez zmian. Nazwę zmienisz po jej dotknięciu, a przepis się nie zmienia,
    - pod nazwą widać, z których dań pochodzi wiersz.
-3. Przy włączonym „Uwzględnij zapasy” (domyślnie) aplikacja odejmuje to, co jest w zapasach, np. „potrzeba 1000 g · w zapasach 500 g”. Rozpoznaje typowe odmiany nazw („szpinaku” i „szpinak”), ale tylko w tej samej jednostce.
+3. Przy włączonym „Uwzględnij zapasy” (domyślnie) aplikacja odejmuje to, co jest w zapasach, np. „potrzeba 1000 g · w zapasach 500 g”. Rozpoznaje typowe odmiany nazw („szpinaku” i „szpinak”) i przelicza g na kg oraz ml na l: 1 kg ryżu w domu wystarcza na 100 g z przepisu.
 4. Popraw ilości i jednostki, zaznacz wiersze i dodaj.
 
 Składniki „zwykle w domu” i produkty, których w zapasach wystarczy, są odznaczone. Dodane pozycje scalają się z listą zakupów, a dania dostają znacznik „na liście”.
