@@ -11,6 +11,7 @@ import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { receiptFormOptions } from "@/modules/budget/receipt/config";
 import { shiftMonth } from "@/modules/budget/summary";
 import { AppShell } from "../app-shell";
+import { mayStartHousehold } from "../household-start";
 import { BillsView, linkableFrom } from "./bills-view";
 import { BudgetForm } from "./budget-form";
 import { BudgetTabs } from "./budget-tabs";
@@ -147,7 +148,8 @@ export default async function BudgetPage({ searchParams }: {
         ) : (
           <>
             <div className="page-title"><h1>Budżet</h1></div>
-            <p className="panel empty-state">{query.dom || households.length ? "To gospodarstwo jest niedostępne." : "Utwórz gospodarstwo, aby rozpocząć planowanie budżetu."}</p>
+            <p className="panel empty-state">{query.dom || households.length ? "To gospodarstwo jest niedostępne."
+              : await mayStartHousehold() ? "Utwórz gospodarstwo, aby rozpocząć planowanie budżetu." : "Dołącz do gospodarstwa, aby planować budżet z domownikami."}</p>
           </>
         )}
       </main>

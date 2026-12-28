@@ -90,6 +90,21 @@ test("administrator zaprasza do aplikacji, zaproszona osoba zakłada konto i wł
     await expect(invited.getByRole("heading", { name: "Dom zaproszonej osoby" })).toBeVisible();
     await expect(invited.getByText("Administrator")).toHaveCount(0);
 
+    // The right came with the invitation; the administrator can take it back and give it again, the household stays.
+    await admin.reload();
+    const right = admin.getByRole("region", { name: "Kto może zakładać gospodarstwa" });
+    await right.getByRole("button", { name: `Odbierz prawo — ${invitedEmail}` }).click();
+    await expect(right.getByRole("status")).toContainText("Obecne działają dalej");
+    await expect(right.getByRole("listitem").filter({ hasText: invitedEmail })).toHaveCount(0);
+    await invited.reload();
+    await expect(invited.getByRole("heading", { name: "Dom zaproszonej osoby" })).toBeVisible();
+    await expect(invited.getByRole("button", { name: "Utwórz gospodarstwo" })).toHaveCount(0);
+    await right.getByLabel("Adres e-mail konta").fill(invitedEmail);
+    await right.getByRole("button", { name: "Pozwól zakładać gospodarstwa" }).click();
+    await expect(right.getByRole("listitem").filter({ hasText: invitedEmail })).toBeVisible();
+    await invited.reload();
+    await expect(invited.getByRole("button", { name: "Utwórz gospodarstwo" })).toBeVisible();
+
     // A confirmed account, but not an administrator: no screen.
     await expectNoAdminScreen(invited);
 
@@ -132,7 +147,7 @@ test("administrator zaprasza do aplikacji, zaproszona osoba zakłada konto i wł
 
   // The used invitation left the list (instance-wide: other administrators' invitations may be there too); a canceled one does too.
   await admin.reload();
-  await expect(admin.getByText(invitedEmail)).toHaveCount(0);
+  await expect(admin.getByRole("region", { name: "Zaproś do Life OS" }).getByText(invitedEmail)).toHaveCount(0);
   const canceledEmail = `anulowana-${randomUUID()}@example.test`;
   await emailField.fill(canceledEmail);
   await admin.getByRole("button", { name: "Wyślij zaproszenie" }).click();

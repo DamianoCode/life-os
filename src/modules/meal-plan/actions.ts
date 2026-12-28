@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
+import { RowLimitError } from "../../db/row-limit";
 import { auth } from "../../lib/auth";
 import { householdIdSchema } from "../kitchen/validation";
 import { commitMealPlanImport, MealPlanImportValidationError, previewMealPlanImport, type MealPlanImportPreview } from "./import";
@@ -53,6 +54,7 @@ async function applyMealPlanChange(
     return state;
   } catch (error) {
     if (error instanceof MealPlanAccessError) return { error: accessError };
+    if (error instanceof RowLimitError) return { error: error.message };
     if (error instanceof ZodError) {
       const issue = error.issues[0];
       return { error: issue?.code === "custom" ? issue.message : "Sprawdź dane wpisu." };
@@ -126,6 +128,7 @@ export async function addWeekToShoppingAction(_: MealPlanShoppingState, form: Fo
     return { added, notice: `Dodano ${added} ${label} do listy zakupów.` };
   } catch (error) {
     if (error instanceof MealPlanAccessError) return { error: "Wybrane wpisy są już niedostępne." };
+    if (error instanceof RowLimitError) return { error: error.message };
     if (error instanceof ZodError) return { error: "Sprawdź ilości. Łączna ilość pozycji może być zbyt duża." };
     throw error;
   }
@@ -195,6 +198,7 @@ export async function commitMealPlanImportAction(
     return { notice: `Zaimportowano ${entries} ${meals} z ${period} ${ranges}.`, weeks };
   } catch (error) {
     if (error instanceof MealPlanAccessError) return { error: householdUnavailable };
+    if (error instanceof RowLimitError) return { error: error.message };
     if (error instanceof MealPlanImportValidationError) return { error: error.errors.join(" ") };
     if (error instanceof ZodError) return { error: "Sprawdź dane importu i otwórz podgląd ponownie." };
     throw error;

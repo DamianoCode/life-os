@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { auth } from "@/lib/auth";
 import { loginPath } from "@/lib/return-path";
 import { ModuleIcon } from "../icons";
+import { HouseholdStart } from "../household-start";
 
 export type Household = { id: string; name: string };
 
@@ -31,8 +32,7 @@ export function NoHouseholdNote() {
     <div className="panel recipe-empty">
       <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="przepisy" size={24} /></span>
       <h2>Przepisy są wspólne dla gospodarstwa</h2>
-      <p>Utwórz gospodarstwo albo dołącz do istniejącego, a przepisy zobaczą wszyscy domownicy.</p>
-      <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+      <HouseholdStart then="a przepisy zobaczą wszyscy domownicy." />
     </div>
   );
 }

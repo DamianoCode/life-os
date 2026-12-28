@@ -9,9 +9,10 @@ import { shoppingListItems } from "../../src/db/kitchen-schema";
 import { pantryItems } from "../../src/db/pantry-schema";
 import { auth, authDb } from "../../src/lib/auth";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
-import { buildAccountExport } from "../../src/modules/account/export";
+import { passwordChangedSubject } from "../../src/lib/password-mail";
+import { buildAccountExport } from "../fixtures/account-export";
 import {
-  changeName, changePassword, listDevices, passwordAttemptLimits, passwordChangedSubject, revokeDevice, revokeOtherDevices,
+  changeName, changePassword, listDevices, passwordAttemptLimits, revokeDevice, revokeOtherDevices,
 } from "../../src/modules/account/service";
 import { createBill, settleTerm } from "../../src/modules/budget/bills/service";
 import { recordExpense, recordExpenseAdjustment } from "../../src/modules/budget/expenses";

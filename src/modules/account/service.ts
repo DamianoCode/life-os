@@ -3,10 +3,9 @@ import { and, desc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import { session as sessions } from "../../db/auth-schema";
 import { auth, authDb } from "../../lib/auth";
-import { requiredEnv } from "../../lib/env";
-import { sendMailAfterResponse } from "../../lib/mail-after";
+import { sendPasswordChangedMail, type PasswordChanged } from "../../lib/password-mail";
 import { createRateLimiter } from "../../lib/rate-limit";
-import { householdTimeZone } from "../../lib/warsaw-date";
+import { disableCalendarFeed, getCalendarFeedStatus } from "../calendar/feed/service";
 import { deviceName } from "./device-name";
 
 const nameSchema = z.string().trim().min(1).max(64);
@@ -26,9 +25,9 @@ export async function changeName(headers: Headers, value: unknown): Promise<bool
   return true;
 }
 
-export type PasswordChange = { current: unknown; next: unknown; confirmation: unknown; revokeOthers: boolean };
+export type PasswordChange = { current: unknown; next: unknown; confirmation: unknown; revokeOthers: boolean; disableCalendar?: boolean };
 export type PasswordChangeResult =
-  | { ok: true; /** Better Auth's `Set-Cookie`: with `revokeOthers` this device gets a new session too. */ headers: Headers }
+  | { ok: true; /** Better Auth's `Set-Cookie`: with `revokeOthers` this device gets a new session too. */ headers: Headers; calendar: CalendarLink }
   | { ok: false; reason: "length" | "mismatch" | "same" | "wrong" | "signed-out" }
   | { ok: false; reason: "limit"; retryAfterMs: number };
 
@@ -60,23 +59,26 @@ export async function changePassword(headers: Headers, user: AccountUser, input:
     if (error.statusCode === 401) return { ok: false, reason: "signed-out" };
     throw error;
   }
-  notifyPasswordChanged(user.email);
-  return { ok: true, headers: result.headers };
+  const calendar = input.disableCalendar ? await endCalendarLink(user.id) : await calendarLink(user.id);
+  sendPasswordChangedMail(user.email, { way: "account", calendar });
+  return { ok: true, headers: result.headers, calendar };
 }
 
-const when = new Intl.DateTimeFormat("pl-PL", { timeZone: householdTimeZone, dateStyle: "long", timeStyle: "short" });
+export type CalendarLink = PasswordChanged["calendar"];
 
-export const passwordChangedSubject = "Life OS — zmieniono hasło";
+const calendarLink = async (userId: string): Promise<CalendarLink> => await getCalendarFeedStatus(userId) ? "active" : "none";
 
-function notifyPasswordChanged(email: string) {
-  sendMailAfterResponse(
-    email,
-    passwordChangedSubject,
-    `Hasło do Twojego konta w Life OS zostało zmienione (${when.format(new Date())}).\n\n`
-      + "Jeśli to Ty, nic nie musisz robić. Jeśli to nie Ty, od razu ustaw nowe hasło przez „Nie pamiętam hasła”. "
-      + `To wyloguje wszystkie urządzenia:\n\n${new URL("/logowanie/odzyskaj-haslo", requiredEnv("BETTER_AUTH_URL"))}`,
-    "[account] Password change e-mail delivery failed",
-  );
+/**
+ * "Wyłącz też link kalendarza". `"active"`: it could not be disabled. Not an exception, because what it goes with (the new
+ * password, the ended sessions) is already done and the person has to be told both.
+ */
+export async function endCalendarLink(userId: string): Promise<CalendarLink> {
+  try {
+    return await disableCalendarFeed(userId) ? "disabled" : "none";
+  } catch {
+    console.error("[account] Calendar link was not disabled");
+    return "active";
+  }
 }
 
 export type Device = { id: string; name: string; current: boolean; signedInAt: Date; lastActiveAt: Date };

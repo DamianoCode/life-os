@@ -73,6 +73,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0035_price_history`: ceny z paragonów, opis w [Historia cen](#historia-cen). Tabele `price_receipts`, `price_entries`, `price_products`, `price_product_names` i `price_shop_names`, klucze obce w obrębie gospodarstwa. RLS: członkowie gospodarstwa. Zapisanej ceny nie można zmienić, tylko usunąć. Funkcja `current_household_ids()` to ta sama reguła co `is_household_member`, ale jako zbiór: polityka pyta o członkostwo raz na zapytanie, a nie raz na wiersz (przy 20 tys. cen podpowiedź na liście trwała ponad sekundę, teraz ok. 50 ms). Same nowe obiekty, więc starsza wersja aplikacji działa bez zmian.
 - `0036_household_policies`: polityki odczytu `expenses`, `recipes`, `meal_plan_entries` i `calendar_events` pytają o członkostwo raz na zapytanie (`current_household_ids()`), a nie raz na wiersz. Zasada dostępu i `WITH CHECK` bez zmian. Powód i pomiar: [Wyszukiwarka](#wyszukiwarka).
 - `0037_week_review`: przegląd tygodnia, opis w [Przegląd tygodnia](#przegląd-tygodnia). Tabele `week_reviews` (jedna na gospodarstwo i tydzień albo na osobę bez gospodarstwa), `week_review_steps`, `week_review_rejections` i `week_review_dismissals`. RLS: przegląd widzą członkowie gospodarstwa albo właściciel, podpisać można tylko siebie, a zakończonego przeglądu nie da się zakończyć drugi raz. Kolumny `notification_settings.review_*` z wartościami domyślnymi. Powiadomienie powstaje bez żądania, więc gospodarstwa osoby podaje mu `current_household_ids()`. Starsza wersja aplikacji nie używa żadnej z tych rzeczy.
+- `0038_security_decisions`: trzy decyzje po przeglądzie bezpieczeństwa. `user.can_create_households` ([Prawo do zakładania gospodarstw](#prawo-do-zakładania-gospodarstw)), prawo roli logowania do znalezienia i usunięcia linku kalendarza bez odczytu skrótu tokenu ([Konto](#konto)) i triggery `row_limit` ([Limity ilości danych](#limity-ilości-danych)). `cookbook_imports`: autor widzi własne wiersze także po odejściu z gospodarstwa (limit na osobę). Starsza wersja aplikacji działa na tej bazie.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -86,6 +87,18 @@ Dwa testy integracyjne pilnują granic między gospodarstwami. Próbują wszystk
 - `access-entry-points.test.ts`: każda Server Action i każdy Route Handler, według listy ze źródeł. Obcy wysyła to, co wysłałby domownik: nic w gospodarstwie nie może się zmienić ani z niego wrócić. Potem to samo wysyła domownik i musi zadziałać. Nowa akcja lub trasa potrzebuje wpisu w `actions`, `posts` albo `open` (z powodem, dlaczego nie wymaga sesji).
 
 **Błędy bazy bez wartości.** Drizzle wpisuje parametry zapytania do treści błędu, a nieobsłużony błąd trafia do logu. `src/db/private-errors.ts` usuwa z niego wartości dla obu pul (`life_app` i `life_auth`). Zostaje tekst zapytania, SQLSTATE i nazwa ograniczenia.
+
+### Limity ilości danych
+
+Jedna osoba nie może zapełnić dysku ani pamięci. Limity są w `src/db/row-limit.ts` (`rowLimits`: tabela, liczba, komunikat), a pilnuje ich baza, więc działają dla każdej drogi zapisu.
+
+- Trigger `row_limit` po każdym `INSERT` (na polecenie, z tabelą przejściową) liczy wiersze gospodarstwa, listy albo osoby. Powyżej limitu rzuca `LFL01`. `asUser` zamienia to na `RowLimitError` z gotowym komunikatem, a akcje oddają go w `error`.
+- **Równoległe zapisy.** W odległości 5000 wierszy od limitu zapis bierze blokadę (`pg_advisory_xact_lock`) i liczy jeszcze raz, więc kilka naraz go nie ominie. Przepisy (3000) blokują zawsze. Dalej od limitu blokady nie ma, żeby zwykłe zapisy na siebie nie czekały i nie zakleszczały się z blokadami modułów. Pula ma 5 połączeń, więc w toku jest mniej wierszy niż ten zapas.
+- Funkcja liczy z prawami piszącego (bez `SECURITY DEFINER`): członek widzi wszystkie wiersze gospodarstwa, a osoba swoje.
+- **Import książki** sprawdza w swojej transakcji też 20 zapisów na dobę na osobę i podaje, ile przepisów jeszcze się zmieści.
+- Gospodarstw jest najwyżej 20 na osobę (`HOUSEHOLDS_PER_PERSON`), bo limity są na gospodarstwo.
+- **Nowa tabela** potrzebuje triggera i wpisu w `rowLimits` albo powodu w `tests/integration/row-limits.test.ts`. Ten test porównuje też liczby w bazie i w kodzie.
+- Pomiar: przy 50 000 zadań dodanie następnego trwało ok. 0,1 s, a przy 20 000 pozycji listy zakupów ok. 1,2 s (razem ze scalaniem listy, na obciążonym laptopie).
 
 ## Zadania cykliczne
 
@@ -165,6 +178,14 @@ Konto zakłada się tylko z linku z maila: z zaproszenia do gospodarstwa, z zapr
 - Lokalnie i w CI `REGISTRATION_OPEN=true` (`.env.example`, krok testów integracyjnych, serwer Playwright). Wtedy formularz bierze adres z pola. Drugi serwer Playwright (projekt `rejestracja-zamknieta`, port aplikacji + 1) działa bez niej, z dwoma świeżymi adresami w `ADMIN_EMAILS` (pierwsze konto i zaproszenia do aplikacji), i sprawdza tryb zamknięty.
 - Na produkcji `REGISTRATION_OPEN=true` daje ostrzeżenie przy starcie (`src/instrumentation.ts`), ale nie blokuje.
 
+### Prawo do zakładania gospodarstw
+
+- `mayCreateHousehold` (`src/lib/auth.ts`): administrator instancji, konto z `user.can_create_households` albo każdy przy `REGISTRATION_OPEN=true`. Czyta bazę przy każdym pytaniu, więc odebranie działa od razu.
+- Better Auth pyta o to w `allowUserToCreateOrganization`, czyli także przy bezpośrednim `POST /api/auth/organization/create`. Ekrany używają tej samej funkcji (`src/app/household-start.tsx`), żeby nie pokazywać przycisku, który odmówi.
+- Sekret zaproszenia znika przy rejestracji, dlatego hook `user.create.before` zapisuje prawo w tym samym `INSERT` co konto: `true` tylko dla dowodu `app-invitation`. Pole ma `input: false` i `returned: false`: nie ustawi go żądanie i nie trafia do przeglądarki.
+- Administrator zarządza prawem w `src/modules/registration/household-founders.ts`. Lista pokazuje tylko osoby z prawem, a nie wszystkie konta.
+- Migracja dała prawo kontom, które miały wtedy własne gospodarstwo.
+
 ## Konto
 
 Ekran `/konto` (`src/app/konto`), logika w `src/modules/account/` (opis dla domowników w [gospodarstwo-i-konto.md](gospodarstwo-i-konto.md#twoje-konto)).
@@ -173,11 +194,16 @@ Ekran `/konto` (`src/app/konto`), logika w `src/modules/account/` (opis dla domo
 - **Limit prób hasła.** Limity Better Auth (3 na 10 s dla `/change-password`) dotyczą żądań HTTP, a nie `auth.api`. Dlatego `changePassword` liczy próby sam, na konto: 5 na 15 minut i 20 na dobę, w pamięci procesu. Miejsce zajmuje się przed sprawdzeniem hasła, więc równoległe próby go nie omijają.
 - **Zmiana hasła** z wylogowaniem pozostałych urządzeń usuwa w Better Auth wszystkie sesje i tworzy nową dla tego urządzenia. Akcja przepisuje jej `Set-Cookie` do `cookies()`. Strona renderuje się w tym samym żądaniu, więc `/konto` czyta sesję z `cookies()`: `headers()` ma tam jeszcze stare ciasteczko.
 - **Mail** o zmianie wychodzi po odpowiedzi (`sendMailAfterResponse`). Awaria poczty zostawia tylko wpis w logu.
+- **Reset hasła a link kalendarza.** Better Auth w jednej transakcji zużywa token, kończy sesje i zapisuje hasło. Hook `verification.delete.before` usuwa w niej też wiersz `calendar_feeds`, więc jedno bez drugiego nie zostaje. Adapter dostaje `adapterDb`, które zapamiętuje bieżącą transakcję w `AsyncLocalStorage`. Rola `life_auth` może znaleźć i usunąć link, ale nie odczyta skrótu tokenu.
+  - Tworzenie linku i reset biorą tę samą blokadę (`calendarFeedLock`), a tworzenie sprawdza pod nią sesję jeszcze raz. Żądanie wpuszczone tuż przed resetem nie zostawi więc linku po nim.
+  - Hook `after` dopisuje do odpowiedzi `calendarDisabled` (dla strony) i wysyła mail o zmianie hasła (`src/lib/password-mail.ts`).
 - **Lista urządzeń** czyta tabelę `session` wprost. `listSessions` wymaga „świeżej” sesji (`freshAge`, doba od logowania) i zwraca tokeny. Pozostałe użyte operacje (`revokeSession`, `revokeOtherSessions`, `changePassword`) nie wymagają świeżej sesji. Przeglądarka dostaje tylko id sesji, a `revokeDevice` szuka go wśród aktywnych sesji tej osoby. Cudza, zakończona i nieznana sesja dają tę samą odpowiedź.
 - **Długość sesji:** 60 dni od ostatniego użycia (`src/lib/auth-options.ts`). Strona renderowana na serwerze nie może ustawić ciasteczka, więc odczyt sesji jej nie przedłuża (`deferSessionRefresh`). Robi to `KeepSignedIn` w ramie aplikacji: `POST /api/auth/get-session` po otwarciu i raz na dobę, a serwer przesuwa termin w bazie i w ciasteczku najwyżej raz na dobę. Bez JavaScriptu sesja kończy się 60 dni po zalogowaniu.
 - **Co jest zapisane:** `created_at` (logowanie), `updated_at` (najwyżej raz na dobę, `updateAge`), `user_agent` i `ip_address`. Adresu IP ekran nie pokazuje.
 - **Rejestracja** przez `signUpWithProof` usuwa sesję, którą Better Auth tworzy razem z kontem. Nie trafia ona do żadnej przeglądarki, więc na liście byłaby „Nieznanym urządzeniem”.
-- **Eksport** (`POST /konto/eksport`): kolejno to samo pochodzenie (403), sesja (401), limit 10 na godzinę na osobę (429), potem plik. Wszystko czyta jedna transakcja `asUser` (`repeatable read`, tylko odczyt), a każde zapytanie zawęża też właściciela albo gospodarstwo. Kolumny są wypisane jawnie, więc nowa kolumna nie trafi do pliku sama. Zmiana, która psuje czytanie pliku, podnosi `exportVersion` i wymaga zmiany w [eksport-format.md](eksport-format.md).
+- **Eksport** (`POST /konto/eksport`): kolejno to samo pochodzenie (403), sesja (401), limity (429: 10 na godzinę na osobę, jeden plik naraz na osobę i dwa przygotowywane naraz na instancji), potem plik. Wszystko czyta jedna transakcja `asUser` (`repeatable read`, tylko odczyt), a każde zapytanie zawęża też właściciela albo gospodarstwo. Kolumny są wypisane jawnie, więc nowa kolumna nie trafi do pliku sama. Zmiana, która psuje czytanie pliku, podnosi `exportVersion` i wymaga zmiany w [eksport-format.md](eksport-format.md).
+  - **Pamięć.** Duże listy są czytane partiami w trakcie pisania (`Rows`, `Later` w `export-json.ts`), a tekst trafia do pliku tymczasowego (`export-file.ts`), usuniętego od razu po otwarciu. Baza jest wolna, zanim zacznie się pobieranie, a błąd nadal daje zwykłą odpowiedź.
+  - **Pomiar** w kontenerze z limitem 1 GB: gospodarstwo przy wszystkich limitach (3000 przepisów po 20 000 znaków i 60 składników, 50 000 zadań z notatkami) daje plik 539 MB w 23 s przy 352 MB pamięci procesu. Dwa takie naraz: 71 s i 454 MB.
 
 ## Kanał ICS kalendarza
 

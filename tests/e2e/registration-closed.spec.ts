@@ -142,6 +142,26 @@ test("zamknięta rejestracja: konto z linku w zaproszeniu, przyjęcie w innej pr
     await expect(member).toHaveURL(invitationPage);
     await expect(member.getByRole("button", { name: "Dołącz do gospodarstwa" })).toBeVisible();
 
+    // Before joining: no household and no right to start one. No button that would refuse, and the private part works.
+    await member.setViewportSize({ width: 390, height: 844 });
+    await member.goto("/zakupy");
+    await expect(member.getByText("Dołącz do gospodarstwa, a domownicy zobaczą", { exact: false })).toBeVisible();
+    await expect(member.getByText("Utwórz gospodarstwo")).toHaveCount(0);
+    await member.getByRole("main").getByRole("link", { name: "Jak dołączyć do gospodarstwa" }).click();
+    await expect(member).toHaveURL(/\/gospodarstwo$/);
+    const help = member.getByRole("region", { name: "Jak dołączyć do gospodarstwa" });
+    await expect(help).toContainText(memberEmail);
+    await expect(member.getByLabel("Nazwa gospodarstwa")).toHaveCount(0);
+    expect(await member.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await help.getByRole("link", { name: "zadania" }).click();
+    await expect(member.getByRole("heading", { name: "Zadania", level: 1 })).toBeVisible();
+    await member.goto("/kalendarz");
+    await expect(member.getByRole("note").getByRole("link", { name: "Jak dołączyć do gospodarstwa" })).toBeVisible();
+    // The API itself refuses too.
+    expect(await member.evaluate(async () => (await fetch("/api/auth/organization/create", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Własny dom", slug: `dom-${crypto.randomUUID()}` }),
+    })).status)).toBe(403);
+
     // Accepted later in another browser (say, the phone that has the e-mail): log in there and join.
     const phone = await phoneContext.newPage();
     await phone.goto(invitationUrl);
@@ -152,6 +172,10 @@ test("zamknięta rejestracja: konto z linku w zaproszeniu, przyjęcie w innej pr
     await expect(phone.getByText("Dom z zaproszeniem")).toBeVisible();
     await phone.getByRole("button", { name: "Dołącz do gospodarstwa" }).click();
     await expect(phone).toHaveURL(/[?&]dom=/);
+    // A member still cannot start another one.
+    await phone.goto("/gospodarstwo");
+    await expect(phone.getByText("Nowe gospodarstwo założysz, gdy pozwoli Ci na to administrator aplikacji.")).toBeVisible();
+    await expect(phone.getByRole("button", { name: "Utwórz gospodarstwo" })).toHaveCount(0);
 
     // The accepted invitation no longer offers registration, not even with its e-mailed link.
     const used = await browser.newContext();

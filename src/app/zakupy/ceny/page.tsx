@@ -9,6 +9,7 @@ import { KitchenAccessError } from "@/modules/kitchen/access";
 import { dayText, priceTexts, rangeText, trendLabel, unknownShop } from "../../_prices/price-text";
 import { BackLink, recipeSession } from "../../_recipes/recipe-page";
 import { AppShell } from "../../app-shell";
+import { HouseholdStart } from "../../household-start";
 import { StrokeIcon } from "../../icons";
 
 export const metadata = { title: "Ceny" };
@@ -71,8 +72,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
         {!household || !products ? (
           <div className="panel recipe-empty">
             <h2>{dom ? "To gospodarstwo jest niedostępne" : "Ceny są wspólne dla gospodarstwa"}</h2>
-            <p>Utwórz gospodarstwo albo dołącz do istniejącego, a ceny z paragonów zobaczą wszyscy domownicy.</p>
-            <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+            <HouseholdStart then="a ceny z paragonów zobaczą wszyscy domownicy." />
           </div>
         ) : products.length === 0 ? (
           <div className="panel recipe-empty">

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { RowLimitError } from "../../db/row-limit";
 import { auth } from "../../lib/auth";
 import { taskDateLabel } from "../../app/_tasks/task-dates";
 import { cellLabel } from "../../app/_meal-plan/plan-text";
@@ -47,6 +48,7 @@ async function inReview(form: FormData, operation: (scope: ReviewScope) => Promi
     return await operation({ userId, ...scope.data });
   } catch (error) {
     if (error instanceof WeekReviewAccessError || error instanceof MealPlanAccessError || error instanceof KitchenAccessError) return { error: noAccess };
+    if (error instanceof RowLimitError) return { error: error.message };
     throw error;
   }
 }
@@ -132,6 +134,7 @@ export async function decideTaskAction({ results }: TaskDecisionsState, form: Fo
       revalidate("/zadania", "/kalendarz");
       return refused("ktoś w międzyczasie zmienił to zadanie, więc nic nie nadpisano.");
     }
+    if (error instanceof RowLimitError) return refused(error.message);
     if (error instanceof TaskAssigneeError) return refused("tej osobie nie można go oddać.");
     throw error;
   }
@@ -247,6 +250,7 @@ export async function addToListAction(_: ReviewFormState & { key?: string }, for
     return { key: key.data, notice: `Dopisane: ${input.data.items.map(({ name }) => name).join(", ")}.` };
   } catch (error) {
     if (error instanceof KitchenAccessError) return { error: noAccess };
+    if (error instanceof RowLimitError) return { error: error.message };
     throw error;
   }
 }

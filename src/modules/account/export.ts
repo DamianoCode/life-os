@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { budgetLines, budgetMonths, monthlyContributionPlans } from "../../db/budget-schema";
 import { calendarEventExceptions, calendarEvents } from "../../db/calendar-schema";
 import { asUser, type AppTransaction } from "../../db/database";
@@ -12,6 +12,7 @@ import { readBills } from "../budget/bills/service";
 import { maskToWeekdays } from "../calendar/recurrence";
 import { readPricesForExport } from "../kitchen/prices/service";
 import { seriesRule } from "../tasks/series";
+import { inParts, Later, Rows } from "./export-json";
 
 /** The file format, described in docs/eksport-format.md. Raise the version with every change that breaks a reader. */
 export const exportFormat = "life-os/eksport";
@@ -21,28 +22,35 @@ type Person = { id: string; name: string; email: string };
 type Household = { id: string; name: string };
 
 /**
- * Everything the person may read, in one snapshot. All of it goes through the application role with RLS (`asUser`), and
+ * Everything the person may read, in one snapshot. Large lists are read while `consume` goes through them (`Rows`, `Later`),
+ * so it has to finish with the data before it returns. All of it goes through the application role with RLS (`asUser`), and
  * every query also names its owner or household. Columns are listed one by one, so a new column never leaks into the
  * file by itself; user ids never go in, other members appear only by name.
  */
-export async function buildAccountExport(user: Person, households: readonly Household[], now = new Date()) {
-  return asUser(user.id, async (tx) => {
-    const personalTasks = await readTasks(tx, eq(taskLists.ownerUserId, user.id));
-    const personalEvents = await readEvents(tx, and(eq(calendarEvents.visibility, "private"), eq(calendarEvents.ownerUserId, user.id)));
-    const shared = [];
-    for (const household of [...households].sort((a, b) => a.name.localeCompare(b.name, "pl") || a.id.localeCompare(b.id))) {
-      const data = await readHousehold(tx, user.id, household);
-      if (data) shared.push(data);
-    }
-    return {
-      format: exportFormat,
-      version: exportVersion,
-      exportedAt: now.toISOString(),
-      account: { name: user.name, email: user.email },
-      private: { tasks: personalTasks.map(({ assignee: _, turns: __, ...task }) => task), events: personalEvents, weekReviews: await readWeekReviews(tx, eq(weekReviews.ownerUserId, user.id), new Map([[user.id, user.name]])) },
-      households: shared,
-    };
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+export function withAccountExport<T>(user: Person, households: readonly Household[], consume: (data: AccountExport) => Promise<T>, now = new Date()): Promise<T> {
+  return asUser(user.id, async (tx) => consume(await accountExport(tx, user, households, now)), { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+async function accountExport(tx: AppTransaction, user: Person, households: readonly Household[], now: Date) {
+  const sorted = [...households].sort((a, b) => a.name.localeCompare(b.name, "pl") || a.id.localeCompare(b.id));
+  return {
+    format: exportFormat,
+    version: exportVersion,
+    exportedAt: now.toISOString(),
+    account: { name: user.name, email: user.email },
+    private: {
+      tasks: await readTasks(tx, eq(taskLists.ownerUserId, user.id), ({ assignee: _, turns: __, ...task }) => task),
+      events: await readEvents(tx, and(eq(calendarEvents.visibility, "private"), eq(calendarEvents.ownerUserId, user.id))),
+      weekReviews: await readWeekReviews(tx, eq(weekReviews.ownerUserId, user.id), new Map([[user.id, user.name]])),
+    },
+    // One household after another: what is read whole for one is gone before the next.
+    households: new Rows(async function* () {
+      for (const household of sorted) {
+        const data = await readHousehold(tx, user.id, household);
+        if (data) yield data;
+      }
+    }),
+  };
 }
 
 async function readHousehold(tx: AppTransaction, userId: string, { id, name }: Household) {
@@ -54,29 +62,29 @@ async function readHousehold(tx: AppTransaction, userId: string, { id, name }: H
   return {
     name,
     members: members.map((member) => ({ name: member.name, me: member.userId === userId })),
-    tasks: await readTasks(tx, eq(taskLists.householdId, id)),
+    tasks: await readTasks(tx, eq(taskLists.householdId, id), (task) => task),
     events: await readEvents(tx, and(eq(calendarEvents.visibility, "shared"), eq(calendarEvents.householdId, id))),
     recipes: await readRecipes(tx, id),
-    mealPlan: await tx.select({
+    mealPlan: new Later(() => tx.select({
       id: mealPlanEntries.id, day: mealPlanEntries.day, slot: mealPlanEntries.slot, position: mealPlanEntries.position,
       recipeId: mealPlanEntries.recipeId, title: mealPlanEntries.title, servings: mealPlanEntries.servings,
       note: mealPlanEntries.note, addedToListAt: mealPlanEntries.addedToListAt,
     }).from(mealPlanEntries).where(eq(mealPlanEntries.householdId, id))
-      .orderBy(asc(mealPlanEntries.day), asc(mealPlanEntries.slot), asc(mealPlanEntries.position), asc(mealPlanEntries.id)),
-    shoppingList: await tx.select({
+      .orderBy(asc(mealPlanEntries.day), asc(mealPlanEntries.slot), asc(mealPlanEntries.position), asc(mealPlanEntries.id))),
+    shoppingList: new Later(() => tx.select({
       id: shoppingListItems.id, name: shoppingListItems.name, quantity: shoppingListItems.quantity, unit: shoppingListItems.unit,
       aisle: shoppingListItems.aisle, checked: shoppingListItems.checked, checkedAt: shoppingListItems.checkedAt,
       transferredAt: shoppingListItems.transferredAt, boughtQuantity: shoppingListItems.boughtQuantity,
       boughtUnit: shoppingListItems.boughtUnit, recipeId: shoppingListItems.recipeId, expenseId: shoppingListItems.expenseId,
       createdAt: shoppingListItems.createdAt,
     }).from(shoppingListItems).where(eq(shoppingListItems.householdId, id))
-      .orderBy(asc(shoppingListItems.createdAt), asc(shoppingListItems.id)),
-    pantry: await tx.select({
+      .orderBy(asc(shoppingListItems.createdAt), asc(shoppingListItems.id))),
+    pantry: new Later(() => tx.select({
       id: pantryItems.id, name: pantryItems.name, quantity: pantryItems.quantity, unit: pantryItems.unit,
       location: pantryItems.location, expiresOn: pantryItems.expiresOn, createdAt: pantryItems.createdAt, updatedAt: pantryItems.updatedAt,
-    }).from(pantryItems).where(eq(pantryItems.householdId, id)).orderBy(asc(pantryItems.name), asc(pantryItems.id)),
-    prices: await readPricesForExport(tx, id),
-    budget: await readBudget(tx, id),
+    }).from(pantryItems).where(eq(pantryItems.householdId, id)).orderBy(asc(pantryItems.name), asc(pantryItems.id))),
+    prices: new Later(() => readPricesForExport(tx, id)),
+    budget: new Later(() => readBudget(tx, id)),
     weekReviews: await readWeekReviews(tx, eq(weekReviews.householdId, id), new Map(members.map((member) => [member.userId, member.name]))),
   };
 }
@@ -99,7 +107,20 @@ async function readWeekReviews(tx: AppTransaction, scope: Condition, names: Read
   }));
 }
 
-async function readTasks(tx: AppTransaction, scope: Condition) {
+/** How many tasks or events are read at once: each may hold a long note. */
+const longRows = 200;
+
+/** `shape` leaves out what the file does not say about this list. */
+async function readTasks<T>(tx: AppTransaction, scope: Condition, shape: (task: Awaited<ReturnType<typeof readTaskPart>>[number]) => T) {
+  const ids = await tx.select({ id: tasks.id }).from(tasks).innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
+    .where(scope).orderBy(asc(tasks.createdAt), asc(tasks.id));
+  const series = await readSeries(tx, scope);
+  return inParts(ids.map(({ id }) => id), longRows, async (part) => (await readTaskPart(tx, part, series)).map(shape));
+}
+
+type Series = Awaited<ReturnType<typeof readSeries>>;
+
+async function readTaskPart(tx: AppTransaction, ids: string[], { repeats, people }: Series) {
   const rows = await tx.select({
     id: tasks.id, title: tasks.title, status: tasks.status, plannedFor: tasks.plannedFor, plannedTime: tasks.plannedTime,
     reminderMinutes: tasks.reminderMinutes, note: tasks.note,
@@ -107,10 +128,18 @@ async function readTasks(tx: AppTransaction, scope: Condition) {
     seriesId: tasks.seriesId, seriesDay: tasks.seriesDay,
   }).from(tasks).innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
     .leftJoin(sql`lateral public.read_task_assignee(${tasks.id}) as assignee`, sql`true`)
-    .where(scope).orderBy(asc(tasks.createdAt), asc(tasks.id));
+    .where(inArray(tasks.id, ids)).orderBy(asc(tasks.createdAt), asc(tasks.id));
   const steps = Map.groupBy(await tx.select({ taskId: taskSteps.taskId, title: taskSteps.title, done: taskSteps.done }).from(taskSteps)
-    .innerJoin(tasks, eq(taskSteps.taskId, tasks.id)).innerJoin(taskLists, eq(tasks.taskListId, taskLists.id))
-    .where(scope).orderBy(asc(taskSteps.taskId), asc(taskSteps.position)), ({ taskId }) => taskId);
+    .where(inArray(taskSteps.taskId, ids)).orderBy(asc(taskSteps.taskId), asc(taskSteps.position)), ({ taskId }) => taskId);
+  return rows.map((task) => ({
+    ...task, plannedTime: minutes(task.plannedTime),
+    steps: (steps.get(task.id) ?? []).map(({ title, done }) => ({ title, done })),
+    repeat: (task.seriesId && repeats.get(task.seriesId)) || null,
+    turns: (task.seriesId && people.get(task.seriesId)?.map(({ name }) => name)) || null,
+  }));
+}
+
+async function readSeries(tx: AppTransaction, scope: Condition) {
   const people = Map.groupBy(await tx.select({ seriesId: taskSeries.id, name: sql<string>`person.name` }).from(taskSeries)
     .innerJoin(taskLists, eq(taskSeries.taskListId, taskLists.id))
     .innerJoin(sql`lateral public.read_task_series_people(${taskSeries.id}) as person`, sql`person.is_active`)
@@ -126,21 +155,20 @@ async function readTasks(tx: AppTransaction, scope: Condition) {
       ? { mode: rule.mode, startDay: rule.startDay, ...rule.rule }
       : { mode: rule.mode, frequency: rule.frequency, interval: rule.interval }];
   }));
-  return rows.map((task) => ({
-    ...task, plannedTime: minutes(task.plannedTime),
-    steps: (steps.get(task.id) ?? []).map(({ title, done }) => ({ title, done })),
-    repeat: (task.seriesId && repeats.get(task.seriesId)) || null,
-    turns: (task.seriesId && people.get(task.seriesId)?.map(({ name }) => name)) || null,
-  }));
+  return { repeats, people };
 }
 
 const minutes = (time: string | null) => time?.slice(0, 5) ?? null;
 
 async function readEvents(tx: AppTransaction, scope: Condition) {
-  const rows = await tx.select().from(calendarEvents).where(scope).orderBy(asc(calendarEvents.day), asc(calendarEvents.id));
+  const ids = await tx.select({ id: calendarEvents.id }).from(calendarEvents).where(scope).orderBy(asc(calendarEvents.day), asc(calendarEvents.id));
+  return inParts(ids.map(({ id }) => id), longRows, (part) => readEventPart(tx, part));
+}
+
+async function readEventPart(tx: AppTransaction, ids: string[]) {
+  const rows = await tx.select().from(calendarEvents).where(inArray(calendarEvents.id, ids)).orderBy(asc(calendarEvents.day), asc(calendarEvents.id));
   const exceptions = await tx.select(getTableColumns(calendarEventExceptions)).from(calendarEventExceptions)
-    .innerJoin(calendarEvents, eq(calendarEventExceptions.eventId, calendarEvents.id))
-    .where(scope).orderBy(asc(calendarEventExceptions.occurrenceDay));
+    .where(inArray(calendarEventExceptions.eventId, ids)).orderBy(asc(calendarEventExceptions.occurrenceDay));
   const byEvent = Map.groupBy(exceptions, ({ eventId }) => eventId);
   return rows.map((event) => ({
     id: event.id, day: event.day, startTime: minutes(event.startTime), endTime: minutes(event.endTime),
@@ -162,18 +190,22 @@ async function readEvents(tx: AppTransaction, scope: Condition) {
 }
 
 async function readRecipes(tx: AppTransaction, householdId: string) {
+  const ids = await tx.select({ id: recipes.id }).from(recipes).where(eq(recipes.householdId, householdId)).orderBy(asc(recipes.title), asc(recipes.id));
+  return inParts(ids.map(({ id }) => id), 50, (part) => readRecipePart(tx, part));
+}
+
+async function readRecipePart(tx: AppTransaction, ids: string[]) {
   const rows = await tx.select({
     id: recipes.id, title: recipes.title, servings: recipes.servings, prepMinutes: recipes.prepMinutes,
     instructions: recipes.instructions, sourceUrl: recipes.sourceUrl, sourceBook: recipes.sourceBook,
     sourcePage: recipes.sourcePage, sourcePageInFile: recipes.sourcePageInFile,
     createdAt: recipes.createdAt, updatedAt: recipes.updatedAt,
-  }).from(recipes).where(eq(recipes.householdId, householdId)).orderBy(asc(recipes.title), asc(recipes.id));
+  }).from(recipes).where(inArray(recipes.id, ids)).orderBy(asc(recipes.title), asc(recipes.id));
   const ingredients = await tx.select({
     recipeId: recipeIngredients.recipeId, quantity: recipeIngredients.quantity, unit: recipeIngredients.unit,
     name: recipeIngredients.name, shoppingName: recipeIngredients.shoppingName, note: recipeIngredients.note,
     usuallyAtHome: recipeIngredients.usuallyAtHome,
-  }).from(recipeIngredients).innerJoin(recipes, eq(recipeIngredients.recipeId, recipes.id))
-    .where(eq(recipes.householdId, householdId)).orderBy(asc(recipeIngredients.position));
+  }).from(recipeIngredients).where(inArray(recipeIngredients.recipeId, ids)).orderBy(asc(recipeIngredients.position));
   const byRecipe = Map.groupBy(ingredients, ({ recipeId }) => recipeId);
   return rows.map((recipe) => ({
     ...recipe, ingredients: (byRecipe.get(recipe.id) ?? []).map(({ recipeId: _, ...ingredient }) => ingredient),
@@ -288,4 +320,4 @@ async function readRecurringBills(tx: AppTransaction, householdId: string) {
   }));
 }
 
-export type AccountExport = Awaited<ReturnType<typeof buildAccountExport>>;
+export type AccountExport = Awaited<ReturnType<typeof accountExport>>;

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { RowLimitError } from "../../db/row-limit";
 import { auth } from "../../lib/auth";
 import {
   calendarEventFormErrors, dropNotice, parseCreateCalendarEventForm, savedDayHref, submittedValues, parseDeleteCalendarEventForm, parseUpdateCalendarEventForm,
@@ -33,6 +34,7 @@ async function applyCalendarEventChange(
     return state;
   } catch (error) {
     if (error instanceof CalendarEventAccessError) return { error: accessError ?? error.message };
+    if (error instanceof RowLimitError) return { error: error.message };
     if (error instanceof CalendarEventConflictError) return { error: error.message, conflict: true };
     if (error instanceof CalendarEventInputError) {
       return error.field

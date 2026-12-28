@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appPool } from "../../src/db/database";
 import { addDays } from "../../src/lib/iso-day";
 import { auth, authDb } from "../../src/lib/auth";
-import { buildAccountExport } from "../../src/modules/account/export";
+import { buildAccountExport } from "../fixtures/account-export";
 import { recordExpenseAdjustment } from "../../src/modules/budget/expenses";
 import { householdDay } from "../../src/modules/budget/plan";
 import { KitchenAccessError } from "../../src/modules/kitchen/access";

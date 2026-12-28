@@ -3,6 +3,7 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { captureKeys } from "../../db/capture-schema";
 import { asUser, type AppTransaction } from "../../db/database";
+import { RowLimitError } from "../../db/row-limit";
 import { parseExpenseForm } from "../budget/expense-input";
 import { recordExpenseInTx } from "../budget/expenses";
 import {
@@ -148,6 +149,7 @@ const savers: Record<SavedKind, (userId: string, entry: SaveEntry) => Promise<vo
 
 function refusal(error: unknown): { error: string; field?: SaveField } | null {
   if (error instanceof Refused) return { error: error.message, field: error.field };
+  if (error instanceof RowLimitError) return { error: error.message };
   if (error instanceof TaskAccessError || error instanceof CalendarEventAccessError || error instanceof PantryAccessError) return { error: noAccess };
   if (error instanceof TaskAssigneeError) return { error: "Tę osobę można przypisać tylko, gdy jest domownikiem.", field: "person" };
   if (error instanceof TaskTimeError) return { error: "Wybierz też dzień. Godzina bez dnia nie działa.", field: "day" };

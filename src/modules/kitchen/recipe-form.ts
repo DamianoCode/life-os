@@ -10,7 +10,7 @@ const fieldMessages = {
   sourceUrl: "Podaj poprawny adres HTTP lub HTTPS o długości do 2000 znaków.",
   sourceBook: "Tytuł książki może mieć do 200 znaków.",
   sourcePage: "Podaj stronę od 1 do 10 000 albo zostaw to pole puste.",
-  ingredients: "Sprawdź nazwy, ilości, jednostki i notatki składników.",
+  ingredients: "Sprawdź nazwy, ilości, jednostki i notatki składników. Przepis może mieć do 200 składników.",
 };
 
 type RecipeField = keyof typeof fieldMessages;

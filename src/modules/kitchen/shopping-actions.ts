@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
+import { RowLimitError } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import {
   addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, KitchenAccessError,
@@ -36,6 +37,7 @@ async function applyShoppingChange(operation: () => Promise<FormState>, accessEr
     return state;
   } catch (error) {
     if (error instanceof KitchenAccessError) return { error: accessError };
+    if (error instanceof RowLimitError) return { error: error.message };
     if (error instanceof ZodError) return { error: "Sprawdź ilości. Łączna ilość pozycji może być zbyt duża." };
     throw error;
   }

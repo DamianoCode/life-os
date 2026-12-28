@@ -1,5 +1,6 @@
 import { guardPost, noStoreJson as json } from "../../../lib/guarded-post";
-import { cookbookSaveMaxBytes } from "./limits";
+import { rowLimits } from "../../../db/row-limit";
+import { cookbookSaveMaxBytes, cookbookSavesPerDay } from "./limits";
 import type { CookbookDuplicate, CookbookSaveResult } from "./save";
 import { cookbookSaveBadRequest, parseCookbookSave, type CookbookSaveInput } from "./save-input";
 
@@ -22,6 +23,13 @@ export const cookbookSaveTooLarge = "Zaznaczone przepisy są za duże na jeden z
 export const cookbookSaveFailed = "Nie udało się zapisać przepisów. Nic nie zostało zapisane — spróbuj ponownie.";
 export const cookbookKeyReused = "Ten zapis był już wysłany z innym wyborem przepisów. Sprawdź listę przepisów tej książki i zapisz ponownie.";
 export const cookbookDuplicatesMessage = "Te przepisy są już w książce przepisów. Odznacz je albo zaznacz ponownie, żeby zapisać je jako osobne przepisy:";
+
+export const cookbookDailyLimitMessage = `Zapisano już ${cookbookSavesPerDay} importów w ciągu doby. Nic nie zapisano. Zostaw tę kartę otwartą i zapisz jutro.`;
+
+export function cookbookRecipeLimitMessage(left: number): string {
+  const limit = `Gospodarstwo może mieć najwyżej ${rowLimits.recipes.max} przepisów. Nic nie zapisano.`;
+  return left === 0 ? `${limit} Usuń niepotrzebne i spróbuj ponownie.` : `${limit} Zmieści się jeszcze: ${left}. Odznacz część przepisów i zapisz ponownie.`;
+}
 
 /**
  * A database error as a log line: its class and SQLSTATE only. Drizzle's `DrizzleQueryError` puts the
@@ -73,5 +81,9 @@ export async function handleCookbookSavePost(request: Request, dependencies: Coo
       return json({ ok: false, code: "key_reused", error: cookbookKeyReused }, 409);
     case "duplicates":
       return json({ ok: false, code: "duplicates", error: cookbookDuplicatesMessage, duplicates: result.duplicates }, 409);
+    case "daily_limit":
+      return json({ ok: false, error: cookbookDailyLimitMessage }, 429);
+    case "recipe_limit":
+      return json({ ok: false, error: cookbookRecipeLimitMessage(result.left) }, 409);
   }
 }

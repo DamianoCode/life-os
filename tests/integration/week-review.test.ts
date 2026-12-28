@@ -8,7 +8,7 @@ import { appPool, asUser } from "../../src/db/database";
 import { weekReviewRejections, weekReviews, weekReviewSteps } from "../../src/db/week-review-schema";
 import { auth, authDb } from "../../src/lib/auth";
 import { todayInWarsaw, warsawInstant } from "../../src/lib/warsaw-date";
-import { buildAccountExport } from "../../src/modules/account/export";
+import { buildAccountExport } from "../fixtures/account-export";
 import { createRecipe } from "../../src/modules/kitchen/recipes";
 import { listShoppingItems } from "../../src/modules/kitchen/shopping";
 import { addMealPlanEntry, fillEmptyMeals, listMealPlan, listRecipeUses } from "../../src/modules/meal-plan/service";

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { auth } from "../../lib/auth";
 import { APP_INVITATIONS_PATH } from "./app-invitation-link";
+import { setFounder } from "./household-founders";
 import { cancelAppInvitation, sendAppInvitation, type SendResult } from "./app-invitations";
 
 type FormState = { error?: string; notice?: string };
@@ -16,7 +17,7 @@ async function signedInUser() {
 const sendErrors: Record<Exclude<SendResult, { ok: true }>["reason"], string> = {
   forbidden: "Zaproszenia do aplikacji może wysyłać administrator instancji.",
   invalid: "Sprawdź adres e-mail i spróbuj ponownie.",
-  exists: "Ten adres ma już konto w Life OS. Zaproś tę osobę do gospodarstwa w ustawieniach gospodarstwa.",
+  exists: "Ten adres ma już konto w Life OS. Zaproś tę osobę do gospodarstwa w ustawieniach gospodarstwa albo pozwól jej założyć własne w panelu „Kto może zakładać gospodarstwa”.",
   limit: "Wysłano już dziś dużo zaproszeń. Spróbuj ponownie jutro.",
   mail: "Zaproszenie zapisano, ale nie udało się wysłać wiadomości. Wyślij je ponownie.",
 };
@@ -49,4 +50,21 @@ export async function appInvitationRowAction(_: RowState, form: FormData): Promi
   }
   revalidatePath(APP_INVITATIONS_PATH);
   return { intent: "cancel", notice: `Anulowano zaproszenie dla ${String(email)}.` };
+}
+
+/** „Pozwól” (an address typed in) and „Odbierz” (a row of the list), told apart by `intent`. */
+export async function householdRightAction(_: FormState, form: FormData): Promise<FormState> {
+  const allow = form.get("intent") !== "revoke";
+  const result = await setFounder(await signedInUser(), form.get("email"), allow);
+  if (!result.ok) {
+    return { error: {
+      forbidden: "O tym, kto może zakładać gospodarstwa, decyduje administrator instancji.",
+      invalid: "Sprawdź adres e-mail i spróbuj ponownie.",
+      missing: "Ten adres nie ma jeszcze konta. Wyślij na niego zaproszenie do aplikacji: konto z zaproszenia ma to prawo od razu.",
+    }[result.reason] };
+  }
+  revalidatePath(APP_INVITATIONS_PATH);
+  const { email, changed } = result;
+  if (allow) return { notice: changed ? `${email} może teraz zakładać gospodarstwa.` : `${email} już może zakładać gospodarstwa.` };
+  return { notice: changed ? `${email} nie założy nowych gospodarstw. Obecne działają dalej.` : `${email} i tak nie może zakładać gospodarstw.` };
 }

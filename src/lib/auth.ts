@@ -1,17 +1,21 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import type { OrganizationOptions } from "better-auth/plugins";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../db/auth-schema";
+import { calendarFeeds } from "../db/calendar-schema";
 import "../db/private-errors";
-import { authOptions } from "./auth-options";
+import { authOptions, HOUSEHOLDS_PER_PERSON } from "./auth-options";
 import { authRateLimitDisabled, requiredEnv } from "./env";
 import { sendMailAfterResponse } from "./mail-after";
+import { sendPasswordChangedMail } from "./password-mail";
 import { createRateLimiter } from "./rate-limit";
 import {
-  currentRegistrationProof, normalizeEmail, registrationDenied, registrationPolicy, signUpAdmitted, type RegistrationProof,
+  currentRegistrationProof, isInstanceAdmin, normalizeEmail, registrationDenied, registrationPolicy, signUpAdmitted, type RegistrationProof,
 } from "./registration";
 
 // A request that cannot get a connection fails after 10 s instead of waiting forever (and holding up the rest).
@@ -20,6 +24,18 @@ const authPool = new Pool({ connectionString: requiredEnv("AUTH_DATABASE_URL"), 
 authPool.on("error", () => {});
 const baseURL = requiredEnv("BETTER_AUTH_URL");
 export const authDb = drizzle(authPool);
+
+type AuthTransaction = Parameters<Parameters<typeof authDb.transaction>[0]>[0];
+const currentTransaction = new AsyncLocalStorage<AuthTransaction>();
+/**
+ * `authDb` for Better Auth alone: its hooks can join the transaction they run in (`currentTransaction`) and write tables
+ * Better Auth knows nothing about, all or nothing with its own rows.
+ */
+const adapterDb: typeof authDb = Object.create(authDb, {
+  transaction: {
+    value: ((run, config) => authDb.transaction((tx) => currentTransaction.run(tx, () => run(tx)), config)) satisfies typeof authDb.transaction,
+  },
+});
 
 /**
  * Per mailbox: Better Auth counts these requests per client address only, so many addresses together could flood one
@@ -37,6 +53,49 @@ function deliverPasswordReset(to: string, url: string) {
     `Otrzymaliśmy prośbę o ustawienie nowego hasła do Life OS. Link jest ważny przez godzinę i działa tylko raz.\n\n${url}\n\nJeśli to nie Ty, zignoruj tę wiadomość — hasło pozostanie bez zmian.`,
     "[auth] Password reset e-mail delivery failed",
   );
+}
+
+/** Whoever changes a person's calendar link holds this until the end of their transaction. */
+export const calendarFeedLock = (userId: string) => sql`select pg_advisory_xact_lock(hashtextextended(${`calendar-feed:${userId}`}, 0))`;
+
+/** Password resets being handled: whether one also ended a calendar link. Keyed by Better Auth's context of the request. */
+const passwordResets = new WeakMap<object, { userId: string; calendarDisabled: boolean }>();
+
+/**
+ * Runs where the reset token is spent, in the transaction that also ends the sessions and writes the new password. Whoever
+ * had taken the account over may have made the link, and it needs no session: it must not outlive them.
+ */
+async function endCalendarFeed(userId: string, request: object) {
+  const tx = currentTransaction.getStore();
+  if (!tx) throw new Error("A password reset outside a transaction");
+  await tx.execute(calendarFeedLock(userId));
+  const ended = await tx.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId)).returning({ userId: calendarFeeds.userId });
+  passwordResets.set(request, { userId, calendarDisabled: ended.length > 0 });
+}
+
+/** Never throws: the new password is already saved, and an error here would tell the person that it is not. */
+async function notifyPasswordReset(userId: string, calendarDisabled: boolean) {
+  try {
+    const [person] = await authDb.select({ email: schema.user.email }).from(schema.user).where(eq(schema.user.id, userId));
+    if (person) sendPasswordChangedMail(person.email, { way: "reset", calendar: calendarDisabled ? "disabled" : "none" });
+  } catch {
+    console.error("[auth] Password change e-mail was not prepared");
+  }
+}
+
+/** Better Auth counts a person's households before it writes a new one, so many requests at once could pass together. */
+const householdsStarted = createRateLimiter([{ max: HOUSEHOLDS_PER_PERSON, windowMs: 24 * 60 * 60_000 }]);
+
+/**
+ * Who may start a household: an instance administrator, whoever has the right on their account (from an administrator's
+ * invitation to the app, or granted later), and everyone while registration is open (development). An account from an
+ * invitation to someone's household has no right, so it cannot invite further people either.
+ */
+export async function mayCreateHousehold({ id }: { id: string }): Promise<boolean> {
+  if (registrationPolicy().open) return true;
+  const { email, emailVerified, canCreateHouseholds } = schema.user;
+  const [person] = await authDb.select({ email, emailVerified, canCreateHouseholds }).from(schema.user).where(eq(schema.user.id, id));
+  return person !== undefined && (person.canCreateHouseholds || isInstanceAdmin(person));
 }
 
 /** The invited address while the invitation is still usable; only the invitation e-mail (and its household's owner) has the id. */
@@ -125,7 +184,12 @@ async function consumeProof(proof: RegistrationProof, email: string, context: Ho
   }
 }
 
-const baseOptions = authOptions({
+const organizationHooks: OrganizationOptions["organizationHooks"] = {
+  async beforeCreateOrganization({ user }) {
+    if (!householdsStarted.take(user.id).allowed) {
+      throw new APIError("FORBIDDEN", { message: "Too many households", code: "YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS" });
+    }
+  },
   async beforeAcceptInvitation({ user, organization }) {
     const [existing] = await authDb.select({ id: schema.member.id }).from(schema.member).where(and(
       eq(schema.member.organizationId, organization.id),
@@ -141,7 +205,9 @@ const baseOptions = authOptions({
     )).returning({ id: schema.invitation.id, email: schema.invitation.email });
     await revokeInvitationSecrets(canceled);
   },
-});
+};
+// Better Auth asks here for `/organization/create` as well as for the app's own form.
+const baseOptions = authOptions({ organizationHooks, allowUserToCreateOrganization: mayCreateHousehold });
 
 export const auth = betterAuth({
   ...baseOptions,
@@ -176,8 +242,23 @@ export const auth = betterAuth({
       if (ctx.path !== "/sign-up/email") return;
       if (!signUpAdmitted(registrationPolicy(), currentRegistrationProof(), ctx.body?.email)) throw registrationDenied();
     }),
+    after: createAuthMiddleware(async (ctx) => {
+      const reset = passwordResets.get(ctx.context);
+      if (!reset || isAPIError(ctx.context.returned)) return;
+      await notifyPasswordReset(reset.userId, reset.calendarDisabled);
+      // Whoever holds the token owns the mailbox: the page may say that the calendar has to be added again.
+      return ctx.json({ status: true, calendarDisabled: reset.calendarDisabled });
+    }),
   },
   databaseHooks: {
+    verification: {
+      delete: {
+        // Better Auth also sweeps expired rows of other people on the way, but never inside the reset's transaction.
+        before: async ({ value }, context) => {
+          if (context?.path === "/reset-password" && currentTransaction.getStore()) await endCalendarFeed(value, context.context);
+        },
+      },
+    },
     // Backstop under every path that inserts a user (sign-up, any future social or admin plugin, direct API calls).
     user: {
       create: {
@@ -188,10 +269,11 @@ export const auth = betterAuth({
           if (!proof && registrationPolicy().open) return;
           if (!proof || !(await consumeProof(proof, normalizeEmail(user.email), context))) throw registrationDenied();
           // Every secret went to this mailbox alone (never the invitation id, which the owner knows), so the address is confirmed.
-          return { data: { ...user, emailVerified: true } };
+          // The secret is spent here, so the right an administrator's invitation gives is kept with the account.
+          return { data: { ...user, emailVerified: true, canCreateHouseholds: proof.kind === "app-invitation" } };
         },
       },
     },
   },
-  database: drizzleAdapter(authDb, { provider: "pg", schema, transaction: true }),
+  database: drizzleAdapter(adapterDb, { provider: "pg", schema, transaction: true }),
 });

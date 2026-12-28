@@ -11,6 +11,7 @@ import { WeekShoppingSheet } from "../_meal-plan/week-shopping-sheet";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
 import { AutoRefresh } from "../_shopping/auto-refresh";
 import { AppShell } from "../app-shell";
+import { HouseholdStart } from "../household-start";
 import { ModuleIcon, StrokeIcon } from "../icons";
 
 export const metadata = { title: "Jadłospis" };
@@ -89,8 +90,7 @@ export default async function MealPlanPage({ searchParams }: {
             <div className="panel recipe-empty">
               <span className="recipe-empty-icon" aria-hidden="true"><ModuleIcon module="jadlospis" size={24} /></span>
               <h2>Jadłospis jest wspólny dla gospodarstwa</h2>
-              <p>Utwórz gospodarstwo albo dołącz do istniejącego, a domownicy zobaczą ten sam plan posiłków na cały tydzień.</p>
-              <Link className="primary recipe-empty-action" href="/gospodarstwo">Utwórz gospodarstwo</Link>
+              <HouseholdStart then="a domownicy zobaczą ten sam plan posiłków na cały tydzień." />
             </div>
           </>
         ) : (

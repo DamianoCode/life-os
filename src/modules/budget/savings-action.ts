@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { RowLimitError, rowLimitReached } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import { monthSchema, parseAmount } from "./plan";
 import { revalidateBudget } from "./revalidate";
@@ -69,7 +70,8 @@ export async function saveSavingsAction(previous: SavingsState, form: FormData):
     command = { ...input, amountMinor };
   }
 
-  const result = await saveSavingsGoal(session.user.id, command);
+  const result = await saveSavingsGoal(session.user.id, command).catch(rowLimitReached);
+  if (result instanceof RowLimitError) return failure(result.message);
   switch (result) {
     case "saved":
       revalidateBudget();

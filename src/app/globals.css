@@ -1180,9 +1180,10 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 .household-layout > .household-side:only-child { grid-column: 1; max-width: 32rem; }
 .household-admin .household-note { margin: -.35rem 0 .75rem; }
 .app-invitations { max-width: 44rem; }
+.app-invitations + .app-invitations { margin-top: 1rem; }
 .app-invitations .app-invitations-note { margin: -.35rem 0 .95rem; }
 .membership-list li > .app-invitation-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin-left: auto; }
-.app-invitations h3:focus { outline: none; }
+.app-invitations h3:focus, .app-invitations-status:focus { outline: none; }
 .app-invitations h3:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .app-invitations-status > p { margin: .6rem 0 0; }
 .household-invites h3 { margin: 1.35rem 0 0; font-size: 1rem; font-weight: 700; }
@@ -2761,6 +2762,10 @@ p.cal-private { gap: .35rem; }
 .account-device-meta { color: var(--muted); font-size: .875rem; }
 .account-devices-status:focus { outline: none; }
 .account-devices-others { margin-top: .5rem; }
+.account-devices-others .account-calendar { margin-bottom: .75rem; }
+.account-calendar .account-check { display: flex; font-weight: 600; align-items: center; gap: .65rem; min-height: 44px; cursor: pointer; }
+.account-calendar .account-check input { flex: none; width: 1.3rem; height: 1.3rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.account-calendar small { display: block; color: var(--muted); font-size: .875rem; }
 
 /* Konto, Powiadomienia: this device first, then what comes to the whole account */
 .notice-device { display: grid; gap: .75rem; justify-items: start; margin-bottom: 1.1rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line); }

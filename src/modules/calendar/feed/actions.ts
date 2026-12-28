@@ -18,13 +18,15 @@ const staleFeedForm = "Link zmienił się w międzyczasie, np. po odświeżeniu 
  * sent again (a refresh after "Utwórz link" without JavaScript) or from an older tab changes nothing.
  */
 export async function calendarFeedAction(_: CalendarFeedFormState, form: FormData): Promise<CalendarFeedFormState> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect("/logowanie");
   const intent = form.get("intent");
   const version = form.get("version");
   if (typeof version !== "string") return { error: "Nieznana akcja." };
   if (intent === "create" || intent === "rotate") {
-    const token = await createCalendarFeed(session.user.id, version);
+    const token = await createCalendarFeed(session.user.id, version,
+      async () => await auth.api.getSession({ headers: requestHeaders }) !== null);
     revalidatePath("/kalendarz/subskrypcja");
     if (!token) return { error: staleFeedForm };
     // The public address comes from the configured URL, never from the request's Host header.

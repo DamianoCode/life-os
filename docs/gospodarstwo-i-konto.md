@@ -6,12 +6,21 @@
 
 - Konto od razu daje przestrzeń prywatną: własne zadania i wydarzenia.
 - Gospodarstwo to przestrzeń wspólna: zadania wspólne, budżet, przepisy, jadłospis, zakupy, zapasy i wspólne wydarzenia.
+- Gospodarstwo zakłada administrator aplikacji i osoby, którym na to pozwolił. Pozostali dołączają z zaproszenia.
 - Dostęp do gospodarstwa wynika z aktualnego członkostwa. Właściciel zarządza zaproszeniami i domownikami.
 
 ## Jak utworzyć gospodarstwo
 
 1. Wybierz „Utwórz gospodarstwo” i wpisz nazwę.
 2. Ustawienia otworzysz przez przełącznik → „Ustawienia gospodarstwa” (adres `/gospodarstwo`).
+
+Przycisk widzą tylko osoby, które mogą zakładać gospodarstwa: administrator, osoby z jego [zaproszenia do aplikacji](#zaproszenie-do-aplikacji-administrator) i te, którym dał to prawo później. Konto z zaproszenia do czyjegoś gospodarstwa go nie ma. Bez prawa i bez gospodarstwa:
+
+- strona `/gospodarstwo` mówi, jak dołączyć: poproś właściciela gospodarstwa o zaproszenie na adres swojego konta,
+- prywatne zadania i kalendarz działają bez zmian,
+- własne gospodarstwo założysz, gdy pozwoli na to administrator.
+
+Jedna osoba może należeć do 20 gospodarstw. Potem nie założy kolejnego.
 
 ## Jak zaprosić domownika
 
@@ -42,6 +51,14 @@ Zaproszenie do gospodarstwa wpuszcza do wspólnej przestrzeni. Zaproszenie do ap
 - Najwyżej 20 prób wysłania w ciągu 24 godzin na administratora.
 - Jeśli link otworzy przeglądarka zalogowana na inne konto, strona pokaże, kto jest zalogowany, i zaproponuje wylogowanie.
 
+### Kto może zakładać gospodarstwa
+
+Na tym samym ekranie jest panel „Kto może zakładać gospodarstwa”.
+
+- Osoba z Twojego zaproszenia do aplikacji ma to prawo od razu.
+- Osobie, która ma już konto (np. z zaproszenia do czyjegoś gospodarstwa), dasz je, wpisując jej adres i wybierając „Pozwól zakładać gospodarstwa”.
+- „Odbierz prawo” działa od razu i dotyczy tylko nowych gospodarstw. W tych, które osoba już ma, zostaje właścicielem i nadal może do nich zapraszać.
+
 ## Zarządzanie domownikami
 
 - Właściciel może anulować oczekujące zaproszenie albo usunąć domownika.
@@ -54,11 +71,11 @@ Ekran `/konto` otwiera blok z Twoim imieniem na dole menu (na telefonie: „Wię
 
 - **Dane:** adres e-mail (tylko do odczytu) i zmiana imienia. Nowe imię widzą domownicy. Zapisane wcześniej wydatki i plany budżetu zachowują dawne imię.
 - **Wygląd:** „Jak w systemie”, „Jasny” albo „Ciemny”. Zmienia się od razu i dotyczy tylko tego urządzenia, także przed zalogowaniem i bez sieci.
-- **Hasło:** podaj obecne i dwa razy nowe (12–128 znaków). „Wyloguj pozostałe urządzenia” jest domyślnie włączone. Po zmianie dostajesz maila. Limit to 5 prób na kwadrans i 20 na dobę; udana zmiana też się liczy.
-- **Urządzenia:** lista zalogowanych urządzeń. „Wyloguj” kończy jedną sesję, „Wyloguj pozostałe” wszystkie oprócz tej. Wylogowane urządzenie traci dostęp od następnego żądania.
-- **Eksport danych:** jeden plik JSON z Twoimi prywatnymi zadaniami i wydarzeniami oraz wspólnymi danymi Twoich gospodarstw ([format pliku](eksport-format.md)). Do 10 pobrań na godzinę. Plik nie jest zaszyfrowany.
+- **Hasło:** podaj obecne i dwa razy nowe (12–128 znaków). „Wyloguj pozostałe urządzenia” jest domyślnie włączone. Po zmianie dostajesz maila. Limit to 5 prób na kwadrans i 20 na dobę; udana zmiana też się liczy. Jeśli masz [link kalendarza](pulpit-i-kalendarz.md#subskrypcja-w-innym-kalendarzu), zmiana hasła go nie rusza. Możesz go wyłączyć od razu, zaznaczając „Wyłącz też link kalendarza”.
+- **Urządzenia:** lista zalogowanych urządzeń. „Wyloguj” kończy jedną sesję, „Wyloguj pozostałe” wszystkie oprócz tej. Przy nim też można wyłączyć link kalendarza, który działa bez logowania. Wylogowane urządzenie traci dostęp od następnego żądania.
+- **Eksport danych:** jeden plik JSON z Twoimi prywatnymi zadaniami i wydarzeniami oraz wspólnymi danymi Twoich gospodarstw ([format pliku](eksport-format.md)). Do 10 pobrań na godzinę, jedno naraz. Plik nie jest zaszyfrowany.
 
-Zgubiony telefon: wyloguj go na liście i zmień hasło.
+Zgubiony telefon: wyloguj go na liście i zmień hasło. Jeśli ktoś mógł poznać link kalendarza, wyłącz też link.
 
 O liście urządzeń warto wiedzieć:
 
@@ -96,11 +113,27 @@ Kto dostaje: prywatne tylko Ty. Wspólne zadanie z osobą dostaje ta osoba, a be
 3. Ustaw nowe hasło, co najmniej 12 znaków.
 4. Zaloguj się ponownie.
 
-Nowe hasło kończy wszystkie dotychczasowe sesje konta.
+Nowe hasło kończy wszystkie dotychczasowe sesje konta i wyłącza [link kalendarza](pulpit-i-kalendarz.md#subskrypcja-w-innym-kalendarzu), jeśli był: ktoś, kto przejął konto, mógł go utworzyć. Strona po zmianie i mail mówią wtedy, że kalendarz trzeba dodać od nowa.
 
 Jeśli konto na twój adres założył ktoś inny (na przykład gdy rejestracja była kiedyś otwarta), reset hasła oddaje je tobie. Po pierwszym logowaniu sprawdź imię i listę gospodarstw: zostaje to, co zrobił poprzedni użytkownik konta.
 
 Na jeden adres wychodzą najwyżej 3 takie wiadomości na kwadrans. Gdy nowa nie przychodzi, użyj linku z poprzedniej albo spróbuj później.
+
+## Ile się zmieści
+
+Limity są tak wysokie, że zwykły dom do nich nie dojdzie. Chronią serwer przed zapełnieniem. Gdy coś się nie zmieści, aplikacja mówi, co usunąć, i niczego nie zapisuje połowicznie.
+
+| Co | Najwyżej |
+| --- | --- |
+| przepisy | 3000 na gospodarstwo, 200 składników w przepisie |
+| zapisy importu książki | 20 na dobę na osobę |
+| zadania razem z ukończonymi | 50 000 na listę |
+| wydarzenia | 20 000 na osobę i tyle samo zmienionych terminów w powtarzanych |
+| lista zakupów, zapasy | po 20 000 pozycji na gospodarstwo |
+| jadłospis | 50 000 dań na gospodarstwo |
+| budżet | 100 000 wydatków, wpłat i korekt na gospodarstwo |
+| cele oszczędzania, stałe opłaty | po 300 na gospodarstwo |
+| historia cen | 100 000 cen i 20 000 produktów na gospodarstwo |
 
 ## Poczta lokalnie
 
