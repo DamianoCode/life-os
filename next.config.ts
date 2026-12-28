@@ -1,9 +1,19 @@
 import type { NextConfig } from "next";
+import { constantHeaders, noReferrerSources } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
   // The Docker image runs the standalone server (Dockerfile, docs/wdrozenie.md). Local runs, CI and Playwright keep
   // `next start`, which does not support standalone output.
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+  poweredByHeader: false,
+  // The Content Security Policy and HSTS depend on the request and the running instance: src/proxy.ts.
+  async headers() {
+    return [
+      { source: "/:path*", headers: constantHeaders },
+      // Later entries win.
+      ...noReferrerSources.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
+    ];
+  },
   logging: {
     // `next dev` logs every request's full address; the ICS feed's holds its secret token.
     incomingRequests: { ignore: [/\/kalendarz\/ics\//] },
