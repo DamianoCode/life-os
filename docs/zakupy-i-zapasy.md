@@ -115,12 +115,12 @@ Jeden zapis robi wszystko naraz albo nic: odhacza wybrane pozycje do kupienia, d
 - „Zamknij” i przeładowanie strony niczego nie zmieniają na liście. Pozycje z paragonu żyją tylko w otwartym arkuszu. Po przeładowaniu trzeba odczytać paragon jeszcze raz.
 - Zbyt długi paragon (ponad 150 pozycji), za długa odpowiedź modelu, odczyt pozycji ponad ok. minutę albo lista ponad 200 pozycji: arkusz mówi o tym i wypełnia tylko kwotę, datę i sklep. Taki drugi odczyt liczy się do limitów osobno. Pozycje zaznaczasz wtedy sam: na start nic nie jest zaznaczone, bo kupione mogą być z kilku sklepów. Wybór zostaje po zamknięciu arkusza.
 - Paragon bez rozpoznanych pozycji: arkusz zostaje zwykłym „Zapisz wydatek” z uwagą „Na paragonie nie rozpoznano pozycji” i bez zaznaczeń.
-- Ceny pozycji widać tylko w arkuszu. Lista ich nie zapamiętuje.
+- Ceny pozycji zapisują się razem z wydatkiem (opis niżej, „Ceny”). „Zapisz też ceny niezaznaczonych pozycji” jest włączone. Po wyłączeniu zostają tylko ceny zaznaczonych.
 - Ilość z paragonu zapisuje się przy pozycji dopasowanej do linii paragonu, z której odczytano ilość, np. 2 szt. przy „mleko” bez ilości. Arkusz pokazuje ją przy linii: „na paragonie: SER GOUDA WAG. · 8,99 zł · z paragonu 0,535 kg”, a gdy paragon nie podał jednostki, „z paragonu 2 (bez jednostki)”. Lista dalej pokazuje własną ilość, a z paragonu korzysta „Przenieś do zapasów” (opis niżej).
 - Pozycja zaznaczona ręcznie (np. w „Inne pozycje z listy” po poprawce złego dopasowania) nie dostaje ilości z paragonu. Podpowiedź w „Przenieś do zapasów” bierze wtedy ilość z listy.
 - Gdy ktoś po odczycie zmienił nazwę pozycji na inny produkt („mleko” na „jogurt”), zapis nic nie zapisuje i mówi „zmienione na liście: „jogurt””. Po ponownym zaznaczeniu pozycji z nową nazwą zapis przejdzie. Późniejsza zmiana nazwy na inny produkt zapomina ilość z paragonu. Zmiana działu, ilości na liście albo samej pisowni („Mleko” zamiast „mleko”) jej nie zmienia.
 
-Prywatność i koszt: do dostawcy AI trafia zdjęcie paragonu i nazwy pozycji z listy (do kupienia i kupione bez wydatku, z ilościami), bez imion i innych danych. Zdjęcie nie jest przechowywane. Z paragonu lista zapamiętuje tylko to, co zapisujesz: kupioną ilość i jednostkę dopasowanych pozycji oraz nazwę, ilość i jednostkę pozycji dopisanych spoza listy (nazwę po polsku, którą możesz poprawić). Surowa etykieta z paragonu (np. „MLEKO UHT3,2% 1L”) i ceny pozycji nie są zapisywane. Odczyt w Zakupach jest wolniejszy i droższy niż w Budżecie, bo model zwraca każdą pozycję. Liczy się do tych samych limitów odczytów co Budżet. Dlatego „Ze zdjęcia” w arkuszu czyta tylko sumę, a pozycje tylko „Mam paragon” i „Dopasuj z paragonu”.
+Prywatność i koszt: do dostawcy AI trafia zdjęcie paragonu i nazwy pozycji z listy (do kupienia i kupione bez wydatku, z ilościami), bez imion i innych danych. Zdjęcie nie jest przechowywane. Z paragonu lista zapamiętuje tylko to, co zapisujesz: kupioną ilość i jednostkę dopasowanych pozycji oraz nazwę, ilość i jednostkę pozycji dopisanych spoza listy (nazwę po polsku, którą możesz poprawić). Historia cen zapamiętuje nazwę z paragonu (np. „MLEKO UHT3,2% 1L”), nazwę produktu, ilość, cenę i sprzedawcę. Odczyt w Zakupach jest wolniejszy i droższy niż w Budżecie, bo model zwraca każdą pozycję. Liczy się do tych samych limitów odczytów co Budżet. Dlatego „Ze zdjęcia” w arkuszu czyta tylko sumę, a pozycje tylko „Mam paragon” i „Dopasuj z paragonu”.
 
 ### Wyczyść kupione
 
@@ -130,7 +130,51 @@ Prywatność i koszt: do dostawcy AI trafia zdjęcie paragonu i nazwy pozycji z 
 
 Gdy ktoś w międzyczasie odhaczył inną pozycję albo zmienił rozliczenie, aplikacja nic nie usuwa i pokazuje potwierdzenie od nowa, z aktualną liczbą pozycji. Działa też bez JavaScriptu.
 
-Lista nie zna cen. Skrót listy z szybkim dopisywaniem jest domyślnie widoczny na Pulpicie. Można go ukryć w „Dostosuj”.
+Wyczyszczenie listy nie usuwa zapisanych cen. Skrót listy z szybkim dopisywaniem jest domyślnie widoczny na Pulpicie. Można go ukryć w „Dostosuj”.
+
+### Ceny
+
+Adres: `/zakupy/ceny`, przycisk „Ceny” w nagłówku Zakupów. Odpowiada na pytania: ile zwykle płacę, gdzie jest taniej i co podrożało.
+
+**Skąd się biorą.** Z paragonów z „Mam paragon” i „Dopasuj z paragonu”, przy zapisie wydatku. „Ze zdjęcia” czyta samą sumę, więc cen nie daje. Bez odczytu paragonów ekran pokazuje to, co już zebrano.
+
+**Co widać:**
+
+- Przy produkcie: ostatnia cena, dzień i sklep, zakres z ostatnich 6 miesięcy i najtańszy sklep (gdy są ceny z co najmniej dwóch).
+- Na stronie produktu: zwykła cena, ceny według sklepów, wykres i tabela wszystkich zakupów.
+- Na liście zakupów: „zwykle ok. 7,99 zł” przy pozycji do kupienia i „Szacowana suma: ok. 85 zł · bez cen: 4 pozycje” pod listą. Bez sieci ich nie ma.
+
+„Zwykle” to środkowa cena z ostatnich 6 miesięcy. Opakowania kupuje się całe, więc „mąka 200 g” to cena całej torby. Gdy lista nie mówi ile, liczy się jedno opakowanie, a przy towarze na wagę tyle, ile zwykle płacisz naraz.
+
+**Co z czym porównujemy.** Tylko cenę za kilogram, litr albo sztukę:
+
+| Na paragonie | Cena porównywalna |
+| --- | --- |
+| „MLEKO UHT 3,2% 1L”, 2 szt., 6,98 zł | 3,49 zł/l |
+| „WODA 6x1,5L”, 1 opak., 11,94 zł | 1,33 zł/l |
+| „POMIDORY”, 0,535 kg, 8,99 zł | 16,80 zł/kg |
+| „JAJKA L 10SZT”, 11,99 zł | 1,20 zł/szt. |
+| „SERNIK”, 1 opak. | brak, sama cena za opakowanie |
+| „MAKARON 500G+100G” albo paragon bez ilości | brak, bo nie wiadomo na pewno |
+
+**Rabaty, kaucje i zwroty:**
+
+- Rabat przy produkcie (OPUST w Biedronce, rabat w Lidlu) jest odjęty: liczy się cena zapłacona. Gdy odczyt wypisał rabat osobno i nie wiadomo, czy go odjął, cena się nie zapisuje.
+- Rabat na cały paragon (kupon, punkty) nie zmienia cen produktów.
+- Kaucja i oddane opakowania nie są ceną produktu.
+- Produkt zwrócony na tym samym paragonie nie daje ceny.
+- Paragon w innej walucie nie daje cen.
+
+**„Podrożało” i „potaniało”** porównuje ostatni zakup z wcześniejszymi w tym samym sklepie. Potrzebuje co najmniej 3 zakupów z 6 miesięcy i różnicy od 5%. Procent jest zaokrąglony do 5. Promocja też może dać „potaniało”.
+
+**Poprawki** (na stronie produktu):
+
+- „Nazwa i łączenie”: zmień nazwę albo wybierz „To samo co” i „Połącz” („masło” i „masło extra”). Działa też dla następnych paragonów. „Rozłącz” cofa połączenie.
+- „Popraw” przy zakupie: popraw sklep, tylko na tym paragonie albo wszędzie, albo usuń błędną cenę. Wydatek się nie zmienia.
+
+Ten sam produkt poznajemy po nazwie bez wielkości opakowania, wielkości liter i typowych odmian. Resztę łączysz sam. Sklep bierze się z opisu wydatku i sprzedawcy, a popularne sieci mają jedną nazwę: „Jeronimo Martins” to „Biedronka”.
+
+**Wydatek a ceny.** Anulowanie wydatku wyłącza jego ceny. Zwrot ich nie zmienia. Po anulowaniu poprawny wydatek ma ceny tylko wtedy, gdy odczytasz paragon jeszcze raz.
 
 ### Z listy zakupów do zapasów
 

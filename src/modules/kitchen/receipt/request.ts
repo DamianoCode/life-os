@@ -1,6 +1,7 @@
 import { todayInWarsaw } from "../../../lib/warsaw-date";
 import { formatAmount, inputAmount } from "../../budget/plan";
 import { receiptDraftToFormValues, type ReceiptFormValues } from "../../budget/receipt/form-fields";
+import type { ReceiptDraft } from "../../budget/receipt/draft";
 import type { ReceiptFile } from "../../budget/receipt/limits";
 import { checkReceiptUpload, receiptHouseholdUnavailable, type ReceiptUploadDependencies } from "../../budget/receipt/request";
 import type { VerifiedReceiptContext } from "../../budget/receipt/service";
@@ -19,6 +20,8 @@ export type ShoppingReceiptLine = {
   quantity: number | null;
   unit: IngredientUnit | null;
   amount: string | null;
+  /** Whole grosze as text when the price can be kept: read for sure and in złoty. */
+  priceMinor: string | null;
   itemId: string | null;
   readAs: ReceiptMatchedItem | null;
 };
@@ -35,8 +38,12 @@ export function lineAmountText(amountMinor: bigint | null, currency: string | nu
  * (`null`: read for the total only, with the reason among the warnings). `status` is the HTTP status.
  */
 export type ShoppingReceiptResponse =
-  | { ok: true; values: ReceiptFormValues; warnings: string[]; today: string; lines: ShoppingReceiptLine[] | null }
+  | { ok: true; values: ReceiptFormValues; warnings: string[]; today: string; seller: string | null; lines: ShoppingReceiptLine[] | null }
   | { ok: false; error: string; status: number };
+
+/** A receipt in złoty, or without a currency but with a total the budget took as złoty; any other keeps no prices. */
+export const pricesInZloty = ({ currency, amountMinor }: Pick<ReceiptDraft, "currency" | "amountMinor">) =>
+  currency === "PLN" || (currency === null && amountMinor !== null);
 
 export type ShoppingReceiptDependencies = ReceiptUploadDependencies & {
   /** The household's entries to buy and bought without an expense, read by the server; `null` when not a member. */
@@ -75,6 +82,11 @@ export async function readShoppingReceiptForSheet(
     values: receiptDraftToFormValues(result.draft),
     warnings,
     today: todayInWarsaw(now),
-    lines: result.lines && result.lines.map(({ amountMinor, ...line }) => ({ ...line, amount: lineAmountText(amountMinor, result.draft.currency) })),
+    seller: result.draft.seller,
+    lines: result.lines && result.lines.map(({ amountMinor, priceUnsure, ...line }) => ({
+      ...line,
+      amount: lineAmountText(amountMinor, result.draft.currency),
+      priceMinor: amountMinor !== null && !priceUnsure && pricesInZloty(result.draft) ? String(amountMinor) : null,
+    })),
   };
 }

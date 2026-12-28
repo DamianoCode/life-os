@@ -239,6 +239,13 @@
       "when": 1798456928748,
       "tag": "0033_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798459614335,
+      "tag": "0034_price_history",
+      "breakpoints": true
     }
   ]
 }

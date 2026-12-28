@@ -11,7 +11,11 @@ import { readReceiptDraft } from "../src/modules/budget/receipt/service";
 import { createAiProvider } from "../src/modules/ai/config";
 import { formatQuantity, parseIngredientList } from "../src/modules/kitchen/ingredients";
 import { shoppingReceiptExtractor, shoppingReceiptMaxOutputTokens } from "../src/modules/kitchen/receipt/extractor";
-import type { ReceiptCandidate } from "../src/modules/kitchen/receipt/lines";
+import type { ReceiptDraft } from "../src/modules/budget/receipt/draft";
+import { baseLabels, measureLine, pricePerBase } from "../src/modules/kitchen/prices/package";
+import { resolveShop } from "../src/modules/kitchen/prices/shops";
+import type { ReceiptCandidate, ReceiptLine } from "../src/modules/kitchen/receipt/lines";
+import { pricesInZloty } from "../src/modules/kitchen/receipt/request";
 import { readShoppingReceipt } from "../src/modules/kitchen/receipt/service";
 
 /** "mleko, chleb, jajka 10 szt" → the list the model sees, parsed as the shopping list's quick add parses lines. */
@@ -19,6 +23,16 @@ function candidatesFrom(text: string): ReceiptCandidate[] {
   return parseIngredientList(text.split(",").join("\n")).map((item, index) => ({
     id: `pozycja-${index + 1}`, name: item.name, quantity: item.quantity, unit: item.unit, checked: false, version: new Date(0).toISOString(),
   }));
+}
+
+/** What the price history would keep: the price of a kilogram, litre or piece, only of a package, or why nothing. */
+function priceOf(line: ReceiptLine, draft: ReceiptDraft): string {
+  if (line.amountMinor === null) return "bez ceny";
+  if (!pricesInZloty(draft)) return "nie PLN";
+  if (line.priceUnsure) return "pominięta: niejasny rabat";
+  const { total, packs } = measureLine(line);
+  if (total) return `${inputAmount(pricePerBase(line.amountMinor, total.milli))} zł/${baseLabels[total.base]}`;
+  return packs === null ? "bez porównania" : `${inputAmount(pricePerBase(line.amountMinor, packs * 1000))} zł za opakowanie`;
 }
 
 async function main() {
@@ -113,8 +127,11 @@ async function tryShopping(bytes: Uint8Array, mediaType: string, candidates: Rec
       nazwa: line.name,
       ilość: formatQuantity(line.quantity, line.unit),
       kwota: line.amountMinor === null ? "" : inputAmount(line.amountMinor),
+      cena: priceOf(line, draft),
       lista: line.itemId ? names.get(line.itemId) : "(spoza listy)",
     })));
+    const shop = resolveShop({ title: draft.seller ?? "", seller: draft.seller, shop: null }, new Map());
+    console.log(`Historia cen: sklep ${shop ?? "nieznany"}, ceny ${pricesInZloty(draft) ? lines.filter((line) => line.amountMinor !== null && !line.priceUnsure).length : 0} z ${lines.length} linii`);
     const matched = lines.filter(({ itemId }) => itemId).length;
     console.log(`Dopasowania: ${matched} z ${lines.length} linii; bez pary na liście: ${candidates.length - matched} z ${candidates.length} pozycji`);
   }

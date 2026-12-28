@@ -14,7 +14,7 @@ Paragon dopasowuje już listę zakupów: odhacza, rozlicza i dopisuje spoza list
 
 Zostaje porównanie trafności dopasowań na prawdziwych paragonach (`pnpm run receipt:try <plik> --pozycje "…"`, opis w [rozwoj.md](rozwoj.md#jak-spróbować)).
 
-Poza tym zostają: kto odhaczył pozycję, przeliczanie jednostek (np. 2 szt. mleka po 1 l na 2 l), termin ważności z paragonu, ceny pojedynczych produktów i ich historia, przechowywanie pozostałych pozycji paragonu (nazwy, ceny) i dzielenie jednego paragonu na kilka kategorii.
+Poza tym zostają: kto odhaczył pozycję, przeliczanie jednostek (np. 2 szt. mleka po 1 l na 2 l), termin ważności z paragonu, przechowywanie pozostałych pozycji paragonu (nazwy, ceny) i dzielenie jednego paragonu na kilka kategorii.
 
 ## PDF z piątkowego jadłospisu
 

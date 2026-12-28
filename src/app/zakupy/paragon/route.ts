@@ -9,7 +9,7 @@ import { listReceiptCandidates } from "@/modules/kitchen/shopping";
 
 /**
  * Reads one receipt photo or PDF in Zakupy: the expense fields of "Ze zdjęcia" plus the product lines matched to the
- * household's shopping list. It saves nothing and keeps no file and no line: the person reviews the "Z paragonu" sheet
+ * household's shopping list. It saves nothing itself and keeps no file: the person reviews the "Z paragonu" sheet
  * and saves through `settleShoppingExpenseAction`. Same checks and the same limits as `/budzet/paragon`, its own
  * prompt, schema, output limit and one 90 s deadline for both its calls; the budget's read stays as it was.
  */

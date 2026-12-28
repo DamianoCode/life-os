@@ -3,7 +3,8 @@
 import { useId, useState } from "react";
 import { guessAisle } from "@/modules/kitchen/aisles";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
-import { currentVersion, receiptKey, type MatchedEntry, type ReceiptGroups } from "@/modules/kitchen/receipt/groups";
+import { priceFieldNames } from "@/modules/kitchen/prices/input";
+import { currentVersion, receiptKey, receiptPriceLines, type MatchedEntry, type ReceiptGroups } from "@/modules/kitchen/receipt/groups";
 import type { ShoppingReceiptLine } from "@/modules/kitchen/receipt/request";
 import { addedFieldNames, boughtFieldNames, settlementChoiceValue, toBuyChoiceValue } from "@/modules/kitchen/settlement";
 import { aisleLabels } from "@/modules/kitchen/vocabulary";
@@ -43,8 +44,12 @@ function field(item: ShoppingRowData, version: string) {
  * matched item also sends the line's amount (`boughtQuantity.ID`, `boughtUnit.ID`), kept for "Przenieś do zapasów".
  * A wrong match is fixed by unticking it and ticking the right item among "Inne pozycje z listy". An item changed since
  * the read is unticked with a note; ticked anyway, it sends the version read with the receipt and the save refuses it.
+ * The prices of all lines go in one field (`receiptPriceLines`); a checkbox leaves out those of unticked lines.
  */
-export function ReceiptMatch({ groups, isChecked, onCheck, names, onName }: {
+export function ReceiptMatch({ lines, seller, groups, isChecked, onCheck, names, onName }: {
+  /** The whole read, for the prices kept with the expense. */
+  lines: readonly ShoppingReceiptLine[];
+  seller: string | null;
   groups: ReceiptGroups<ShoppingRowData>;
   isChecked: (key: string) => boolean;
   onCheck: (key: string, checked: boolean) => void;
@@ -55,6 +60,9 @@ export function ReceiptMatch({ groups, isChecked, onCheck, names, onName }: {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreId = useId();
   const nameId = useId();
+  const [allPrices, setAllPrices] = useState(true);
+  const prices = receiptPriceLines(lines, groups, isChecked, names);
+  const unticked = prices.filter(({ chosen }) => !chosen).length;
 
   function itemRow(item: ShoppingRowData, version: string, line?: ShoppingReceiptLine, changed = false) {
     const key = receiptKey.item(item.id);
@@ -154,6 +162,22 @@ export function ReceiptMatch({ groups, isChecked, onCheck, names, onName }: {
             const { name, value } = field(item, currentVersion(item));
             return <input key={item.id} type="hidden" name={name} value={value} />;
           })}
+        </div>
+      )}
+      {prices.length > 0 && (
+        <div className="receipt-prices">
+          <input type="hidden" name={priceFieldNames.lines} value={JSON.stringify(prices)} />
+          <input type="hidden" name={priceFieldNames.seller} value={seller ?? ""} />
+          {unticked > 0 ? (
+            <label className="settle-item receipt-item">
+              <input type="checkbox" name={priceFieldNames.all} checked={allPrices} data-controlled={String(allPrices)}
+                onChange={(event) => setAllPrices(event.target.checked)} />
+              <span className="settle-item-name">
+                Zapisz też ceny niezaznaczonych pozycji
+                <span className="receipt-line-note">Nie trafią na listę. Ceny zaznaczonych zapiszą się zawsze i będą w Zakupy → Ceny.</span>
+              </span>
+            </label>
+          ) : <p className="expense-hint">Ceny pozycji zapiszą się razem z wydatkiem i będą w Zakupy → Ceny.</p>}
         </div>
       )}
     </div>

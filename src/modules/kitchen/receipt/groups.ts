@@ -3,6 +3,7 @@
  * the lines live only in the sheet's memory.
  */
 import { itemNameKey } from "../merge";
+import type { PriceLine } from "../prices/input";
 import type { ShoppingReceiptLine } from "./request";
 
 /** A list item as the sheet has it now (`ShoppingRowData`). */
@@ -11,9 +12,9 @@ type Item = { id: string; name: string; checked: boolean; checkedAt: string | nu
 /**
  * A list item a line stands for. `version` goes into the form: the one read with the receipt, so a save after a change
  * is refused (`items_changed`). `changed`: the item is no longer what the receipt was matched to (other name, bought
- * again, edited or un-ticked since the read): shown with a note and left unticked.
+ * again, edited or un-ticked since the read): shown with a note and left unticked. `index`: the line's place in the read.
  */
-export type MatchedEntry<T> = { item: T; line: ShoppingReceiptLine; version: string; changed: boolean };
+export type MatchedEntry<T> = { index: number; item: T; line: ShoppingReceiptLine; version: string; changed: boolean };
 
 export type ReceiptGroups<T extends Item> = {
   /** Items to buy that the receipt shows: ticked off with the expense unless the person unticks them. */
@@ -31,17 +32,17 @@ export type ReceiptGroups<T extends Item> = {
 /** The version the save checks: tick time of a bought item, last change of one to buy. */
 export const currentVersion = (item: Item) => (item.checked && item.checkedAt ? item.checkedAt : item.updatedAt);
 
-function entry<T extends Item>(item: T, line: ShoppingReceiptLine): MatchedEntry<T> {
+function entry<T extends Item>(index: number, item: T, line: ShoppingReceiptLine): MatchedEntry<T> {
   const now = currentVersion(item);
   const read = line.readAs;
   // Matched by name on this side (no read version): the item as it is now.
-  if (!read) return { item, line, version: now, changed: false };
-  if (read.name !== item.name) return { item, line, version: read.version, changed: true };
-  if (read.checked === item.checked && read.version === now) return { item, line, version: now, changed: false };
+  if (!read) return { index, item, line, version: now, changed: false };
+  if (read.name !== item.name) return { index, item, line, version: read.version, changed: true };
+  if (read.checked === item.checked && read.version === now) return { index, item, line, version: now, changed: false };
   // To buy at the read and ticked off since (someone in the shop, or the person's own refused save): the receipt is
   // exactly what proves that purchase, so it stays matched with its tick time.
-  if (!read.checked && item.checked) return { item, line, version: now, changed: false };
-  return { item, line, version: read.version, changed: true };
+  if (!read.checked && item.checked) return { index, item, line, version: now, changed: false };
+  return { index, item, line, version: read.version, changed: true };
 }
 
 /**
@@ -65,7 +66,7 @@ export function receiptGroups<T extends Item>(
     const item = id === null ? undefined : toBuyById.get(id) ?? boughtById.get(id);
     if (id !== null && item && !matched.has(id)) {
       matched.add(id);
-      (toBuyById.has(id) ? groups.toTick : groups.onReceipt).push(entry(item, line));
+      (toBuyById.has(id) ? groups.toTick : groups.onReceipt).push(entry(index, item, line));
     } else if (id === null || !known.has(id)) {
       unmatched.push({ index, line });
     }
@@ -75,7 +76,7 @@ export function receiptGroups<T extends Item>(
     const same = toBuy.find((item) => !matched.has(item.id) && keys.has(itemNameKey(item.name)));
     if (same) {
       matched.add(same.id);
-      groups.toTick.push(entry(same, { ...off.line, itemId: same.id, readAs: null }));
+      groups.toTick.push(entry(off.index, same, { ...off.line, itemId: same.id, readAs: null }));
     } else {
       groups.offList.push(off);
     }
@@ -107,4 +108,19 @@ export function receiptKeys<T extends Item>(groups: ReceiptGroups<T>): string[] 
     ...[...groups.notOnReceipt, ...groups.otherToBuy].map(({ id }) => receiptKey.item(id)),
     ...groups.offList.map(({ index }) => receiptKey.line(index)),
   ];
+}
+
+/**
+ * Every line whose price can be kept, for the save's price history. A ticked line has the name of its list item or the
+ * one the person typed; an unticked one, perhaps matched wrong, keeps the name read from the receipt.
+ */
+export function receiptPriceLines<T extends Item>(
+  lines: readonly ShoppingReceiptLine[], groups: ReceiptGroups<T>, isChecked: (key: string) => boolean, names: ReadonlyMap<number, string>,
+): PriceLine[] {
+  const chosen = new Map<number, string>();
+  for (const { index, item } of [...groups.toTick, ...groups.onReceipt]) if (isChecked(receiptKey.item(item.id))) chosen.set(index, item.name);
+  for (const { index, line } of groups.offList) if (isChecked(receiptKey.line(index))) chosen.set(index, (names.get(index) ?? line.name).trim() || line.name);
+  return lines.flatMap(({ receiptName, name, quantity, unit, priceMinor }, position) => priceMinor === null ? [] : [{
+    position, receiptName, name: chosen.get(position) ?? name, quantity, unit, amount: priceMinor, chosen: chosen.has(position),
+  }]);
 }

@@ -6,6 +6,7 @@ import { FormMessage } from "@/app/forms";
 import { clearCheckedItemsAction, setShoppingItemCheckedAction } from "@/modules/kitchen/shopping-actions";
 import type { ExpenseState } from "@/modules/budget/expense-input";
 import { clearUnsettledNote, shownBoughtValue, unsettledItems } from "@/modules/kitchen/settlement";
+import type { ListPrices } from "@/modules/kitchen/prices/service";
 import { settleShoppingExpenseAction } from "@/modules/kitchen/settlement-action";
 import { transferToPantryAction, type PantryTransferState } from "@/modules/pantry/actions";
 import { aisleIds, aisleLabels } from "@/modules/kitchen/vocabulary";
@@ -38,6 +39,19 @@ function leaveSavedPage() {
 
 const itemCount = (count: number) => `${count} ${plural(count, "pozycja", "pozycje", "pozycji")}`;
 
+/** "Szacowana suma: ok. 85 zł · bez cen: 4 pozycje", in whole złoty: the prices behind it are only usual ones. */
+function ListEstimate({ items, prices }: { items: readonly ShownRow[]; prices?: ListPrices }) {
+  const known = items.flatMap(({ id }) => prices?.[id] ? [BigInt(prices[id])] : []);
+  if (known.length === 0) return null;
+  const zloty = known.reduce((sum, price) => sum + price, 50n) / 100n;
+  return (
+    <p className="shopping-estimate">
+      Szacowana suma: <strong>ok. {String(zloty > 0n ? zloty : 1n)} zł</strong>
+      {known.length < items.length && <> · bez cen: {itemCount(items.length - known.length)}</>}
+    </p>
+  );
+}
+
 function Chevron() {
   return (
     <svg className="icon shopping-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
@@ -59,7 +73,7 @@ function Chevron() {
  * - "Przenieś do zapasów" moves chosen bought items into the pantry, independently of the expense.
  * - "Wyczyść kupione" only removes the bought items; it says when some of them have no expense yet.
  */
-export function ShoppingList({ userId, householdId, householdName, items, readAt, recipesHref, transferKey, expense, savedOffline, openedOffline = false }: {
+export function ShoppingList({ userId, householdId, householdName, items, readAt, recipesHref, transferKey, expense, prices, savedOffline, openedOffline = false }: {
   /** Whose changes wait on this device. */
   userId: string;
   householdId: string;
@@ -72,6 +86,8 @@ export function ShoppingList({ userId, householdId, householdName, items, readAt
   transferKey: string;
   /** What the expense sheet needs; `null` hides the bar (e.g. no access to the budget). */
   expense: ExpenseContext | null;
+  /** What items to buy usually cost. Apart from `items` on purpose: the list saved on this device has no amounts. */
+  prices?: ListPrices;
   /** Whether this list stays on the device for opening it without a connection. */
   savedOffline: boolean;
   /** Shown from this device by the page the service worker opened. Goes back to the server's page when it can. */
@@ -176,7 +192,7 @@ export function ShoppingList({ userId, householdId, householdName, items, readAt
   const settleAnswer = !settleOpen && settleState !== settleSeen ? settleMessage(settleState) : null;
 
   const row = (item: ShownRow) => (
-    <ShoppingRow key={item.id} item={item} open={openId === item.id} onToggle={toggle} onRemoveAdded={removeAdded} postCheck={postCheck}
+    <ShoppingRow key={item.id} item={item} price={item.checked || !prices?.[item.id] ? undefined : BigInt(prices[item.id])} open={openId === item.id} onToggle={toggle} onRemoveAdded={removeAdded} postCheck={postCheck}
       onOpenChange={(open) => setOpenId(open ? item.id : null)} />
   );
 
@@ -225,6 +241,7 @@ export function ShoppingList({ userId, householdId, householdName, items, readAt
               <ul className="shopping-items">{inAisle.map(row)}</ul>
             </section>
           ))}
+          <ListEstimate items={toBuy} prices={prices} />
           {bought.length > 0 && (
             <details className="shopping-bought">
               <summary>

@@ -1467,6 +1467,79 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .shopping-quick-add .primary { display: inline-flex; align-items: center; gap: .35rem; min-height: 52px; padding-inline: .95rem; border-radius: 10px; }
 .shopping-quick-add-hint { color: var(--muted); font-size: .875rem; }
 
+.shopping-prices-link { display: inline-flex; align-items: center; margin-left: auto; text-decoration: none; }
+.shopping-row-price { color: var(--muted); font-size: .8125rem; }
+.shopping-estimate { margin: 0; padding-block: .75rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9375rem; }
+.shopping-estimate strong { color: var(--ink); }
+.receipt-prices { border-top: 1px solid var(--line); padding-top: .35rem; }
+
+/* Ceny: products with prices from receipts, and one product over time */
+.prices-page { padding-bottom: 5rem; }
+.prices-page > * { max-width: 44rem; }
+.prices-page > * + * { margin-top: 1rem; }
+.prices-page h1 { overflow-wrap: anywhere; }
+.prices-page .panel > h2 { font-size: 1rem; }
+.prices-panel { padding-block: .25rem; }
+.price-list, .price-legend, .price-shops, .price-joined ul { margin: 0; padding: 0; list-style: none; }
+.price-list > li + li { border-top: 1px solid var(--line); }
+.price-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem 1rem; align-items: baseline; padding-block: .7rem; color: var(--ink); text-decoration: none; }
+.price-row:hover .price-row-name { text-decoration: underline; text-underline-offset: .2em; }
+.price-row-name { font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
+.price-row-price { font-weight: 750; text-align: right; white-space: nowrap; }
+.price-row-note, .price-row-second, .price-row-more { color: var(--muted); font-size: .875rem; }
+.price-row-second { text-align: right; }
+.price-row-more { grid-column: 1 / -1; }
+.price-trend { display: inline-block; padding: .05rem .5rem; border-radius: 999px; background: var(--slate-soft); color: var(--slate); font-size: .8125rem; font-weight: 700; }
+.price-summary dl { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: 0; }
+.price-summary dl > div { flex: 1 1 14rem; }
+.price-summary dt { color: var(--muted); font-size: .875rem; font-weight: 600; }
+.price-summary dd { margin: 0; font-size: 1.65rem; font-weight: 780; letter-spacing: -.03em; font-variant-numeric: proportional-nums; }
+.price-summary dd > span { display: block; color: var(--muted); font-size: .875rem; font-weight: 500; letter-spacing: 0; }
+.price-summary > p { margin: .75rem 0 0; font-size: .9375rem; }
+.price-shops > li { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: .55rem; }
+.price-shops > li + li { border-top: 1px solid var(--line); }
+.price-shops > li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.price-shops > li > span:last-child { font-weight: 750; white-space: nowrap; }
+.price-shops strong { color: var(--accent); font-size: .875rem; }
+.price-shops small { display: block; color: var(--muted); font-size: .8125rem; }
+.price-chart { margin: .35rem 0 0; }
+.price-chart figcaption { color: var(--muted); font-size: .875rem; }
+.price-legend { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin-top: .4rem; font-size: .875rem; }
+.price-legend li { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; overflow-wrap: anywhere; }
+.price-mark { flex: none; overflow: visible; fill: var(--accent); stroke: var(--surface); stroke-width: 1; }
+.price-mark .hollow { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.price-plot { position: relative; height: 12rem; margin: 1.1rem 0 .9rem; }
+.price-line { position: absolute; inset-inline: 3.4rem 0; border-top: 1px solid var(--line); }
+.price-line > span { position: absolute; right: 100%; top: 0; transform: translateY(-50%); padding-right: .5rem; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.price-points { position: absolute; inset: 0 .75rem 0 4.15rem; }
+.price-paths { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.price-paths polyline { fill: none; stroke: var(--accent-light); stroke-width: 1.5; stroke-linejoin: round; }
+.price-point { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; transform: translate(-50%, -50%); }
+.price-days { display: flex; justify-content: space-between; gap: 1rem; margin: 0 0 0 3.4rem; color: var(--muted); font-size: .8125rem; }
+.price-table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+.price-table :where(th, td) { padding: .6rem 0 0; text-align: left; vertical-align: baseline; }
+.price-table thead th { color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.price-table tbody { border-top: 1px solid var(--line); }
+.price-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.price-table :where(th, td):last-child:not([colspan]) { padding-left: 1rem; text-align: right; white-space: nowrap; }
+.price-table tbody tr:first-child > td { font-weight: 750; }
+.price-table :where(th, td) > span { display: block; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+.price-table .price-fix > td { padding: 0; }
+.price-fix summary, .price-settings > summary { display: flex; align-items: center; width: fit-content; min-height: 44px; color: var(--accent); font-size: .875rem; font-weight: 650; cursor: pointer; }
+.price-settings { padding-block: .35rem; }
+.price-settings > summary { font-size: 1rem; }
+.price-fix form, .price-edit { max-width: 28rem; }
+.price-fix form { padding-bottom: .5rem; }
+.price-fix form > button, .price-edit form > button { justify-self: start; }
+.field-stack .price-always { display: flex; align-items: start; gap: .6rem; min-height: 44px; font-weight: 500; }
+.field-stack .price-always input { flex: none; width: 1.3rem; height: 1.3rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.price-delete > summary { color: var(--error); }
+.price-delete p { margin: 0 0 .5rem; font-size: .9375rem; }
+.price-edit { display: grid; gap: 1.5rem; padding-block: .5rem 1rem; }
+.price-joined h3 { margin: 0; font-size: .95rem; }
+.price-joined li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); }
+.price-joined li > span { min-width: 0; overflow-wrap: anywhere; }
+
 .shopping-board { padding-block: .35rem .5rem; }
 .shopping-board-error { padding-top: .5rem; }
 .shopping-done { padding-block: .9rem; color: var(--muted); }

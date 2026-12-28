@@ -3,6 +3,8 @@ import { shoppingListItems } from "../../db/kitchen-schema";
 import { purchaseExpenseId, readExpenseLabels, recordExpenseInTx, type ExpenseCommand, type ExpenseResult } from "../budget/expenses";
 import { asKitchenUser, requireKitchenMembership } from "./access";
 import { guessAisle } from "./aisles";
+import type { ReceiptPrices } from "./prices/input";
+import { recordReceiptPricesInTx } from "./prices/service";
 import { receiptLineUnits } from "./receipt/lines";
 import {
   receiptBoughtSchema, settlementConflict, settlementMaxItems,
@@ -18,9 +20,9 @@ export type SettlementOutcome =
 
 /**
  * What a receipt adds to a settlement ("Z paragonu"): items to buy to tick off, lines to add as bought and, for chosen
- * items the receipt matched, the amount it says was bought (`bought`, by item id).
+ * items the receipt matched, the amount it says was bought (`bought`, by item id). `prices`: the lines whose prices are kept.
  */
-export type ReceiptSettlement = { toBuy: readonly ToBuyChoice[]; added: readonly AddedItem[]; bought?: readonly ReceiptBought[] };
+export type ReceiptSettlement = { toBuy: readonly ToBuyChoice[]; added: readonly AddedItem[]; bought?: readonly ReceiptBought[]; prices?: ReceiptPrices | null };
 
 const noReceipt: ReceiptSettlement = { toBuy: [], added: [] };
 const isReceiptUnit = (unit: AddedItem["unit"]) => unit === null || (receiptLineUnits as readonly string[]).includes(unit);
@@ -32,6 +34,7 @@ const addedSchema = shoppingItemInputSchema.omit({ aisle: true });
  * (`receipt`) the same transaction also ticks off the chosen items to buy and adds the chosen receipt lines that are not
  * on the list, all bought and linked to the expense. The amount the receipt gives for a chosen matched item is kept next
  * to the list's (`bought_quantity`, `bought_unit`) for "Przenieś do zapasów"; the list's own `quantity` stays.
+ * The receipt's prices (`prices`) are saved in the same transaction too (`prices/service.ts`).
  *
  * - Under the shopping list lock, so a concurrent save, clear or retry waits for this one.
  * - A retry with the same key finds the expense the first attempt created and changes nothing: no second expense,
@@ -140,6 +143,7 @@ export function settleShoppingExpense(
     if (linked.length !== itemIds.length || ticked.length !== toBuyIds.length || remembered !== bought.length) {
       throw new Error("Shopping items changed under the list lock");
     }
+    if (receipt.prices) await recordReceiptPricesInTx(tx, userId, householdId, expenseId, receipt.prices);
     return { status: "saved", settledCount: linked.length + ticked.length + inserted.length, replayed: false };
   });
 }
