@@ -29,6 +29,7 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 - Ekran „Zapasy” (`/zapasy`) pokazuje, co gospodarstwo ma w domu, według miejsc: Lodówka, Zamrażarka, Szafka, Inne. Szybkie dodawanie („jajka 10”) przyjmuje opcjonalny termin ważności i miejsce. Przyciski − i + zmieniają stan od razu, a minus zabiera najpierw z partii o najbliższym terminie. Sekcja „Termin się kończy” na górze zbiera produkty po terminie i z terminem w ciągu 7 dni; przy każdym link „Przepisy z tym produktem” otwiera „Z tego, co mam” zawężone do tego produktu. Zużyte produkty czekają w zwiniętej sekcji „Skończyło się”, skąd można je dodać do listy zakupów. Otwarty ekran sam się odświeża. Na Pulpicie można włączyć kartę „Zapasy: termin się kończy” z tymi samymi produktami.
 - „Przegląd zapasów” (`/zapasy/przeglad`, przycisk w nagłówku Zapasów) to cotygodniowe sprawdzenie przy lodówce: w jednym widoku poprawia się ilości kilku partii, zeruje zużyte i dopisuje brakujące produkty (jedna linia to jeden produkt), a „Zapisz przegląd” zapisuje wszystko razem. Licznik „Zmienione: N” pokazuje, ile pozycji się zmieni, a wyjście z niezapisanymi zmianami wymaga potwierdzenia.
 - Do strony `/gospodarstwo` prowadzi „Ustawienia gospodarstwa” w przełączniku. Osoba bez gospodarstwa wybiera „Utwórz gospodarstwo”.
+- Ekran „Konto” (`/konto`), otwierany z bloku z imieniem w menu, także bez gospodarstwa: zmiana imienia i hasła, lista zalogowanych urządzeń z wylogowaniem oraz eksport danych do pliku JSON.
 - Budżet gospodarstwa jest planowany na miesiąc w PLN. Domownicy ustalają planowane wpłaty i limity kategorii, zapisują zakupy opłacone prywatnie lub ze wspólnej puli i porównują wydatki z limitami. Domyślna data i miesiąc budżetu wynikają ze strefy `Europe/Warsaw`.
 
 ## Capabilities and Constraints
@@ -49,6 +50,7 @@ Jedno konto daje dostęp do przestrzeni prywatnej i, po dołączeniu do gospodar
 - Aktywni domownicy mogą zapisać zwrot od sprzedawcy do pierwotnego źródła płatności. Zwrot obniża wydatki w miesiącu otrzymania. Anulowanie omyłkowego zakupu bez zwrotów odwraca koszt w miesiącu zakupu i zachowuje powód w historii. Obie operacje dopisują zdarzenia do księgi.
 - Trend wydatków netto obejmuje sześć miesięcy i można go filtrować według kategorii. Domownicy mogą planować odkładanie na wspólne cele i rezerwować na nie środki ze wspólnej puli.
 - Dostęp do konta można odzyskać jednorazowym linkiem przesłanym na adres konta. Ustawienie nowego hasła kończy dotychczasowe sesje.
+- Zmiana hasła na ekranie „Konto” wymaga obecnego hasła, ma limit prób i domyślnie wylogowuje pozostałe urządzenia; właściciel konta dostaje o niej maila. Eksport obejmuje własne dane prywatne i wspólne dane gospodarstw, do których osoba teraz należy, nigdy prywatne dane domowników. Adresu e-mail nie można zmienić ani konta usunąć z aplikacji.
 - Pilotaż z danymi osobistymi wymaga weryfikacji konfiguracji hostingu, poczty i dostępu do bazy.
 
 ## Evidence on Hand
