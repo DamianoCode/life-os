@@ -61,7 +61,7 @@ O liście urządzeń warto wiedzieć:
 
 - Nazwa pochodzi z tego, jak przedstawia się przeglądarka. iPad zwykle wygląda jak „Mac · Safari”, a Life OS z ekranu początkowego iPhone’a jak samo „iPhone”.
 - Ostatnia aktywność zapisuje się najwyżej raz na dobę, dlatego lista podaje dzień, bez godziny.
-- Przeglądarka z wyczyszczonymi danymi może zostać na liście, dopóki jej sesja nie wygaśnie (do 7 dni od ostatniej aktywności).
+- Przeglądarka z wyczyszczonymi danymi może zostać na liście, dopóki jej sesja nie wygaśnie (do 60 dni od ostatniej aktywności).
 
 ## Powiadomienia
 
@@ -83,7 +83,7 @@ Kto dostaje: prywatne tylko Ty. Wspólne zadanie z osobą dostaje ta osoba, a be
 - **Cisza nocna** (domyślnie 22–7) wstrzymuje wszystko do rana, poza zadaniami i wydarzeniami z godziną.
 - **„Zrobione”** w powiadomieniu o zadaniu kończy je bez otwierania aplikacji. Na iPhonie nie ma przycisku: dotknij powiadomienia.
 - **Ukryj treść**: na zablokowanym ekranie widać samo „Masz przypomnienie”.
-- Wylogowanie urządzenia, także zdalne, kończy na nim powiadomienia. Urządzenie, na którym nikt nie otworzył aplikacji przez 7 dni, wylogowuje się samo i też przestaje je dostawać.
+- Wylogowanie urządzenia, także zdalne, kończy na nim powiadomienia. Urządzenie, na którym nikt nie otworzył aplikacji przez 60 dni, wylogowuje się samo i też przestaje je dostawać.
 
 ## Nie pamiętam hasła
 
