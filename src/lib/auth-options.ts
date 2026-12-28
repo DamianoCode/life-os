@@ -2,9 +2,13 @@ import { organization, type OrganizationOptions } from "better-auth/plugins";
 
 const day = 24 * 60 * 60;
 
-export function authOptions(organizationHooks?: OrganizationOptions["organizationHooks"]) {
+/** `trustProxy`: the header a trusted proxy puts the client's address in (`TRUST_PROXY`); without it Better Auth reads `x-forwarded-for`. */
+export function authOptions(organizationHooks?: OrganizationOptions["organizationHooks"], trustProxy = process.env.TRUST_PROXY) {
+  const addressHeader = trustProxy?.trim().toLowerCase();
   return {
     appName: "Life OS",
+    // The limits on signing in count per client address, from the same header as the calendar feed's limit.
+    ...(addressHeader ? { advanced: { ipAddress: { ipAddressHeaders: [addressHeader] } } } : {}),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,

@@ -5,19 +5,32 @@ import { and, eq, gt, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../db/auth-schema";
+import "../db/private-errors";
 import { authOptions } from "./auth-options";
 import { authRateLimitDisabled, requiredEnv } from "./env";
 import { sendMailAfterResponse } from "./mail-after";
+import { createRateLimiter } from "./rate-limit";
 import {
   currentRegistrationProof, normalizeEmail, registrationDenied, registrationPolicy, signUpAdmitted, type RegistrationProof,
 } from "./registration";
 
 // A request that cannot get a connection fails after 10 s instead of waiting forever (and holding up the rest).
 const authPool = new Pool({ connectionString: requiredEnv("AUTH_DATABASE_URL"), max: 5, connectionTimeoutMillis: 10_000 });
+// As in `src/db/database.ts`: a connection cut by the database is replaced by the next query, not an uncaught error.
+authPool.on("error", () => {});
 const baseURL = requiredEnv("BETTER_AUTH_URL");
 export const authDb = drizzle(authPool);
 
+/**
+ * Per mailbox: Better Auth counts these requests per client address only, so many addresses together could flood one
+ * person. The window is shorter than a link's hour, so whoever uses the limit up always leaves the person a working link.
+ */
+export const PASSWORD_RESET_MAILS_PER_WINDOW = 3;
+const passwordResetMails = createRateLimiter([{ max: PASSWORD_RESET_MAILS_PER_WINDOW, windowMs: 15 * 60_000 }]);
+
+/** Over the limit nothing is sent; the public answer stays the same. Only addresses with an account get here. */
 function deliverPasswordReset(to: string, url: string) {
+  if (!passwordResetMails.take(normalizeEmail(to)).allowed) return;
   sendMailAfterResponse(
     to,
     "Life OS — zresetuj hasło",
