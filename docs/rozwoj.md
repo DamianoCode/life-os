@@ -968,7 +968,7 @@ Do tego 15 odczytów na osobę w 10 minut. Liczniki są w pamięci procesu, osob
 
 ### Zestaw przykładów
 
-`tests/fixtures/capture-examples.ts` ma ponad 80 zdań z oczekiwanym wynikiem, liczonym od środy 6 stycznia 2027. Testy jednostkowe sprawdzają na nim reguły: przykład bez `rules: "ask"` musi dać dokładnie oczekiwany wynik, a przykład z `rules: "ask"` musi trafić do modelu. Poprawkę reguł zacznij od dopisania przykładu.
+`scripts/capture-examples.ts` ma ponad 80 zdań z oczekiwanym wynikiem, liczonym od środy 6 stycznia 2027. Testy jednostkowe sprawdzają na nim reguły: przykład bez `rules: "ask"` musi dać dokładnie oczekiwany wynik, a przykład z `rules: "ask"` musi trafić do modelu. Poprawkę reguł zacznij od dopisania przykładu.
 
 `pnpm run capture:try` uruchamia zestaw na modelu z `.env`: **jedno płatne zapytanie na przykład**. `--trudne` bierze tylko te, które w aplikacji trafiają do modelu, `--ile N` pierwsze N, a `pnpm run capture:try "własny tekst"` jedno zdanie. Nie działa w CI. Testy e2e używają atrapy (`captureAnswer` w `tests/e2e/receipt-provider.mjs`).
 

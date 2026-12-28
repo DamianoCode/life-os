@@ -3,7 +3,7 @@ import { cardsFrom, changeCard, isShared, marksOf, problemOf, saveEntryOf, saved
 import { captureDraftKey, clearCaptureData, emptyDraft, hasCaptureData, parseDraft, rememberedSource, rememberSource, writeDraft } from "../../src/modules/capture/draft";
 import { defaultReminder, noReminder } from "../../src/modules/notifications/reminder";
 import { emptyProposal, type Proposal } from "../../src/modules/capture/types";
-import { exampleContext } from "../fixtures/capture-examples";
+import { exampleContext } from "../../scripts/capture-examples";
 
 const { today, people } = exampleContext;
 const card = (values: Partial<Proposal & { person: string }> = {}, change: Partial<CaptureCard> = {}): CaptureCard =>

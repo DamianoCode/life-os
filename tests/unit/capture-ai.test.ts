@@ -4,7 +4,7 @@ import { captureOutputSchema, captureSystemPrompt, captureUserPrompt, normalizeC
 import { createCaptureLimits, readCaptureLimits } from "../../src/modules/capture/rate-limit";
 import { handleCaptureReadPost, type CaptureReadDependencies } from "../../src/modules/capture/read-http";
 import { dataNotInstructions } from "../../src/modules/kitchen/recipe-prompt";
-import { exampleContext } from "../fixtures/capture-examples";
+import { exampleContext } from "../../scripts/capture-examples";
 import { createFakeAiProvider } from "../fixtures/fake-ai-provider";
 
 const entry = (values: Record<string, unknown> = {}) => ({

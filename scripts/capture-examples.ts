@@ -1,7 +1,7 @@
-import type { CategoryCode } from "../../src/modules/budget/plan";
-import type { IngredientUnit } from "../../src/modules/kitchen/vocabulary";
-import type { PantryLocation } from "../../src/modules/pantry/vocabulary";
-import type { CaptureContext, CaptureKind } from "../../src/modules/capture/types";
+import type { CategoryCode } from "../src/modules/budget/plan";
+import type { IngredientUnit } from "../src/modules/kitchen/vocabulary";
+import type { PantryLocation } from "../src/modules/pantry/vocabulary";
+import type { CaptureContext, CaptureKind } from "../src/modules/capture/types";
 
 /**
  * Polish sentences for "Dodaj cokolwiek" with what they should become. The rules are tested on them (`capture-rules.test.ts`)

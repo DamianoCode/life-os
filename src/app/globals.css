@@ -157,7 +157,7 @@ button:disabled { cursor: wait; opacity: .7; }
 .shell-tabbar:has(.shell-menu[open]) { z-index: 26; }
 /* Set by shell-tabbar.tsx while the on-screen keyboard is up. */
 .shell-tabbar[data-keyboard] { visibility: hidden; }
-.shell-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(48px, .9fr) repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.shell-tabs { display: grid; grid-template-columns: minmax(48px, 1fr) minmax(48px, 1.2fr) minmax(48px, .92fr) repeat(2, minmax(48px, 1fr)); margin: 0; padding: 0; list-style: none; }
 .shell-tab {
   position: relative; display: grid; place-items: center; align-content: center; box-sizing: border-box; height: var(--tabbar-height);
   border-radius: 12px; color: var(--shell-muted); font-size: var(--tab-label); font-weight: 650; line-height: 1.3; text-align: center;

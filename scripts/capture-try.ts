@@ -1,9 +1,9 @@
 // Ręczna próba „Dodaj cokolwiek” na prawdziwym modelu: pnpm run capture:try ["własny tekst"] [--trudne] [--ile N]
-// Bez tekstu: zestaw przykładów z tests/fixtures/capture-examples.ts i porównanie z oczekiwanym wynikiem. --trudne: tylko te,
+// Bez tekstu: zestaw przykładów z scripts/capture-examples.ts i porównanie z oczekiwanym wynikiem. --trudne: tylko te,
 // których nie rozstrzygają reguły (tylko one trafiają do modelu w aplikacji). --ile N: pierwsze N.
 // Czyta AI_* z .env i wywołuje skonfigurowanego dostawcę: jedno płatne zapytanie na przykład. Nie działa w CI.
 import "dotenv/config";
-import { captureExamples, exampleContext, type ExpectedEntry } from "../tests/fixtures/capture-examples";
+import { captureExamples, exampleContext, type ExpectedEntry } from "./capture-examples";
 import { timeInWarsaw, todayInWarsaw } from "../src/lib/warsaw-date";
 import { createAiProvider, readAiConfig } from "../src/modules/ai/config";
 import { AiError } from "../src/modules/ai/errors";

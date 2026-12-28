@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCapture } from "../../src/modules/capture/rules";
 import type { CaptureContext, Proposal } from "../../src/modules/capture/types";
-import { captureExamples, exampleContext, type ExpectedEntry } from "../fixtures/capture-examples";
+import { captureExamples, exampleContext, type ExpectedEntry } from "../../scripts/capture-examples";
 
 const read = (text: string, context: Partial<CaptureContext> = {}) => readCapture(text, { ...exampleContext, ...context });
 
