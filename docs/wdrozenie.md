@@ -74,6 +74,7 @@ Wygeneruj wartości na serwerze (SSH):
 
 - hasła bazy: `openssl rand -hex 32`, osobno dla `POSTGRES_PASSWORD`, `LIFE_MIGRATION_PASSWORD`, `LIFE_AUTH_PASSWORD`, `LIFE_APP_PASSWORD`. Tylko cyfry i litery a–f, bo hasła trafiają do adresów połączeń.
 - `BETTER_AUTH_SECRET`: `openssl rand -base64 32`.
+- `VAPID_PRIVATE_KEY`: klucz powiadomień na telefonach i komputerach. Polecenie jest w sekcji [Powiadomienia](#powiadomienia). Możesz go dodać później, ale bez niego powiadomienia są wyłączone. Po włączeniu powiadomień nie zmieniaj go, bo każdy musiałby włączyć je od nowa.
 
 Zapisz je w menedżerze haseł. Pełna lista: [Zmienne produkcyjne](#zmienne-produkcyjne).
 
