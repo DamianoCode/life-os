@@ -499,7 +499,7 @@ Jedna biała karta z sekcjami agendy w stałej kolejności: Zaległe, Dziś, Jut
 - **Data słowem:** „wczoraj”, „jutro”, nazwa dnia tygodnia na najbliższe dni, dalej „16 grudnia” (rok tylko, gdy inny niż bieżący). W sekcjach Dziś i Jutro data się nie powtarza. Zaległa data ma ochrę i wagę 650.
 - **Wspólne:** w widoku „Wszystkie” zadanie gospodarstwa ma plakietkę „Wspólne” (włosowa linia, róg `8px`). Osoba przypisana to plakietka osoby z barwą domownika. Były domownik ma szarą plakietkę i dopisek „nie jest już domownikiem”.
 - **Rozwinięcie:** formularz edycji pod tytułem (nazwa na całą szerokość, dzień i osoba obok siebie), „Zapisz zmiany” i „Usuń zadanie”. Usunięcie otwiera w miejscu ramkę na papierze z pytaniem, „Tak, usuń” i „Anuluj”. Bez okien przeglądarki.
-- **Ukończone** są zwinięte na dole karty, z liczbą w nagłówku.
+- **Ukończone** są zwinięte na dole karty, z liczbą wszystkich w nagłówku. W środku najnowsze 30, od ostatnio ukończonego. Pod listą „Pokazano 30 z 65” i drugorzędny „Pokaż starsze”, jak „Pokaż więcej” w Przepisach.
 - **Dodaj zadanie** używa tej samej szuflady i arkusza co wpis wydatku. Osoba pojawia się tylko dla zadania wspólnego.
 - **Kawałki dla Pulpitu:** karta „Na dziś” (zaległe i dzisiejsze, link „Wszystkie zadania ›”) i szybki wpis (nazwa, dzień, przełącznik Prywatne / Wspólne na torze).
 

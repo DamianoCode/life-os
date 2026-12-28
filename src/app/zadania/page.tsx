@@ -3,7 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { todayInWarsaw } from "@/lib/warsaw-date";
-import { getTaskSnapshot } from "@/modules/tasks/snapshot";
+import { completedPageSize, completedShown } from "@/modules/tasks/completed-page";
+import { listCompletedTasks } from "@/modules/tasks/service";
+import { getOpenTaskSnapshot } from "@/modules/tasks/snapshot";
 import { AddTaskSheet } from "../_tasks/add-task-sheet";
 import { TaskGroups } from "../_tasks/task-groups";
 import { AppShell } from "../app-shell";
@@ -24,7 +26,7 @@ function parseScope(value: string | string[] | undefined): Scope {
 }
 
 export default async function TasksPage({ searchParams }: {
-  searchParams: Promise<{ dom?: string | string[]; widok?: string | string[] }>;
+  searchParams: Promise<Record<"dom" | "widok" | "ukonczone", string | string[] | undefined>>;
 }) {
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
@@ -37,13 +39,22 @@ export default async function TasksPage({ searchParams }: {
   // Without a household only private tasks exist, so there is nothing to switch between.
   const scope: Scope = household ? parseScope(query.widok) : "prywatne";
   const today = todayInWarsaw();
-  const { rows, people } = await getTaskSnapshot(session.user.id, household?.id);
+  const asked = Array.isArray(query.ukonczone) ? query.ukonczone[0] : query.ukonczone;
+  const completedLimit = completedShown(asked);
+  const [{ rows, people }, completed] = await Promise.all([
+    getOpenTaskSnapshot(session.user.id, household?.id),
+    listCompletedTasks(session.user.id, {
+      householdId: household?.id, limit: completedLimit,
+      scope: scope === "wszystkie" ? "all" : scope === "prywatne" ? "personal" : "household",
+    }),
+  ]);
   const shown = rows.filter((task) => scope === "wszystkie"
     || (scope === "prywatne" ? task.householdId === null : task.householdId === household?.id));
-  const scopeHref = (name: Scope) => {
+  const scopeHref = (name: Scope, completedCount?: number) => {
     const params = new URLSearchParams();
     if (household) params.set("dom", household.id);
     if (name !== "wszystkie") params.set("widok", name);
+    if (completedCount) params.set("ukonczone", String(completedCount));
     const search = params.toString();
     return search ? `/zadania?${search}` : "/zadania";
   };
@@ -70,7 +81,8 @@ export default async function TasksPage({ searchParams }: {
         </header>
         <div className="tasks-layout">
           <div className="panel task-board">
-            <TaskGroups rows={shown} today={today} people={people} markShared={scope === "wszystkie"} empty={scopes[scope].empty} />
+            <TaskGroups rows={shown} today={today} people={people} markShared={scope === "wszystkie"} empty={scopes[scope].empty}
+              completed={{ ...completed, open: asked !== undefined, olderHref: scopeHref(scope, completedLimit + completedPageSize) }} />
           </div>
         </div>
       </main>

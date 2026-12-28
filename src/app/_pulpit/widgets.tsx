@@ -22,7 +22,7 @@ import { Entries } from "../_calendar/calendar-views";
 import { slotLabels } from "../_meal-plan/plan-text";
 import { expiringAmount, expiringProducts, expiryPhrase, expiryTone } from "../_pantry/pantry-text";
 import { groupTasks } from "@/modules/tasks/grouping";
-import { getTaskSnapshot } from "@/modules/tasks/snapshot";
+import { getOpenTaskSnapshot } from "@/modules/tasks/snapshot";
 import { plural, servingsLabel } from "../_recipes/recipe-text";
 import { QuickAdd } from "../_shopping/quick-add";
 import { taskCount } from "../_tasks/task-dates";
@@ -159,7 +159,7 @@ export async function CategoriesNearLimit(props: PulpitWidgetProps) {
 
 /** What comes after today: tomorrow and the rest of this week, in the Tasks screen's rows. */
 export async function UpcomingTasks({ userId, household, today }: PulpitWidgetProps) {
-  const { rows, people } = await getTaskSnapshot(userId, household?.id);
+  const { rows, people } = await getOpenTaskSnapshot(userId, household?.id);
   const groups = groupTasks(rows, today).filter(({ id }) => id === "tomorrow" || id === "week");
   const count = groups.reduce((total, group) => total + group.tasks.length, 0);
   const href = household ? `/zadania?dom=${encodeURIComponent(household.id)}` : "/zadania";

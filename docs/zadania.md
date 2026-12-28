@@ -16,6 +16,8 @@ Zadania są pogrupowane w sekcje „Zaległe”, „Dziś”, „Jutro”, „Te
 
 Filtry „Wszystkie”, „Prywatne” i „Wspólne” zawężają widok. Bez gospodarstwa widać tylko zadania prywatne.
 
+„Ukończone” są zwinięte na dole. Pokazują 30 ostatnio ukończonych zadań, a „Pokaż starsze” dodaje kolejne 30 (także bez JavaScriptu). Liczba w nagłówku obejmuje wszystkie. Zadania do zrobienia widać zawsze wszystkie. Kalendarz pokazuje ukończone zadania przy ich dniu.
+
 ## Co można zrobić z zadaniem
 
 1. **Zaplanować dzień.**

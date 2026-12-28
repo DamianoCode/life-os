@@ -6,7 +6,7 @@ export async function listTaskCalendarItems(
   userId: string, householdId: string | undefined, from: string, to: string,
 ): Promise<Extract<CalendarItem, { kind: "task" }>[]> {
   validateCalendarRange(from, to);
-  const rows = await listTasks(userId, householdId, { from, to });
+  const rows = await listTasks(userId, householdId, { range: { from, to } });
   const href = householdId ? `/zadania?dom=${encodeURIComponent(householdId)}` : "/zadania";
   return rows.flatMap(({ id, plannedFor, title, status, householdId: listHousehold, assigneeName }) => {
     if (plannedFor === null) return [];

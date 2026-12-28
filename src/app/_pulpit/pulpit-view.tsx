@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { todayInWarsaw } from "@/lib/warsaw-date";
 import { receiptFormOptions } from "@/modules/budget/receipt/config";
 import { getBudgetSnapshot } from "@/modules/budget/snapshot";
-import { getTaskSnapshot } from "@/modules/tasks/snapshot";
+import { getOpenTaskSnapshot } from "@/modules/tasks/snapshot";
 import { AddTaskSheet } from "../_tasks/add-task-sheet";
 import { TaskAgenda } from "../_tasks/task-agenda";
 import { ExpenseForm } from "../budzet/expense-form";
@@ -32,7 +32,7 @@ export async function PulpitView({ userId, userName, household, households, widg
   const today = todayInWarsaw();
   const month = today.slice(0, 7);
   const [people, snapshot] = await Promise.all([
-    getTaskSnapshot(userId, household?.id).then(({ people }) => people),
+    getOpenTaskSnapshot(userId, household?.id).then(({ people }) => people),
     household ? getBudgetSnapshot(userId, household.id, month, month) : Promise.resolve(null),
   ]);
 

@@ -1,7 +1,11 @@
+import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { Client } from "pg";
+import { requiredEnv } from "../../src/lib/env";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { addDays } from "../../src/modules/tasks/grouping";
+import { signUpWithHousehold } from "./signup";
 
 async function addTask(page: Page, { title, date, scope, assignee }: {
   title: string;
@@ -129,4 +133,76 @@ test("rejestracja, grupy, przypisanie, edycja, usuwanie, trwałość oraz widok 
   await page.goto("/zadania");
   await expect(page.getByText("Odebrać paczkę", { exact: true })).toBeVisible();
   await expect(page.getByText("Zapłacić rachunek za prąd", { exact: true })).toBeVisible();
+});
+
+/** Completed household tasks "Ukończone 1…N" (N the newest), written straight to the database: by hand they would take minutes. */
+async function seedCompleted(household: string, amount: number, day: string) {
+  const authDatabase = new Client({ connectionString: requiredEnv("AUTH_DATABASE_URL") });
+  const database = new Client({ connectionString: requiredEnv("APP_DATABASE_URL") });
+  try {
+    await Promise.all([authDatabase.connect(), database.connect()]);
+    const { rows: [member] } = await authDatabase.query("select user_id from public.member where organization_id = $1", [household]);
+    await database.query("begin");
+    await database.query("select set_config('life_os.user_id', $1, true)", [member.user_id]);
+    // A new task is always open (row-level security), so they are added and then completed.
+    await database.query(
+      `insert into public.tasks (task_list_id, title, planned_for, created_by_user_id)
+       select list.id, 'Ukończone ' || n, $3::date, $4
+       from public.task_lists list, generate_series(1, $2::int) n where list.household_id = $1`,
+      [household, amount, day, member.user_id],
+    );
+    const completed = await database.query(
+      `update public.tasks set status = 'DONE',
+         completed_at = now() - interval '1 day' + substring(title from '[0-9]+$')::int * interval '1 minute'
+       where title like 'Ukończone %' and created_by_user_id = $1`, [member.user_id]);
+    expect(completed.rowCount).toBe(amount);
+    await database.query("commit");
+  } finally {
+    await Promise.all([authDatabase.end(), database.end()]);
+  }
+}
+
+test("ukończone po 30 od najnowszych, „Pokaż starsze” także bez JavaScriptu, otwarte zawsze wszystkie", async ({ page, browser }) => {
+  const today = todayInWarsaw();
+  const household = await signUpWithHousehold(page);
+  await page.goto(`/zadania?dom=${household}`);
+  await addTask(page, { title: "Otwarte wspólne", date: today, scope: "household" });
+  await seedCompleted(household, 65, today);
+
+  await page.reload();
+  const done = page.locator("details.task-group-done");
+  await expect(group(page, "Dziś").getByText("Otwarte wspólne", { exact: true })).toBeVisible();
+  await expect(done.locator("> summary")).toContainText("65 zadań");
+  await done.locator("> summary").click();
+  await expect(done.getByRole("listitem")).toHaveCount(30);
+  await expect(done.getByRole("listitem").first()).toContainText("Ukończone 65");
+  await expect(done.getByRole("listitem").last()).toContainText("Ukończone 36");
+  await expect(done.getByText("Pokazano 30 z 65")).toBeVisible();
+  await done.getByRole("link", { name: "Pokaż starsze" }).click();
+  await expect(done.getByRole("listitem")).toHaveCount(60);
+
+  // Just completed: at the top, although its day is the same as the others'.
+  await page.getByRole("button", { name: "Ukończ zadanie Otwarte wspólne" }).click();
+  await expect(done.getByRole("listitem").first()).toContainText("Otwarte wspólne");
+  await expect(done.locator("> summary")).toContainText("66 zadań");
+
+  // The private view counts its own, and the calendar still shows the day's completed tasks.
+  await page.getByRole("navigation", { name: "Widok zadań" }).getByRole("link", { name: "Prywatne" }).click();
+  await expect(page.getByText("Tu pojawią się zadania widoczne tylko dla Ciebie.")).toBeVisible();
+  await page.goto(`/kalendarz?dom=${household}&panel=${today}`);
+  await expect(page.getByRole("dialog").getByRole("link", { name: /^Ukończone \d/ })).toHaveCount(65);
+
+  const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 360, height: 780 } });
+  const plain = await context.newPage();
+  await plain.goto(`/zadania?dom=${household}&widok=wspolne`);
+  const plainDone = plain.locator("details.task-group-done");
+  await plainDone.locator("> summary").click();
+  for (const shown of [60, 66]) {
+    await plainDone.getByRole("link", { name: "Pokaż starsze" }).click();
+    await expect(plainDone.getByRole("listitem")).toHaveCount(shown);
+    await expect(plainDone.getByText("Ukończone 40", { exact: true })).toBeVisible();
+  }
+  await expect(plain).toHaveURL(/widok=wspolne&ukonczone=90$/);
+  await expect(plainDone.getByRole("link", { name: "Pokaż starsze" })).toHaveCount(0);
+  await context.close();
 });

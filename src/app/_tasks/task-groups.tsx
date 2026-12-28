@@ -1,4 +1,5 @@
-import { groupTasks, type TaskGroupId } from "@/modules/tasks/grouping";
+import Link from "next/link";
+import { groupTasks, taskGroupLabels, type TaskGroupId } from "@/modules/tasks/grouping";
 import type { Person } from "@/app/person";
 import { taskCount, taskDateLabel } from "./task-dates";
 import { TaskRow, type TaskRowData } from "./task-row";
@@ -26,9 +27,10 @@ export function TaskRows({ rows, today, people, markShared, group }: {
 
 /**
  * The full task list in agenda sections (Zaległe … Ukończone), each with its own heading.
- * Empty sections are left out; finished tasks sit folded at the end with their count.
+ * Empty sections are left out; finished tasks sit folded at the end with their full count, newest first, a page at a time.
  */
-export function TaskGroups({ rows, today, people, markShared, empty }: {
+export function TaskGroups({ rows, completed, today, people, markShared, empty }: {
+  /** Every open task of the view. */
   rows: readonly TaskRowData[];
   /** Household calendar day, ISO `YYYY-MM-DD`. */
   today: string;
@@ -36,11 +38,17 @@ export function TaskGroups({ rows, today, people, markShared, empty }: {
   /** Show a "Wspólne" marker on shared tasks (views mixing private and shared ones). */
   markShared: boolean;
   empty: string;
+  completed: {
+    /** The most recently completed ones, out of `total`. */
+    rows: readonly TaskRowData[];
+    total: number;
+    /** Start unfolded, e.g. after "Pokaż starsze". */
+    open: boolean;
+    olderHref: string;
+  };
 }) {
-  const groups = groupTasks(rows, today);
-  if (groups.length === 0) return <p className="task-empty">{empty}</p>;
-  const open = groups.filter(({ id }) => id !== "done");
-  const done = groups.find(({ id }) => id === "done");
+  const open = groupTasks(rows, today);
+  if (open.length === 0 && completed.total === 0) return <p className="task-empty">{empty}</p>;
 
   return (
     <>
@@ -54,15 +62,21 @@ export function TaskGroups({ rows, today, people, markShared, empty }: {
           <TaskRows rows={group.tasks} today={today} people={people} markShared={markShared} group={group.id} />
         </section>
       ))}
-      {done && (
-        <details className="task-group task-group-done" data-group="done">
+      {completed.total > 0 && (
+        <details className="task-group task-group-done" data-group="done" open={completed.open}>
           <summary className="task-group-heading">
-            <h2>{done.label}</h2>
-            <span>{taskCount(done.tasks.length)}</span>
+            <h2>{taskGroupLabels.done}</h2>
+            <span>{taskCount(completed.total)}</span>
             <svg className="icon task-row-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
               fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
           </summary>
-          <TaskRows rows={done.tasks} today={today} people={people} markShared={markShared} group="done" />
+          <TaskRows rows={completed.rows} today={today} people={people} markShared={markShared} group="done" />
+          {completed.total > completed.rows.length && (
+            <p className="task-done-more">
+              <span>Pokazano {completed.rows.length} z {completed.total}</span>
+              <Link className="secondary" href={completed.olderHref} scroll={false}>Pokaż starsze</Link>
+            </p>
+          )}
         </details>
       )}
     </>

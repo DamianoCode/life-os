@@ -794,6 +794,8 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .task-group-done > summary::-webkit-details-marker { display: none; }
 .task-group-done > summary .task-row-chevron { margin-left: auto; }
 .task-group-done[open] > summary .task-row-chevron { transform: rotate(180deg); }
+.task-done-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding-block: .75rem .35rem; color: var(--muted); font-size: .9rem; }
+.task-done-more > a { display: inline-flex; align-items: center; text-decoration: none; }
 
 .task-list { margin: 0; padding: 0; list-style: none; }
 .task-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: .25rem; border-top: 1px solid var(--line); }
