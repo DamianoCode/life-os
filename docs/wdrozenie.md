@@ -54,7 +54,7 @@ Wszystko przez SSH jako `root` albo z `sudo`. Na komputerze z Windows `ssh` jest
 4. W panelu ustaw domenę panelu z HTTPS (**Settings → Web Server**). Gdy panel działa pod tą domeną, **Settings → Web Server → Server → Disable Port 3000**. Blokadę 3000 na firewallu dostawcy zostaw.
 5. Ustaw limity czasu Traefika, zanim wdrożysz aplikację ([Traefik: limity czasu](#traefik-limity-czasu)).
 
-**Rekord AAAA (IPv6).** Dodaj go dopiero po sprawdzeniu, że aplikacja widzi prawdziwe adresy klientów IPv6 ([Limit kanału ICS](#limit-kanału-ics-i-trust_proxy)). Inaczej wszyscy klienci IPv6 mogą dzielić jeden limit kanału ICS.
+**Rekord AAAA (IPv6).** Dodaj go dopiero po sprawdzeniu, że aplikacja widzi prawdziwe adresy klientów IPv6 ([Limit kanału ICS](#limit-kanału-ics-i-trust_proxy)). Inaczej wszyscy klienci IPv6 mogą dzielić jeden limit kanału ICS i logowania, więc jedna osoba mogłaby blokować logowanie pozostałym.
 
 **Cloudflare przed serwerem.** Przy pomarańczowej chmurce (proxy) Cloudflare kończy żądanie, gdy serwer nie odpowie w ciągu 125 s (dokumentacja Cloudflare z grudnia 2026; podnieść to może tylko plan Enterprise). Import książki czeka na porcję do ok. 190 s (przepis z linku przez AI mieści się: do ok. 70 s), więc rekord aplikacji ustaw na **DNS only** (szara chmurka). Cloudflare może dalej obsługiwać DNS.
 
@@ -309,7 +309,7 @@ W panelu wklejasz zmienne z `deploy/.env.example`. Compose składa z nich zmienn
 | `CAPTURE_DAILY_LIMIT`, `CAPTURE_PERSON_DAILY_LIMIT` | dobowe limity odczytu „Dodaj cokolwiek” przez AI: dla całej instancji i na osobę. Puste: 200 i 50 |
 | `OFFLINE_WORKER` | `off` wyłącza service worker (listę zakupów bez sieci i powiadomienia) i usuwa go z urządzeń przy następnej wizycie ([opis](rozwoj.md#wyłącznik)). Puste: włączony |
 | `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | klucz powiadomień push i kontakt dla usług push ([Powiadomienia](#powiadomienia)). Pusty klucz: powiadomienia wyłączone. Pusty kontakt: `https://<APP_DOMAIN>` |
-| `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS. Puste: `x-real-ip` |
+| `TRUST_PROXY` | nagłówek z adresem klienta dla limitu kanału ICS i limitów logowania. Puste: `x-real-ip` |
 
 Hasła zmieniasz według [Zmiany hasła](#zmiana-hasła), nie samą zmienną.
 
@@ -376,6 +376,7 @@ Limit treści żądania: Traefik domyślnie go nie ma, a 16 MiB zapisu książki
 Wybrany jest limit w aplikacji (`TRUST_PROXY=x-real-ip`), bez middleware `ratelimit` Traefika: aplikacja już ma limity na adres, na link i bezpiecznik instancji ([rozwoj.md](rozwoj.md#kanał-ics-kalendarza)), a middleware wymagałoby osobnego routera dla ścieżki.
 
 - Traefik usuwa `X-Real-Ip` i `X-Forwarded-*` od klientów spoza `forwardedHeaders.trustedIPs` (Dokploy go nie ustawia) i wpisuje `X-Real-Ip` z adresu połączenia. Sprawdzone lokalnie: 60 pobrań na minutę przechodzi, potem 429, także z podrobionym `X-Real-Ip` i `X-Forwarded-For`.
+- Z tego samego nagłówka korzystają limity logowania i resetu hasła.
 - Nagłówkowi można ufać tylko wtedy, gdy ruch przychodzi przez Traefika. Z Isolated Deployments sieć stosu dzieli z aplikacją tylko Traefik. Bez tej opcji każda inna aplikacja w `dokploy-network` mogłaby łączyć się z `app` bezpośrednio i podać dowolny adres.
 - Traefik jest wspólny dla wszystkich aplikacji na serwerze. Jeśli dla innej aplikacji dodasz na wejściu `forwardedHeaders.trustedIPs` (np. zakresy Cloudflare), `X-Real-Ip` od tych adresów przestanie być nadpisywany także dla Life OS.
 - **Do sprawdzenia na serwerze:** Dokploy publikuje porty Traefika przez most Dockera. Dla IPv4 adres klienta zwykle zostaje, ale IPv6 bez IPv6 w Dockerze przechodzi przez `docker-proxy` i Traefik widzi adres bramy Dockera (wspólny limit dla wszystkich). Sprawdź tymczasowym access logiem ([niżej](#access-log-traefika)) z telefonu w sieci komórkowej i zobacz `ClientHost`. Lokalny Docker Desktop zawsze pokazuje bramę, więc tego nie sprawdziliśmy.

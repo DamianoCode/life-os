@@ -20,6 +20,8 @@
 3. Druga osoba loguje się albo zakłada konto („Utwórz konto”). Konto z linku dostaje zaproszony adres. Bez linku z maila zaproszenia nie da się założyć konta ([wdrozenie.md](wdrozenie.md#pierwsze-konto)). „Utwórz konto” działa tylko z linku z najnowszego maila.
 4. Wybiera „Dołącz do gospodarstwa”. Może to zrobić na innym urządzeniu niż rejestracja: wystarczy otworzyć link i się zalogować.
 
+Jedna osoba może wysłać 20 zaproszeń na dobę, licząc ponowne wysłania.
+
 Link z zaproszenia działa jak klucz: kto go ma, może założyć konto na zaproszony adres i dołączyć. Nie przekazuj go dalej. Jeśli mógł trafić do kogoś innego, wyślij zaproszenie ponownie na ten sam adres: stary link przestaje zakładać konto. Gdy zaproszenie wygaśnie albo zostanie anulowane, strona z linku prosi o nowe zaproszenie.
 
 Terminy:
@@ -97,6 +99,8 @@ Kto dostaje: prywatne tylko Ty. Wspólne zadanie z osobą dostaje ta osoba, a be
 Nowe hasło kończy wszystkie dotychczasowe sesje konta.
 
 Jeśli konto na twój adres założył ktoś inny (na przykład gdy rejestracja była kiedyś otwarta), reset hasła oddaje je tobie. Po pierwszym logowaniu sprawdź imię i listę gospodarstw: zostaje to, co zrobił poprzedni użytkownik konta.
+
+Na jeden adres wychodzą najwyżej 3 takie wiadomości na kwadrans. Gdy nowa nie przychodzi, użyj linku z poprzedniej albo spróbuj później.
 
 ## Poczta lokalnie
 

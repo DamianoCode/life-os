@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const invitationIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 
+/** Invitation e-mails one person may send in 24 hours, resends included. */
+export const householdInvitationsPerDay = 20;
+
 export function invitationPath(id: string) {
   return `/zaproszenie/${encodeURIComponent(id)}`;
 }

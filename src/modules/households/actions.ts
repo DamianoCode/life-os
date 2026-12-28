@@ -10,12 +10,19 @@ import { invitation } from "@/db/auth-schema";
 import { auth, authDb, revokeInvitationSecrets } from "@/lib/auth";
 import { requiredEnv } from "@/lib/env";
 import { sendMail } from "@/lib/mail";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { issueInvitationSecret } from "@/modules/registration/service";
-import { invitationIdSchema, invitationLoginPath, invitationMailPath } from "./invitation-link";
+import { householdInvitationsPerDay, invitationIdSchema, invitationLoginPath, invitationMailPath } from "./invitation-link";
 
 type FormState = { error?: string; notice?: string };
 const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const targetSchema = z.object({ householdId: invitationIdSchema, id: invitationIdSchema });
+
+/**
+ * Per signed-in person, every try: each one e-mails an address of their choice, and anyone with an account may have
+ * households of their own.
+ */
+const invitationMails = createRateLimiter([{ max: householdInvitationsPerDay, windowMs: 24 * 60 * 60_000 }]);
 
 async function ownerHeaders(organizationId: string) {
   const requestHeaders = await headers();
@@ -35,6 +42,11 @@ export async function inviteHouseholdMember(_: FormState, form: FormData): Promi
 
   const requestHeaders = await ownerHeaders(household.data);
   if (!requestHeaders) return { error: "Zaproszenia może wysyłać właściciel gospodarstwa." };
+
+  const session = await auth.api.getSession({ headers: requestHeaders });
+  if (!session || !invitationMails.take(session.user.id).allowed) {
+    return { error: "Wysłano już dziś dużo zaproszeń. Spróbuj ponownie jutro." };
+  }
 
   let id: string;
   let secret: string;

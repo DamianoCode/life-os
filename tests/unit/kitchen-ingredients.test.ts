@@ -162,3 +162,17 @@ describe("formatQuantity", () => {
     expect(formatQuantity(quantity, unit)).toBe(expected);
   });
 });
+
+describe("an ingredient line", () => {
+  // One request may carry a million characters, and the server has one thread for everybody.
+  it.each([")(", "(", ")", "( ", " x1", "a ", "1 1/", "1 i ", "½", ",", "do ", "1–1"])("of many %j is read in linear time", (piece) => {
+    const line = piece.repeat(Math.ceil(300_000 / piece.length));
+    const started = performance.now();
+    for (const options of [{}, { recipeLine: true }, { preserveInvalidValues: true }]) parseIngredientLine(line, options);
+    expect(performance.now() - started).toBeLessThan(3_000);
+  });
+
+  it("keeps its notes and single spaces", () => {
+    expect(parseIngredientLine("200 g masła (miękkie) (82%) solonego")).toEqual({ quantity: 200, unit: "g", name: "masła solonego", note: "miękkie, 82%" });
+  });
+});
