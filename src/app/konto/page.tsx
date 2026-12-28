@@ -6,6 +6,8 @@ import { offlineWorkerEnabled } from "@/lib/offline-worker";
 import { listDevices } from "@/modules/account/service";
 import { pushKeys } from "@/modules/notifications/config";
 import { getSettings } from "@/modules/notifications/settings";
+import { readTheme } from "../_theme/read-theme";
+import { ThemeChoice } from "../_theme/theme-choice";
 import { AppShell } from "../app-shell";
 import { DeviceList, ExportForm, NameForm, PasswordForm } from "./account-forms";
 import { NotificationSettingsForm, ThisDevice } from "./notifications-panel";
@@ -42,7 +44,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <main className="page account-page">
         <div className="page-title household-title">
           <h1>Konto</h1>
-          <p>Twoje dane, hasło, urządzenia i powiadomienia</p>
+          <p>Twoje dane, wygląd, hasło, urządzenia i powiadomienia</p>
         </div>
         <div className="account-layout">
           <section className="panel" id="dane" aria-labelledby="account-data-heading">
@@ -52,6 +54,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               <dd>{session.user.email}</dd>
             </dl>
             <NameForm name={session.user.name} />
+          </section>
+          <section className="panel" id="wyglad" aria-labelledby="account-theme-heading">
+            <div className="panel-heading"><h2 id="account-theme-heading">Wygląd</h2></div>
+            <p className="household-note">Wybór dotyczy tylko tego urządzenia. „Jak w systemie” zmienia się razem z telefonem albo komputerem.</p>
+            <ThemeChoice theme={await readTheme()} />
           </section>
           <section className="panel" id="haslo" aria-labelledby="account-password-heading">
             <div className="panel-heading"><h2 id="account-password-heading">Hasło</h2></div>

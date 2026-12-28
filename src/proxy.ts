@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { offlineWorkerEnabled, workerOffPath, workerPath } from "./lib/offline-worker";
+import { parseTheme, themeCookie, themeCookieOptions } from "./lib/theme";
 import { contentSecurityPolicy, servedOverHttps, strictTransportSecurity } from "./lib/security-headers";
 
 /**
- * Security headers, and the service worker's off switch; every page and action checks the session itself. The policy
+ * Security headers, the service worker's off switch and the life of the theme cookie; every page and action checks the session itself. The policy
  * also goes into the request, where Next.js reads the nonce and puts it on its scripts. That works only in pages rendered
  * per request, which the root layout makes sure of.
  */
@@ -22,6 +23,11 @@ export function proxy(request: NextRequest) {
   if (switchedOff) url.pathname = workerOffPath;
   const response = switchedOff ? NextResponse.rewrite(url, { request: { headers } }) : NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
+  // A page opened by a person starts the cookie's 400 days again. Never with a `POST`: that may be choosing another theme.
+  const theme = parseTheme(request.cookies.get(themeCookie)?.value);
+  if (theme && request.method === "GET" && request.headers.get("Sec-Fetch-Dest") === "document") {
+    response.cookies.set(themeCookie, theme, themeCookieOptions(https));
+  }
   if (https) response.headers.set("Strict-Transport-Security", strictTransportSecurity);
   return response;
 }

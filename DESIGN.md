@@ -326,6 +326,44 @@ Barwy kategorii budżetu. Każda ma pełną barwę i jej jasny podkład (`-soft`
 - **Przygaszona czerwień** (`error`): błędy formularzy, kwota „Ponad limit o …”, nadwyżka na pasku kategorii i produkt po terminie („po terminie 2 dni”).
 - **Ochra uwagi** (`warn`, `warn-soft`, `warn-line`): kategoria blisko limitu (od 85%), karta „Planowany niedobór”, kropka przy zakładce Plan, nagłówek „Zaległe” i daty zaległych zadań, termin zapasów w ciągu 3 dni („jutro”, „za 2 dni”), ramka konfliktu przy zapisie partii oraz w formularzu wydatku plakietka „z paragonu — sprawdź” przy polach odczytanych z paragonu i ramka „Sprawdź przed zapisem” z uwagami odczytu.
 
+### Motyw ciemny
+
+Ten sam dom po zmroku: tło to las w nocy, ciepły i zielonkawy, nigdy czerń. To nie są odwrócone kolory. Motyw idzie za systemem, a na ekranie Konto można wybrać „Jasny” albo „Ciemny”. Opis powyżej i wartości w nagłówku tego pliku dotyczą jasnego. Ciemny ma te same role i własne wartości:
+
+| Token | Jasny | Ciemny | Rola |
+| --- | --- | --- | --- |
+| `canvas` | `#f3f4ef` | `#171e17` | Tło strony i zagłębienia w kartach (formularz edycji w wierszu) |
+| `surface` | `#ffffff` | `#1f2920` | Karty i pola |
+| `raised` | `#ffffff` | `#273229` | To, co leży nad treścią: arkusze, przyklejone paski zapisu, lista filtrów |
+| `segment` | `#ffffff` | `#48594d` | Bieżący segment na torze |
+| `soft`, `row-hover` | `#e8efe8`, `#f3f4ef` | `#293e31`, `#273329` | Zaznaczenie i najechanie |
+| `track`, `step-idle` | `#e9ece6`, `#d3dad2` | `#333e35`, `#59685d` | Tor paska i czekający krok |
+| `line`, `control-line` | `#dde3dc`, `#7b9183` | `#38423a`, `#819587` | Włosowa linia, obrys pól |
+| `ink`, `muted` | `#1f332b`, `#55665d` | `#e7e9df`, `#aab7aa` | Tekst |
+| `accent`, `accent-hover`, `on-accent` | `#285446`, `#1d4539`, `#ffffff` | `#93c9ab`, `#a6dabd`, `#0d1f16` | Zieleń działania i tekst na niej |
+| `accent-light`, `on-accent-muted` | `#6f9a86`, `#d8e6df` | `#6e937e`, `#283e32` | Częściowe wypełnienie, licznik na zieleni |
+| `error`, `error-hover`, `on-error` | `#9f2d2c`, `#84211f`, `#ffffff` | `#f5968f`, `#fdb1aa`, `#2a0f0d` | Błędy i „Tak, usuń” |
+| `warn`, `warn-soft`, `warn-line` | `#85570f`, `#f8efdd`, `#e6d2ab` | `#e6b96b`, `#3b2e18`, `#6a542f` | Ochra uwagi |
+| `shell`, `shell-ink`, `shell-muted`, `leaf`, `on-leaf` | `#1c3a30`, `#eaf2ec`, `#a9bfb2`, `#b9dc8f`, `#1f332b` | `#11291f`, `#e1ebe3`, `#a5b8ab`, `#b0cf84`, `#14241c` | Rama i listek |
+| `slate`, `slate-soft` | `#3c4f6b`, `#e8ecf3` | `#aabcd4`, `#2d3845` | Zadania w kalendarzu, zmiana ceny |
+| `cat-housing`, `cat-housing-soft` | `#1f6f6b`, `#dcefed` | `#80cac5`, `#1b3d3b` | Mieszkanie |
+| `cat-bills`, `cat-bills-soft` | `#6656a8`, `#ebe8f6` | `#b9adec`, `#38324e` | Rachunki |
+| `cat-food`, `cat-food-soft` | `#4c7a2a`, `#e7efdc` | `#a6cc80`, `#2f3b22` | Żywność |
+| `cat-transport`, `cat-transport-soft` | `#3f5f8f`, `#e3e9f3` | `#97bae7`, `#28384c` | Transport |
+| `cat-other`, `cat-other-soft` | `#87476f`, `#f3e4ee` | `#e1a0cb`, `#482c3f` | Pozostałe |
+| `person-0`, `person-1`, `person-2`, `person-3`, `on-person` | `#285446`, `#3c4f6b`, `#8c3f5d`, `#5d4a9a`, `#ffffff` | `#93c9ab`, `#a0badb`, `#ea9eb5`, `#b9adec`, `#101a14` | Osoby i inicjały na plakietce |
+| `scrim` | `rgb(20 32 27 / .45)` | `rgb(5 9 6 / .62)` | Przyciemnienie pod arkuszem |
+
+- **Głębia to jasność.** Kolejność od dołu: `canvas`, `surface`, `raised`. Cień karty w ciemnym znika, a pod arkuszami tylko zmiękcza krawędź. W jasnym `surface` i `raised` są tą samą bielą, dlatego zawsze wybieraj token po roli, nie po wyglądzie.
+- **Zieleń działania jaśnieje, a tekst na niej ciemnieje** (`on-accent`). Nigdy nie pisz `#fff` na zieleni. Tak samo działają `on-error`, `on-person` i `on-leaf`.
+- **Barwy kategorii** są jaśniejsze i spokojniejsze, a ich podkłady (`-soft`) to głębokie odcienie tej samej barwy.
+- **Rama** jest zielona w obu motywach, w ciemnym głębsza. Przeglądarka i ramka zainstalowanej aplikacji dostają jej kolor (`theme-color`). Znak Life OS, ikony aplikacji i manifest są jedne dla obu motywów.
+- **Wydruk** jest zawsze jasny.
+
+**Zasada jednego miejsca.** Każdy kolor pochodzi z bloku tokenów w `globals.css`, zapisany jako `light-dark(dzień, noc)`. Nowy kolor dostaje od razu obie wartości i wiersz w tej tabeli. Wyjątki są dwa: `src/app/_brand/colors.ts` (ikony, manifest i `theme-color` nie widzą zmiennych) i białe tło zdjęcia paragonu w `receipt-image.ts`. Pilnuje tego `tests/unit/theme-colors.test.ts`.
+
+**Zasada kontrastu.** W obu motywach tekst ma co najmniej 4,5:1, a duży tekst, ikony, obrysy pól i obrys fokusu 3:1. Dotyczy to też `placeholder`, najechania i stanu niedostępnego. Nie wyciszaj tekstu przezroczystością: użyj `muted`. Mierzy to na ekranach `tests/e2e/theme.spec.ts`.
+
 ### Named Rules
 
 **Zasada jednej zieleni działania.** Głęboka zieleń oznacza działanie, bieżący wybór albo postęp całości. Barwa kategorii nigdy nie wypełnia przycisku ani tekstu akcji.
@@ -382,14 +420,14 @@ Układ jest hybrydowy. Karty spoczywają na papierze z włosową linią i cienie
 
 - **Karta** (`box-shadow: 0 1px 2px rgb(31 51 43 / .04), 0 4px 14px rgb(31 51 43 / .04)`): każda karta (`--shadow-card`).
 - **Bieżąca zakładka** (`box-shadow: 0 1px 3px rgb(31 51 43 / .12)`): wybrany segment przełącznika sekcji.
-- **Szuflada** (`box-shadow: -12px 0 40px rgb(20 32 27 / .2)`) i **arkusz** (`box-shadow: 0 -12px 32px rgb(20 32 27 / .18)`): wpis wydatku. Tło pod nimi: `rgb(20 32 27 / .45)`.
+- **Szuflada** (`box-shadow: -12px 0 40px rgb(20 32 27 / .2)`) i **arkusz** (`box-shadow: 0 -12px 32px rgb(20 32 27 / .18)`): wpis wydatku. Tło pod nimi: `scrim`.
 - **Menu ramy** (`box-shadow: 0 14px 30px rgb(20 32 27 / .3)`): rozwinięte menu na telefonie.
 - **Pływający przycisk** (`box-shadow: 0 8px 18px rgb(40 84 70 / .32)`): „Dodaj zadanie”, „Dodaj wydatek”, „Dodaj przepis” na telefonie.
 - **Dolny pasek** (`box-shadow: 0 -4px 16px rgb(20 32 27 / .12)`).
 
 ### Named Rules
 
-**Zasada cienia tylko dla unoszących się.** Karta ma jeden wspólny cień otoczenia. Głębszy cień przysługuje wyłącznie warstwom nad treścią (szuflada, arkusz, menu, pływający przycisk, dolny pasek).
+**Zasada cienia tylko dla unoszących się.** Karta ma jeden wspólny cień otoczenia. Głębszy cień przysługuje wyłącznie warstwom nad treścią (szuflada, arkusz, menu, pływający przycisk, dolny pasek). Cienie mają tokeny `--shadow-*`. W motywie ciemnym warstwy rozróżnia jasność powierzchni (patrz „Motyw ciemny”).
 
 ## Shapes
 
@@ -406,7 +444,7 @@ Pewne, ciężkie w tekście i proste w formie.
 - **Secondary:** biały środek, obrys pól, zielony tekst. Po najechaniu jasna zieleń wyboru.
 - **Quiet:** zielony tekst na przezroczystym tle, np. „Wyloguj” i „Anuluj”.
 - **Danger:** przygaszona czerwień z białym tekstem. Tylko ostatni krok nieodwracalnej akcji („Tak, usuń”), nigdy pierwszy przycisk.
-- **Focus:** obrys `2px` w głębokiej zieleni z odsunięciem `3px`. Niedostępny przycisk podczas zapisu jest przygaszony, a etykieta mówi, co trwa („Zapisywanie…”).
+- **Focus:** obrys `2px` w głębokiej zieleni z odsunięciem `3px`. Niedostępny przycisk podczas zapisu jest lekko przygaszony (`.8`, żeby tekst dalej dało się czytać), a etykieta mówi, co trwa („Zapisywanie…”).
 
 ### Chips
 
@@ -424,7 +462,7 @@ Pewne, ciężkie w tekście i proste w formie.
 
 ### Inputs / Fields
 
-- **Style:** pełna szerokość, biel, obrys pól, róg `control`, etykieta nad polem.
+- **Style:** pełna szerokość, biel, obrys pól, róg `control`, etykieta nad polem. Podpowiedź w polu (`placeholder`) ma kolor `muted`. Wyjątkiem jest duże „0,00” w polu kwoty: ma `control-line`, żeby nie wyglądało na wpisane.
 - **Focus:** zielony obrys `2px` z odsunięciem `3px`.
 - **Error:** czerwony obrys pola i komunikat pod polem z rolą alertu.
 - **Kwota we wpisie:** pole `64px` z liczbą `2rem` / 750 i „zł” przypiętym do prawej.
@@ -434,7 +472,7 @@ Pewne, ciężkie w tekście i proste w formie.
 - **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Blok konta to link do ekranu Konto (awatar, mały podpis „Konto” i imię), a obok niego jest ciche „Wyloguj”. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Wszystkie moduły (Pulpit, Zadania, Budżet, Przepisy, Jadłospis, Zakupy, Zapasy) są linkami i zachowują wybrane gospodarstwo (`?dom=`).
 - **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
 - **Przełącznik sekcji (telefon):** ten sam tor bez ikon, segmenty `48px` na całą szerokość, pięć w jednym rzędzie także przy 320 px. Poniżej `24rem` licznik wydatków znika, a poniżej `22.5rem` podpisy mają `.8125rem`.
-- **„Dodaj” w ramie:** działanie, nie miejsce. W dolnym pasku stoi pośrodku: plus na kaflu w kolorze listka i podpis. Na desktopie to przycisk w kolorze listka z podpisem skrótu. Na ekranie z własnym paskiem zapisu przenosi się do górnego paska. Zastępuje pływające przyciski Pulpitu, więc nie dokładaj obok niego kolejnych.
+- **„Dodaj” w ramie:** działanie, nie miejsce. W dolnym pasku stoi pośrodku: plus na kaflu w kolorze listka i podpis. Na desktopie to przycisk w kolorze listka z podpisem skrótu. Na ekranie z własnym paskiem zapisu przenosi się do górnego paska. Poniżej `22.5rem` „Szukaj” jest tam samą lupą, żeby nazwa „Life OS” została w jednej linii. Zastępuje pływające przyciski Pulpitu, więc nie dokładaj obok niego kolejnych.
 - **Dolny pasek (telefon):** sześć pól w zieleni lasu, ikona `24px` i podpis. Bieżące pole ma ikonę w kolorze listka, jasny podpis i kreskę listka przy górnej krawędzi. Gdy bieżący ekran jest tylko w „Więcej”, tak samo zaznaczone jest „Więcej”. Podpis rośnie z tekstem użytkownika tylko do szerokości pola (`min(.75rem, 3.25vw)`). Bez liczników.
 - **Zasada jednego paska:** u dołu jest najwyżej jeden pasek na całą szerokość. Ekran z własnym paskiem zapisu pokazuje go zamiast nawigacji. Arkusz zakrywa pasek. Pływające przyciski stoją `1rem` nad paskiem, a ostatni wiersz treści zawsze przewija się ponad nie.
 - **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
@@ -663,9 +701,10 @@ Tytuł ekranu to nazwa gospodarstwa, pod nim „Domownicy i zaproszenia”.
 
 ### Konto
 
-Tytuł „Konto”, pod nim „Twoje dane, hasło, urządzenia i powiadomienia”. Karta „Powiadomienia” zaczyna się od stanu tego urządzenia z jednym głównym przyciskiem, a pod włosową linią ma ustawienia całego konta: pola wyboru z krótkim opisem pod nazwą i jeden „Zapisz ustawienia”.
+Tytuł „Konto”, pod nim „Twoje dane, wygląd, hasło, urządzenia i powiadomienia”. Karta „Powiadomienia” zaczyna się od stanu tego urządzenia z jednym głównym przyciskiem, a pod włosową linią ma ustawienia całego konta: pola wyboru z krótkim opisem pod nazwą i jeden „Zapisz ustawienia”.
 
 - **Dane:** adres e-mail jako tekst, pod nim pole imienia i drugorzędne „Zapisz imię”.
+- **Wygląd:** jedno zdanie i trzy segmenty na torze: „Jak w systemie”, „Jasny”, „Ciemny”. Dotknięcie zmienia motyw od razu, bez przycisku i potwierdzenia. „Zapisz wygląd” widać tylko bez JavaScriptu.
 - **Hasło:** trzy pola, zaznaczone „Wyloguj pozostałe urządzenia” i główny przycisk „Zmień hasło”. Błąd stoi nad przyciskiem, a fokus wraca do pola, którego dotyczy.
 - **Urządzenia:** wiersz z nazwą („iPhone · Safari”), datą logowania i ostatniej aktywności. Bieżące stoi pierwsze z dopiskiem „· To urządzenie” i nie ma przycisku. Pozostałe mają ciche „Wyloguj”, a pod listą jest drugorzędne „Wyloguj pozostałe”. Fokus przechodzi na odpowiedź, bo wiersz z przyciskiem znika.
 - **Eksport danych:** krótki opis, co jest w pliku, i drugorzędne „Pobierz moje dane”.
@@ -700,4 +739,5 @@ Na desktopie szuflada z prawej (`min(27rem, 100vw)`, wjazd 280 ms), na telefonie
 - **Don't** stawiaj drugiej kwoty w stopniu `amount-display` na tym samym ekranie.
 - **Don't** wracaj do białego paska bocznego ani do strony z sekcjami ułożonymi w stos.
 - **Don't** dodawaj głębszych cieni kartom spoczywającym na papierze.
+- **Don't** wpisuj koloru poza blokiem tokenów i nie dodawaj tokenu bez wartości na noc.
 - **Don't** zastępuj ikon znakami tekstowymi ani emoji.
