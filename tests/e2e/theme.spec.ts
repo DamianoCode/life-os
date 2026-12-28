@@ -72,7 +72,8 @@ test("nieudany zapis wraca do poprzedniego motywu i mówi o tym", async ({ page,
   await signUpWithHousehold(page);
   await page.goto("/konto");
   await context.setOffline(true);
-  await choice(page, "Ciemny").check({ force: true });
+  // Not `check()`: it also expects the choice to stay, and offline the app may take it back before that look.
+  await choice(page, "Ciemny").click({ force: true });
   await expect(page.getByText("Nie udało się zapisać wyboru.")).toBeVisible();
   await expect(choice(page, "Jak w systemie")).toBeChecked();
   expect(await background(page)).toBe(day);

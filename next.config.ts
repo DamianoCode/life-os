@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   // `next start`, which does not support standalone output.
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   poweredByHeader: false,
+  // Nothing uses `next/image`, but its optimizer answers at `/_next/image` by default, for anyone. This turns it into a 404;
+  // icons come from `ImageResponse`, which does not go through it.
+  images: { unoptimized: true },
   // The Content Security Policy and HSTS depend on the request and the running instance: src/proxy.ts.
   async headers() {
     return [

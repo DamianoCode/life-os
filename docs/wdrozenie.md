@@ -264,6 +264,10 @@ Skrypt ról działa sam tylko przy pustym wolumenie, a kontener `db` widzi nowe 
   - Logi Postgresa nie zawierają tokenów.
 - **Logi Dockera:** `deploy/compose.yaml` ustawia rotację (3 pliki po 10 MB na kontener), bez zmiany ustawień demona.
 - **Miejsce na dysku:** `df -h` i `docker system df` raz w miesiącu. Usuwaj stare obrazy: `docker image prune -a` (usuwa tylko nieużywane).
+- **Luki w bibliotekach**, raz w miesiącu, na komputerze z repozytorium:
+  1. `pnpm audit --prod`.
+  2. Ogłoszenia Next.js i Better Auth w ich repozytoriach: [Next.js](https://github.com/vercel/next.js/security/advisories) i [Better Auth](https://github.com/better-auth/better-auth/security/advisories). Porównaj wersje z `package.json`. **Nie pomijaj tego kroku:** ogłoszenia Next.js bywają tam wcześniej niż w `pnpm audit`. Tak było w grudniu 2026.
+  3. Jeśli luka obejmuje naszą wersję, zaktualizuj bibliotekę, przejdź testy i wdróż ([Aktualizacja](#5-aktualizacja-i-wycofanie)). Luki „high” i „critical” nie czekają na następny miesiąc.
 - **Kopie:** monitor heartbeat z [Skryptu kopii](#skrypt-kopii) i raz na kwartał odtworzenie na próbę, np. na tymczasowym serwerze.
 
 ## 8. Coolify zamiast Dokploy
