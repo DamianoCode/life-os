@@ -225,6 +225,13 @@
       "when": 1798454485924,
       "tag": "0031_shopping_list_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798455750238,
+      "tag": "0032_recurring_bills",
+      "breakpoints": true
     }
   ]
 }

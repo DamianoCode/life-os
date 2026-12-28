@@ -7,8 +7,8 @@ describe("pulpit widget catalog", () => {
     expect(new Set(pulpitWidgetCatalog.map(({ order }) => order)).size).toBe(pulpitWidgetCatalog.length);
   });
 
-  it("turns on the budget summary and shopping list by default", () => {
-    expect(defaultWidgetIds).toEqual(["month", "shopping-list"]);
+  it("turns on the budget summary, recurring bills and shopping list by default", () => {
+    expect(defaultWidgetIds).toEqual(["month", "bills", "shopping-list"]);
   });
 
   it("includes the shopping list in the household defaults", () => {
@@ -22,7 +22,7 @@ describe("pulpit widget catalog", () => {
       label: "Zapasy: termin się kończy", requiresHousehold: true, defaultOn: false,
     });
     expect([...pulpitWidgetCatalog].sort((a, b) => a.order - b.order).map(({ id }) => id)).toEqual([
-      "month", "pool", "categories-near-limit", "goals", "shopping-list", "pantry-expiring", "meal-plan-today", "calendar-week", "upcoming-tasks", "trend", "plan-balance",
+      "month", "bills", "pool", "categories-near-limit", "goals", "shopping-list", "pantry-expiring", "meal-plan-today", "calendar-week", "upcoming-tasks", "trend", "plan-balance",
     ]);
   });
 
@@ -75,6 +75,6 @@ describe("resolveWidgets", () => {
   it("returns a fresh array the caller may change", () => {
     const ids = resolveWidgets(undefined);
     ids.pop();
-    expect(defaultWidgetIds).toHaveLength(2);
+    expect(defaultWidgetIds).toHaveLength(3);
   });
 });

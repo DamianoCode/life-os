@@ -148,7 +148,7 @@ test("dolny pasek: na każdym ekranie jeden, bez zasłaniania końca treści prz
   const focused: Record<string, string> = {
     "/zapasy/przeglad": "pantry-review-bar", "/przepisy/nowy": "recipe-form-actions", [`${recipe}/edytuj`]: "recipe-form-actions",
   };
-  const screens = ["/", "/kalendarz", "/kalendarz/subskrypcja", "/zadania", "/zakupy", "/budzet", "/budzet?widok=wydatki", "/budzet?widok=cele",
+  const screens = ["/", "/kalendarz", "/kalendarz/subskrypcja", "/zadania", "/zakupy", "/budzet", "/budzet?widok=wydatki", "/budzet?widok=oplaty", "/budzet?widok=cele",
     "/budzet?widok=plan", "/jadlospis", "/jadlospis/import", "/zapasy", "/przepisy", "/przepisy?widok=z-zapasow", "/przepisy/import", recipe,
     "/gospodarstwo", "/konto", ...Object.keys(focused)];
   for (const screen of screens) {

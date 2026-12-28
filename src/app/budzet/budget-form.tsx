@@ -3,37 +3,43 @@
 import { useActionState, useEffect, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { saveBudgetAction } from "@/modules/budget/actions";
-import { categoryLabels, formatAmount, inputAmount, parseAmount } from "@/modules/budget/plan";
+import { categoryLabels, formatAmount, inputAmount, parseAmount, type CategoryCode } from "@/modules/budget/plan";
 import type { BudgetPlan } from "@/modules/budget/service";
 import { planBalance, planBalanceLabel, sumAmounts } from "@/modules/budget/summary";
 import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 
-function AmountInput({ field, label, value, saved, error, onChange }: {
+function AmountInput({ field, label, value, saved, hint, error, onChange }: {
   field: string;
   label: string;
   value: string;
   saved?: string;
+  /** What the limit has to cover, e.g. recurring bills. */
+  hint?: { text: string; over: boolean };
   error?: string;
   onChange: (field: string, value: string) => void;
 }) {
   const errorId = `plan-error-${field}`;
+  const hintId = `plan-hint-${field}`;
   return (
     <label className="budget-input">
-      <span>{label}{saved !== undefined && <small>Zapisano {saved} zł</small>}</span>
+      <span>{label}{saved !== undefined && <small>Zapisano {saved} zł</small>}
+        {hint && <small id={hintId} className={hint.over ? "bill-overdue" : undefined}>{hint.text}</small>}</span>
       <input name={field} inputMode="decimal" maxLength={15} required
         value={value} onChange={(event) => onChange(field, event.target.value)}
-        aria-label={label} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} />
+        aria-label={label} aria-invalid={error ? true : undefined} aria-describedby={[error && errorId, hint && hintId].filter(Boolean).join(" ") || undefined} />
       {error && <span id={errorId} className="form-error budget-field-error">{error}</span>}
     </label>
   );
 }
 
-export function BudgetForm({ userId, householdId, month, plan, plannedSavings }: {
+export function BudgetForm({ userId, householdId, month, plan, plannedSavings, bills = {} }: {
   userId: string;
   householdId: string;
   month: string;
   plan: Pick<BudgetPlan, "revision" | "limits" | "contributions" | "formerContributions">;
   plannedSavings: bigint;
+  /** What the month's recurring bills take of each category. */
+  bills?: Partial<Record<CategoryCode, bigint>>;
 }) {
   const [state, action, pending] = useActionState(saveBudgetAction, {});
   const { values, save } = useFormDraft("plan", userId, householdId, month);
@@ -43,7 +49,7 @@ export function BudgetForm({ userId, householdId, month, plan, plannedSavings }:
     field: `contribution:${participantId}`, label: name, amount,
   }));
   const limitFields = plan.limits.map(({ category, amount }) => ({
-    field: `limit:${category}`, label: categoryLabels[category], amount,
+    field: `limit:${category}`, label: categoryLabels[category], amount, billsMinor: bills[category],
   }));
   const savedValues = Object.fromEntries([...contributionFields, ...limitFields].map(({ field, amount }) => [field, inputAmount(amount)]));
   const hasChanges = Object.keys(savedValues).some((field) => values[field] !== undefined);
@@ -77,9 +83,16 @@ export function BudgetForm({ userId, householdId, month, plan, plannedSavings }:
     setReviewedConflict(state);
   }
 
-  function renderAmountInput({ field, label }: { field: string; label: string }) {
+  function billsHint(billsMinor: bigint | undefined, limit: bigint | null) {
+    if (!billsMinor) return undefined;
+    // An empty limit is a plan not made yet, not one that is too small.
+    const missing = limit !== null && limit > 0n ? billsMinor - limit : 0n;
+    return { text: `Stałe opłaty: ${formatAmount(billsMinor)}${missing > 0n ? `, o ${formatAmount(missing)} ponad limit` : ""}`, over: missing > 0n };
+  }
+
+  function renderAmountInput({ field, label, billsMinor }: { field: string; label: string; billsMinor?: bigint }) {
     const value = values[field] ?? savedValues[field];
-    return <AmountInput key={field} field={field} label={label} value={value} onChange={change}
+    return <AmountInput key={field} field={field} label={label} value={value} onChange={change} hint={billsHint(billsMinor, parseAmount(value))}
       saved={needsReview && values[field] !== undefined ? savedValues[field] : undefined}
       error={parseAmount(value) === null ? state.fieldErrors?.[field] : undefined} />;
   }
@@ -92,7 +105,7 @@ export function BudgetForm({ userId, householdId, month, plan, plannedSavings }:
       <div className="budget-fields field-stack">
         <fieldset disabled={pending}>
           <legend>Planowane wpłaty</legend>
-          {contributionFields.map(renderAmountInput)}
+          {contributionFields.map((item) => renderAmountInput(item))}
           {plan.formerContributions.map(({ participantUserId, participantName, plannedMinor }) => (
             <p className="budget-former" key={participantUserId}>
               <span>{participantName} <small>były domownik</small></span>
@@ -102,7 +115,7 @@ export function BudgetForm({ userId, householdId, month, plan, plannedSavings }:
         </fieldset>
         <fieldset disabled={pending}>
           <legend>Limity kategorii</legend>
-          {limitFields.map(renderAmountInput)}
+          {limitFields.map((item) => renderAmountInput(item))}
         </fieldset>
       </div>
       <section className="form-panel budget-summary">

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { asUser } from "../../db/database";
 import { BudgetAccessError } from "../budget/access";
+import { listBillCalendarItems } from "../budget/bills/calendar";
 import { listExpenseCalendarItems } from "../budget/calendar";
 import { listMealPlanCalendarItems } from "../meal-plan/calendar";
 import { MealPlanAccessError } from "../meal-plan/service";
@@ -43,6 +44,7 @@ export async function listCalendarItems(
     const items = await Promise.all([
       selected.has("event") ? events() : [],
       selected.has("task") ? listTaskCalendarItems(userId, householdId, from, to) : [],
+      selected.has("bill") ? listBillCalendarItems(userId, householdId, from, to) : [],
       selected.has("meal") ? listMealPlanCalendarItems(userId, householdId, from, to) : [],
       selected.has("expiry") ? listPantryCalendarItems(userId, householdId, from, to) : [],
       selected.has("expenses") ? listExpenseCalendarItems(userId, householdId, from, to) : [],

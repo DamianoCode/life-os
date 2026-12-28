@@ -7,6 +7,7 @@ import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-
 import { mealPlanEntries } from "../../db/meal-plan-schema";
 import { pantryItems } from "../../db/pantry-schema";
 import { taskLists, taskSeries, taskSteps, tasks } from "../../db/task-schema";
+import { readBills } from "../budget/bills/service";
 import { maskToWeekdays } from "../calendar/recurrence";
 import { seriesRule } from "../tasks/series";
 
@@ -161,8 +162,8 @@ const month = (day: string) => day.slice(0, 7);
 
 /**
  * Amounts are strings of whole grosze: a JSON number would lose precision above 2^53. The journal and the goals' history
- * are closed to the application role, so the pool's contributions are monthly sums, as on the budget screen, and goal
- * plans are read month by month through the same functions the screen uses.
+ * are closed to the application role: functions that check membership return the pool's contributions and the goals'
+ * history, and goal plans are read month by month through the same function the screen uses.
  */
 async function readBudget(tx: AppTransaction, householdId: string) {
   const months = await tx.select({ month: budgetMonths.month }).from(budgetMonths)
@@ -199,6 +200,14 @@ async function readBudget(tx: AppTransaction, householdId: string) {
     cross join lateral public.read_household_pool(${householdId}, m::date) as p
     where p.month_contributions_minor > 0 order by m
   `);
+  const { rows: poolEntries } = await tx.execute<{ date: string; amountMinor: string; name: string | null }>(sql`
+    select contribution_date as date, amount_minor::text as "amountMinor", name from public.read_household_pool_contributions(${householdId})
+  `);
+  const { rows: goalEvents } = await tx.execute<{ goalId: string; kind: string; amountMinor: string; expenseId: string | null; recordedAt: string }>(sql`
+    select goal_id as "goalId", kind, amount_minor::text as "amountMinor", expense_id as "expenseId",
+           to_char(recorded_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "recordedAt"
+    from public.read_household_savings_history(${householdId})
+  `);
   const { rows: goals } = await tx.execute<{ id: string; title: string; targetMinor: string; reservedMinor: string }>(sql`
     select id, title, target_minor::text as "targetMinor", reserved_minor::text as "reservedMinor"
     from public.read_household_savings_goals(${householdId}, '2000-01-01'::date)
@@ -231,11 +240,30 @@ async function readBudget(tx: AppTransaction, householdId: string) {
       balanceMinor: pool?.balance ?? "0",
       reservedMinor: String(goals.reduce((sum, goal) => sum + BigInt(goal.reservedMinor), 0n)),
       contributions: poolContributions,
+      contributionEntries: poolEntries,
     },
     goals: goals.map((goal) => ({
       ...goal, plans: goalPlans.filter(({ goalId }) => goalId === goal.id).map(({ goalId: _, ...plan }) => plan),
+      history: goalEvents.filter(({ goalId }) => goalId === goal.id).map(({ goalId: _, ...event }) => event),
     })),
+    bills: await readRecurringBills(tx, householdId),
   };
+}
+
+/** Recurring bills with every version of their amount and schedule, and what happened to each settled term. */
+async function readRecurringBills(tx: AppTransaction, householdId: string) {
+  const { rows: members } = await tx.execute<{ userId: string; name: string }>(sql`
+    select user_id as "userId", name from public.budget_household_members(${householdId})
+  `);
+  const nameOf = new Map(members.map(({ userId, name }) => [userId, name]));
+  return (await readBills(tx, householdId)).map((bill) => ({
+    id: bill.id, name: bill.name, category: bill.category, paidFrom: bill.payerId === null ? "pool" : "member",
+    payerName: bill.payerId === null ? null : nameOf.get(bill.payerId) ?? null, note: bill.note, createdOn: bill.createdOn, lastDay: bill.lastDay,
+    versions: bill.versions.map(({ amountMinor, ...version }) => ({ ...version, amountMinor: String(amountMinor) })),
+    terms: bill.settlements.map((term) => ({
+      month: term.month, dueOn: term.dueOn, status: term.status, expenseId: term.status === "paid" ? term.expenseId : null,
+    })),
+  }));
 }
 
 export type AccountExport = Awaited<ReturnType<typeof buildAccountExport>>;

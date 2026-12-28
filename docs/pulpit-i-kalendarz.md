@@ -32,6 +32,7 @@ Adres: `/`. Otwiera się po zalogowaniu.
 Domyślnie włączone:
 
 - **Miesiąc**: pozostały limit miesiąca i środki dostępne we wspólnej puli. Bez planu prowadzi do jego utworzenia.
+- **Stałe opłaty**: ile zostało do zapłaty w tym miesiącu, a pod tym do 5 opłat: zaległe i z terminem w ciągu 14 dni. „Zapłacone” przy stałej kwocie zapisuje wydatek od razu, a „Wpisz kwotę” przy zmiennej prowadzi do Budżetu. Opis w [budzet.md](budzet.md#stałe-opłaty). Układ zapisany wcześniej się nie zmienia: kartę włączysz w „Dostosuj”.
 - **Lista zakupów**: ile zostało do kupienia, do 5 pozycji w kolejności działów i pole szybkiego dopisywania. „Cała lista ›” prowadzi do `/zakupy`.
 
 Budżet, do włączenia:
@@ -64,7 +65,7 @@ Adres: `/kalendarz`. W menu stoi zaraz po Pulpicie.
 
 ### Najważniejsze
 
-- Kalendarz zbiera w jednym miejscu: zadania z zaplanowanym dniem, dania z jadłospisu, terminy ważności z zapasów, dzienne sumy wydatków i własne wydarzenia.
+- Kalendarz zbiera w jednym miejscu: zadania z zaplanowanym dniem, terminy stałych opłat, dania z jadłospisu, terminy ważności z zapasów, dzienne sumy wydatków i własne wydarzenia.
 - Nie przechowuje kopii danych. Czyta je z modułów, więc każda zmiana jest widoczna od razu.
 - Prywatne zadania widzi tylko ich właściciel.
 
@@ -130,17 +131,17 @@ Zadanie [powtarzane według kalendarza](zadania.md#powtarzanie) ma w kalendarzu 
 
 Bez wybranego widoku szeroki ekran pokazuje miesiąc, a telefon agendę. Strzałki przechodzą o miesiąc, tydzień albo 14 dni. „Dziś” wraca do bieżącego okresu.
 
-„Filtry” rozwijają listę rodzajów wpisów. Liczba obok przycisku pokazuje, ile rodzajów jest ukrytych. Przeglądarka zapamiętuje wybrany filtr.
+„Filtry” rozwijają listę rodzajów wpisów. Liczba obok przycisku pokazuje, ile rodzajów jest ukrytych. Przeglądarka zapamiętuje wybrany filtr. Filtr zapamiętany, zanim doszły „Opłaty”, pokazuje je.
 
 ### Panel dnia
 
 Kliknij dzień, żeby go otworzyć. Panel zawiera:
 
-- wszystkie wpisy pogrupowane według rodzaju, każdy z odnośnikiem do źródła (Zadania, przepis albo tydzień jadłospisu, Zapasy, wydatki miesiąca w Budżecie),
+- wszystkie wpisy pogrupowane według rodzaju, każdy z odnośnikiem do źródła (Zadania, opłata w Budżecie, przepis albo tydzień jadłospisu, Zapasy, wydatki miesiąca w Budżecie),
 - formularz „Dodaj zadanie na ten dzień” z wpisaną datą (w gospodarstwie domyślnie jako wspólne),
 - przycisk „Dodaj wydarzenie”.
 
-Kolejność w dniu: wydarzenia z godziną (według godziny), potem całodniowe, potem zadania (z godziną pierwsze, według godziny) i reszta.
+Kolejność w dniu: wydarzenia z godziną (według godziny), potem całodniowe, potem zadania (z godziną pierwsze, według godziny), opłaty do zapłaty i reszta. Zapłacona opłata jest przekreślona, a pominiętej nie ma.
 
 ### Bez gospodarstwa
 

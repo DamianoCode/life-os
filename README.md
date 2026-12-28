@@ -45,7 +45,7 @@ Masz już starszy plik `.env`? `setup:env` go nie nadpisze. Porównaj go z [`.en
 
 | Moduł | Adres | W skrócie | Opis |
 | --- | --- | --- | --- |
-| Budżet | `/budzet` | Plan miesiąca, wydatki, zwroty, wspólna pula i cele | [docs/budzet.md](docs/budzet.md) |
+| Budżet | `/budzet` | Plan miesiąca, wydatki, zwroty, stałe opłaty, wspólna pula i cele | [docs/budzet.md](docs/budzet.md) |
 | Gospodarstwo i konto | `/gospodarstwo` | Zaproszenia, domownicy, odzyskiwanie hasła | [docs/gospodarstwo-i-konto.md](docs/gospodarstwo-i-konto.md) |
 
 Dwie zasady obowiązują wszędzie:

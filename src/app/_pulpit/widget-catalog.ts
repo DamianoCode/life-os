@@ -4,7 +4,7 @@
  */
 
 export const pulpitWidgetIds = [
-  "month", "pool", "goals", "categories-near-limit", "trend", "plan-balance", "upcoming-tasks", "shopping-list",
+  "month", "bills", "pool", "goals", "categories-near-limit", "trend", "plan-balance", "upcoming-tasks", "shopping-list",
   "pantry-expiring", "meal-plan-today", "calendar-week",
 ] as const;
 export type PulpitWidgetId = (typeof pulpitWidgetIds)[number];
@@ -22,6 +22,7 @@ export type PulpitWidgetInfo = {
 
 export const pulpitWidgetCatalog: readonly PulpitWidgetInfo[] = [
   { id: "month", label: "Miesiąc", description: "Pozostały limit miesiąca i środki dostępne we wspólnej puli.", requiresHousehold: true, defaultOn: true, order: 10 },
+  { id: "bills", label: "Stałe opłaty", description: "Ile zostało do zapłaty w tym miesiącu, zaległe rachunki i te na najbliższe dwa tygodnie.", requiresHousehold: true, defaultOn: true, order: 15 },
   { id: "pool", label: "Wspólna pula", description: "Środki na zakupy, saldo puli i wpłaty w miesiącu.", requiresHousehold: true, defaultOn: false, order: 20 },
   { id: "categories-near-limit", label: "Wykorzystanie limitów", description: "Do trzech kategorii według wykorzystanej części limitu.", requiresHousehold: true, defaultOn: false, order: 30 },
   { id: "goals", label: "Cele", description: "Postęp celów oszczędzania.", requiresHousehold: true, defaultOn: false, order: 40 },
