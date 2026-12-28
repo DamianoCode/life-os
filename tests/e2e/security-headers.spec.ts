@@ -52,6 +52,31 @@ test("nagłówki stron i tras: CSP z nową wartością nonce, bez X-Powered-By, 
   expect(share.headers()).toMatchObject({ "referrer-policy": "no-referrer", "cache-control": "no-store" });
 });
 
+test("optymalizator obrazów Next.js jest wyłączony, a ikony i manifest działają", async ({ request }) => {
+  // The address the optimizer would answer with a smaller icon.
+  expect((await request.get(`/_next/image?url=${encodeURIComponent("/ikony/192.png")}&w=64&q=75`)).status()).toBe(404);
+  for (const path of ["/ikony/192.png", "/ikony/maskable-512.png", "/icon", "/apple-icon"]) {
+    const icon = await request.get(path);
+    expect(icon.status(), path).toBe(200);
+    expect(icon.headers()["content-type"], path).toBe("image/png");
+    expect((await icon.body()).subarray(1, 4).toString(), path).toBe("PNG");
+  }
+  expect((await (await request.get("/manifest.webmanifest")).json()).icons).toHaveLength(3);
+});
+
+test("HEAD odpowiada jak GET bez treści, a za duże nagłówki dostają 431", async ({ request }) => {
+  for (const path of ["/zdrowie", "/zdrowie/proces", `/kalendarz/ics/${"a".repeat(43)}.ics`]) {
+    const [head, get] = [await request.head(path), await request.get(path)];
+    expect(head.status(), path).toBe(get.status());
+    expect((await head.body()).length, path).toBe(0);
+    for (const name of ["content-type", "cache-control"]) expect(head.headers()[name], `${path} ${name}`).toBe(get.headers()[name]);
+  }
+  // Node's own limit for all headers together: 16 KB. Next.js does not raise it.
+  expect((await request.get("/zdrowie/proces", { headers: { "X-Test": "a".repeat(12_000) } })).status()).toBe(200);
+  expect((await request.get("/zdrowie/proces", { headers: { "X-Test": "a".repeat(17_000) } })).status()).toBe(431);
+  expect((await request.get("/zdrowie/proces")).status()).toBe(200);
+});
+
 test("HSTS i podnoszenie do HTTPS tylko, gdy publiczny adres jest https://", async ({ request }) => {
   const server = await startExtraServer({ BETTER_AUTH_URL: "https://life.example.test" });
   try {

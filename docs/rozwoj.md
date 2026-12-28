@@ -277,6 +277,14 @@ Next wstawia w każdą stronę skrypty inline. Bez `nonce` trzeba by zezwolić n
 
 `tests/e2e/security-headers.spec.ts` otwiera główne ekrany i nie dopuszcza żadnego naruszenia. Sprawdza też zdjęcie paragonu, eksport danych, worker PDF, manifest, nagłówki tras i HSTS.
 
+### Trasy i limity samego Next.js
+
+- **`/_next/image` jest wyłączone** (`images.unoptimized` w `next.config.ts`) i odpowiada `404`. Aplikacja nie używa `next/image`, a ten punkt domyślnie przetwarza obrazy dla każdego, bez logowania, i wracał w ogłoszeniach o lukach. Ikony i manifest z niego nie korzystają: rysuje je `ImageResponse`. Jeśli kiedyś użyjesz `next/image`, obrazy pójdą bez zmniejszania. Zanim włączysz optymalizator, przeczytaj ogłoszenia o lukach.
+- **`HEAD`:** trasa z samym `GET` odpowiada też na `HEAD`: Next uruchamia `GET` i wysyła same nagłówki, więc praca i limity są takie same. Kanał ICS ma `HEAD` wpisany wprost. Żadna trasa nie wysyła odpowiedzi strumieniem bez końca. Gdy taka powstanie, dodaj jej własny `HEAD` bez treści.
+- **Nagłówki żądania** mogą mieć razem 16 KB. To limit Node, którego Next nie zmienia. Większe dostają `431`, zanim ruszy kod aplikacji.
+
+Pilnuje tego `tests/e2e/security-headers.spec.ts`.
+
 ## Motyw
 
 Jasny, ciemny albo jak w systemie. Kolory i zasady: DESIGN.md, „Motyw ciemny”.
@@ -314,7 +322,7 @@ Wspólny ekran to `src/app/_errors/error-screen.tsx` (bez hooków i danych). Uż
 
 Na ekranie jest tylko `digest`, czyli kod błędu. Ten sam kod stoi przy pełnym błędzie w logu serwera.
 
-Ograniczenia Next.js 16.4:
+Ograniczenia Next.js 16.5:
 
 - Ekrany `error` i `global-error` rysuje dopiero przeglądarka. Bez JavaScriptu odpowiedź 500 jest pustą stroną.
 - Gdy zawiedzie sam serwer Next, zanim zacznie rysować aplikację, pokazuje własną stronę po angielsku (`_global-error`, tworzona przy budowaniu). `global-error.tsx` jej nie zastępuje.
