@@ -1,13 +1,8 @@
-import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { todayInWarsaw } from "@/lib/warsaw-date";
-import { receiptFormOptions } from "@/modules/budget/receipt/config";
-import { getBudgetSnapshot } from "@/modules/budget/snapshot";
-import { getOpenTaskSnapshot } from "@/modules/tasks/snapshot";
-import { AddTaskSheet } from "../_tasks/add-task-sheet";
+import { CaptureField } from "../_capture/capture-field";
 import { TaskAgenda } from "../_tasks/task-agenda";
-import { ExpenseForm } from "../budzet/expense-form";
 import { PulpitConfig } from "./pulpit-config";
 import { PulpitHeader } from "./pulpit-header";
 import { NoHouseholdNote, pulpitWidgetById, resolveWidgets, type Household } from "./widgets";
@@ -16,7 +11,7 @@ import { NoHouseholdNote, pulpitWidgetById, resolveWidgets, type Household } fro
 const sideSlots = 2;
 
 /**
- * The Pulpit: greeting, quick actions, "Na dziś" and the chosen widgets. Loads everything it shows,
+ * The Pulpit: greeting, the "Dodaj cokolwiek" field, "Na dziś" and the chosen widgets. Loads everything it shows,
  * so the route only resolves the session and the household.
  */
 export async function PulpitView({ userId, userName, household, households, widgetIds, configOpen = false }: {
@@ -30,11 +25,6 @@ export async function PulpitView({ userId, userName, household, households, widg
   configOpen?: boolean;
 }) {
   const today = todayInWarsaw();
-  const month = today.slice(0, 7);
-  const [people, snapshot] = await Promise.all([
-    getOpenTaskSnapshot(userId, household?.id).then(({ people }) => people),
-    household ? getBudgetSnapshot(userId, household.id, month, month) : Promise.resolve(null),
-  ]);
 
   const items: { key: string; node: ReactNode }[] = [];
   let noted = false;
@@ -58,12 +48,8 @@ export async function PulpitView({ userId, userName, household, households, widg
     <div className="pulpit">
       <PulpitHeader userName={userName} today={today} household={household}
         tools={<PulpitConfig layout={layout} hasHousehold={households.length > 0} defaultOpen={configOpen} />}>
-        <AddTaskSheet key={household?.id ?? "personal"} household={household} people={people} />
-        {household && snapshot && (
-          <ExpenseForm key={`${userId}:${household.id}:${month}`} householdId={household.id} month={month} today={today}
-            requestKey={randomUUID()} payers={snapshot.overview.payers} currentUserId={userId} goals={snapshot.budget.savings}
-            availableMinor={snapshot.overview.availableMinor} receipt={receiptFormOptions()} />
-        )}
+        {/* The same household as the sheet's: the field and the sheet share one draft. */}
+        <CaptureField userId={userId} householdId={(household ?? households[0])?.id} />
       </PulpitHeader>
       {layout.length === 0 && (
         <p className="panel side-card pulpit-note pulpit-empty">

@@ -20,7 +20,7 @@ export { addSteps, changeStep } from "./steps";
 
 export type TaskStep = { id: string; title: string; done: boolean };
 
-function rethrowTaskWriteError(error: unknown): never {
+export function rethrowTaskWriteError(error: unknown): never {
   if (isAssigneeViolation(error)) throw new TaskAssigneeError();
   if (databaseError(error)?.code === "42501") throw new TaskAccessError();
   throw error;
@@ -183,41 +183,44 @@ function checkTurns(turns: readonly string[], repeats: boolean) {
 }
 
 /** A repeating task without a day starts today; a calendar rule starts on its first day from the one given. */
-export async function addTask(userId: string, input: NewTask, today = todayInWarsaw()) {
-  return asUser(userId, async (tx) => {
-    const shared = input.scope === "household";
-    if (shared) {
-      const result = await tx.execute<{ allowed: boolean }>(sql`select ${memberOf(input.householdId)} as allowed`);
-      if (!result.rows[0]?.allowed) throw new TaskAccessError();
-    } else if ("assignedUserId" in input && input.assignedUserId != null) {
-      throw new TaskAssigneeError();
-    }
+export function addTask(userId: string, input: NewTask, today = todayInWarsaw()) {
+  return asUser(userId, (tx) => addTaskInTx(tx, userId, input, today)).catch(rethrowTaskWriteError);
+}
 
-    const owner = shared
-      ? { householdId: input.householdId, title: "Wspólne" }
-      : { ownerUserId: userId, title: "Prywatne" };
-    await tx.insert(taskLists).values({ ...owner, createdByUserId: userId }).onConflictDoNothing();
+/** `addTask` inside the caller's transaction (which set the user); its caller passes failures through `rethrowTaskWriteError`. */
+export async function addTaskInTx(tx: AppTransaction, userId: string, input: NewTask, today = todayInWarsaw()) {
+  const shared = input.scope === "household";
+  if (shared) {
+    const result = await tx.execute<{ allowed: boolean }>(sql`select ${memberOf(input.householdId)} as allowed`);
+    if (!result.rows[0]?.allowed) throw new TaskAccessError();
+  } else if ("assignedUserId" in input && input.assignedUserId != null) {
+    throw new TaskAssigneeError();
+  }
 
-    const [list] = await tx.select({ id: taskLists.id }).from(taskLists).where(shared
-      ? and(eq(taskLists.householdId, input.householdId), memberOf(taskLists.householdId))
-      : eq(taskLists.ownerUserId, userId));
+  const owner = shared
+    ? { householdId: input.householdId, title: "Wspólne" }
+    : { ownerUserId: userId, title: "Prywatne" };
+  await tx.insert(taskLists).values({ ...owner, createdByUserId: userId }).onConflictDoNothing();
 
-    if (!list) throw new TaskAccessError();
-    const repeat = input.repeat ?? null;
-    const plannedFor = repeat ? startOf(repeat, input.plannedFor ?? today) : input.plannedFor;
-    if (input.plannedTime && !plannedFor) throw new TaskTimeError();
-    const turns = shared ? distinct(input.turns) : undefined;
-    if (turns) checkTurns(turns, repeat !== null);
-    const seriesId = repeat && plannedFor ? await createSeries(tx, userId, list.id, repeat, plannedFor) : null;
-    if (turns && seriesId) await saveTurns(tx, seriesId, turns);
-    const [task] = await tx.insert(tasks).values({
-      taskListId: list.id, title: input.title, plannedFor, plannedTime: input.plannedTime, reminderMinutes: input.reminder, note: input.note,
-      assignedUserId: turns?.[0] ?? (shared ? input.assignedUserId : null),
-      createdByUserId: userId, seriesId, seriesDay: repeat?.mode === "calendar" ? plannedFor : null,
-    }).returning({ id: tasks.id });
-    await insertSteps(tx, task.id, input.steps ?? []);
-    return task.id;
-  }).catch(rethrowTaskWriteError);
+  const [list] = await tx.select({ id: taskLists.id }).from(taskLists).where(shared
+    ? and(eq(taskLists.householdId, input.householdId), memberOf(taskLists.householdId))
+    : eq(taskLists.ownerUserId, userId));
+
+  if (!list) throw new TaskAccessError();
+  const repeat = input.repeat ?? null;
+  const plannedFor = repeat ? startOf(repeat, input.plannedFor ?? today) : input.plannedFor;
+  if (input.plannedTime && !plannedFor) throw new TaskTimeError();
+  const turns = shared ? distinct(input.turns) : undefined;
+  if (turns) checkTurns(turns, repeat !== null);
+  const seriesId = repeat && plannedFor ? await createSeries(tx, userId, list.id, repeat, plannedFor) : null;
+  if (turns && seriesId) await saveTurns(tx, seriesId, turns);
+  const [task] = await tx.insert(tasks).values({
+    taskListId: list.id, title: input.title, plannedFor, plannedTime: input.plannedTime, reminderMinutes: input.reminder, note: input.note,
+    assignedUserId: turns?.[0] ?? (shared ? input.assignedUserId : null),
+    createdByUserId: userId, seriesId, seriesDay: repeat?.mode === "calendar" ? plannedFor : null,
+  }).returning({ id: tasks.id });
+  await insertSteps(tx, task.id, input.steps ?? []);
+  return task.id;
 }
 
 const distinct = (userIds: readonly string[] | undefined) => userIds && [...new Set(userIds)];

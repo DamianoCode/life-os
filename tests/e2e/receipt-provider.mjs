@@ -12,6 +12,7 @@
 // list in the prompt (or null). A list carrying anything like an id gets HTTP 400: the model sees names only.
 // 2000x1800 answers `finish_reason: "length"` with lines, so the app falls back to reading the total only.
 // Other sizes answer with their five fields and no lines.
+// "Dodaj cokolwiek" (schema `capture_entries`, text only): see `captureAnswer`. Its days come from the prompt.
 // Dates come from RECEIPT_MOCK_DAY (set once by playwright.config.ts), not from the clock, so a
 // test running over midnight gets the same answers. Requests must carry the synthetic test key.
 import { createServer } from "node:http";
@@ -128,6 +129,32 @@ function cookbookAnswer(body) {
   return recipes.some(({ title }) => title === "BŁĄD") ? null : { recipes };
 }
 
+const captureEntry = (values) => ({
+  kind: "task", text: "", day: null, startTime: null, endTime: null, repeat: null, person: null, amount: null, category: null,
+  quantity: null, unit: null, location: null, expiresOn: null, unsure: [], ...values,
+});
+
+/**
+ * Entries for a note of "Dodaj cokolwiek": one per part between " potem ". A part with "dentyst" is an event tomorrow at
+ * 17:00, with "kupić" a shopping item (its last word), "Ania" a task for her; anything else a task with its words. "BŁĄD"
+ * makes the provider fail, "WOLNO" answer after 5 s. Only the note, the date and the app's own sentences may be sent: a
+ * member's surname, an e-mail or an id gets HTTP 400 (`null` here is a failure, `undefined` a refusal).
+ */
+function captureAnswer(text) {
+  if (/testow|@|[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text)) return undefined;
+  const note = /<notatka>\n([\s\S]*)\n<\/notatka>/.exec(text)?.[1] ?? "";
+  if (note.includes("BŁĄD")) return null;
+  const tomorrow = /Najbliższe dni: \S+ (\d{4}-\d{2}-\d{2})/.exec(text)?.[1] ?? null;
+  return {
+    entries: note.split(/ potem /).map((part) => {
+      if (part.includes("dentyst")) return captureEntry({ kind: "event", text: "Dentysta", day: tomorrow, startTime: "17:00" });
+      if (part.includes("kupić")) return captureEntry({ kind: "shopping", text: part.trim().split(" ").at(-1) });
+      if (part.includes("Ania")) return captureEntry({ text: "odebrać paczkę", person: "Ania", unsure: ["day"] });
+      return captureEntry({ text: part.trim(), unsure: ["kind"] });
+    }),
+  };
+}
+
 function send(response, status, body) {
   response.writeHead(status, { "Content-Type": "application/json" });
   response.end(JSON.stringify(body));
@@ -148,6 +175,14 @@ createServer((request, response) => {
           choices: [{ finish_reason: "stop", message: { content: JSON.stringify(recipes) } }],
           usage: { prompt_tokens: 1, completion_tokens: 1 },
         });
+      }
+      if (body.response_format?.json_schema?.name === "capture_entries") {
+        const text = textOf(body);
+        const answer = captureAnswer(text);
+        if (!answer) return send(response, answer === null ? 500 : 400, { error: "no answer for this note" });
+        const reply = { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
+        if (text.includes("WOLNO")) return void setTimeout(() => send(response, 200, reply), 5_000);
+        return send(response, 200, reply);
       }
       const [image = ""] = images(body);
       const match = /^data:image\/jpeg;base64,(.+)$/.exec(image);

@@ -54,12 +54,15 @@ async function lockHouseholdOfItem(tx: AppTransaction, itemId: string): Promise<
 }
 
 export function addPantryItems(userId: string, householdId: string, items: PantryAddInput[]): Promise<void> {
-  return asPantryUser(userId, async (tx) => {
-    await requirePantryMembership(tx, householdId);
-    const incoming = pantryAddItemsSchema.parse(items);
-    const existing = await lockHouseholdRows(tx, householdId);
-    await applyAdd(tx, userId, householdId, planPantryAdd(existing, incoming));
-  });
+  return asPantryUser(userId, (tx) => addPantryItemsInTx(tx, userId, householdId, items));
+}
+
+/** `addPantryItems` inside the caller's transaction, opened with `asPantryUser`. */
+export async function addPantryItemsInTx(tx: AppTransaction, userId: string, householdId: string, items: PantryAddInput[]): Promise<void> {
+  await requirePantryMembership(tx, householdId);
+  const incoming = pantryAddItemsSchema.parse(items);
+  const existing = await lockHouseholdRows(tx, householdId);
+  await applyAdd(tx, userId, householdId, planPantryAdd(existing, incoming));
 }
 
 export function adjustPantryProduct(

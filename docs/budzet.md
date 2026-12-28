@@ -30,7 +30,7 @@ Zapisany plan pokazuje sumę wpłat, sumę limitów i różnicę między nimi.
 
 ### Jak dodać wydatek
 
-1. Wybierz „Dodaj wydatek” (także na Pulpicie albo „Zapisz wydatek” na pasku nad listą zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy)).
+1. Wybierz „Dodaj wydatek” (albo „Zapisz wydatek” na pasku nad listą zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy)).
 2. Wpisz opis, kwotę, kategorię i datę zakupu.
 3. Wybierz źródło płatności:
    - „Ze wspólnej puli”: formularz przypomina, ile jest dostępne,
@@ -46,7 +46,7 @@ Wydatek za zakupy z listy zapisuje się tak samo (te same źródła płatności 
 
 Paragon albo faktura wypełnia formularz za Ciebie. Zapisujesz dopiero po sprawdzeniu, tym samym przyciskiem co zwykle.
 
-1. Wybierz „Dodaj wydatek” (także na Pulpicie albo „Zapisz wydatek” na pasku nad listą zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy)).
+1. Wybierz „Dodaj wydatek” (albo „Zapisz wydatek” na pasku nad listą zakupów, opis w [zakupy-i-zapasy.md](zakupy-i-zapasy.md#wydatek-za-zakupy)).
 2. Wybierz „Ze zdjęcia”. Telefon pozwoli zrobić zdjęcie albo wybrać je z galerii. Można też wybrać PDF, jeśli dostawca odczytu go obsługuje (podpowiedź pod przyciskiem to mówi).
 3. Poczekaj chwilę na „Odczytuję paragon…”.
 4. Sprawdź pola oznaczone „z paragonu — sprawdź” i uwagi nad przyciskiem zapisu.

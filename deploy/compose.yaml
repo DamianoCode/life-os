@@ -104,6 +104,8 @@ services:
       RECEIPT_DAILY_LIMIT: ${RECEIPT_DAILY_LIMIT:-}
       COOKBOOK_DAILY_LIMIT: ${COOKBOOK_DAILY_LIMIT:-}
       RECIPE_LINK_AI_DAILY_LIMIT: ${RECIPE_LINK_AI_DAILY_LIMIT:-}
+      CAPTURE_DAILY_LIMIT: ${CAPTURE_DAILY_LIMIT:-}
+      CAPTURE_PERSON_DAILY_LIMIT: ${CAPTURE_PERSON_DAILY_LIMIT:-}
       # `off` usuwa service worker z urządzeń (docs/rozwoj.md, „Wyłącznik”).
       OFFLINE_WORKER: ${OFFLINE_WORKER:-}
       # Powiadomienia push (docs/wdrozenie.md, „Powiadomienia”). Puste: wyłączone.

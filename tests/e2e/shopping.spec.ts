@@ -146,8 +146,8 @@ test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, wydatek 
       await plain.getByLabel("Dodaj do listy", { exact: true }).press("Enter");
       await expect(aisle(plain, "Pieczywo").getByText("chleb", { exact: true })).toBeVisible();
 
-      // The Pulpit expense sheet must stay usable without JavaScript (the form is enabled in server-rendered HTML).
-      await plain.goto(`/?dom=${householdId}`);
+      // The expense sheet must stay usable without JavaScript (the form is enabled in server-rendered HTML).
+      await plain.goto(`/budzet?dom=${householdId}`);
       await plain.locator("summary").filter({ hasText: "Dodaj wydatek", visible: true }).first().click();
       const expense = plain.getByRole("form", { name: "Dodaj wydatek" });
       await expect(expense.getByRole("button", { name: "Zapisz wydatek" })).toBeEnabled();
