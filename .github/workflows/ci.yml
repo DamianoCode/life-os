@@ -118,7 +118,10 @@ jobs:
       # Każdy shard ma własną, świeżą bazę i Mailpit na swoim runnerze.
       - run: pnpm run setup:env
       - name: Start PostgreSQL i Mailpit
-        run: docker compose up -d --wait db mailpit
+        # Pobieranie z Docker Hub czasem się urywa, a robi to każda część: jedna powtórka.
+        run: |
+          docker compose pull -q db mailpit || { sleep 10; docker compose pull -q db mailpit; }
+          docker compose up -d --wait db mailpit
       - run: pnpm run db:migrate
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
