@@ -1,0 +1,62 @@
+# Dodatek do deploy/compose.yaml na czas próby (proba.sh): to, co na serwerze dają panel, dostawca poczty i Let's Encrypt.
+services:
+  migrate:
+    # Obraz jest zbudowany na miejscu, a nie w rejestrze.
+    pull_policy: never
+
+  app:
+    pull_policy: never
+    environment:
+      # Certyfikat poczty podpisuje urząd próbny.
+      NODE_EXTRA_CA_CERTS: /certy/ca.pem
+    volumes:
+      - ${PROBA_DIR}/certy/ca.pem:/certy/ca.pem:ro
+
+  traefik:
+    image: traefik:v3.8
+    command:
+      - --entrypoints.websecure.address=:443
+      - --providers.file.filename=/etc/traefik/trasy.yaml
+    ports:
+      - "${PROBA_HTTPS_PORT}:443"
+    volumes:
+      - ${PROBA_DIR}/certy:/certy:ro
+    configs:
+      - source: proba-trasy
+        target: /etc/traefik/trasy.yaml
+
+  # Jak u dostawcy: logowanie i obowiązkowy STARTTLS.
+  poczta:
+    image: axllent/mailpit:v1.34.1
+    environment:
+      MP_SMTP_AUTH: life-os:proba
+      MP_SMTP_TLS_CERT: /certy/serwer.pem
+      MP_SMTP_TLS_KEY: /certy/serwer.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+    ports:
+      - "${PROBA_MAIL_PORT}:8025"
+    volumes:
+      - ${PROBA_DIR}/certy:/certy:ro
+    networks:
+      default:
+        aliases: [poczta.test]
+
+configs:
+  proba-trasy:
+    content: |
+      http:
+        routers:
+          life-os:
+            rule: Host(`life.test`)
+            entryPoints: [websecure]
+            service: life-os
+            tls: {}
+        services:
+          life-os:
+            loadBalancer:
+              servers:
+                - url: http://life-os-app:3000
+      tls:
+        certificates:
+          - certFile: /certy/serwer.pem
+            keyFile: /certy/serwer.key

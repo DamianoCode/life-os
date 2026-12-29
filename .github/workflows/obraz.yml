@@ -1,6 +1,6 @@
 name: Obraz Docker
 
-# Obraz produkcyjny (Dockerfile, opis w docs/wdrozenie.md). W pull requeście tylko się buduje, z prawem odczytu;
+# Obraz produkcyjny (Dockerfile, opis w docs/wdrozenie.md). W pull requeście buduje się i przechodzi próbę wdrożenia, z prawem odczytu;
 # na main i dla tagów v* trafia do GHCR w osobnym jobie z prawem zapisu pakietów.
 # Akcje przypięte do pełnych SHA (job publikujący ma `packages: write`); wersja w komentarzu.
 on:
@@ -32,7 +32,29 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: life-os:proba
           cache-from: type=gha
+      # Próba generalna na tym obrazie (deploy/proba/proba.sh): wdrożenie, kopia, utrata serwera, odtworzenie.
+      # `sudo`, bo na serwerze kopie robi cron roota.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Próba, wdrożenie i pierwsze konto
+        run: sudo bash deploy/proba/proba.sh start && pnpm run test:deploy --grep " 1\. "
+      - name: Próba, kopia i zmiana po kopii
+        run: sudo bash deploy/proba/proba.sh kopia && pnpm run test:deploy --grep " 2\. "
+      - name: Próba, pusty serwer
+        run: sudo bash deploy/proba/proba.sh awaria && pnpm run test:deploy --grep " 3\. "
+      - name: Próba, odtworzenie z kopii
+        run: sudo bash deploy/proba/proba.sh odtworz && pnpm run test:deploy --grep " 4\. "
+      - name: Logi próby
+        if: failure()
+        run: sudo bash deploy/proba/proba.sh logi
 
   publish:
     name: Obraz Docker (publikacja)

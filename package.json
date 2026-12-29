@@ -17,6 +17,7 @@
     "build:migrate": "esbuild scripts/migrate.ts --bundle --platform=node --target=node24 --external:pg-native --outfile=dist/migrate.cjs --log-level=warning",
     "test": "vitest run tests/unit",
     "test:e2e": "playwright test",
+    "test:deploy": "playwright test -c tests/deploy --reporter=list",
     "test:integration": "vitest run tests/integration",
     "push:keys": "node scripts/push-keys.mjs",
     "setup:env": "node scripts/setup-env.mjs",

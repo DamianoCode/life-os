@@ -12,6 +12,7 @@ Pliki wdrożenia:
 | `.github/workflows/obraz.yml` | buduje obraz w każdym PR, publikuje go w GHCR po scaleniu do `main` i dla tagów `v*` |
 | `deploy/compose.yaml` | stos: `db`, `migrate`, `app`, limity pamięci i rotacja logów |
 | `deploy/.env.example` | lista zmiennych do wklejenia w panelu |
+| `deploy/proba/` | próba generalna wdrożenia dla CI i komputera programisty, na serwerze niepotrzebna ([opis](rozwoj.md#próba-wdrożenia)) |
 | `deploy/backup.sh` | kopia `pg_dump` do S3 z rotacją, lista kopii i pobieranie do odtworzenia |
 
 ## 1. Wybór serwera
@@ -426,6 +427,7 @@ Lokalnie (Docker Desktop, Traefik v3.8 w konfiguracji jak w Dokploy z Isolated D
 - kanał ICS z limitem i `TRUST_PROXY`, import PDF w przeglądarce, odczyt porcji trwający 170 s, upload 15 MiB, access log bez ścieżek,
 - zatrzymanie w trakcie żądania (opis wyżej), zmiana haseł ról według procedury,
 - kopia skryptem do lokalnego S3 (także błąd wysyłki z lokalną rotacją), pobranie i odtworzenie na pustej bazie z testem odbiorczym.
+- w każdym pull requeście na nowo ([próba wdrożenia](rozwoj.md#próba-wdrożenia)): ten stos z HTTPS, pierwsze konto z maila przez pocztę z obowiązkowym szyfrowaniem, awaria bazy, kopia do S3 z rotacją i błędnym kluczem, a potem odtworzenie na pustym serwerze (hasło, dane i link ICS działają),
 - PWA z obrazu produkcyjnego: manifest (`application/manifest+json`) i ikony 192, 512 i maskable 512 bez logowania, `apple-touch-icon`, a Chromium nie zgłasza błędów instalowalności (`Page.getInstallabilityErrors` puste).
 
 Tylko na prawdziwym serwerze: certyfikat Let's Encrypt, interfejs Dokploy (domena w zakładce Domains, Isolated Deployments, Registry), adresy klientów IPv4/IPv6 widziane przez Traefika, wysyłka przez prawdziwy SMTP, R2 i monitor heartbeat. Instalacja aplikacji i „Udostępnij → Life OS” na telefonie (PWA wymaga HTTPS; opis w [kuchnia.md](kuchnia.md)).
