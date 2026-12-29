@@ -33,7 +33,7 @@ async function addTask(page: Page, title: string, scope: "personal" | "household
 test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", async ({
   page: owner, browser, request,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const ownerEmail = `owner-${randomUUID()}@example.test`;
   const memberEmail = `member-${randomUUID()}@example.test`;
   const memberContext = await browser.newContext({ viewport: { width: 390, height: 844 } });

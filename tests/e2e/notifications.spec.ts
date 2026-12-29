@@ -93,8 +93,12 @@ async function deliver(page: Page, worker: Worker, text: string, body: string) {
     });
   });
   await client.send("ServiceWorker.enable");
-  await client.send("ServiceWorker.deliverPushMessage", { origin: server.url, registrationId: await registration, data: text });
-  await expect.poll(async () => (await shown(worker)).map((notification) => notification.body)).toEqual([body]);
+  const registrationId = await registration;
+  // Sent again when nothing shows: about one message in 3,000 handed over like this never arrives. A copy only replaces it.
+  await expect(async () => {
+    await client.send("ServiceWorker.deliverPushMessage", { origin: server.url, registrationId, data: text });
+    await expect.poll(async () => (await shown(worker)).map((notification) => notification.body), { timeout: 2_000 }).toEqual([body]);
+  }).toPass({ timeout: 10_000 });
   await client.detach();
 }
 

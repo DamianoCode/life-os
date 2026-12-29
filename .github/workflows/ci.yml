@@ -84,18 +84,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # WebKit to silnik Safari (iPhone); wolniejszy, więc ma więcej części.
+        # WebKit to silnik Safari (iPhone); wolniejszy, więc ma więcej części. Playwright dzieli listę na sąsiednie kawałki,
+        # a najdłuższe testy (kalendarz) są obok siebie: przy 5 częściach jedna trwała dwa razy dłużej niż inne.
         include:
-          - { browser: chromium, shard: 1/3 }
-          - { browser: chromium, shard: 2/3 }
-          - { browser: chromium, shard: 3/3 }
-          - { browser: webkit, shard: 1/5 }
-          - { browser: webkit, shard: 2/5 }
-          - { browser: webkit, shard: 3/5 }
-          - { browser: webkit, shard: 4/5 }
-          - { browser: webkit, shard: 5/5 }
+          - { browser: chromium, shard: 1/4 }
+          - { browser: chromium, shard: 2/4 }
+          - { browser: chromium, shard: 3/4 }
+          - { browser: chromium, shard: 4/4 }
+          - { browser: webkit, shard: 1/9 }
+          - { browser: webkit, shard: 2/9 }
+          - { browser: webkit, shard: 3/9 }
+          - { browser: webkit, shard: 4/9 }
+          - { browser: webkit, shard: 5/9 }
+          - { browser: webkit, shard: 6/9 }
+          - { browser: webkit, shard: 7/9 }
+          - { browser: webkit, shard: 8/9 }
+          - { browser: webkit, shard: 9/9 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Przeglądarki z pakietami systemowymi są w gotowym obrazie: instalacja przez apt trwała od 17 s do 4 minut, a raz zawisła.
+      # Wersja obrazu to wersja Playwrighta z package.json. Ok. 1 GB, więc pobiera się w tle od początku.
+      - name: Obraz z przeglądarkami (pobieranie w tle)
+        run: |
+          echo "PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v$(jq -r '.devDependencies["@playwright/test"]' package.json)-noble" | tee -a "$GITHUB_ENV" >> "$RUNNER_TEMP/obraz"
+          . "$RUNNER_TEMP/obraz"
+          nohup docker pull -q "$PLAYWRIGHT_IMAGE" > "$RUNNER_TEMP/obraz.log" 2>&1 &
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -105,7 +118,10 @@ jobs:
       # Każdy shard ma własną, świeżą bazę i Mailpit na swoim runnerze.
       - run: pnpm run setup:env
       - name: Start PostgreSQL i Mailpit
-        run: docker compose up -d --wait db mailpit
+        # Pobieranie z Docker Hub czasem się urywa, a robi to każda część: jedna powtórka.
+        run: |
+          docker compose pull -q db mailpit || { sleep 10; docker compose pull -q db mailpit; }
+          docker compose up -d --wait db mailpit
       - run: pnpm run db:migrate
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -113,19 +129,16 @@ jobs:
           key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**') }}
           restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm run build
-      # Chromium także dla WebKit: drukuje pliki PDF do testu importu książek.
-      - name: Instalacja przeglądarek
-        # Pobieranie pakietów systemowych potrafi zawisnąć (20 minut bez błędu): po 4 minutach od nowa.
-        run: |
-          install="pnpm exec playwright install --with-deps ${{ matrix.browser == 'webkit' && 'chromium webkit' || 'chromium' }}"
-          timeout -k 10 240 $install && exit
-          # Przerwany apt mógł zostać w tle i trzymać blokadę.
-          sudo pkill -9 apt-get || true
-          sudo dpkg --configure -a
-          timeout -k 10 240 $install
+      - name: Obraz z przeglądarkami
+        run: timeout 240 docker pull -q "$PLAYWRIGHT_IMAGE" || timeout 240 docker pull -q "$PLAYWRIGHT_IMAGE"
       # Testy są niezależne (każdy zakłada własne konta), więc dzielimy je pojedynczo, nie po plikach.
+      # W kontenerze są tylko przeglądarki: Node i pnpm z runnera, a sieć wspólna, bo baza i Mailpit są na localhost.
       - name: Testy Playwright
-        run: pnpm exec playwright test --trace retain-on-failure --fully-parallel ${{ matrix.browser == 'webkit' && '--project=webkit' || '--project=chromium --project=rejestracja-zamknieta' }} --shard=${{ matrix.shard }} --reporter=list
+        run: >-
+          docker run --rm --init --ipc=host --network=host --user "$(id -u):$(id -g)"
+          -v "$HOME:$HOME" -v "$RUNNER_TOOL_CACHE:$RUNNER_TOOL_CACHE:ro" -w "$PWD" -e HOME -e PATH -e CI
+          "$PLAYWRIGHT_IMAGE"
+          pnpm exec playwright test --trace retain-on-failure --fully-parallel ${{ matrix.browser == 'webkit' && '--project=webkit' || '--project=chromium --project=rejestracja-zamknieta' }} --shard=${{ matrix.shard }} --reporter=list
       - name: Logi kontenerów
         if: failure()
         run: docker compose logs db mailpit
