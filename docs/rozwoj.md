@@ -1123,3 +1123,16 @@ Gdy coś się nie uda:
 Gałąź `main` jest chroniona: scalenie wymaga zaliczonego checka, także dla administratorów.
 
 Osobny workflow **„Obraz Docker”** (`.github/workflows/obraz.yml`) buduje obraz produkcyjny w każdym pull requeście (tylko prawo odczytu), a po wypchnięciu na `main` i dla tagów `v*` publikuje go w GHCR osobnym jobem z `packages: write` i `GITHUB_TOKEN`. Akcje są przypięte do pełnych SHA. Nie jest wymaganym checkiem. Opis obrazu i wdrożenia: [wdrozenie.md](wdrozenie.md).
+
+### Próba wdrożenia
+
+W każdym pull requeście „Obraz Docker” robi na zbudowanym obrazie próbę generalną: `deploy/proba/proba.sh` stawia niezmieniony `deploy/compose.yaml` ze zmiennymi z `deploy/.env.example`, a `deploy/proba/compose.yaml` dokłada to, co na serwerze dają panel i dostawcy: Traefika z HTTPS, pocztę z obowiązkowym STARTTLS i magazyn S3 (`rclone serve s3`). Dane są wymyślone.
+
+| Polecenie `proba.sh` | Potem test `pnpm run test:deploy --grep` |
+| --- | --- |
+| `start`: stos, `/zdrowie`, awaria i powrót bazy | `" 1\. "`: pierwsze konto z maila, gospodarstwo, lista, link ICS |
+| `kopia`: kopia do S3, rotacja, błąd przy złym kluczu | `" 2\. "`: zmiana po kopii |
+| `awaria`: usuwa bazę i pliki, stawia pusty stos | `" 3\. "`: konto nie istnieje |
+| `odtworz`: kroki z „Odtwarzania” w [wdrozenie.md](wdrozenie.md#odtwarzanie) | `" 4\. "`: działa hasło, dane z kopii i link ICS, a zmiany po kopii nie ma |
+
+Zmieniasz procedurę odtwarzania w dokumentacji? Zmień też `odtworz`. Lokalnie potrzebny jest Linux z Dockerem i obraz: `docker build -t life-os:proba .`, na końcu `proba.sh koniec`. Test `4` zostawia stos włączony, więc można go obejrzeć.
