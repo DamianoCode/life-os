@@ -421,6 +421,8 @@ test("import z książki: zapis części po błędzie porcji zostawia porcję do
   await expect(page.getByText("1 porcja czeka na odczyt albo ponowienie", { exact: false })).toBeVisible();
 
   // A corrected title survives a reload.
+  // The preview starts at its heading; text typed before that would land nowhere.
+  await expect(page.locator("h2:focus")).toHaveCount(1);
   await page.getByLabel("Tytuł przepisu").first().fill("Zupa z rzepy, poprawiona");
   await expect.poll(() => page.evaluate(() => JSON.stringify(sessionStorage))).toContain("Zupa z rzepy, poprawiona");
   await page.reload();

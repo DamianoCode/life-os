@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
 import { formatMonth } from "../../src/modules/budget/plan";
 import { syntheticPng, withExifOrientation } from "./synthetic-image";
+import { allSent } from "./shopping-list";
 import { openExpenseSheet } from "./expense-sheet";
 
 // The fake provider (receipt-provider.mjs) answers by the size of the shrunk photo, with dates
@@ -61,6 +62,10 @@ async function openShoppingSheet(page: Page, items: string[], opener = "Zapisz w
   for (const item of items) {
     await quickAdd.fill(item);
     await quickAdd.press("Enter");
+    // In the instant when the saved row takes the place of the new one, a click may miss both.
+    await expect(page.getByRole("button", { name: new RegExp(`^${item}`) })).toBeVisible();
+    await allSent(page);
+    await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: new RegExp(`^${item}`) }).click();
   }
   return openExpenseSheet(settleBar(page).locator("summary").filter({ hasText: opener }));

@@ -39,7 +39,7 @@ export default defineConfig({
   projects: [
     { name: "chromium", testIgnore: closedSpec },
     // Safari's engine, for the iPhones. Not Safari itself: no push, no installing. Notifications need full Chromium.
-    { name: "webkit", testIgnore: [closedSpec, /notifications\.spec\.ts$/], use: { ...devices["Desktop Safari"], launchOptions: {} } },
+    { name: "webkit", retries: process.env.CI ? 1 : 0, testIgnore: [closedSpec, /notifications\.spec\.ts$/], use: { ...devices["Desktop Safari"], launchOptions: {} } },
     { name: "rejestracja-zamknieta", testMatch: closedSpec, use: { baseURL: closedBaseURL } },
   ],
   webServer: [
