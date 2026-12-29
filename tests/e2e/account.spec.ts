@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import "dotenv/config";
 import { Client } from "pg";
 import { requiredEnv } from "../../src/lib/env";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "./test";
 import { mailLink } from "./mailpit";
 
 const iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";

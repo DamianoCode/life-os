@@ -11,6 +11,7 @@ import { useFieldErrorFocus, useFormDraft } from "./form-draft";
 import { expenseTargetMonth, fromReceipt, latestToday, receiptFilledFields, receiptWarnings, unmarkReceiptField } from "./receipt-fill";
 import { ReceiptPicker } from "./receipt-picker";
 import { useReceiptReader, type ReceiptAdapter, type ReceiptReadMode } from "./use-receipt-reader";
+import { currentOpener } from "../opener";
 
 type Payer = { userId: string; name: string };
 const fieldLabels = {
@@ -226,9 +227,7 @@ export function ExpenseForm({
       onOpenChange?.(event.currentTarget.open);
       const dialog = dialogRef.current;
       if (!event.currentTarget.open || !dialog || dialog.matches(":modal")) return;
-      const focused = document.activeElement;
-      openerRef.current = focused instanceof HTMLElement && focused !== document.body
-        ? focused : event.currentTarget.querySelector("summary");
+      openerRef.current = currentOpener() ?? event.currentTarget.querySelector("summary");
       dialog.close();
       dialog.showModal();
       dialog.querySelector<HTMLInputElement>('input[name="amount"]')?.focus({ preventScroll: true });

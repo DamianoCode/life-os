@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "./test";
 import { addDays } from "../../src/lib/iso-day";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 

@@ -76,7 +76,7 @@ jobs:
         run: docker compose logs db
 
   e2e:
-    name: Build i Playwright ${{ matrix.shard }}/3
+    name: Build i Playwright ${{ matrix.browser }} ${{ matrix.shard }}/3
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
@@ -84,6 +84,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # WebKit to silnik Safari (iPhone).
+        browser: [chromium, webkit]
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,18 +106,19 @@ jobs:
           key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**') }}
           restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm run build
-      - name: Instalacja Chromium
-        run: pnpm exec playwright install --with-deps chromium
+      # Chromium także dla WebKit: drukuje pliki PDF do testu importu książek.
+      - name: Instalacja przeglądarek
+        run: pnpm exec playwright install --with-deps ${{ matrix.browser == 'webkit' && 'chromium webkit' || 'chromium' }}
       # Testy są niezależne (każdy zakłada własne konta), więc dzielimy je pojedynczo, nie po plikach.
       - name: Testy Playwright
-        run: pnpm exec playwright test --trace retain-on-failure --fully-parallel --shard=${{ matrix.shard }}/3 --reporter=list
+        run: pnpm exec playwright test --trace retain-on-failure --fully-parallel ${{ matrix.browser == 'webkit' && '--project=webkit' || '--project=chromium --project=rejestracja-zamknieta' }} --shard=${{ matrix.shard }}/3 --reporter=list
       - name: Logi kontenerów
         if: failure()
         run: docker compose logs db mailpit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-test-results-${{ matrix.shard }}
+          name: playwright-test-results-${{ matrix.browser }}-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore

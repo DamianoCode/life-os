@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { requiredEnv } from "../../src/lib/env";
 import { databaseRelay, startExtraServer } from "./extra-server";
 import { signUpWithHousehold } from "./signup";

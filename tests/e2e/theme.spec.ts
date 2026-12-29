@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { contrastStates, weakContrast } from "./contrast";
 import { signUpWithHousehold } from "./signup";
 import { openList } from "./shopping-list";
@@ -126,7 +126,10 @@ test.describe("bez sieci", () => {
     // The saved page goes back to the server's by itself; a second navigation would cut it off.
     await expect(page.locator(".shell-sidebar")).toHaveCount(1, { timeout: 40_000 });
     await page.goto("/konto");
+    // Leaving before the server has the choice as well would bring the old one back.
+    const stored = page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/konto"));
     await choice(page, "Jak w systemie").check({ force: true });
+    await (await stored).finished();
     await expect.poll(savedTheme).toBeNull();
     await context.setOffline(true);
     await page.goto("/budzet");

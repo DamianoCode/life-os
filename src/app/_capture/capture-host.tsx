@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import type { CapturePerson } from "@/modules/capture/types";
+import { currentOpener } from "../opener";
 import { takeOpening } from "./capture-bus";
 import type { CapturePanelProps } from "./capture-panel";
 
@@ -34,7 +35,7 @@ export function CaptureHost(setup: CaptureSetup) {
 
   useEffect(() => takeOpening(({ submit = false }) => {
     if (dialogRef.current?.open) return;
-    openerRef.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    openerRef.current = currentOpener();
     // Loading failed before (no connection): try again now.
     void load().catch(() => {});
     setOpen({ submit });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { mailLink } from "./mailpit";
 
 // Runs in the "rejestracja-zamknieta" project: baseURL is the server without REGISTRATION_OPEN whose ADMIN_EMAILS holds

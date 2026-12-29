@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 
 test("nowe konto tworzy gospodarstwo z ramy, a właściciel otwiera jego ustawienia", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });

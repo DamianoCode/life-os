@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // Cookbook import, server side (the screen: cookbook-import.spec.ts): the recipe's "Książka, s. N" and the
 // fragment Route Handler against the fake provider (tests/e2e/receipt-provider.mjs). Text is made up.

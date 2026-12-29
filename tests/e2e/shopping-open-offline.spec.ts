@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "./test";
 import { httpRelay, startExtraServer } from "./extra-server";
 import { add, boughtHeading, expectOnServer, item, line, listUrl, openList, signup, tick } from "./shopping-list";
 
@@ -281,7 +281,10 @@ test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", asy
       await expect(page.locator(".shopping-row-waiting")).toHaveCount(0);
       expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes(":zapisane:")).length)).toBe(1);
       const started = Date.now();
-      await page.goto(list);
+      // The list read again is still waiting. WebKit drops it when the page is left, and Next.js then opens the same address itself.
+      await page.goto(list).catch((error: Error) => {
+        if (!error.message.includes("is interrupted by another navigation")) throw error;
+      });
       await expect(savedPage(page)).toBeVisible();
       expect(Date.now() - started).toBeLessThan(6_500);
       // Everything else answers, so the page tries on its own after 15 s, and again only 30 s later.
@@ -333,7 +336,8 @@ test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", asy
       relay.down = false;
       let version = 0;
       relay.answer = async ({ url }, response) => {
-        if (url !== "/bez-sieci") return false;
+        // The saved list may go back to the server on its own before the first new version.
+        if (url !== "/bez-sieci" || version === 0) return false;
         const answer = await fetch(`${server.url}${url}`);
         const html = (await answer.text()).replace("</body>", `<!-- wydanie ${version} --></body>`);
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": answer.headers.get("content-security-policy")! }).end(html);

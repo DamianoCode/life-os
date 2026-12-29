@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page, type Request } from "@playwright/test";
+import { chromium, expect, test, type Browser, type Page, type Request } from "./test";
 
 // The cookbook import screen in a real browser with PDF.js (worker from the production build), against the
 // fake provider (tests/e2e/receipt-provider.mjs: one recipe per "PRZEPIS: …" line). The PDFs are made up and
@@ -54,13 +54,16 @@ for (const canvas of document.querySelectorAll("canvas")) {
 }
 </script></body></html>`;
 
+/** Only Chromium prints to PDF; the other browsers read what it printed. */
 async function makePdf(browser: Browser, html: string): Promise<Buffer> {
-  const page = await browser.newPage();
+  const printer = browser.browserType().name() === "chromium" ? browser : await chromium.launch();
+  const page = await printer.newPage();
   try {
     await page.setContent(html);
     return await page.pdf({ format: "A5" });
   } finally {
     await page.close();
+    if (printer !== browser) await printer.close();
   }
 }
 
