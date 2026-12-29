@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const fixture = path.join(__dirname, "..", "fixtures", "jadlospis-przyklad.json");
 const week = "2026-W51";

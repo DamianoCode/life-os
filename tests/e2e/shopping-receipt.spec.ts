@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { syntheticPng } from "./synthetic-image";
 import { allSent } from "./shopping-list";
 
@@ -198,7 +198,8 @@ test("pozycja odhaczona przez kogoś w trakcie: zapis nic nie zapisuje, arkusz p
   await expect(page.locator(".expense-row").filter({ hasText: "Sklep Testowy" })).toHaveCount(1);
 });
 
-test("pozycja zmieniona w trakcie odczytu traci zaznaczenie, a zapis jej nie odhacza", async ({ page }) => {
+test("pozycja zmieniona w trakcie odczytu traci zaznaczenie, a zapis jej nie odhacza", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "Playwright loses the attached file when it holds a WebKit request (route.fetch)");
   const householdId = await signUpWithHousehold(page);
   await page.goto(listUrl(householdId));
   await add(page, ["mleko", "chleb"]);

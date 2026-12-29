@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "./test";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { weekOf } from "../../src/modules/meal-plan/week";
 import { openExpenseSheet } from "./expense-sheet";
@@ -69,7 +69,7 @@ async function bottomOf(page: Page) {
   });
 }
 
-test("dolny pasek: jeden dotyk do modułu, zachowany dom, „Więcej” pokazuje resztę; też bez JavaScriptu", async ({ browser }) => {
+test("dolny pasek: jeden dotyk do modułu, zachowany dom, „Więcej” pokazuje resztę; też bez JavaScriptu", async ({ browser, browserName }) => {
   const { context, page, dom } = await account(browser);
   const query = `?dom=${encodeURIComponent(dom)}`;
 
@@ -96,9 +96,12 @@ test("dolny pasek: jeden dotyk do modułu, zachowany dom, „Więcej” pokazuje
   });
 
   await test.step("Pasek jest ostatni w kolejności fokusu, a jego cele mają co najmniej 48 px", async () => {
-    await more(page).focus();
-    await page.keyboard.press("Shift+Tab");
-    await expect(tabs(page).getByRole("link", { name: "Zakupy" })).toBeFocused();
+    // Safari's Tab key passes over links unless the person turns that on.
+    if (browserName !== "webkit") {
+      await more(page).focus();
+      await page.keyboard.press("Shift+Tab");
+      await expect(tabs(page).getByRole("link", { name: "Zakupy" })).toBeFocused();
+    }
     expect(await page.evaluate(() => !!(document.querySelector(".shell-main")!
       .compareDocumentPosition(document.querySelector(".shell-tabbar")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     for (const target of await page.locator(".shell-tab").all()) {

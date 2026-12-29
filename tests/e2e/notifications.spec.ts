@@ -1,5 +1,5 @@
 import { createECDH, randomUUID } from "node:crypto";
-import { expect, test, type BrowserContext, type Page, type Worker } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type Worker } from "./test";
 import { addDays } from "../../src/lib/iso-day";
 import { todayInWarsaw, timeInWarsaw } from "../../src/lib/warsaw-date";
 import { pushBrowser, pushService, readVapid, type Received } from "../fixtures/push-browser";

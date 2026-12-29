@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // "Przepis z linku" in a real browser. The app server cannot reach a test page: it opens only public addresses
 // and has no switch to turn that off. So the browser's request to `/przepisy/import/link` is answered here with

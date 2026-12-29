@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { mailLink } from "./mailpit";

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 const modules = ["Pulpit", "Kalendarz", "Zadania", "Budżet", "Jadłospis", "Zakupy", "Zapasy", "Przepisy"];
 // Synthetic and long on purpose; alphabetically second, so "first household" fallbacks show up as a wrong context.
@@ -17,7 +17,7 @@ const menuButton = (page: Page) => page.locator(".shell-menu > summary");
 const menuPanel = (page: Page) => page.locator(".shell-menu-panel");
 const isOpen = (page: Page) => page.locator(".shell-menu").evaluate((menu: HTMLDetailsElement) => menu.open);
 
-test("rama: kolejność modułów, logo w tym samym domu i menu „Więcej” na telefonie", async ({ page, browser }) => {
+test("rama: kolejność modułów, logo w tym samym domu i menu „Więcej” na telefonie", async ({ page, browser, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/logowanie");
   await page.getByRole("button", { name: "Utwórz konto" }).click();
@@ -90,7 +90,8 @@ test("rama: kolejność modułów, logo w tym samym domu i menu „Więcej” na
     await expect(menuPanel(page).locator(".shell-household > summary")).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
-    await expect(page.locator(".shell-tabs").getByRole("link", { name: "Zakupy" })).toBeFocused();
+    // Safari's Tab key passes over links unless the person turns that on.
+    if (browserName !== "webkit") await expect(page.locator(".shell-tabs").getByRole("link", { name: "Zakupy" })).toBeFocused();
     expect(await isOpen(page)).toBe(false);
   });
 

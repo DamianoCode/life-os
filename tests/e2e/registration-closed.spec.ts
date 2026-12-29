@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./test";
 import { mailLink } from "./mailpit";
 
 // Runs only in the "rejestracja-zamknieta" project: baseURL is a server without REGISTRATION_OPEN,

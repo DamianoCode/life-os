@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { startExtraServer } from "./extra-server";
 import { openExpenseSheet } from "./expense-sheet";
 import { signUpWithHousehold } from "./signup";
@@ -126,7 +126,7 @@ test("główne ekrany bez naruszeń CSP, wstrzyknięty skrypt zablokowany", asyn
   expect(await page.evaluate(() => "injected" in window)).toBe(false);
 });
 
-test("zdjęcie paragonu i eksport danych (blob:), import PDF (worker) i manifest działają pod CSP", async ({ page }) => {
+test("zdjęcie paragonu i eksport danych (blob:), import PDF (worker) i manifest działają pod CSP", async ({ page, browserName }) => {
   // Receipts are photographed on a phone.
   await page.setViewportSize({ width: 390, height: 844 });
   const violations = await watchViolations(page);
@@ -159,8 +159,10 @@ test("zdjęcie paragonu i eksport danych (blob:), import PDF (worker) i manifest
   expect(await download.failure()).toBeNull();
   await expect(page.getByText("Plik jest gotowy.")).toBeVisible();
 
+  expect(violations).toEqual([]);
+  // Only Chromium tells what it read from the manifest.
+  if (browserName !== "chromium") return;
   const manifest = await page.context().newCDPSession(page).then((session) => session.send("Page.getAppManifest"));
   expect(manifest.errors).toEqual([]);
   expect(JSON.parse(manifest.data ?? "{}")).toHaveProperty("share_target.action", "/przepisy/udostepnij");
-  expect(violations).toEqual([]);
 });

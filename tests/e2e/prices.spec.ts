@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { listUrl, openList, add, allSent } from "./shopping-list";
 import { syntheticPng } from "./synthetic-image";
 

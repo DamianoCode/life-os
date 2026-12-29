@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 
 // "Udostępnij → Life OS": the manifest, its icons, the share handler and when "Nowy przepis" reads `?link=` on its own.
 // The read itself is answered here (like tests/e2e/recipe-link.spec.ts): no real page is opened and no AI is asked.

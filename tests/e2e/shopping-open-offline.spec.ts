@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "./test";
 import { httpRelay, startExtraServer } from "./extra-server";
 import { add, boughtHeading, expectOnServer, item, line, listUrl, openList, signup, tick } from "./shopping-list";
 
@@ -43,7 +43,8 @@ test("lista otwiera się bez sieci z zimnego startu, przyjmuje zmiany i wysyła 
   const cold = await context.newPage();
   await cold.setViewportSize({ width: 360, height: 780 });
   const errors: string[] = [];
-  cold.on("pageerror", (error) => errors.push(error.message));
+  // What WebKit says about work cut off by leaving a page.
+  cold.on("pageerror", ({ message }) => { if (message !== "Context is stopped") errors.push(message); });
   await cold.goto(listUrl(householdId));
   await expect(savedPage(cold).getByRole("heading", { name: "Zakupy", exact: true })).toBeVisible();
   await expect(cold.getByText(/^Dom bez zasięgu · lista z \d\d:\d\d$/)).toBeVisible();
@@ -233,7 +234,7 @@ test("utrata członkostwa usuwa zapisaną listę przy następnej wizycie", async
   expect(householdId).toBeTruthy();
 });
 
-test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", async ({ page }) => {
+test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", async ({ page, browserName }) => {
   test.setTimeout(150_000);
   const relay = await httpRelay();
   const environment = { BETTER_AUTH_URL: relay.url, REGISTRATION_OPEN: "true", LIFE_OS_DISABLE_RATE_LIMIT: "1" };
@@ -333,7 +334,7 @@ test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", asy
       relay.down = false;
       let version = 0;
       relay.answer = async ({ url }, response) => {
-        if (url !== "/bez-sieci") return false;
+        if (url !== "/bez-sieci" || version === 0) return false;
         const answer = await fetch(`${server.url}${url}`);
         const html = (await answer.text()).replace("</body>", `<!-- wydanie ${version} --></body>`);
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": answer.headers.get("content-security-policy")! }).end(html);
@@ -349,14 +350,17 @@ test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", asy
         return texts;
       });
       // The device has set its clock back: the saved page seems to be from the future. The next ones are newer all the same.
-      await page.evaluate(async () => {
-        const prefix = "life-os-bez-sieci-";
-        const names = (await caches.keys()).filter((entry) => entry.startsWith(prefix));
-        const newest = await caches.open(names.sort().at(-1)!);
-        const later = await caches.open(`${prefix}${Date.now() + 3_600_000}`);
-        for (const request of await newest.keys()) await later.put(request, (await newest.match(request))!);
-        for (const name of names) await caches.delete(name);
-      });
+      // Not in WebKit: a page copied between caches by hand is lost there when the first cache goes.
+      if (browserName !== "webkit") {
+        await page.evaluate(async () => {
+          const prefix = "life-os-bez-sieci-";
+          const names = (await caches.keys()).filter((entry) => entry.startsWith(prefix));
+          const newest = await caches.open(names.sort().at(-1)!);
+          const later = await caches.open(`${prefix}${Date.now() + 3_600_000}`);
+          for (const request of await newest.keys()) await later.put(request, (await newest.match(request))!);
+          for (const name of names) await caches.delete(name);
+        });
+      }
       for (version of [1, 2, 3]) {
         await page.goto(list);
         await expect(item(page, "mleko")).toBeVisible();

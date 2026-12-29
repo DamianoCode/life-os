@@ -8,6 +8,7 @@ import { servingsLabel } from "../_recipes/recipe-text";
 import { StrokeIcon } from "../icons";
 import { cellEntries, entryTitle, type PlanEntry, type PlanRecipe } from "./plan-state";
 import { cellLabel, dayLabel, dayNumber, shortWeekdayLabel, slotLabels } from "./plan-text";
+import { currentOpener } from "../opener";
 
 export type Dish = { kind: "recipe"; recipe: PlanRecipe } | { kind: "free" };
 
@@ -45,7 +46,11 @@ export function Sheet({ title, subtitle, onClose, onBack, children }: {
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      // The browser gives the focus back to what had it before the dialog.
+      if (document.activeElement === document.body) currentOpener()?.focus({ preventScroll: true });
+      dialog.showModal();
+    }
     return () => dialog?.close();
   }, []);
 

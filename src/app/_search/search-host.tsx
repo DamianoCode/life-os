@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { currentOpener } from "../opener";
 import { takeSearch } from "./search-bus";
 import { SearchPanel, type SearchSetup } from "./search-panel";
 
@@ -13,7 +14,7 @@ export function SearchHost(setup: SearchSetup) {
 
   useEffect(() => takeSearch(() => {
     if (dialogRef.current?.open) return;
-    openerRef.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    openerRef.current = currentOpener();
     setOpen(true);
   }), []);
 

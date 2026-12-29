@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { nearDayLabel } from "../../src/app/_calendar/calendar-text";
 import { addDays } from "../../src/lib/iso-day";
 import { formatAmount } from "../../src/modules/budget/plan";

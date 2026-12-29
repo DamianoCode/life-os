@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { mailLink } from "./mailpit";
 import { fillSignupEmail, invitationPage } from "./signup";
 import { openExpenseSheet } from "./expense-sheet";
@@ -154,7 +154,9 @@ test("zakupy: składniki z przepisu, scalanie, działy, drugi domownik, wydatek 
       await expense.getByLabel("Opis wydatku").fill("Pieczywo bez JS");
       await expense.getByLabel("Kwota w PLN").fill("7,50");
       await expense.getByLabel("Kategoria").selectOption("food");
+      const saved = plain.waitForResponse((response) => response.request().method() === "POST");
       await expense.getByRole("button", { name: "Zapisz wydatek" }).click();
+      await saved;
       await plain.goto(`/budzet?dom=${householdId}&widok=wydatki`);
       await expect(plain.getByText("Pieczywo bez JS").first()).toBeAttached();
     } finally {

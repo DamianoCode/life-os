@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
 import { add, boughtHeading, expectOnServer, item, line, listReadAgain, listUrl, notices, openList, signup, tick } from "./shopping-list";

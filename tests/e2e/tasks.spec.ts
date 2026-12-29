@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { Client } from "pg";
 import { requiredEnv } from "../../src/lib/env";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "./test";
 import { member } from "../../src/db/auth-schema";
 import { authDb } from "../../src/lib/auth";
 import { addDays } from "../../src/lib/iso-day";

@@ -12,13 +12,15 @@ Uruchom w tej kolejności:
 2. `pnpm test` (testy jednostkowe)
 3. `pnpm run test:integration` (wymaga zmigrowanej bazy)
 4. `pnpm run build`
-5. `pnpm exec playwright install chromium` (tylko za pierwszym razem), potem `pnpm run test:e2e`
+5. `pnpm exec playwright install chromium webkit` (tylko za pierwszym razem), potem `pnpm run test:e2e`. Jedna przeglądarka: `--project=chromium` albo `--project=webkit`
 
 Przed testami:
 
 - Testy integracyjne i Playwright tworzą fikcyjne konta i dane. Używaj bazy przeznaczonej na testy.
 - Testy zaproszeń i odzyskiwania konta potrzebują działającego Mailpit. Domyślne API to `http://127.0.0.1:8025`. Przy innym porcie ustaw `MAILPIT_API_URL`.
 - Zwolnij porty 3000 i 3001, bo Playwright sam uruchamia zbudowaną aplikację dwa razy: z otwartą rejestracją i z zamkniętą ([Rejestracja](#rejestracja)).
+
+**WebKit** to silnik Safari, więc te testy pilnują iPhone'a, ale go nie zastępują: nie ma tam powiadomień push, instalacji na ekranie początkowym ani klawiatury ekranowej. W CI nieudany test WebKit ma jedną powtórkę; w logu jest wtedy „flaky”. Testy importują `test` z `tests/e2e/test.ts`, a nie z `@playwright/test`: po `goto` czeka on, aż React przejmie formularze, bo tekst wpisany wcześniej ginie.
 
 Playwright wczytuje `.env` i ustawia `LIFE_OS_DISABLE_RATE_LIMIT=1` dla swojego serwera. Better Auth bierze tę opcję pod uwagę tylko wtedy, gdy `BETTER_AUTH_URL` wskazuje lokalny adres HTTP (`localhost`, `127.0.0.1` albo `[::1]`). Limity w trybie produkcyjnym są domyślnie aktywne.
 
@@ -1104,7 +1106,7 @@ Workflow `CI` (`.github/workflows/ci.yml`) rusza przy każdym pull requeście i 
 Joby (każdy ma własną bazę i Mailpit):
 
 1. **„Migracje, typy i testy”**: migracje, typecheck, testy jednostkowe i integracyjne.
-2. **„Build i Playwright 1/3”, „2/3” i „3/3”**: migracje, build i jedna trzecia testów Playwright w Chromium (`--shard`, `--fully-parallel`).
+2. **„Build i Playwright chromium 1/3” itd. oraz „webkit 1/5” itd.**: migracje, build i część testów Playwright w danej przeglądarce (`--shard`, `--fully-parallel`).
 3. **„Migracje, typy, build i testy”**: zbiera wyniki. To wymagany check na `main`.
 
 Zasady:
