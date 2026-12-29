@@ -138,7 +138,7 @@ describe("invitations to the app, with Better Auth and PostgreSQL", () => {
       process.env.SMTP_URL = "smtp://127.0.0.1:1";
       try {
         expect(await sendAppInvitation(await createAdmin(admins), email)).toEqual({ ok: false, reason: "mail" });
-        expect(logged.mock.calls).toEqual([["[auth] App invitation e-mail delivery failed"]]);
+        expect(logged.mock.calls).toEqual([["[mail] SMTP failure: ESOCKET"], ["[auth] App invitation e-mail delivery failed"]]);
       } finally {
         process.env.SMTP_URL = smtp;
         logged.mockRestore();
