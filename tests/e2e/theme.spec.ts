@@ -102,7 +102,9 @@ test.describe("bez sieci", () => {
     test.setTimeout(90_000);
     const { householdId } = await openList(page, ["mleko"]);
     const savedTheme = () => page.evaluate(async () => (await caches.match("/konto/zapisany-motyw"))?.text() ?? null);
-    await expect.poll(async () => (await page.evaluate(() => caches.keys())).some((name) => name.startsWith("life-os-bez-sieci-"))).toBe(true);
+    await expect.poll(async () => (await page.evaluate(() => caches.keys())).some((name) => name.startsWith("life-os-bez-sieci-")), { timeout: 15_000 }).toBe(true);
+    // The list follows once the worker runs: leaving in between would leave it unsaved.
+    await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/zakupy/zapisana-lista"))), { timeout: 15_000 }).toBe(true);
     await expect.poll(savedTheme).toBeNull();
     await page.goto("/konto");
     await choice(page, "Ciemny").check({ force: true });
