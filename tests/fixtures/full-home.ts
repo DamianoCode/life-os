@@ -147,7 +147,8 @@ export async function fullHome(former: Person) {
   const otherProduct = must(products.find(({ id }) => id !== product), "second product").id;
   await correctShop(me, product, expense, `${secret} market`, true);
   const details = { category: "bills" as const, payerId: null, note: `${secret} umowa`, lastDay: null };
-  const schedule = { firstMonth: month, intervalMonths: 1, dueDay: 28, amountMinor: 5_000n, variable: false };
+  // The last day of the month: a term from before the bill was added does not exist, so an earlier day fails after it.
+  const schedule = { firstMonth: month, intervalMonths: 1, dueDay: 31, amountMinor: 5_000n, variable: false };
   for (const name of ["czynsz", "prąd"]) await createBill(me, home, randomUUID(), { ...details, name: `${secret} ${name}` }, schedule);
   const bills = await listBills(me, home);
   const [paidBill, openBill] = ["czynsz", "prąd"].map((name) => must(bills.find((bill) => bill.name === `${secret} ${name}`), name));
