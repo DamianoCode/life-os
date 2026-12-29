@@ -498,7 +498,7 @@ Ostatnio otwarta lista zakupów otwiera się bez sieci, a inne adresy mówią �
 
 ### Jak to działa
 
-1. Każda strona z ramą aplikacji rejestruje `/sw.js` (`OfflineSetup` w `AppShell`). Przy instalacji worker zapisuje jedną stronę, `/bez-sieci`, z jej plikami `_next/static` i fontami.
+1. Każda strona z ramą aplikacji rejestruje `/sw.js` (`OfflineSetup` w `AppShell`). Pierwszy raz dopiero po 2 s na jednej stronie, potem od razu. Przy instalacji worker zapisuje jedną stronę, `/bez-sieci`, z jej plikami `_next/static` i fontami.
 2. Otwarta lista zapisuje swoje dane na urządzeniu (`useSavedList`) po każdej zmianie danych z serwera.
 3. Bez sieci worker oddaje `/bez-sieci` pod adresem, o który pytano. Strona patrzy na adres: na `/zakupy` rysuje tę samą `ShoppingList` z zapisanych danych i nakłada na nie kolejkę, gdzie indziej pokazuje komunikat z linkiem do listy.
 4. Gdy serwer znowu odpowiada, strona wysyła kolejkę i ładuje prawdziwą stronę. Nie robi tego w trakcie pisania i przy otwartej edycji; wtedy jest przycisk „Odśwież listę”.
@@ -564,6 +564,7 @@ Nie usuwaj samego pliku `sw.js`: przeglądarka z zainstalowanym workerem trzyma�
 - Worker potrzebuje HTTPS (lokalnie wystarcza `localhost`). Bez niego lista działa jak dotąd, tylko nie otwiera się bez sieci.
 - iPhone ma osobny magazyn dla Safari i dla ikony na ekranie początkowym: listę trzeba raz otworzyć tam, gdzie będzie używana. Safari kasuje dane stron nieużywanych przez 7 dni; ikona na ekranie początkowym ma własny licznik.
 - WebKit gubi wpisy z cache'u, który chwilę wcześniej usunięto i utworzono od nowa pod tą samą nazwą. Dlatego strony usuwają wpis z listą, a nie cały cache.
+- **Zakleszczona rejestracja w WebKit** (sprawdzone na silniku z Playwrighta 1.65, także na pustej stronie bez Life OS): gdy stronę opuści się tuż po pierwszym `register()`, może zostać rejestracja bez workera. Każde następne `register()` i `unregister()` wisi wtedy bez błędu, także w nowej karcie, więc nie ma listy bez sieci ani powiadomień. Strona nie umie z tego wyjść, dlatego pierwsza rejestracja czeka 2 s: przed zmianą zdarzało się to w 18 z 200 prób „załóż konto i otwórz listę”, po zmianie w 0 ze 140. Nie rejestruj workera wcześniej.
 - Ten sam worker pokazuje [powiadomienia](#powiadomienia).
 
 ## Powiadomienia

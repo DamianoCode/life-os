@@ -13,8 +13,10 @@ const savedList = (page: Page) => page.evaluate(async () => (await caches.match(
 
 /** The list and the page that opens it are on the device. */
 async function savedForOffline(page: Page, count: number) {
-  await expect.poll(async () => (await savedList(page))?.items.length).toBe(count);
-  await expect.poll(async () => (await cacheNames(page)).filter((name) => name.startsWith("life-os-bez-sieci-")).length).toBeGreaterThan(0);
+  // The first worker is registered only after 2 s on one page (offline-setup.tsx).
+  const slowly = { timeout: 15_000 };
+  await expect.poll(async () => (await savedList(page))?.items.length, slowly).toBe(count);
+  await expect.poll(async () => (await cacheNames(page)).filter((name) => name.startsWith("life-os-bez-sieci-")).length, slowly).toBeGreaterThan(0);
 }
 
 /** Every Content Security Policy violation in the context, also on the saved page. */
@@ -85,6 +87,31 @@ test("lista otwiera się bez sieci z zimnego startu, przyjmuje zmiany i wysyła 
   await expectOnServer(context, householdId, 3);
   expect(violations).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("pierwszy worker rejestruje się dopiero na stronie, która zostaje otwarta", async ({ page, context }) => {
+  // WebKit: a page left right after the first `register()` can block every later one for good.
+  await context.addInitScript(() => {
+    const container = navigator.serviceWorker;
+    const register = container.register.bind(container);
+    container.register = (...options) => {
+      sessionStorage.setItem("rejestracje", `${sessionStorage.getItem("rejestracje") ?? ""}${location.pathname} ${Math.round(performance.now())};`);
+      return register(...options);
+    };
+  });
+  const calls = () => page.evaluate(() => (sessionStorage.getItem("rejestracje") ?? "").split(";").filter(Boolean).map((call) => call.split(" ")));
+  await page.goto("/logowanie");
+  await signup(page, "Iga testowa", `offline-${randomUUID()}@example.test`);
+  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
+  // The sign-in page has no frame of the app; the next one stays open.
+  await expect.poll(async () => (await calls()).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const [[path, after]] = await calls();
+  expect(path).toBe("/");
+  expect(Number(after)).toBeGreaterThanOrEqual(2_000);
+  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state), { timeout: 15_000 }).toBe("activated");
+  // With a worker in place its new version is looked for at once.
+  await page.goto("/konto");
+  await expect.poll(async () => (await calls()).some(([address, time]) => address === "/konto" && Number(time) < 2_000)).toBe(true);
 });
 
 test("inne adresy bez sieci mówią o braku połączenia i prowadzą do listy, a po powrocie sieci działają", async ({ page, context }) => {
@@ -264,7 +291,9 @@ test("słaba sieć, serwer w trakcie wdrożenia, nowa wersja i wyłącznik", asy
         return false;
       };
       expect((await page.goto(`${relay.url}/przepisy/nowy`))!.fromServiceWorker()).toBe(false);
-      expect(seen).toEqual([{ site: "none", mode: "navigate", dest: "document" }]);
+      // More than one when WebKit cut the first off and `goto` (test.ts) asked again.
+      expect(seen.length).toBeGreaterThan(0);
+      for (const headers of seen) expect(headers).toEqual({ site: "none", mode: "navigate", dest: "document" });
       relay.answer = undefined;
     });
 
