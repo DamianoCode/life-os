@@ -115,7 +115,14 @@ jobs:
       - run: pnpm run build
       # Chromium także dla WebKit: drukuje pliki PDF do testu importu książek.
       - name: Instalacja przeglądarek
-        run: pnpm exec playwright install --with-deps ${{ matrix.browser == 'webkit' && 'chromium webkit' || 'chromium' }}
+        # Pobieranie pakietów systemowych potrafi zawisnąć (20 minut bez błędu): po 4 minutach od nowa.
+        run: |
+          install="pnpm exec playwright install --with-deps ${{ matrix.browser == 'webkit' && 'chromium webkit' || 'chromium' }}"
+          timeout -k 10 240 $install && exit
+          # Przerwany apt mógł zostać w tle i trzymać blokadę.
+          sudo pkill -9 apt-get || true
+          sudo dpkg --configure -a
+          timeout -k 10 240 $install
       # Testy są niezależne (każdy zakłada własne konta), więc dzielimy je pojedynczo, nie po plikach.
       - name: Testy Playwright
         run: pnpm exec playwright test --trace retain-on-failure --fully-parallel ${{ matrix.browser == 'webkit' && '--project=webkit' || '--project=chromium --project=rejestracja-zamknieta' }} --shard=${{ matrix.shard }} --reporter=list
