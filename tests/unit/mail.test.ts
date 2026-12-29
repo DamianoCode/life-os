@@ -76,6 +76,6 @@ test("w logu jest tylko kod błędu, a błąd wraca do wywołującego", async ()
   vi.stubEnv("SMTP_URL", `smtp://login:tajne@127.0.0.1:${port}?requireTLS=true`);
   vi.stubEnv("MAIL_FROM", "life-os@example.test");
   await expect(sendMail("iga@example.test", "Reset", "link")).rejects.toMatchObject({ code: "ETLS" });
-  expect(log.mock.calls).toEqual([["[mail] SMTP failure: ETLS"]]);
+  expect(log.mock.calls).toEqual([["[mail] SMTP failure: ETLS 502"]]);
   log.mockRestore();
 });
