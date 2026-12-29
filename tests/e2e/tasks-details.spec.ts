@@ -245,6 +245,8 @@ test("bez JavaScriptu: dodanie ze szczegółami, odhaczanie i zmiana podpunktów
   await expect(form.getByLabel("Podpunkty")).toHaveValue("Bilety\nŁadowarka");
   await form.getByLabel("Zaplanowany dzień").fill(today);
   await form.getByRole("button", { name: "Zapisz zadanie" }).click();
+  // Saved: Safari drops a form still being sent when another page is opened.
+  await expect(form.getByRole("alert")).toHaveCount(0);
   await plain.goto(`/zadania?dom=${household}`);
 
   const task = row(plain, "Pakowanie");

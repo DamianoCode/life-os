@@ -26,7 +26,16 @@ async function prepareContext(context: BrowserContext, browserName: string) {
     const load = page.goto.bind(page);
     const reload = page.reload.bind(page);
     page.goto = async (...options) => {
-      const response = await load(...options);
+      // Left while it still reads data, WebKit cancels the reading first, and Next.js then opens the old address itself.
+      const response = await load(...options).catch(async (error: Error) => {
+        const [, wanted, opened] = /Navigation to "([^"]+)" is interrupted by another navigation to "([^"]+)"/.exec(error.message) ?? [];
+        if (!wanted && !error.message.includes("Frame load interrupted")) throw error;
+        if (wanted !== undefined && wanted === opened) {
+          await page.waitForLoadState();
+          return null;
+        }
+        return load(...options);
+      });
       await ready(page);
       return response;
     };

@@ -13,7 +13,7 @@ const frame = (page: Page) => page.evaluate(() => [...document.querySelectorAll<
   .find(({ media }) => !media || matchMedia(media).matches)?.content);
 const choice = (page: Page, name: string) => page.getByRole("radio", { name });
 
-test("motyw idzie za systemem, a wybór działa od razu, zostaje na urządzeniu i jest w pierwszym HTML", async ({ page, context }) => {
+test("motyw idzie za systemem, a wybór działa od razu, zostaje na urządzeniu i jest w pierwszym HTML", async ({ page, context, browserName }) => {
   const household = await signUpWithHousehold(page);
   await page.goto("/konto");
   await expect(choice(page, "Jak w systemie")).toBeChecked();
@@ -34,8 +34,8 @@ test("motyw idzie za systemem, a wybór działa od razu, zostaje na urządzeniu 
     await expect.poll(async () => (await context.cookies()).find(({ name }) => name === "life-os-motyw")?.value).toBe("dark");
     await expect.poll(() => frame(page)).toBe("#11291f");
     await expect(page.locator("body")).toHaveAttribute("data-same-document", "tak");
-    // Beyond a year: the choice does not fade away between visits.
-    expect((await context.cookies()).find(({ name }) => name === "life-os-motyw")!.expires).toBeGreaterThan(Date.now() / 1000 + 390 * 86_400);
+    // Beyond a year (WebKit cuts it to one): the choice does not fade away between visits.
+    expect((await context.cookies()).find(({ name }) => name === "life-os-motyw")!.expires).toBeGreaterThan(Date.now() / 1000 + (browserName === "webkit" ? 360 : 390) * 86_400);
   });
 
   await test.step("pierwszy HTML ma motyw, także na stronach bez ramy", async () => {
@@ -132,9 +132,12 @@ test.describe("bez sieci", () => {
     await (await stored).finished();
     await expect.poll(savedTheme).toBeNull();
     await context.setOffline(true);
-    await page.goto("/budzet");
-    await expect(page.locator(".offline-screen[data-ready]")).toBeVisible();
-    expect(await background(page)).toBe(day);
+    // WebKit's worker sees what the page removed only a moment later.
+    await expect(async () => {
+      await page.goto("/budzet");
+      await expect(page.locator(".offline-screen[data-ready]")).toBeVisible();
+      expect(await background(page)).toBe(day);
+    }).toPass({ timeout: 10_000 });
     await page.emulateMedia({ colorScheme: "dark" });
     expect([await background(page), await frame(page)]).toEqual([night, "#11291f"]);
   });

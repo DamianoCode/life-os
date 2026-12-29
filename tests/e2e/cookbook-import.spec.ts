@@ -422,6 +422,7 @@ test("import z książki: zapis części po błędzie porcji zostawia porcję do
 
   // A corrected title survives a reload.
   await page.getByLabel("Tytuł przepisu").first().fill("Zupa z rzepy, poprawiona");
+  await expect.poll(() => page.evaluate(() => JSON.stringify(sessionStorage))).toContain("Zupa z rzepy, poprawiona");
   await page.reload();
   await expect(page.getByText(/1 porcja do odczytu/)).toBeVisible();
   await page.getByRole("button", { name: "Pokaż znalezione przepisy" }).click();
