@@ -8,3 +8,7 @@ minimumReleaseAgeExclude:
   - playwright@1.65.2
 ignoredOptionalDependencies:
   - '@napi-rs/canvas'
+overrides:
+  # drizzle-kit lists the abandoned @esbuild-kit/esm-loader but never loads it; it pins esbuild 0.18 (GHSA-67mh-4wv8-2f99).
+  # Same range as drizzle-kit's own esbuild. Remove once drizzle-kit drops that dependency.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.4
