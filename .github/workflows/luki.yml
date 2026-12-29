@@ -1,0 +1,32 @@
+name: Luki w bibliotekach
+
+# Raz w tygodniu porównuje zainstalowane wersje z ogłoszeniami w repozytoriach autorów bibliotek. Bywają tam o dni wcześniej
+# niż w `pnpm audit` i alertach Dependabota. Znaleziona luka kończy przebieg błędem, a GitHub wysyła o tym maila.
+# Opis: docs/wdrozenie.md, „Luki w bibliotekach”.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  # Tylko gdy zmienia się samo sprawdzanie: nowe ogłoszenie nie ma blokować innych zmian.
+  pull_request:
+    paths: [.github/workflows/luki.yml, scripts/advisories.ts, scripts/check-advisories.ts]
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    name: Ogłoszenia o lukach
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check:advisories
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
