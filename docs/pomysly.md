@@ -97,3 +97,27 @@ Ekran `/konto` ma imię, hasło, urządzenia i eksport danych (opis w [gospodars
 - Zmiana adresu e-mail, z potwierdzeniem na nowym adresie i powiadomieniem na stary. Adres decyduje też o zaproszeniach i o uprawnieniach administratora (`ADMIN_EMAILS`).
 - Import pliku z eksportu ([eksport-format.md](eksport-format.md)).
 - Pojedyncze wpłaty do puli i historia rezerwacji na cele w eksporcie. Rola aplikacji nie ma dziś do nich dostępu, więc to wymaga migracji z nową funkcją odczytu.
+
+## Agenci AI i n8n (serwer MCP)
+
+Claude albo własna automatyzacja w n8n czyta i dopisuje dane w Life OS bez otwierania aplikacji, także według harmonogramu. Przykłady: „co mam dziś do zrobienia i dopisz mleko do zakupów”, jadłospis na kolejny tydzień bez wklejania JSON. Do zrobienia dopiero po wdrożeniu: Claude łączy się ze swojej chmury, więc potrzebuje publicznego adresu HTTPS.
+
+Pierwsza wersja:
+
+- jeden adres `POST /api/mcp`, bez sesji z ciasteczka, tylko z osobistym tokenem w nagłówku `Authorization: Bearer`,
+- tokeny tworzone i odwoływane w „Konto”: kilka na osobę, z nazwą, terminem ważności i zakresem (odczyt albo odczyt i zapis), w bazie tylko jako skrót, jak link do kalendarza,
+- około sześciu narzędzi: odczyt zadań, kalendarza, listy zakupów i jadłospisu, dodawanie wpisów, import tygodnia.
+
+Na co uważać:
+
+- Bez budżetu. Dziś nic nie zapisuje się w nim bez działania człowieka, więc zapis wydatków przez automat wymagałby zmiany tej zasady. Odczyt budżetu najwyżej później, jako osobny zakres.
+- Kwoty nie mogą wyciekać bokiem: lista zakupów zawiera kwoty rozliczonych wydatków, a kalendarz domyślnie zwraca też opłaty i wydatki.
+- Ponowione żądanie nie może dodać niczego drugi raz: zakupy przez `applyShoppingChanges`, a nie `addShoppingItems` (sumuje ilości), pozostałe wpisy przez `saveCaptureEntries`.
+- Import tygodnia tylko dopisuje (`append`), bo `replace` usuwa posiłki zapisane na te dni.
+- Reset hasła usuwa tokeny, tak jak dziś link do kalendarza.
+- `access-entry-points.test.ts` potrzebuje osobnej grupy dla zapisu z tokenem: obca osoba, były domownik, zły zakres, odwołany token.
+- Do dostawcy AI trafiają też wspólne dane gospodarstwa, więc ekran tworzenia tokenu musi to powiedzieć, a domownicy powinni się na to zgodzić.
+
+Poza pierwszą wersją zostaje odczyt zapasów i przepisów („co ugotować z tego, co mam, i dopisz braki do zakupów”) oraz logowanie przez OAuth (przycisk „Połącz”). OAuth wymaga nowych pakietów, tabel, ekranu zgody i publicznych adresów przy logowaniu, a potrzebne jest głównie dla ChatGPT. Najpierw trzeba sprawdzić, czy używany plan ChatGPT pozwala dodać własny serwer MCP z zapisem.
+
+Odczyty AI wewnątrz aplikacji (paragony, książki, linki, „Dodaj cokolwiek”) nadal korzystają z klucza API, nie z subskrypcji Claude lub ChatGPT.
