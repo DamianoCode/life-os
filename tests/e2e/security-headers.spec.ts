@@ -90,7 +90,7 @@ test("HSTS i podnoszenie do HTTPS tylko, gdy publiczny adres jest https://", asy
 
 test("główne ekrany bez naruszeń CSP, wstrzyknięty skrypt zablokowany", async ({ page }) => {
   // Over twenty full page loads, each until the network is quiet.
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const violations = await watchViolations(page);
   const household = await signUpWithHousehold(page);
   const dom = `dom=${encodeURIComponent(household)}`;

@@ -326,8 +326,10 @@ test("bez JavaScriptu pasek i arkusz też zapisują wydatek", async ({ page, bro
     const form = plain.getByRole("form", { name: "Dodaj wydatek" });
     await expect(form.getByRole("checkbox", { name: "kawa" })).toBeChecked();
     await form.getByLabel("Kwota w PLN").fill("19,90");
+    // Safari drops a form still being sent when another page is opened.
+    const saved = plain.waitForResponse((response) => response.request().method() === "POST");
     await form.getByRole("button", { name: "Zapisz wydatek" }).click();
-    await plain.waitForLoadState();
+    await saved;
     await plain.goto(listUrl(householdId));
     await expect(bar(plain)).toHaveCount(0);
     await expect(row(plain, "kawa")).toContainText(/Zakupy spożywcze · zakup 19,90\s*zł/);

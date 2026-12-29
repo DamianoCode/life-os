@@ -137,6 +137,8 @@ test("dolny pasek: jeden dotyk do modułu, zachowany dom, „Więcej” pokazuje
 });
 
 test("dolny pasek: na każdym ekranie jeden, bez zasłaniania końca treści przy 320, 390 i 768 px", async ({ browser }) => {
+  // Many full page loads, at three widths.
+  test.setTimeout(90_000);
   test.slow();
   const { context, page, dom } = await account(browser);
   await page.goto(`/przepisy/nowy?dom=${dom}`);
