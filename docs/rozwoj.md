@@ -1106,7 +1106,7 @@ Workflow `CI` (`.github/workflows/ci.yml`) rusza przy każdym pull requeście i 
 Joby (każdy ma własną bazę i Mailpit):
 
 1. **„Migracje, typy i testy”**: migracje, typecheck, testy jednostkowe i integracyjne.
-2. **„Build i Playwright chromium 1/3” itd. oraz „webkit 1/5” itd.**: migracje, build i część testów Playwright w danej przeglądarce (`--shard`, `--fully-parallel`).
+2. **„Build i Playwright chromium 1/4” itd. oraz „webkit 1/9” itd.**: migracje, build i część testów Playwright w danej przeglądarce (`--shard`, `--fully-parallel`). Przeglądarki są w obrazie `mcr.microsoft.com/playwright` w wersji Playwrighta z `package.json`; Node, baza i aplikacja działają poza nim.
 3. **„Migracje, typy, build i testy”**: zbiera wyniki. To wymagany check na `main`.
 
 Zasady:

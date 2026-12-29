@@ -84,16 +84,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # WebKit to silnik Safari (iPhone); wolniejszy, więc ma więcej części.
+        # WebKit to silnik Safari (iPhone); wolniejszy, więc ma więcej części. Playwright dzieli listę na sąsiednie kawałki,
+        # a najdłuższe testy (kalendarz) są obok siebie: przy 5 częściach jedna trwała dwa razy dłużej niż inne.
         include:
-          - { browser: chromium, shard: 1/3 }
-          - { browser: chromium, shard: 2/3 }
-          - { browser: chromium, shard: 3/3 }
-          - { browser: webkit, shard: 1/5 }
-          - { browser: webkit, shard: 2/5 }
-          - { browser: webkit, shard: 3/5 }
-          - { browser: webkit, shard: 4/5 }
-          - { browser: webkit, shard: 5/5 }
+          - { browser: chromium, shard: 1/4 }
+          - { browser: chromium, shard: 2/4 }
+          - { browser: chromium, shard: 3/4 }
+          - { browser: chromium, shard: 4/4 }
+          - { browser: webkit, shard: 1/9 }
+          - { browser: webkit, shard: 2/9 }
+          - { browser: webkit, shard: 3/9 }
+          - { browser: webkit, shard: 4/9 }
+          - { browser: webkit, shard: 5/9 }
+          - { browser: webkit, shard: 6/9 }
+          - { browser: webkit, shard: 7/9 }
+          - { browser: webkit, shard: 8/9 }
+          - { browser: webkit, shard: 9/9 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Przeglądarki z pakietami systemowymi są w gotowym obrazie: instalacja przez apt trwała od 17 s do 4 minut, a raz zawisła.
