@@ -77,6 +77,9 @@ S3_SECRET_ACCESS_KEY=sekret-proby
 S3_PROVIDER=Rclone
 BACKUP_DIR=$PROBA_DIR/kopie
 EOF
+  # Na serwerze klucz prywatny jest tylko w menedżerze haseł.
+  age-keygen -o "$PROBA_DIR/klucz-prywatny" 2>/dev/null
+  echo "AGE_RECIPIENT=$(age-keygen -y "$PROBA_DIR/klucz-prywatny")" >> "$PROBA_DIR/kopia.env"
   chmod 600 "$PROBA_DIR/kopia.env"
 }
 
@@ -98,14 +101,21 @@ case ${1:-} in
   kopia)
     # Stara kopia w S3 i lokalnie: rotacja ma ją usunąć.
     mkdir -p "$PROBA_DIR/s3/kopie/life-os" "$PROBA_DIR/kopie"
-    old=life-os-20200101T000000Z.dump
-    echo stara > "$PROBA_DIR/s3/kopie/life-os/$old"
-    echo stara > "$PROBA_DIR/kopie/$old"
-    touch -d '40 days ago' "$PROBA_DIR/s3/kopie/life-os/$old" "$PROBA_DIR/kopie/$old"
+    for old in life-os-20200101T000000Z.dump life-os-20200101T000000Z.dump.age; do
+      echo stara > "$PROBA_DIR/s3/kopie/life-os/$old"
+      echo stara > "$PROBA_DIR/kopie/$old"
+      touch -d '40 days ago' "$PROBA_DIR/s3/kopie/life-os/$old" "$PROBA_DIR/kopie/$old"
+    done
     backup
     backup lista
-    [ ! -e "$PROBA_DIR/s3/kopie/life-os/$old" ] || fail "Stara kopia została w S3"
-    [ ! -e "$PROBA_DIR/kopie/$old" ] || fail "Stara kopia została na serwerze"
+    [ -z "$(find "$PROBA_DIR/s3" "$PROBA_DIR/kopie" -name '*20200101*')" ] || fail "Stara kopia nie zniknęła"
+    # W S3 tylko zaszyfrowane pliki; zwykły zrzut zaczyna się od PGDMP, a zaszyfrowany od nagłówka age.
+    for file in "$PROBA_DIR"/s3/kopie/life-os/*; do
+      [ "$(head -c 21 "$file")" = age-encryption.org/v1 ] || fail "Niezaszyfrowany plik w S3: $file"
+    done
+    # Bez klucza publicznego nic nie wychodzi: jawna kopia tylko na wyraźne życzenie.
+    sed '/^AGE_RECIPIENT=/d' "$PROBA_DIR/kopia.env" > "$PROBA_DIR/zla.env"
+    if sh "$repo/deploy/backup.sh" "$PROBA_DIR/zla.env" >/dev/null 2>&1; then fail "Kopia bez AGE_RECIPIENT udała się"; fi
     # Zły klucz S3 musi dać błąd: inaczej cron wysłałby sygnał „kopia zrobiona”.
     sed 's/^S3_SECRET_ACCESS_KEY=.*/S3_SECRET_ACCESS_KEY=zly/' "$PROBA_DIR/kopia.env" > "$PROBA_DIR/zla.env"
     if sh "$repo/deploy/backup.sh" "$PROBA_DIR/zla.env" >/dev/null 2>&1; then fail "Kopia ze złym kluczem S3 udała się"; fi
@@ -124,6 +134,10 @@ case ${1:-} in
     name=$(backup lista | awk '{print $NF}' | sort | head -1)
     [ -n "$name" ] || fail "Brak kopii w S3"
     backup pobierz "$name"
+    age-keygen 2>/dev/null | grep '^AGE' > "$PROBA_DIR/obcy-klucz"
+    if backup odszyfruj "$name" < "$PROBA_DIR/obcy-klucz" 2>/dev/null; then fail "Obcy klucz otworzył kopię"; fi
+    grep '^AGE' "$PROBA_DIR/klucz-prywatny" | backup odszyfruj "$name"
+    name=${name%.age}
     docker exec "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
       -c 'DROP DATABASE life_os WITH (FORCE)' -c 'CREATE DATABASE life_os'
     docker exec "$db" sh /docker-entrypoint-initdb.d/10-life-os.sh
