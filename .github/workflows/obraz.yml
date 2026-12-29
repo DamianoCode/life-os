@@ -44,6 +44,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
+      - run: sudo apt-get install -y age
       - name: Próba, wdrożenie i pierwsze konto
         run: sudo bash deploy/proba/proba.sh start && pnpm run test:deploy --grep " 1\. "
       - name: Próba, kopia i zmiana po kopii

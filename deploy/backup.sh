@@ -1,19 +1,22 @@
 #!/bin/sh
-# Kopia bazy Life OS: pg_dump (format custom) do S3 (np. Cloudflare R2) z rotacją. Główna ścieżka kopii:
+# Kopia bazy Life OS: pg_dump (format custom), szyfrowanie `age` i wysyłka do S3 (np. Cloudflare R2) z rotacją. Główna ścieżka kopii:
 # uruchamiaj na serwerze z crona jako root. Opis i odtwarzanie: docs/wdrozenie.md, „Kopie zapasowe”.
 #
 #   sh backup.sh /etc/life-os-backup.env               zrzut, wysyłka, rotacja
 #   sh backup.sh /etc/life-os-backup.env lista         kopie w S3
-#   sh backup.sh /etc/life-os-backup.env pobierz PLIK  kopia z S3 do BACKUP_DIR (do odtworzenia)
+#   sh backup.sh /etc/life-os-backup.env pobierz PLIK  kopia z S3 do BACKUP_DIR
+#   sh backup.sh /etc/life-os-backup.env odszyfruj PLIK  pobrany PLIK.age → PLIK do odtworzenia, pyta o klucz prywatny
 #
 # Plik ze zmiennymi (chmod 600, właściciel root):
 #   COMPOSE_PROJECT       nazwa projektu Compose (w Dokploy: nazwa aplikacji, np. life-os-abc123)
+#   AGE_RECIPIENT         klucz publiczny age1…: do S3 trafia tylko zaszyfrowana kopia. Klucz prywatny trzymaj poza serwerem.
+#                         `brak` wyłącza szyfrowanie
 #   S3_ENDPOINT           np. https://<id-konta>.r2.cloudflarestorage.com
 #   S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
 #   S3_PREFIX             katalog w kubełku (domyślnie life-os)
 #   S3_PROVIDER           dostawca w rclone (domyślnie Cloudflare; AWS, Minio, Other…)
 #   KEEP_DAYS             ile dni trzymać kopie w S3 (domyślnie 30)
-#   BACKUP_DIR            lokalny katalog kopii (domyślnie /var/backups/life-os, trzyma 3 dni)
+#   BACKUP_DIR            lokalny katalog kopii (domyślnie /var/backups/life-os, trzyma 3 dni, bez szyfrowania jak sama baza)
 #   BACKUP_HEARTBEAT_URL  opcjonalny adres monitora „heartbeat”, wywoływany po udanej kopii (brak sygnału = alarm)
 set -eu
 
@@ -54,17 +57,42 @@ case $action in
     ;;
   pobierz)
     name=${3:?Podaj nazwę pliku z listy}
-    case $name in life-os-*.dump) ;; *) echo "Nieznana nazwa pliku: $name" >&2; exit 1 ;; esac
+    case $name in life-os-*.dump | life-os-*.dump.age) ;; *) echo "Nieznana nazwa pliku: $name" >&2; exit 1 ;; esac
     # Bez daty z S3: stara kopia z datą sprzed 3 dni nie zniknie przy najbliższej rotacji.
     rclone rw copyto --local-no-set-modtime "s3:$S3_BUCKET/$prefix/$name" "/data/$name"
     echo "Pobrano $dir/$name"
     exit 0
     ;;
+  odszyfruj)
+    name=${3:?Podaj nazwę pobranego pliku .age}
+    case $name in life-os-*.dump.age) ;; *) echo "To nie jest zaszyfrowana kopia: $name" >&2; exit 1 ;; esac
+    # Klucz ze standardowego wejścia: nie zostaje na dysku, na liście procesów ani w historii powłoki.
+    if [ -t 0 ]; then
+      printf 'Klucz prywatny (AGE-SECRET-KEY-…, nie widać go przy wklejaniu): ' >&2
+      trap 'stty echo' EXIT
+      trap 'exit 1' INT TERM HUP
+      stty -echo
+    fi
+    IFS= read -r key
+    out="$dir/${name%.age}"
+    if ! printf '%s\n' "$key" | age --decrypt --identity - --output "$out.part" "$dir/$name"; then
+      rm -f "$out.part"
+      exit 1
+    fi
+    mv "$out.part" "$out"
+    echo "Odszyfrowano $out"
+    exit 0
+    ;;
   kopia) ;;
-  *) echo "Nieznane polecenie: $action (kopia, lista, pobierz)" >&2; exit 1 ;;
+  *) echo "Nieznane polecenie: $action (kopia, lista, pobierz, odszyfruj)" >&2; exit 1 ;;
 esac
 
 : "${COMPOSE_PROJECT:?}"
+case ${AGE_RECIPIENT:-} in
+  brak) ;;
+  age1*) command -v age >/dev/null || { echo "Brak programu age: apt install age" >&2; exit 1; } ;;
+  *) echo "Ustaw AGE_RECIPIENT: klucz publiczny age1… albo brak (kopie w S3 bez szyfrowania)" >&2; exit 1 ;;
+esac
 container=$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
   --filter label=com.docker.compose.service=db)
 [ -n "$container" ] || { echo "Brak działającej usługi db w projekcie $COMPOSE_PROJECT" >&2; exit 1; }
@@ -72,8 +100,8 @@ container=$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PRO
 file="life-os-$(date -u +%Y%m%dT%H%M%SZ).dump"
 # Zawsze, także po błędzie zrzutu albo wysyłki: bez niedokończonego pliku i bez lokalnych kopii starszych niż 3 dni.
 cleanup() {
-  rm -f "$dir/$file.part"
-  find "$dir" -name 'life-os-*.dump' -mtime +3 -delete
+  rm -f "$dir/$file.part" "$dir/$file.age"
+  find "$dir" \( -name 'life-os-*.dump' -o -name 'life-os-*.dump.age' \) -mtime +3 -delete
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
@@ -83,10 +111,15 @@ trap 'exit 1' INT TERM HUP
 docker exec "$container" pg_dump --username=postgres --dbname=life_os --format=custom > "$dir/$file.part"
 mv "$dir/$file.part" "$dir/$file"
 
-rclone ro copyto "/data/$file" "s3:$S3_BUCKET/$prefix/$file"
-rclone ro delete --min-age "${keep_days}d" --include "life-os-*.dump" "s3:$S3_BUCKET/$prefix/"
+sent=$file
+if [ "$AGE_RECIPIENT" != brak ]; then
+  sent=$file.age
+  age --encrypt --recipient "$AGE_RECIPIENT" --output "$dir/$sent" "$dir/$file"
+fi
+rclone ro copyto "/data/$sent" "s3:$S3_BUCKET/$prefix/$sent"
+rclone ro delete --min-age "${keep_days}d" --include "life-os-*.dump" --include "life-os-*.dump.age" "s3:$S3_BUCKET/$prefix/"
 
-echo "Kopia $file wysłana do s3:$S3_BUCKET/$prefix/"
+echo "Kopia $sent wysłana do s3:$S3_BUCKET/$prefix/"
 if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
   curl -fsS -m 10 --retry 3 -o /dev/null "$BACKUP_HEARTBEAT_URL" || echo "Nie udało się wysłać sygnału heartbeat" >&2
 fi

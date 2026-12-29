@@ -221,15 +221,21 @@ Kopie robi `deploy/backup.sh` z crona i wysyła je do zewnętrznego S3, np. Clou
 
 ### Skrypt kopii
 
-Skrypt robi `pg_dump --format=custom` jako `postgres` (tabele mają wymuszone RLS, a uprawnienia ról są w zrzucie), wysyła plik przez `rclone` (z obrazu Dockera) i usuwa w S3 kopie starsze niż `KEEP_DAYS` (domyślnie 30 dni). Lokalnie trzyma 3 dni w `/var/backups/life-os`, także gdy wysyłka się nie uda. Klucze czyta z pliku, nie z wiersza poleceń.
+Skrypt robi `pg_dump --format=custom` jako `postgres` (tabele mają wymuszone RLS, a uprawnienia ról są w zrzucie), wysyła plik przez `rclone` (z obrazu Dockera) i usuwa w S3 kopie starsze niż `KEEP_DAYS` (domyślnie 30 dni). Do S3 trafia tylko plik zaszyfrowany programem `age` (`life-os-<data>.dump.age`). Na serwerze przez 3 dni leży zwykła kopia w `/var/backups/life-os`, także gdy wysyłka się nie uda: baza i tak jest na tym samym dysku, a cofnięcie aktualizacji nie wymaga wtedy klucza. Klucze czyta z pliku, nie z wiersza poleceń.
 
 1. Pobierz skrypt z tej samej wersji, którą wdrażasz (tag albo commit, nie `main`): `sudo curl -fsSL -o /usr/local/bin/life-os-backup https://raw.githubusercontent.com/<konto>/life-os/<tag-albo-commit>/deploy/backup.sh`. Przeczytaj go przed pierwszym uruchomieniem.
-2. Utwórz `/etc/life-os-backup.env` ze zmiennymi z nagłówka skryptu i ustaw `sudo chown root:root` oraz `sudo chmod 600`. `COMPOSE_PROJECT` to nazwa aplikacji Compose w Dokploy: znajdziesz ją w `docker ps --format '{{.Names}}'` (część przed `-db-1`).
-3. Załóż darmowy monitor typu „heartbeat” (sygnał raz na dobę, alarm, gdy nie przyjdzie) i wpisz jego adres w `BACKUP_HEARTBEAT_URL`. Skrypt wysyła sygnał tylko po udanej kopii, więc dowiesz się też o cichym błędzie crona.
-4. Sprawdź ręcznie: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env`, potem `… /etc/life-os-backup.env lista`.
-5. Cron: `sudo crontab -e` i linia `30 3 * * * sh /usr/local/bin/life-os-backup /etc/life-os-backup.env >> /var/log/life-os-backup.log 2>&1`.
+2. Klucz do kopii: `sudo apt install -y age`, potem `age-keygen`. Polecenie tylko wypisuje klucze, niczego nie zapisuje:
+   - `AGE-SECRET-KEY-…` to **klucz prywatny**. Zapisz go w menedżerze haseł i jeszcze w jednym miejscu poza serwerem, np. na wydruku. **Bez niego nie odtworzysz kopii z S3 i nikt Ci nie pomoże.** Nie zapisuj go na serwerze.
+   - `age1…` (wiersz „public key”) to klucz publiczny. Wpisz go niżej jako `AGE_RECIPIENT`.
+3. Utwórz `/etc/life-os-backup.env` ze zmiennymi z nagłówka skryptu i ustaw `sudo chown root:root` oraz `sudo chmod 600`. `COMPOSE_PROJECT` to nazwa aplikacji Compose w Dokploy: znajdziesz ją w `docker ps --format '{{.Names}}'` (część przed `-db-1`).
+4. Załóż darmowy monitor typu „heartbeat” (sygnał raz na dobę, alarm, gdy nie przyjdzie) i wpisz jego adres w `BACKUP_HEARTBEAT_URL`. Skrypt wysyła sygnał tylko po udanej kopii, więc dowiesz się też o cichym błędzie crona.
+5. Sprawdź ręcznie: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env`, potem `… /etc/life-os-backup.env lista`.
+6. **Sprawdź od razu, czy zapisany klucz otwiera kopię:** `… pobierz life-os-<data>.dump.age`, potem `… odszyfruj life-os-<data>.dump.age` i wklej klucz prywatny z menedżera haseł. Ma się pojawić „Odszyfrowano”.
+7. Cron: `sudo crontab -e` i linia `30 3 * * * sh /usr/local/bin/life-os-backup /etc/life-os-backup.env >> /var/log/life-os-backup.log 2>&1`.
 
-**Szyfrowanie po stronie klienta (opcjonalnie).** R2 szyfruje dane u siebie, ale zrzut z finansami gospodarstwa można dodatkowo zaszyfrować przed wysłaniem, np. `age` z kluczem publicznym na serwerze. Klucz prywatny trzymaj poza VPS (menedżer haseł, wydruk): bez niego kopia jest bezużyteczna, a na serwerze nie chroniłby przed jego przejęciem. Skrypt tego nie robi.
+**Bez szyfrowania:** `AGE_RECIPIENT=brak`. Wtedy w S3 leży zwykły zrzut z całym budżetem i adresami domowników, a czyta go każdy, kto ma dostęp do kubełka. Bez tej zmiennej skrypt kończy się błędem.
+
+**Nowy klucz:** wygeneruj następny i podmień `AGE_RECIPIENT`. Starsze kopie otwiera tylko stary klucz, więc trzymaj go jeszcze przez `KEEP_DAYS`.
 
 ### Odtwarzanie
 
@@ -237,7 +243,7 @@ Odtwarzanie zawsze zaczyna od pustej bazy, więc działa też wtedy, gdy baza je
 
 1. Odłóż obecny stan, żeby nie stracić danych zapisanych po wybranej kopii: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env`. Przy wycofaniu ustaw w Environment `LIFE_OS_IMAGE` z tagiem z dnia kopii, bo inaczej `migrate` od razu doda nowsze migracje. Na nowym serwerze najpierw wdroż stos z tymi samymi zmiennymi.
 2. Zatrzymaj aplikację: `docker stop <projekt>-app-1`.
-3. Pobierz kopię: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env lista`, potem `… pobierz life-os-<data>.dump` (trafia do `/var/backups/life-os`).
+3. Kopia sprzed najwyżej 3 dni może leżeć jeszcze w `/var/backups/life-os` i nie wymaga klucza. Starszą, albo na nowym serwerze, pobierz z S3: `sudo sh /usr/local/bin/life-os-backup /etc/life-os-backup.env lista`, potem `… pobierz life-os-<data>.dump.age` i `… odszyfruj life-os-<data>.dump.age` (pyta o klucz prywatny). Nowy serwer potrzebuje wcześniej `apt install age`.
 4. Pusta baza, role i odtworzenie (jako `postgres`; jedna transakcja, więc błąd niczego nie zostawia w połowie):
    ```sh
    docker exec <projekt>-db-1 psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -427,7 +433,7 @@ Lokalnie (Docker Desktop, Traefik v3.8 w konfiguracji jak w Dokploy z Isolated D
 - kanał ICS z limitem i `TRUST_PROXY`, import PDF w przeglądarce, odczyt porcji trwający 170 s, upload 15 MiB, access log bez ścieżek,
 - zatrzymanie w trakcie żądania (opis wyżej), zmiana haseł ról według procedury,
 - kopia skryptem do lokalnego S3 (także błąd wysyłki z lokalną rotacją), pobranie i odtworzenie na pustej bazie z testem odbiorczym.
-- w każdym pull requeście na nowo ([próba wdrożenia](rozwoj.md#próba-wdrożenia)): ten stos z HTTPS, pierwsze konto z maila przez pocztę z obowiązkowym szyfrowaniem, awaria bazy, kopia do S3 z rotacją i błędnym kluczem, a potem odtworzenie na pustym serwerze (hasło, dane i link ICS działają),
+- w każdym pull requeście na nowo ([próba wdrożenia](rozwoj.md#próba-wdrożenia)): ten stos z HTTPS, pierwsze konto z maila przez pocztę z obowiązkowym szyfrowaniem, awaria bazy, szyfrowana kopia do S3 z rotacją i błędnym kluczem, a potem odtworzenie na pustym serwerze (hasło, dane i link ICS działają),
 - PWA z obrazu produkcyjnego: manifest (`application/manifest+json`) i ikony 192, 512 i maskable 512 bez logowania, `apple-touch-icon`, a Chromium nie zgłasza błędów instalowalności (`Page.getInstallabilityErrors` puste).
 
 Tylko na prawdziwym serwerze: certyfikat Let's Encrypt, interfejs Dokploy (domena w zakładce Domains, Isolated Deployments, Registry), adresy klientów IPv4/IPv6 widziane przez Traefika, wysyłka przez prawdziwy SMTP, R2 i monitor heartbeat. Instalacja aplikacji i „Udostępnij → Life OS” na telefonie (PWA wymaga HTTPS; opis w [kuchnia.md](kuchnia.md)).
