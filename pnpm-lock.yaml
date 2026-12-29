@@ -27,8 +27,8 @@ importers:
         specifier: 16.5.3
         version: 16.5.3(@babel/core@7.29.16)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@24.10.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       nodemailer:
-        specifier: 10.6.2
-        version: 10.6.2
+        specifier: 11.4.1
+        version: 11.4.1
       pdfjs-dist:
         specifier: 6.5.438
         version: 6.5.438
@@ -54,9 +54,6 @@ importers:
       '@types/node':
         specifier: 24.10.0
         version: 24.10.0
-      '@types/nodemailer':
-        specifier: 8.0.2
-        version: 8.0.2
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
@@ -1385,9 +1382,6 @@ packages:
   '@types/node@24.10.0':
     resolution: {integrity: sha512-qzQZRBqkFsYyaSWXuEHc2WR9c0a0CXwiE5FWUvn7ZM+vdy1uZLfCunD38UzhuB7YN/J11ndbDBcTmOdxJo9Q7A==}
 
-  '@types/nodemailer@8.0.2':
-    resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
-
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
 
@@ -1950,8 +1944,8 @@ packages:
     resolution: {integrity: sha512-uSMWN9/XtWzxaE0d9ZNHe00Hda6028AXH3WRjTsK71neiPCSeL5nGSD9MXTQX/6Qx0k7Op1AyyinmIUw9fBzrg==}
     engines: {node: '>=18'}
 
-  nodemailer@10.6.2:
-    resolution: {integrity: sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw==}
+  nodemailer@11.4.1:
+    resolution: {integrity: sha512-Vfj6SpGMgdMBoWm9YD3Z90aNNc8Aln5fUYFeaBebKzcAsgTJ1oBqqW/QqtQOHVbBlyMkl+6W/1ms2B7tz7K+zg==}
     engines: {node: '>=20.0.0'}
 
   obug@3.0.0:
@@ -3247,10 +3241,6 @@ snapshots:
     dependencies:
       undici-types: 7.16.0
 
-  '@types/nodemailer@8.0.2':
-    dependencies:
-      '@types/node': 24.10.0
-
   '@types/pg@8.23.1':
     dependencies:
       '@types/node': 24.10.0
@@ -3721,7 +3711,7 @@ snapshots:
 
   node-releases@2.0.66: {}
 
-  nodemailer@10.6.2: {}
+  nodemailer@11.4.1: {}
 
   obug@3.0.0: {}
 
