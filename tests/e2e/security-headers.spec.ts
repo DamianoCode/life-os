@@ -22,6 +22,13 @@ test("nagłówki stron i tras: CSP z nową wartością nonce, bez X-Powered-By, 
   const missing = await request.get("/nie-ma-mnie");
   expect(await missing.text()).toContain(`nonce="${nonceOf(missing.headers()["content-security-policy"])}"`);
 
+  // Only the photo route itself goes without: what else is under its address is a page.
+  for (const path of ["/przepisy/zdjecie/x", "/przepisy/zdjecie/a/b/c"]) {
+    const page = await request.get(path);
+    expect(page.status(), path).toBe(404);
+    expect(nonceOf(page.headers()["content-security-policy"]), path).toBeTruthy();
+  }
+
   for (const path of ["/logowanie", "/nie-ma-mnie", "/manifest.webmanifest", "/zdrowie/proces", "/fonts/schibsted-grotesk-latin.woff2"]) {
     const headers = (await request.get(path)).headers();
     expect(headers, path).toMatchObject({
