@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   applyReceipt, expenseTargetMonth, fromReceipt, latestToday, receiptFilledFields, receiptWarnings, unmarkReceiptField,
 } from "../../src/app/budzet/receipt-fill";
-import { prepareReceiptUpload, scaledSize, withReceiptType } from "../../src/app/budzet/receipt-image";
-import { receiptMaxBytes } from "../../src/modules/budget/receipt/limits";
+import { scaledSize } from "../../src/app/_images/draw";
+import { prepareReceiptUpload, withReceiptType } from "../../src/app/budzet/receipt-image";
+import { receiptImageMaxSide, receiptMaxBytes } from "../../src/modules/budget/receipt/limits";
 import { receiptDraftToFormValues } from "../../src/modules/budget/receipt/form-fields";
 
 const draft = { seller: "Sklep Testowy", purchaseDate: "2026-11-28", amountMinor: 12345n, currency: "PLN", category: "food" as const, warnings: [] };
@@ -152,9 +153,9 @@ describe("file before upload", () => {
 
 describe("photo size before upload", () => {
   it("shrinks the longer side to 2000 px and keeps the proportions", () => {
-    expect(scaledSize(4000, 3000)).toEqual({ width: 2000, height: 1500 });
-    expect(scaledSize(1000, 6000)).toEqual({ width: 333, height: 2000 });
-    expect(scaledSize(1600, 1200)).toEqual({ width: 1600, height: 1200 });
-    expect(scaledSize(10000, 1)).toEqual({ width: 2000, height: 1 });
+    expect(scaledSize(4000, 3000, receiptImageMaxSide)).toEqual({ width: 2000, height: 1500 });
+    expect(scaledSize(1000, 6000, receiptImageMaxSide)).toEqual({ width: 333, height: 2000 });
+    expect(scaledSize(1600, 1200, receiptImageMaxSide)).toEqual({ width: 1600, height: 1200 });
+    expect(scaledSize(10000, 1, receiptImageMaxSide)).toEqual({ width: 2000, height: 1 });
   });
 });
