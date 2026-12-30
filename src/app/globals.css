@@ -1326,7 +1326,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-card-meta > span::before { content: "·"; display: inline-block; width: 1rem; text-align: center; }
 /* A dish's picture beside its title; without one, a quiet tile with the pot. */
 .recipe-thumb { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; overflow: hidden; border-radius: 10px; background: var(--track); }
-.recipe-thumb[data-empty] { background: var(--soft); color: var(--accent-light); }
+.recipe-thumb[data-empty] { background: var(--soft); color: var(--muted); }
 .recipe-thumb-sm { width: 2rem; height: 2rem; border-radius: 8px; }
 .recipe-thumb-lg { width: 4.5rem; height: 4.5rem; }
 .recipe-thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -1383,7 +1383,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
   border: 1px dashed var(--control-line); border-radius: 14px; background: var(--canvas); color: var(--accent); font: inherit; text-align: center; cursor: pointer;
 }
 .photo-area:hover:not(:disabled) { border-color: var(--accent); background: var(--soft); }
-.photo-area:disabled { cursor: default; }
+.photo-area:disabled { cursor: default; opacity: 1; }
 .photo-area-icon { display: grid; place-items: center; flex: none; width: 3.25rem; height: 3.25rem; border-radius: 999px; background: var(--soft); }
 .photo-area:hover:not(:disabled) .photo-area-icon { background: var(--surface); }
 .photo-area-text { display: grid; gap: .1rem; }
