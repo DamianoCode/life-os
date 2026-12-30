@@ -26,7 +26,7 @@ import { createCalendarFeed } from "../../src/modules/calendar/feed/service";
 import { applyShoppingChanges } from "../../src/modules/kitchen/changes/service";
 import { saveCookbookImport } from "../../src/modules/kitchen/cookbook/save";
 import { correctShop, listProductPrices } from "../../src/modules/kitchen/prices/service";
-import { createRecipe } from "../../src/modules/kitchen/recipes";
+import { createRecipe, getRecipe } from "../../src/modules/kitchen/recipes";
 import { listShoppingItems, setShoppingItemChecked } from "../../src/modules/kitchen/shopping";
 import { settleShoppingExpense } from "../../src/modules/kitchen/shopping-settlement";
 import { commitMealPlanImport } from "../../src/modules/meal-plan/import";
@@ -37,6 +37,7 @@ import { listPantryItems, savePantryReview } from "../../src/modules/pantry/serv
 import { saveDashboardLayout } from "../../src/modules/pulpit/layout";
 import { addTask } from "../../src/modules/tasks/service";
 import { completeStep, dismissReview, rejectDish } from "../../src/modules/week-review/service";
+import { syntheticPhoto } from "./photo";
 import { pushBrowser } from "./push-browser";
 
 export const secret = "SEKRET-DOMU";
@@ -100,7 +101,9 @@ export async function fullHome(former: Person) {
 
   // Kitchen.
   const recipeInput = { title: `${secret} zupa`, servings: 2, instructions: `${secret} gotuj`, ingredients: [{ name: `${secret} por`, quantity: 1, unit: "szt" as const }] };
-  const recipe = await createRecipe(me, home, recipeInput);
+  const recipe = await createRecipe(me, home, recipeInput, { kind: "set", photo: syntheticPhoto() });
+  const photo = must((await getRecipe(me, recipe)).photo, "photo").id;
+  const plainRecipe = await createRecipe(me, home, { ...recipeInput, title: `${secret} bez zdjęcia` });
   await saveCookbookImport(me, {
     householdId: home, requestKey: randomUUID(), book: `${secret} książka`, allowDuplicates: [], recipes: [{ ...recipeInput, title: `${secret} z książki` }],
   } as Parameters<typeof saveCookbookImport>[1]);
@@ -182,7 +185,7 @@ export async function fullHome(former: Person) {
   await leave(home, former.id);
   return {
     owner, partner, former, home, task, repeating, privateTask, event: event.id, single: single.id, privateEvent: privateEvent.id, feedToken, formerFeedToken,
-    recipe, meal, toBuy, bought, pantry, goal, expense, price: price.id, nameKey: price.nameKey, product, otherProduct, paidBill, openBill, browser, ...ids,
+    recipe, photo, plainRecipe, meal, toBuy, bought, pantry, goal, expense, price: price.id, nameKey: price.nameKey, product, otherProduct, paidBill, openBill, browser, ...ids,
   };
 }
 export type FullHome = Awaited<ReturnType<typeof fullHome>>;

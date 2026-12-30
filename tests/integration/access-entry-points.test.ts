@@ -19,6 +19,7 @@ import { weekOf } from "../../src/modules/meal-plan/week";
 import {
   applicationTables, fullHome, household, monday, month, password, person, queryAs, secret, today, type FullHome, type Person,
 } from "../fixtures/full-home";
+import { photoForm } from "../fixtures/photo";
 
 /*
  * Every Server Action and Route Handler, called by people who do not belong to the household, with the ids and values a
@@ -173,6 +174,7 @@ const actions: Record<string, Probe> = {
   },
   "modules/kitchen/actions.ts#createRecipeAction": fields(() => ({ title: text, servings: "2", instructions: "", ingredientsText: "sól" })),
   "modules/kitchen/actions.ts#updateRecipeAction": fields(({ recipe }) => ({ id: recipe, title: text, servings: "2", instructions: "", ingredientsText: "sól" })),
+  "modules/kitchen/actions.ts#addRecipePhotoAction": fields(({ plainRecipe }) => ({ id: plainRecipe, ...photoForm() })),
   "modules/kitchen/actions.ts#deleteRecipeAction": fields(({ recipe }) => ({ id: recipe })),
   "modules/kitchen/prices/actions.ts#renameProductAction": fields(({ product }) => ({ productId: product, name: text })),
   "modules/kitchen/prices/actions.ts#joinProductsAction": fields(({ product, otherProduct }) => ({ productId: product, otherId: otherProduct })),
@@ -309,6 +311,8 @@ const posts: Record<string, RouteProbe> = {
   "app/szukaj/wyniki/route.ts": json(({ home }) => ({ text: secret, householdId: home, kind: null }), { quiet: true }),
   "app/zakupy/zmiany/route.ts": json(({ home, owner }) => ({ householdId: home, userId: owner.id, changes: [{ id: randomUUID(), kind: "add", name: text, quantity: 1, unit: null }] })),
 };
+/** Handlers that only read, for the person signed in; each has a test of its own below. */
+const reads = ["app/przepisy/zdjecie/[id]/[size]/route.ts"];
 /** Handlers without a session, each with the reason it needs none. */
 const open: Record<string, string> = {
   "app/api/auth/[...all]/route.ts": "Better Auth: its endpoints are tested below, the size of a request in auth-body-limit.test.ts",
@@ -333,10 +337,10 @@ function post(route: string, headers: Record<string, string>, who: Person | null
 describe("Route Handlers", () => {
   it("all have a probe", () => {
     const exported = Object.fromEntries(routeFiles.map((file) => [file, [...read(file).matchAll(/^export (?:async function|function|const) (GET|HEAD|POST|PUT|PATCH|DELETE)\b/gm)].map(([, method]) => method)]));
-    expect(routeFiles.filter((file) => !(file in posts) && !(file in open)), "add a probe to `posts`, or a reason to `open`").toEqual([]);
+    expect(routeFiles.filter((file) => !(file in posts) && !(file in open) && !reads.includes(file)), "add a probe to `posts`, a test to `reads` or a reason to `open`").toEqual([]);
     // What changes something is a POST with a session; the others only read.
     for (const file of Object.keys(posts)) expect(exported[file], file).toEqual(["POST"]);
-    for (const file of Object.keys(open).filter((name) => !name.startsWith("app/api/auth/"))) expect(exported[file].filter((method) => !["GET", "HEAD"].includes(method)), file).toEqual([]);
+    for (const file of [...reads, ...Object.keys(open).filter((name) => !name.startsWith("app/api/auth/"))]) expect(exported[file].filter((method) => !["GET", "HEAD"].includes(method)), file).toEqual([]);
   });
 
   it.each(Object.entries(posts))("%s", async (file, probe) => {
@@ -364,6 +368,21 @@ describe("Route Handlers", () => {
     if (!probe.quiet) expect(await snapshot(full), `the member's own call did nothing: ${answer}`).not.toBe(before);
     if (file.includes("szukaj") || file.includes("eksport")) expect(answer).toContain(secret);
     if (file.includes("paragon") || file.includes("fragment")) expect(ai.calls, `the member's read never reached the provider: ${answer}`).toBeGreaterThan(paid);
+  });
+
+  it("give a recipe's photo to its household alone, and to others the answer for a photo that does not exist", async () => {
+    const { GET } = await import("../../src/app/przepisy/zdjecie/[id]/[size]/route");
+    const full = await fullHome(former);
+    const ask = async (who: Person | null, id: string, size: string) => {
+      const response = await GET(new Request(`${base}/przepisy/zdjecie/${id}/${size}`, { headers: who?.headers }), { params: Promise.resolve({ id, size }) });
+      return { status: response.status, headers: [...response.headers], body: await response.text() };
+    };
+    for (const size of ["duze", "male"]) {
+      const unknown = await ask(full.owner, randomUUID(), size);
+      expect(unknown.status).toBe(404);
+      for (const [who, stranger] of strangers) expect(await ask(stranger, full.photo, size), who).toEqual(unknown);
+      for (const member of [full.owner, full.partner]) expect((await ask(member, full.photo, size)).status).toBe(200);
+    }
   });
 
   it("give a former member's calendar link nothing of the household, and a wrong link nothing at all", async () => {

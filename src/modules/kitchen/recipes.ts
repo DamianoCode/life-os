@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, exists, getTableColumns, isNotNull, or, sql } from "drizzle-orm";
 import type { AppTransaction } from "../../db/database";
-import { recipeIngredients, recipes } from "../../db/kitchen-schema";
+import { recipeIngredients, recipePhotos, recipes } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
 import { recipeUrlKey } from "./link/url-key";
 import { itemNameKey } from "./merge";
+import type { PhotoChange } from "./photo/form";
+import { changePhotoInTx, readPhotoIds } from "./photo/service";
 import { recipeInputSchema, type RecipeInput } from "./validation";
 
 export { KitchenAccessError } from "./access";
@@ -40,7 +42,8 @@ export function listRecipes(userId: string, householdId: string, search?: string
       eq(recipeIngredients.recipeId, recipes.id),
       sql`${fold(recipeIngredients.name)} LIKE ${fold(pattern)}`,
     ));
-    return tx.select({
+    const photoIds = await readPhotoIds(tx, householdId);
+    const rows = await tx.select({
       ...getTableColumns(recipes),
       ingredientCount: tx.$count(recipeIngredients, eq(recipeIngredients.recipeId, recipes.id)).as("ingredientCount"),
     }).from(recipes).where(and(
@@ -48,25 +51,27 @@ export function listRecipes(userId: string, householdId: string, search?: string
       book ? eq(recipes.sourceBook, book) : undefined,
       term ? or(sql`${fold(recipes.title)} LIKE ${fold(pattern)}`, exists(ingredientMatch)) : undefined,
     )).orderBy(asc(recipes.title), asc(recipes.id));
+    return rows.map((recipe) => ({ ...recipe, photoId: photoIds.get(recipe.id) ?? null }));
   });
 }
 
 /**
- * Every recipe of the household with its ingredients, in one query (for matching against the pantry).
+ * Every recipe of the household with its ingredients (for matching against the pantry).
  * Alphabetical by title; ingredients in recipe order.
  */
 export function listRecipesWithIngredients(userId: string, householdId: string) {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
+    const photoIds = await readPhotoIds(tx, householdId);
     const rows = await tx.select({
       id: recipes.id, title: recipes.title, servings: recipes.servings, prepMinutes: recipes.prepMinutes, ingredient: recipeIngredients,
     }).from(recipes)
       .leftJoin(recipeIngredients, eq(recipeIngredients.recipeId, recipes.id))
       .where(eq(recipes.householdId, householdId))
       .orderBy(asc(recipes.title), asc(recipes.id), asc(recipeIngredients.position));
-    const byId = new Map<string, { id: string; title: string; servings: number; prepMinutes: number | null; ingredients: RecipeIngredientRow[] }>();
+    const byId = new Map<string, { id: string; title: string; servings: number; prepMinutes: number | null; photoId: string | null; ingredients: RecipeIngredientRow[] }>();
     for (const { ingredient, ...recipe } of rows) {
-      const entry = byId.get(recipe.id) ?? { ...recipe, ingredients: [] };
+      const entry = byId.get(recipe.id) ?? { ...recipe, photoId: photoIds.get(recipe.id) ?? null, ingredients: [] };
       byId.set(recipe.id, entry);
       if (ingredient) entry.ingredients.push(ingredient);
     }
@@ -133,13 +138,16 @@ export function findRecipeLinkMatches(userId: string, householdId: string, { url
 
 export function getRecipe(userId: string, recipeId: string) {
   return asKitchenUser(userId, async (tx) => {
-    const rows = await tx.select({ recipe: recipes, ingredient: recipeIngredients }).from(recipes)
+    const rows = await tx.select({
+      recipe: recipes, ingredient: recipeIngredients, photo: { id: recipePhotos.id, width: recipePhotos.width, height: recipePhotos.height },
+    }).from(recipes)
+      .leftJoin(recipePhotos, eq(recipePhotos.recipeId, recipes.id))
       .leftJoin(recipeIngredients, eq(recipeIngredients.recipeId, recipes.id))
       .where(eq(recipes.id, recipeId))
       .orderBy(asc(recipeIngredients.position));
     const first = rows[0];
     if (!first) throw new KitchenAccessError();
-    return { ...first.recipe, ingredients: rows.flatMap(({ ingredient }) => ingredient ? [ingredient] : []) };
+    return { ...first.recipe, photo: first.photo, ingredients: rows.flatMap(({ ingredient }) => ingredient ? [ingredient] : []) };
   });
 }
 
@@ -169,20 +177,24 @@ export async function createRecipesInTx(tx: AppTransaction, userId: string, hous
   return rows.map(({ id }) => id);
 }
 
-export function createRecipe(userId: string, householdId: string, input: RecipeInput): Promise<string> {
+const keepPhoto: PhotoChange = { kind: "keep" };
+
+export function createRecipe(userId: string, householdId: string, input: RecipeInput, photo = keepPhoto): Promise<string> {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
-    return createRecipeInTx(tx, userId, householdId, input);
+    const id = await createRecipeInTx(tx, userId, householdId, input);
+    await changePhotoInTx(tx, { id, householdId }, photo);
+    return id;
   });
 }
 
-export function updateRecipe(userId: string, recipeId: string, input: RecipeInput): Promise<void> {
+export function updateRecipe(userId: string, recipeId: string, input: RecipeInput, photo = keepPhoto): Promise<void> {
   return asKitchenUser(userId, async (tx) => {
     const { details, ingredients, sourcePageInFile } = recipeValues(input);
     // Without the flag (the editor), "s. N pliku" stays only while the page is the same.
     const inFile = sourcePageInFile ?? sql`(${recipes.sourcePageInFile} AND ${recipes.sourcePage} IS NOT DISTINCT FROM ${details.sourcePage})`;
     const [updated] = await tx.update(recipes).set({ ...details, sourcePageInFile: details.sourcePage === null ? false : inFile, updatedAt: sql`now()` })
-      .where(eq(recipes.id, recipeId)).returning({ id: recipes.id });
+      .where(eq(recipes.id, recipeId)).returning({ id: recipes.id, householdId: recipes.householdId });
     if (!updated) throw new KitchenAccessError();
 
     // Keep aliases by exact name, using occurrence order only to distinguish duplicate names.
@@ -202,6 +214,7 @@ export function updateRecipe(userId: string, recipeId: string, input: RecipeInpu
       ...ingredient,
       shoppingName: shoppingNames.get(ingredient.name)?.shift() ?? null,
     })));
+    await changePhotoInTx(tx, updated, photo);
   });
 }
 

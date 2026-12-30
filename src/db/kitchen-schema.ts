@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, foreignKey, index, integer, numeric, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, customType, foreignKey, index, integer, numeric, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { aisleIds, ingredientUnits } from "../modules/kitchen/vocabulary";
 import { organization, user } from "./auth-schema";
 import { expenses } from "./expense-schema";
+import { photoLimits } from "../modules/kitchen/photo/limits";
 
 const units = sql.raw(ingredientUnits.map((unit) => `'${unit}'`).join(", "));
 const aisles = sql.raw(aisleIds.map((aisle) => `'${aisle}'`).join(", "));
@@ -25,6 +26,8 @@ export const recipes = pgTable("recipes", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   index("recipes_household_idx").on(table.householdId),
+  // The target of `recipe_photos_recipe_fk`, which keeps a photo in its recipe's household.
+  unique("recipes_household_id_unique").on(table.householdId, table.id),
   check("recipe_title_length", sql`char_length(btrim(${table.title})) >= 1 AND char_length(${table.title}) <= 120`),
   check("recipe_servings_range", sql`${table.servings} BETWEEN 1 AND 50`),
   check("recipe_prep_minutes_range", sql`${table.prepMinutes} BETWEEN 1 AND 1440`),
@@ -32,6 +35,35 @@ export const recipes = pgTable("recipes", {
   check("recipe_source_url", sql`char_length(${table.sourceUrl}) <= 2000 AND ${table.sourceUrl} ~* '^https?://[^[:space:]]+$'`),
   check("recipe_source_book", sql`${table.sourceBook} = btrim(${table.sourceBook}) AND char_length(${table.sourceBook}) BETWEEN 1 AND 200`),
   check("recipe_source_page_range", sql`${table.sourcePage} BETWEEN 1 AND 10000`),
+]);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * The one photo of a recipe, stored as checked JPEGs (`photo/jpeg.ts`). A new photo is a new row with a new `id`, never an
+ * update (the application's role has no such right): the browser keeps the picture under its id for days. Lists read only
+ * the id. Together at most `photoLimits.householdBytes` per household, counted by the database from `bytes` (migration 0039).
+ */
+export const recipePhotos = pgTable("recipe_photos", {
+  recipeId: uuid("recipe_id").primaryKey(),
+  householdId: text("household_id").notNull(),
+  id: uuid("id").defaultRandom().notNull(),
+  photo: bytea("photo").notNull(),
+  thumbnail: bytea("thumbnail").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  bytes: integer("bytes").notNull().generatedAlwaysAs(sql`octet_length(photo) + octet_length(thumbnail)`),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("recipe_photos_id_unique").on(table.id),
+  foreignKey({
+    name: "recipe_photos_recipe_fk",
+    columns: [table.householdId, table.recipeId],
+    foreignColumns: [recipes.householdId, recipes.id],
+  }).onDelete("cascade"),
+  check("recipe_photo_size", sql`octet_length(${table.photo}) BETWEEN 1 AND ${sql.raw(String(photoLimits.photo.maxBytes))}`),
+  check("recipe_photo_thumbnail_size", sql`octet_length(${table.thumbnail}) BETWEEN 1 AND ${sql.raw(String(photoLimits.thumbnail.maxBytes))}`),
+  check("recipe_photo_dimensions", sql`${table.width} BETWEEN 1 AND ${sql.raw(String(photoLimits.photo.maxSide))} AND ${table.height} BETWEEN 1 AND ${sql.raw(String(photoLimits.photo.maxSide))}`),
 ]);
 
 /**

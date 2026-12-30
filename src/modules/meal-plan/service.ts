@@ -2,7 +2,7 @@ import { and, between, DrizzleQueryError, eq, gt, gte, inArray, isNotNull, lt, n
 import { DatabaseError } from "pg";
 import { z } from "zod";
 import { asUser, type AppTransaction } from "../../db/database";
-import { recipeIngredients, recipes } from "../../db/kitchen-schema";
+import { recipeIngredients, recipePhotos, recipes } from "../../db/kitchen-schema";
 import { mealPlanEntries as entries } from "../../db/meal-plan-schema";
 import {
   addMealPlanEntrySchema, mealPlanEntryIdSchema, mealPlanEntryIdsSchema, mealPlanRangeSchema,
@@ -82,10 +82,11 @@ export function listMealPlan(userId: string, householdId: string, from: string, 
       title: entries.title,
       recipeTitle: recipes.title,
       recipeServings: recipes.servings,
+      photoId: recipePhotos.id,
       servings: entries.servings,
       note: entries.note,
       addedToListAt: entries.addedToListAt,
-    }).from(entries).leftJoin(recipes, matchingRecipe)
+    }).from(entries).leftJoin(recipes, matchingRecipe).leftJoin(recipePhotos, eq(recipePhotos.recipeId, recipes.id))
       .where(inRange(householdId, from, to))
       .orderBy(entries.day, slotOrder, entries.position);
   });

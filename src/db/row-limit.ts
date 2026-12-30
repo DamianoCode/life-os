@@ -1,5 +1,6 @@
 import { DrizzleQueryError } from "drizzle-orm";
 import { DatabaseError } from "pg";
+import { photoLimits } from "../modules/kitchen/photo/limits";
 
 /** SQLSTATE of `enforce_row_limit` (migration 0038). */
 const rowLimitCode = "LFL01";
@@ -12,9 +13,11 @@ const keys = "Zapisano już tak dużo zmian, że następnych nie da się przyją
  * How many rows one household, list or person may have, and what to tell whoever reaches it. The database counts and
  * refuses (triggers `row_limit`), whichever screen or import the rows come from. Apart from recipes these are far above
  * what a home writes in many years: they stop a script, not a person. A new table one person can fill needs a limit too.
+ * Photos are limited by their size in bytes instead, whatever their number.
  */
 export const rowLimits: Readonly<Record<string, { max: number; message: string }>> = {
   recipes: { max: 3_000, message: `Gospodarstwo może mieć najwyżej 3000 przepisów. ${forgetting}` },
+  recipe_photos: { max: photoLimits.householdBytes, message: `Zdjęcia przepisów zajmują już ${photoLimits.householdBytes / 1024 / 1024} MB, najwięcej, ile może mieć gospodarstwo. Usuń niepotrzebne zdjęcia i spróbuj ponownie.` },
   tasks: { max: 50_000, message: `Na liście jest już 50 000 zadań, razem z ukończonymi. ${forgetting}` },
   task_series: { max: 10_000, message: `Na liście jest już 10 000 powtarzanych zadań, razem z zakończonymi. ${forgetting}` },
   calendar_events: { max: 20_000, message: `Masz już 20 000 wydarzeń w kalendarzu. ${forgetting}` },
