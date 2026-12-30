@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 process.env.MAILPIT_API_URL ??= `http://127.0.0.1:${process.env.PROBA_MAIL_PORT ?? "18025"}`;
 
 // Runs one stage at a time (--grep), between the steps of deploy/proba/proba.sh; what the next stage needs is in a file.
-type State = { password: string; householdId: string; feed: string };
+type State = { password: string; householdId: string; feed: string; recipe: string; photo: { address: string; hash: string } };
 const email = "admin@example.test";
 const stateFile = process.env.PROBA_STATE ?? join(tmpdir(), "life-os-proba.json");
 const readState = async () => JSON.parse(await readFile(stateFile, "utf8")) as State;
@@ -25,6 +25,17 @@ async function addToList(page: Page, householdId: string, name: string) {
     await page.reload();
     return onList(page, name).count();
   }).toBe(1);
+}
+
+/** Where the open recipe's photo is and the hash of its bytes, as the browser got them. */
+async function photoOnPage(page: Page) {
+  const image = page.getByRole("img", { name: /^Zdjęcie dania/ });
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+  const { address, bytes } = await image.evaluate(async (element: HTMLImageElement) => ({
+    address: new URL(element.src).pathname,
+    bytes: [...new Uint8Array(await (await fetch(element.src, { cache: "no-store" })).arrayBuffer())],
+  }));
+  return { address, hash: createHash("sha256").update(Buffer.from(bytes)).digest("hex") };
 }
 
 async function signIn(page: Page, password: string) {
@@ -58,12 +69,23 @@ test("1. pierwsze konto z maila, gospodarstwo, dane i link kalendarza", async ({
   const householdId = new URL(page.url()).searchParams.get("dom")!;
   await addToList(page, householdId, "mleko");
 
+  const { syntheticPng } = await import("../e2e/synthetic-image");
+  await page.goto(`/przepisy/nowy?dom=${householdId}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Nazwa przepisu").fill("Zupa próbna");
+  await page.locator("[data-photo-input]").setInputFiles({ name: "zupa.png", mimeType: "image/png", buffer: syntheticPng(1600, 1200) });
+  await expect(page.getByRole("img", { name: "Podgląd wybranego zdjęcia" })).toBeVisible();
+  await page.getByRole("button", { name: "Zapisz przepis" }).click();
+  await expect(page.getByRole("heading", { name: "Zupa próbna", level: 1 })).toBeVisible();
+  const recipe = new URL(page.url()).pathname;
+  const photo = await photoOnPage(page);
+
   await page.goto(`/kalendarz/subskrypcja?dom=${householdId}`);
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Utwórz link" }).click();
   const address = page.getByLabel("Adres kalendarza");
   await expect(address).toHaveValue(/^https:\/\/life\.test\/kalendarz\/ics\//);
-  await writeFile(stateFile, JSON.stringify({ password, householdId, feed: await address.inputValue() } satisfies State), { mode: 0o600 });
+  await writeFile(stateFile, JSON.stringify({ password, householdId, feed: await address.inputValue(), recipe, photo } satisfies State), { mode: 0o600 });
 
   const session = (await page.context().cookies()).find(({ name }) => name.includes("session_token"));
   expect(session).toMatchObject({ secure: true, httpOnly: true });
@@ -85,12 +107,14 @@ test("3. pusty serwer nie zna konta", async ({ page }) => {
   await expect(page.locator("main").getByRole("alert")).toBeVisible();
 });
 
-test("4. po odtworzeniu działa hasło, dane z kopii i link kalendarza", async ({ page }) => {
-  const { password, householdId, feed } = await readState();
+test("4. po odtworzeniu działa hasło, dane z kopii ze zdjęciem i link kalendarza", async ({ page }) => {
+  const { password, householdId, feed, recipe, photo } = await readState();
   await signIn(page, password);
   await page.goto(`/zakupy?dom=${householdId}`);
   await expect(onList(page, "mleko")).toBeVisible();
   await expect(onList(page, "chleb")).toHaveCount(0);
+  await page.goto(recipe);
+  expect(await photoOnPage(page)).toEqual(photo);
   const calendar = await page.evaluate(async (url) => {
     const response = await fetch(url, { credentials: "omit" });
     return { status: response.status, type: response.headers.get("content-type") };

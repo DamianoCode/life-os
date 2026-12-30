@@ -108,7 +108,8 @@ trap 'exit 1' INT TERM HUP
 
 # Superużytkownik postgres i pełne uprawnienia (bez --no-acl): tabele mają wymuszone RLS, a role aplikacji
 # dostają dostęp przez GRANT-y z migracji, których po odtworzeniu nikt nie powtórzy.
-docker exec "$container" pg_dump --username=postgres --dbname=life_os --format=custom > "$dir/$file.part"
+# zstd:1 zamiast domyślnego gzip: przy samych zdjęciach zrzut mniejszy o 10% i 15 razy szybszy (docs/wdrozenie.md, „Ile zajmują kopie”).
+docker exec "$container" pg_dump --username=postgres --dbname=life_os --format=custom --compress=zstd:1 > "$dir/$file.part"
 mv "$dir/$file.part" "$dir/$file"
 
 sent=$file
