@@ -33,6 +33,15 @@ function initialRows(ingredients: readonly ListIngredient[], selectedIds?: reado
   }]));
 }
 
+type Choice = { ingredients: readonly ListIngredient[]; rows: Record<string, Row> };
+
+/** The rows after the recipe was read again. An edit gives its ingredients new ids; what was chosen stays with the same name. */
+function carryRows({ ingredients: before, rows }: Choice, ingredients: readonly ListIngredient[], selectedIds?: readonly string[]) {
+  const byName = new Map(before.map(({ id, name }) => [name, rows[id]]));
+  const fresh = initialRows(ingredients, selectedIds);
+  return Object.fromEntries(ingredients.map(({ id, name }) => [id, rows[id] ?? byName.get(name) ?? fresh[id]]));
+}
+
 const subscribeNothing = () => () => {};
 /** False in the server HTML and before hydration: the fields cannot change what is sent until JavaScript runs. */
 const useHydrated = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
@@ -70,7 +79,10 @@ export function AddToListSheet({
   const [state, action, pending] = useActionState(addRecipeToListAction, {});
   const [shownServings] = useShownServings(servings);
   const [listServings, setListServings] = useState(shownServings);
-  const [rows, setRows] = useState(() => initialRows(ingredients, selectedIds));
+  const [choice, setChoice] = useState(() => ({ ingredients, rows: initialRows(ingredients, selectedIds) }));
+  // The page may bring an edited recipe while the sheet stays, so the rows always follow the ingredients shown.
+  const rows = choice.ingredients === ingredients ? choice.rows : carryRows(choice, ingredients, selectedIds);
+  const setRows = (next: Record<string, Row>) => setChoice({ ingredients, rows: next });
   // A message belongs to the visit that produced it; reopening the sheet starts clean.
   const [seenState, setSeenState] = useState<FormState | null>(null);
   const sheetRef = useRef<HTMLDetailsElement>(null);
@@ -84,7 +96,7 @@ export function AddToListSheet({
   const fresh = state !== seenState;
 
   function update(id: string, change: Partial<Row>) {
-    setRows((current) => ({ ...current, [id]: { ...current[id], ...change } }));
+    setRows({ ...rows, [id]: { ...rows[id], ...change } });
   }
 
   function close() {
