@@ -248,6 +248,8 @@ Zdjęcia przepisów są w bazie, więc każda kopia zawiera wszystkie. Zmierzone
 | domyślna (gzip) | 1,11 MB | 13,8 s |
 | bez kompresji | 2,01 MB | 1,0 s |
 
+To pomiar na jednym komputerze i sztucznych zdjęciach. Czasy zależą od procesora: w drugim pomiarze, na jednym rdzeniu, `zstd:1` był ok. 6–7 razy szybszy od gzip.
+
 30 dziennych kopii to 30 razy tyle, ile zajmują zdjęcia: przy 300 zdjęciach (ok. 40 MB) ok. 1,3 GB, a przy pełnych 200 MB ok. 6,3 GB. Jedno gospodarstwo mieści się więc w darmowych 10 GB, dwa przy limicie już nie: zmniejsz wtedy `KEEP_DAYS`. Na serwerze leżą dodatkowo kopie z 3 dni.
 
 ### Odtwarzanie
