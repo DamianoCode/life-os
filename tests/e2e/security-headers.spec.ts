@@ -1,25 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "./test";
+import { expect, test } from "./test";
 import { startExtraServer } from "./extra-server";
 import { openExpenseSheet } from "./expense-sheet";
 import { signUpWithHousehold } from "./signup";
 import { syntheticPng } from "./synthetic-image";
-
-/** Everything the policy blocked, on every page and frame of the tab: from the browser's event and from its console. */
-async function watchViolations(page: Page) {
-  const violations: string[] = [];
-  await page.exposeFunction("reportCspViolation", (text: string) => { violations.push(text); });
-  await page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (event) => {
-      (window as unknown as { reportCspViolation(text: string): void })
-        .reportCspViolation(`${location.pathname}: ${event.violatedDirective} ${event.blockedURI}`);
-    });
-  });
-  page.on("console", (message) => {
-    if (/Content Security Policy|Permissions-Policy|Refused to/i.test(message.text())) violations.push(`${page.url()}: ${message.text()}`);
-  });
-  return violations;
-}
+import { watchViolations } from "./violations";
 
 const nonceOf = (policy: string | undefined) => /'nonce-([^']+)'/.exec(policy ?? "")?.[1];
 

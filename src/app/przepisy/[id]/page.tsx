@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { BackLink, recipeSession, recipesHref } from "../../_recipes/recipe-page";
+import { recipePhotoHref } from "@/modules/kitchen/photo/href";
+import { AddPhoto } from "../../_recipes/add-photo";
 import { AddToListSheet } from "../../_recipes/add-to-list-sheet";
 import { DeleteRecipe } from "../../_recipes/delete-recipe";
 import { loadRecipe } from "../../_recipes/load-recipe";
@@ -31,8 +33,12 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
     <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={recipesHref}>
       <main className="page recipe-page">
         <RecipeServingsProvider servings={recipe.servings}>
-          <header className="recipe-header">
+          <header className="recipe-header recipe-page-header">
             <BackLink href={recipesHref(household)}>Przepisy</BackLink>
+            {recipe.photo ? (
+              <img className="recipe-photo" src={recipePhotoHref(recipe.photo.id, "duze")} width={recipe.photo.width} height={recipe.photo.height}
+                alt={`Zdjęcie dania: ${recipe.title}`} decoding="async" fetchPriority="high" />
+            ) : <AddPhoto recipeId={recipe.id} householdId={recipe.householdId} />}
             <h1>{recipe.title}</h1>
             <ul className="recipe-meta" aria-label="O przepisie">
               <li>

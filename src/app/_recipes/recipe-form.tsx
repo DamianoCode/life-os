@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
+import { startTransition, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { FormMessage } from "@/app/forms";
 import { createRecipeAction, updateRecipeAction, type FormState } from "@/modules/kitchen/actions";
 import { parseIngredientLine, parseIngredientList } from "@/modules/kitchen/ingredients";
 import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitchen/vocabulary";
 import type { LinkRecipeDraft } from "@/modules/kitchen/link/types";
+import { PhotoField, type PhotoChoice } from "./photo-field";
+import { setPhotoFields } from "./photo-image";
 import { draftRows, ingredientRowsKey, type LinkField, type LinkSnapshot } from "./recipe-link-fill";
 import { ingredientCountLabel, ingredientLine, quantityText } from "./recipe-text";
+import { useSaveAction } from "./use-save-action";
+import { photoFields } from "@/modules/kitchen/photo/form-fields";
 
 export type RecipeFormValues = {
   id: string;
@@ -19,6 +23,7 @@ export type RecipeFormValues = {
   sourceUrl: string | null;
   sourceBook: string | null;
   sourcePage: number | null;
+  photo: { id: string } | null;
   ingredients: { quantity: number | null; unit: IngredientUnit | null; name: string; note: string | null; usuallyAtHome: boolean }[];
 };
 
@@ -72,7 +77,9 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
   /** Only "Nowy przepis" passes it, for filling the form from a link. */
   ref?: Ref<RecipeFormHandle>;
 }) {
-  const [state, action, pending] = useActionState(recipe ? updateRecipeAction : createRecipeAction, {});
+  const { state, post, send, pending } = useSaveAction(recipe ? updateRecipeAction : createRecipeAction);
+  const [photo, setPhoto] = useState<PhotoChoice>({ kind: "keep" });
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
   const nextKey = useRef(0);
   const toRow = (item: Omit<Row, "key" | "quantity" | "unit" | "note" | "shoppingName" | "shoppingFor"> & { quantity: number | null; unit: IngredientUnit | null; note: string | null }): Row => ({
     key: nextKey.current++, quantity: quantityText(item.quantity), unit: item.unit ?? "", name: item.name, note: item.note ?? "", usuallyAtHome: item.usuallyAtHome,
@@ -183,18 +190,21 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
       return;
     }
     const form = new FormData(event.currentTarget);
-    startTransition(() => action(form));
+    if (photo.kind === "set") setPhotoFields(form, photo.prepared);
+    else form.set(photoFields.change, photo.kind);
+    startTransition(() => send(form));
   }
 
   const pasteOpen = rows.length === 0;
 
   return (
-    <form ref={formRef} className="recipe-form" action={action} onSubmit={enhanced ? submit : undefined} noValidate={enhanced}
+    <form ref={formRef} className="recipe-form" action={post} onSubmit={enhanced ? submit : undefined} noValidate={enhanced}
       aria-label={recipe ? "Edytuj przepis" : "Nowy przepis"}>
       <input type="hidden" name="householdId" value={householdId} />
       {recipe && <input type="hidden" name="id" value={recipe.id} />}
       <fieldset className="recipe-form-fields" disabled={pending}>
-        <div className="panel field-stack recipe-form-basics">
+        <div className="panel recipe-form-basics">
+          <div className="field-stack">
           <label className="recipe-form-title">Nazwa przepisu
             <input name="title" required maxLength={120} defaultValue={recipe?.title} placeholder="np. Placki z cukinii" {...invalid("title")} />
             <FieldError id="recipe-title-error" message={errors.title} />
@@ -228,6 +238,8 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
               <FieldError id="recipe-sourcePage-error" message={errors.sourcePage} />
             </label>
           </div>
+          </div>
+          <PhotoField current={recipe?.photo ?? null} choice={photo} onChange={setPhoto} onPreparing={setPreparingPhoto} ready={enhanced} error={errors.photo} />
         </div>
 
         <section className="panel recipe-editor" aria-labelledby="recipe-editor-heading">
@@ -333,7 +345,7 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
       </fieldset>
       <div className="recipe-form-actions">
         <FormMessage state={state} />
-        <button className="primary" disabled={pending}>{pending ? "Zapisywanie…" : recipe ? "Zapisz zmiany" : "Zapisz przepis"}</button>
+        <button className="primary" disabled={pending || preparingPhoto}>{pending ? "Zapisywanie…" : recipe ? "Zapisz zmiany" : "Zapisz przepis"}</button>
         <Link className="quiet" href={cancelHref}>Anuluj</Link>
       </div>
     </form>

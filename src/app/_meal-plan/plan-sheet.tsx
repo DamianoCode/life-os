@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { mealSlots, type MealSlot } from "@/modules/meal-plan/vocabulary";
 import { ServingsStepper } from "../_recipes/recipe-servings";
 import { servingsLabel } from "../_recipes/recipe-text";
+import { FreeDishThumb, RecipeThumb } from "../_recipes/recipe-thumb";
 import { StrokeIcon } from "../icons";
 import { cellEntries, entryTitle, type PlanEntry, type PlanRecipe } from "./plan-state";
 import { cellLabel, dayLabel, dayNumber, shortWeekdayLabel, slotLabels } from "./plan-text";
@@ -14,7 +15,7 @@ export type Dish = { kind: "recipe"; recipe: PlanRecipe } | { kind: "free" };
 
 /** What the board does for the sheets; each call is optimistic and reports its own failure. */
 export type PlanApi = {
-  add(dish: { recipeId: string | null; title: string; servings: number }, day: string, slot: MealSlot, index?: number): void;
+  add(dish: { recipeId: string | null; title: string; servings: number; photoId: string | null }, day: string, slot: MealSlot, index?: number): void;
   /** `focus`: where focus goes afterwards (the dish's menu by default; `null` leaves it, as after a mouse drag). */
   move(entry: PlanEntry, day: string, slot: MealSlot, index: number, focus?: "menu" | "handle" | null): void;
   update(entry: PlanEntry, change: { servings?: number; note?: string | null; title?: string }): void;
@@ -164,13 +165,14 @@ export function AddSheet({ state, recipes, days, today, recipesHref, api, onClos
         <ul className="plan-pick-list" aria-label="Przepisy">
           <li>
             <button type="button" className="plan-pick plan-pick-free" onClick={() => choose({ kind: "free" })}>
-              <StrokeIcon size={18}><path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" /></StrokeIcon>
+              <FreeDishThumb />
               <span><strong>Bez przepisu…</strong><small>Wpisz nazwę, np. „Pizza na mieście”</small></span>
             </button>
           </li>
           {found.map((recipe) => (
             <li key={recipe.id}>
               <button type="button" className="plan-pick" onClick={() => choose({ kind: "recipe", recipe })}>
+                <RecipeThumb photoId={recipe.photoId} />
                 <span><strong>{recipe.title}</strong><small>{servingsLabel(recipe.servings)}</small></span>
                 <StrokeIcon size={18}><path d="m9.5 6 6 6-6 6" /></StrokeIcon>
               </button>
@@ -190,7 +192,7 @@ export function AddSheet({ state, recipes, days, today, recipesHref, api, onClos
       setTitleError(true);
       return;
     }
-    api.add({ recipeId: dish!.kind === "recipe" ? dish!.recipe.id : null, title: name, servings },
+    api.add({ recipeId: dish!.kind === "recipe" ? dish!.recipe.id : null, title: name, servings, photoId: dish!.kind === "recipe" ? dish!.recipe.photoId : null },
       place.day, place.slot, samePlace ? state.index : undefined);
     onClose();
   }
