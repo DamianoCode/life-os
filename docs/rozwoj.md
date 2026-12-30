@@ -76,6 +76,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0036_household_policies`: polityki odczytu `expenses`, `recipes`, `meal_plan_entries` i `calendar_events` pytają o członkostwo raz na zapytanie (`current_household_ids()`), a nie raz na wiersz. Zasada dostępu i `WITH CHECK` bez zmian. Powód i pomiar: [Wyszukiwarka](#wyszukiwarka).
 - `0037_week_review`: przegląd tygodnia, opis w [Przegląd tygodnia](#przegląd-tygodnia). Tabele `week_reviews` (jedna na gospodarstwo i tydzień albo na osobę bez gospodarstwa), `week_review_steps`, `week_review_rejections` i `week_review_dismissals`. RLS: przegląd widzą członkowie gospodarstwa albo właściciel, podpisać można tylko siebie, a zakończonego przeglądu nie da się zakończyć drugi raz. Kolumny `notification_settings.review_*` z wartościami domyślnymi. Powiadomienie powstaje bez żądania, więc gospodarstwa osoby podaje mu `current_household_ids()`. Starsza wersja aplikacji nie używa żadnej z tych rzeczy.
 - `0038_security_decisions`: trzy decyzje po przeglądzie bezpieczeństwa. `user.can_create_households` ([Prawo do zakładania gospodarstw](#prawo-do-zakładania-gospodarstw)), prawo roli logowania do znalezienia i usunięcia linku kalendarza bez odczytu skrótu tokenu ([Konto](#konto)) i triggery `row_limit` ([Limity ilości danych](#limity-ilości-danych)). `cookbook_imports`: autor widzi własne wiersze także po odejściu z gospodarstwa (limit na osobę). Starsza wersja aplikacji działa na tej bazie.
+- `0039_recipe_photos`: zdjęcia przepisów, opis w [Zdjęcia przepisów](#zdjęcia-przepisów). Tabela `recipe_photos` (klucz: przepis, `ON DELETE CASCADE`), klucz obcy razem z gospodarstwem, a do niego `UNIQUE (household_id, id)` w `recipes`. RLS: członkowie gospodarstwa, bez `UPDATE`. Trigger `row_limit` liczy bajty. Starsza wersja aplikacji nie używa tej tabeli.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -97,6 +98,7 @@ Jedna osoba nie może zapełnić dysku ani pamięci. Limity są w `src/db/row-li
 - Trigger `row_limit` po każdym `INSERT` (na polecenie, z tabelą przejściową) liczy wiersze gospodarstwa, listy albo osoby. Powyżej limitu rzuca `LFL01`. `asUser` zamienia to na `RowLimitError` z gotowym komunikatem, a akcje oddają go w `error`.
 - **Równoległe zapisy.** W odległości 5000 wierszy od limitu zapis bierze blokadę (`pg_advisory_xact_lock`) i liczy jeszcze raz, więc kilka naraz go nie ominie. Przepisy (3000) blokują zawsze. Dalej od limitu blokady nie ma, żeby zwykłe zapisy na siebie nie czekały i nie zakleszczały się z blokadami modułów. Pula ma 5 połączeń, więc w toku jest mniej wierszy niż ten zapas.
 - Funkcja liczy z prawami piszącego (bez `SECURITY DEFINER`): członek widzi wszystkie wiersze gospodarstwa, a osoba swoje.
+- **Zdjęcia przepisów** mają limit w bajtach (200 MB). Osobna funkcja `enforce_photo_limit` sumuje kolumnę `bytes`, bez czytania zdjęć, i zawsze bierze blokadę.
 - **Import książki** sprawdza w swojej transakcji też 20 zapisów na dobę na osobę i podaje, ile przepisów jeszcze się zmieści.
 - Gospodarstw jest najwyżej 20 na osobę (`HOUSEHOLDS_PER_PERSON`), bo limity są na gospodarstwo.
 - **Nowa tabela** potrzebuje triggera i wpisu w `rowLimits` albo powodu w `tests/integration/row-limits.test.ts`. Ten test porównuje też liczby w bazie i w kodzie.
@@ -206,6 +208,24 @@ Ekran `/konto` (`src/app/konto`), logika w `src/modules/account/` (opis dla domo
 - **Eksport** (`POST /konto/eksport`): kolejno to samo pochodzenie (403), sesja (401), limity (429: 10 na godzinę na osobę, jeden plik naraz na osobę i dwa przygotowywane naraz na instancji), potem plik. Wszystko czyta jedna transakcja `asUser` (`repeatable read`, tylko odczyt), a każde zapytanie zawęża też właściciela albo gospodarstwo. Kolumny są wypisane jawnie, więc nowa kolumna nie trafi do pliku sama. Zmiana, która psuje czytanie pliku, podnosi `exportVersion` i wymaga zmiany w [eksport-format.md](eksport-format.md).
   - **Pamięć.** Duże listy są czytane partiami w trakcie pisania (`Rows`, `Later` w `export-json.ts`), a tekst trafia do pliku tymczasowego (`export-file.ts`), usuniętego od razu po otwarciu. Baza jest wolna, zanim zacznie się pobieranie, a błąd nadal daje zwykłą odpowiedź.
   - **Pomiar** w kontenerze z limitem 1 GB: gospodarstwo przy wszystkich limitach (3000 przepisów po 20 000 znaków i 60 składników, 50 000 zadań z notatkami) daje plik 539 MB w 23 s przy 352 MB pamięci procesu. Dwa takie naraz: 71 s i 454 MB.
+  - **Zdjęcia przepisów** są czytane po jednym. Same zdjęcia przy limicie (200 MB, 1426 sztuk): plik 249 MB w 6,5 s, proces do 435 MB. Dwa naraz: 8 s i 450 MB (lokalnie, sterta Node 560 MB jak w kontenerze 1 GB).
+
+## Zdjęcia przepisów
+
+Kod: `src/modules/kitchen/photo/`, pola `src/app/_recipes/photo-field.tsx` i `add-photo.tsx`. Opis dla domowników: [kuchnia.md](kuchnia.md#zdjęcie-przepisu).
+
+- **Przeglądarka** robi dwa JPEG-i: zdjęcie do 1200 px i miniaturę do 320 px (`photo-image.ts`; rysowanie wspólne z paragonami w `src/app/_images/draw.ts`). Jakość 0,74 i 0,7 wybrana z porównania na ekranie telefonu z trzykrotną gęstością: 0,82 daje plik o jedną trzecią większy i wygląda tak samo. Gdy plik jest za duży, jakość spada krok po kroku.
+- **Serwer** niczemu nie ufa (`jpeg.ts`): czyta segmenty, sprawdza wymiary i przepisuje tylko to, czego potrzebuje dekoder. EXIF z miejscem, XMP, profile, komentarze i wszystko po końcu obrazu odpadają. Obrazu nie dekoduje. Limity są w `photo/limits.ts` i jako CHECK w bazie, więc zmiana wymaga migracji.
+- **Zapis** idzie w transakcji przepisu, w Server Action z domyślnym limitem 1 MB. Nowe zdjęcie to nowy wiersz z nowym `id`. Formularz bez pól zdjęcia zostawia je bez zmian. `useSaveAction` zostawia formularz na ekranie także wtedy, gdy serwer nie odpowie.
+- **Odczyt:** `GET /przepisy/zdjecie/<id>/<duze|male>`. Obcy, były domownik i niezalogowany dostają to samo `404` co przy nieznanym `id`. Przeglądarka trzyma zdjęcie 7 dni (`private, immutable`). Service worker ich nie zapisuje.
+- **Listy** znają tylko `id` zdjęcia (`readPhotoIds`), nigdy bajtów.
+
+**Pomiary** (grudzień 2026, zdjęcia sztuczne, średnio ok. 145 KB z miniaturą):
+
+- Dysk: tabela z TOAST i indeksami zajmuje o 5% więcej niż same JPEG-i, przy 300 i przy 1000 zdjęć.
+- Po 500 zamianach w tabeli z 1000 zdjęć zajęte miejsce urosło do ok. 1,4 rozmiaru JPEG-ów i po 2000 było takie samo. Domyślny autovacuum wystarcza.
+- Przy 1000 przepisów lista trwa ok. 24 ms zamiast 21 ms, a „Z tego, co mam” ok. 51 ms zamiast 49 ms. Jadłospis bez zmian. Sprawdzenie limitu czyta 26 stron i trwa 0,4 ms.
+- Lista 100 przepisów to 100 miniatur (ok. 1,1 MB) i ok. 6 poleceń SQL na każdą, a przy następnym otwarciu żadnego. Strona otwarta w trakcie wczytywania 100 miniatur naraz czekała ok. 100 ms zamiast 20 ms.
 
 ## Kanał ICS kalendarza
 
@@ -314,6 +334,8 @@ Next wstawia w każdą stronę skrypty inline. Bez `nonce` trzeba by zezwolić n
 - Strona `/bez-sieci` jest zapisana na urządzeniu razem ze swoim nagłówkiem, więc jej `nonce` się powtarza. Nie wolno na nią wstawić niczego od użytkownika.
 - Zod sprawdza w przeglądarce, czy może użyć `new Function`, i CSP zgłasza to jako naruszenie. Wyłącza to `src/instrumentation-client.ts` (`jitless`).
 - `upgrade-insecure-requests` jest tylko przy HTTPS, bo Safari podnosiłby też `http://localhost`.
+
+Zdjęcia przepisów pokazuje zwykły `<img>`: są tylko dla zalogowanych, więc optymalizator Next.js i tak by ich nie pobrał.
 
 `tests/e2e/security-headers.spec.ts` otwiera główne ekrany i nie dopuszcza żadnego naruszenia. Sprawdza też zdjęcie paragonu, eksport danych, worker PDF, manifest, nagłówki tras i HSTS.
 
@@ -735,7 +757,7 @@ Kroki 4–9 mają wstrzykiwane zależności, więc testy jednostkowe nie potrzeb
 
 **Limiter w pamięci.** `receipt/rate-limit.ts` liczy próby w przesuwnym oknie w pamięci procesu. Wystarcza, bo aplikacja działa w jednym procesie. Ograniczenia: restart serwera zeruje liczniki, a kilka procesów lub instancji liczyłoby każda osobno. Przy skalowaniu trzeba przenieść licznik do bazy albo Redis.
 
-**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Do HTML trafia tylko informacja, czy dostawca czyta PDF (pole `accept` i podpowiedź), bez nazwy dostawcy i modelu. Logika odczytu jest w `use-receipt-reader.ts` i `receipt-picker.tsx`. Zdjęcie jest zmniejszane przed wysłaniem (`receipt-image.ts`): najpierw wymiary z uwzględnieniem EXIF, potem dekodowanie od razu do rozmiaru docelowego (`createImageBitmap` z `resizeWidth`/`resizeHeight`), dłuższy bok do 2000 px, JPEG 0,85. JPEG powstaje od razu (`toDataURL`), nie przez `toBlob`: Chromium odkłada tam kodowanie na wolne chwile strony i na zajętym telefonie jedno zdjęcie czekało nawet 7 s. Przeglądarka bez tych opcji dekoduje pełny rozmiar, a skaluje canvas. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Plik bez typu dostaje typ z rozszerzenia. Stan odczytu (zaznaczone pola, ostrzeżenia, dzień odczytu) siedzi w szkicu formularza, jak reszta pól: w Budżecie i na Pulpicie w `sessionStorage`, w arkuszu wydatku w Zakupach tylko w pamięci (`useFormDraft(..., { persist: false })`). Kolejny odczyt najpierw usuwa wartości poprzedniego, których domownik nie zmienił. Odczyt w toku jest przerywany (`AbortController`), gdy formularz znika. Spóźniona odpowiedź nie wypełnia wtedy szkicu ani nie przekierowuje po 401.
+**Przeglądarka.** Przycisk pojawia się tylko po uruchomieniu JavaScriptu i tylko gdy serwer ma dostawcę. Do HTML trafia tylko informacja, czy dostawca czyta PDF (pole `accept` i podpowiedź), bez nazwy dostawcy i modelu. Logika odczytu jest w `use-receipt-reader.ts` i `receipt-picker.tsx`. Zdjęcie jest zmniejszane przed wysłaniem (`receipt-image.ts`): (rysowanie w `src/app/_images/draw.ts`, wspólne ze zdjęciami przepisów) najpierw wymiary z uwzględnieniem EXIF, potem dekodowanie od razu do rozmiaru docelowego (`createImageBitmap` z `resizeWidth`/`resizeHeight`), dłuższy bok do 2000 px, JPEG 0,85. JPEG powstaje od razu (`toDataURL`), nie przez `toBlob`: Chromium odkłada tam kodowanie na wolne chwile strony i na zajętym telefonie jedno zdjęcie czekało nawet 7 s. Przeglądarka bez tych opcji dekoduje pełny rozmiar, a skaluje canvas. PDF idzie bez zmian. Gdy zmniejszanie się nie uda, idzie oryginał, jeśli mieści się w limicie. Plik bez typu dostaje typ z rozszerzenia. Stan odczytu (zaznaczone pola, ostrzeżenia, dzień odczytu) siedzi w szkicu formularza, jak reszta pól: w Budżecie i na Pulpicie w `sessionStorage`, w arkuszu wydatku w Zakupach tylko w pamięci (`useFormDraft(..., { persist: false })`). Kolejny odczyt najpierw usuwa wartości poprzedniego, których domownik nie zmienił. Odczyt w toku jest przerywany (`AbortController`), gdy formularz znika. Spóźniona odpowiedź nie wypełnia wtedy szkicu ani nie przekierowuje po 401.
 
 **Wydatek za zakupy.** `SettleBar` (`src/app/_shopping/settle-bar.tsx`) czyta paragon z pozycjami przez `POST /zakupy/paragon` z „Mam paragon” i „Dopasuj z paragonu” (jeden prop `receiptRead` w `ExpenseForm`: trasa, `onRead`, plik do odczytu i ukrycie przycisku otwierającego; drugi argument `read(file, { path, onRead })` w `useReceiptReader`, opis w [Odczyt z pozycjami w Zakupach](#odczyt-z-pozycjami-w-zakupach)). „Ze zdjęcia” w arkuszu to odczyt Budżetu. `SettleBar` przekazuje do `ExpenseForm` funkcję `shoppingReceipt` (`src/app/_shopping/shopping-receipt.ts`, parametr `adapt` w `useReceiptReader`). Zmienia ona odpowiedź przed wpisaniem do szkicu: usuwa kategorię i dodaje uwagę „Paragon wygląda na kategorię X — sprawdź”, gdy nie jest to Żywność. Pomija też uwagi o pustym opisie i kategorii (stałe z `receipt/warnings.ts`), bo arkusz ma je wypełnione. Bez sprzedawcy opis wraca do „Zakupy spożywcze”. Arkusz żyje, dopóki są kupione pozycje bez wydatku albo jest otwarty. Gdy zniknie (wszystko rozliczone i zamknięte albo pozycje odhaczone z powrotem), szkic znika razem z nim, a kolejny montuje formularz od nowa.
 
@@ -1133,9 +1155,9 @@ W każdym pull requeście „Obraz Docker” robi na zbudowanym obrazie próbę 
 
 | Polecenie `proba.sh` | Potem test `pnpm run test:deploy --grep` |
 | --- | --- |
-| `start`: stos, `/zdrowie`, awaria i powrót bazy | `" 1\. "`: pierwsze konto z maila, gospodarstwo, lista, link ICS |
+| `start`: stos, `/zdrowie`, awaria i powrót bazy | `" 1\. "`: pierwsze konto z maila, gospodarstwo, lista, przepis ze zdjęciem, link ICS |
 | `kopia`: kopia do S3, rotacja, błąd przy złym kluczu | `" 2\. "`: zmiana po kopii |
 | `awaria`: usuwa bazę i pliki, stawia pusty stos | `" 3\. "`: konto nie istnieje |
-| `odtworz`: kroki z „Odtwarzania” w [wdrozenie.md](wdrozenie.md#odtwarzanie) | `" 4\. "`: działa hasło, dane z kopii i link ICS, a zmiany po kopii nie ma |
+| `odtworz`: kroki z „Odtwarzania” w [wdrozenie.md](wdrozenie.md#odtwarzanie) | `" 4\. "`: działa hasło, dane z kopii, zdjęcie ma te same bajty i działa link ICS, a zmiany po kopii nie ma |
 
 Zmieniasz procedurę odtwarzania w dokumentacji? Zmień też `odtworz`. Lokalnie potrzebny jest Linux z Dockerem i obraz: `docker build -t life-os:proba .`, na końcu `proba.sh koniec`. Test `4` zostawia stos włączony, więc można go obejrzeć.
