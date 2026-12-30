@@ -15,12 +15,16 @@ export async function changePhotoInTx(tx: AppTransaction, recipe: { id: string; 
   if (change.kind === "set") await tx.insert(recipePhotos).values({ ...change.photo, recipeId: recipe.id, householdId: recipe.householdId });
 }
 
-/** "Dodaj zdjęcie" on the recipe's page. `false`: someone was faster and the recipe has a photo, which stays. */
+/**
+ * "Dodaj zdjęcie" on the recipe's page. `false`: someone was faster and the recipe has a photo, which stays. When it is this
+ * very photo, an earlier try has saved it and only its answer was lost.
+ */
 export function addRecipePhoto(userId: string, recipeId: string, householdId: string, photo: RecipePhoto): Promise<boolean> {
   return asKitchenUser(userId, async (tx) => {
     const [recipe] = await tx.select({ id: recipes.id, householdId: recipes.householdId }).from(recipes).where(eq(recipes.id, recipeId)).for("no key update");
     if (recipe?.householdId !== householdId) throw new KitchenAccessError();
-    if (await tx.$count(recipePhotos, eq(recipePhotos.recipeId, recipeId)) > 0) return false;
+    const [present] = await tx.select({ photo: recipePhotos.photo }).from(recipePhotos).where(eq(recipePhotos.recipeId, recipeId));
+    if (present) return present.photo.equals(photo.photo);
     await changePhotoInTx(tx, recipe, { kind: "set", photo });
     return true;
   });

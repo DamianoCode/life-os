@@ -46,6 +46,22 @@ export function usePhotoPicker(onReady: (prepared: PreparedPhoto) => void) {
   return { picker, open: () => input.current?.click(), preparing, error, clearError: () => setError("") };
 }
 
+/** An address for showing the chosen photo before it is saved. */
+export function usePhotoUrl(prepared: PreparedPhoto | null) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!prepared) return setUrl(null);
+    const made = URL.createObjectURL(prepared.photo);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [prepared]);
+  return url;
+}
+
+/** The focused button has gone or was disabled, so nothing has the focus (or still something inside `place`). */
+export const focusIsLost = (place: Element | null) =>
+  document.activeElement === null || document.activeElement === document.body || Boolean(place?.contains(document.activeElement));
+
 /** The place of a missing photo: the whole area opens the picker. */
 export function PhotoArea({ busy, disabled, onClick, hint, className = "", ref }: {
   busy: string | null; disabled: boolean; onClick: () => void; hint: string; className?: string; ref?: Ref<HTMLButtonElement>;
@@ -79,17 +95,17 @@ export function PhotoField({ current, choice, onChange, onPreparing, ready, erro
   const errorId = useId();
   const chooseRef = useRef<HTMLButtonElement>(null);
   const { picker, open, preparing, error: pickError, clearError } = usePhotoPicker((prepared) => onChange({ kind: "set", prepared }));
-  const [chosenUrl, setChosenUrl] = useState<string | null>(null);
   const [refocus, setRefocus] = useState(0);
   const chosen = choice.kind === "set" ? choice.prepared : null;
+  const chosenUrl = usePhotoUrl(chosen);
 
   useEffect(() => { onPreparing(preparing); }, [preparing, onPreparing]);
+  // Choosing disables the pressed button or replaces it, and the focus is gone with it.
+  const wasPreparing = useRef(false);
   useEffect(() => {
-    if (!chosen) return setChosenUrl(null);
-    const url = URL.createObjectURL(chosen.photo);
-    setChosenUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [chosen]);
+    if (wasPreparing.current && !preparing && focusIsLost(null)) chooseRef.current?.focus();
+    wasPreparing.current = preparing;
+  }, [preparing]);
   // Removing and restoring replace the pressed button, so the focus goes to the one that took its place.
   useEffect(() => { if (refocus > 0) chooseRef.current?.focus(); }, [refocus]);
 

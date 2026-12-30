@@ -1375,8 +1375,10 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-header { display: grid; justify-items: start; gap: .45rem; max-width: 72rem; margin-bottom: 1.1rem; }
 .recipe-header h1 { overflow-wrap: anywhere; }
 /* The photo stands above the title on a phone and beside it on wide screens. Its `width` and `height` keep the place. */
-.recipe-photo { display: block; width: 100%; height: auto; margin-bottom: .45rem; max-height: 22rem; object-fit: cover; border-radius: 14px; background: var(--track); }
-.recipe-photo-missing { display: grid; gap: .45rem; width: 100%; margin-bottom: .45rem; }
+.recipe-photo { display: block; width: 100%; height: auto; max-height: 22rem; object-fit: cover; border-radius: 14px; background: var(--track); }
+.recipe-photo-place { width: 100%; margin-bottom: .45rem; border-radius: 14px; }
+.recipe-photo-place > :is(.form-error, .form-notice) { margin: .5rem 0 0; }
+:is(.recipe-photo-place, .recipe-form-actions) > :is(.form-error, .form-notice) a { display: inline-block; margin-block: -.65rem; padding-block: .65rem; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 /* A missing photo: the whole place is the button. */
 .photo-area {
   display: grid; place-content: center; justify-items: center; gap: .6rem; width: 100%; aspect-ratio: 4 / 3; padding: 1rem;
@@ -1393,7 +1395,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 @media (width >= 52rem) {
   .recipe-page-header { grid-template-columns: minmax(0, 1fr) minmax(18rem, 25rem); grid-template-rows: repeat(4, auto) 1fr; column-gap: 1.5rem; }
   .recipe-page-header > * { grid-column: 1; }
-  .recipe-page-header > :is(.recipe-photo, .recipe-photo-missing) { grid-column: 2; grid-row: 1 / -1; align-self: start; }
+  .recipe-page-header > .recipe-photo-place { grid-column: 2; grid-row: 1 / -1; align-self: start; }
 }
 /* In the form: under the fields on a phone, beside them on wide screens, where it makes the form no longer. */
 .recipe-form-basics { display: grid; gap: .95rem; }
@@ -1410,7 +1412,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 /* Without JavaScript nothing could make the photo small enough to send. */
 @media (scripting: none) {
   .recipe-form-basics { grid-template-columns: minmax(0, 1fr); }
-  .recipe-photo-field, .recipe-photo-missing { display: none; }
+  .recipe-photo-field, .recipe-photo-place[data-empty] { display: none; }
 }
 .recipe-photo-status { margin: .4rem 0 0; color: var(--muted); font-size: .875rem; }
 .recipe-photo-status:empty { display: none; }

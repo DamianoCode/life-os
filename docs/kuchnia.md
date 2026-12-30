@@ -28,9 +28,9 @@ Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Edyt
 Przepis może mieć jedno zdjęcie. Widać je na stronie przepisu, a małe na liście przepisów, w „Z tego, co mam”, w Jadłospisie i na Pulpicie.
 
 - **W formularzu:** pole „Zdjęcie” pozwala je wybrać, zmienić albo usunąć. Zapisuje się razem z przepisem.
-- **Po ugotowaniu:** na stronie przepisu bez zdjęcia wybierz „Dodaj zdjęcie”. Zapisuje się od razu.
+- **Po ugotowaniu:** na stronie przepisu bez zdjęcia wybierz „Dodaj zdjęcie”. Zapisuje się od razu. Gdy zapis się nie uda, zdjęcie zostaje na ekranie z przyciskiem „Spróbuj ponownie”.
 - Pasuje JPG, PNG i WebP. iPhone sam zamienia zdjęcia HEIC z galerii.
-- Telefon zmniejsza zdjęcie przed wysłaniem, a aplikacja usuwa z niego miejsce i dane aparatu. Oryginał zostaje tylko w galerii.
+- Telefon zmniejsza zdjęcie przed wysłaniem, a aplikacja usuwa z niego miejsce i dane aparatu. Oryginału aplikacja nie przechowuje. Zdjęcie zrobione prosto z tego pola telefon może nie zapisać w galerii.
 - Zdjęcia widzą tylko domownicy. Przeglądarka może trzymać obejrzane zdjęcie do 7 dni, także po wylogowaniu.
 - Wybór zdjęcia wymaga JavaScriptu.
 

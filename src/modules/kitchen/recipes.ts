@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, exists, getTableColumns, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, DrizzleQueryError, eq, exists, getTableColumns, isNotNull, or, sql } from "drizzle-orm";
+import { DatabaseError } from "pg";
 import type { AppTransaction } from "../../db/database";
 import { recipeIngredients, recipePhotos, recipes } from "../../db/kitchen-schema";
 import { asKitchenUser, KitchenAccessError, requireKitchenMembership } from "./access";
@@ -151,8 +152,8 @@ export function getRecipe(userId: string, recipeId: string) {
   });
 }
 
-export async function createRecipeInTx(tx: AppTransaction, userId: string, householdId: string, input: RecipeInput): Promise<string> {
-  const [id] = await createRecipesInTx(tx, userId, householdId, [input]);
+export async function createRecipeInTx(tx: AppTransaction, userId: string, householdId: string, input: RecipeInput, newId?: string): Promise<string> {
+  const [id] = await createRecipesInTx(tx, userId, householdId, [input], newId ? [newId] : undefined);
   return id;
 }
 
@@ -164,8 +165,8 @@ const insertBatch = 1_000;
  * made here, so ingredients need no `RETURNING` order. Every input is checked by `recipeInputSchema`
  * before anything is written.
  */
-export async function createRecipesInTx(tx: AppTransaction, userId: string, householdId: string, inputs: readonly RecipeInput[]): Promise<string[]> {
-  const rows = inputs.map((input) => ({ id: randomUUID(), ...recipeValues(input) }));
+export async function createRecipesInTx(tx: AppTransaction, userId: string, householdId: string, inputs: readonly RecipeInput[], ids?: readonly string[]): Promise<string[]> {
+  const rows = inputs.map((input, index) => ({ id: ids?.[index] ?? randomUUID(), ...recipeValues(input) }));
   const recipeRows = rows.map(({ id, details, sourcePageInFile }) => ({
     ...details, id, sourcePageInFile: sourcePageInFile ?? false, householdId, createdByUserId: userId,
   }));
@@ -179,13 +180,34 @@ export async function createRecipesInTx(tx: AppTransaction, userId: string, hous
 
 const keepPhoto: PhotoChange = { kind: "keep" };
 
-export function createRecipe(userId: string, householdId: string, input: RecipeInput, photo = keepPhoto): Promise<string> {
+export function createRecipe(userId: string, householdId: string, input: RecipeInput, photo = keepPhoto, newId?: string): Promise<string> {
   return asKitchenUser(userId, async (tx) => {
     await requireKitchenMembership(tx, householdId);
-    const id = await createRecipeInTx(tx, userId, householdId, input);
+    const id = await createRecipeInTx(tx, userId, householdId, input, newId);
     await changePhotoInTx(tx, { id, householdId }, photo);
     return id;
   });
+}
+
+/**
+ * `createRecipe` under an id chosen by the form, so the same form sent twice makes one recipe, also at the same moment.
+ * `before`: this person has already saved it in this household; nothing is written, not even what was corrected since.
+ * `taken`: the id is of some other recipe, which the caller must not say anything about.
+ */
+export async function createRecipeOnce(
+  userId: string, householdId: string, newId: string, input: RecipeInput, photo: PhotoChange,
+): Promise<"saved" | "before" | "taken"> {
+  try {
+    await createRecipe(userId, householdId, input, photo, newId);
+    return "saved";
+  } catch (error) {
+    const cause = error instanceof DrizzleQueryError ? error.cause : error;
+    if (!(cause instanceof DatabaseError && cause.constraint === "recipes_pkey")) throw error;
+  }
+  const mine = await asKitchenUser(userId, (tx) => tx.$count(recipes, and(
+    eq(recipes.id, newId), eq(recipes.householdId, householdId), eq(recipes.createdByUserId, userId),
+  )));
+  return mine > 0 ? "before" : "taken";
 }
 
 export function updateRecipe(userId: string, recipeId: string, input: RecipeInput, photo = keepPhoto): Promise<void> {

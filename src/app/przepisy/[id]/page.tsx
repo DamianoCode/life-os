@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { BackLink, recipeSession, recipesHref } from "../../_recipes/recipe-page";
-import { recipePhotoHref } from "@/modules/kitchen/photo/href";
-import { AddPhoto } from "../../_recipes/add-photo";
 import { AddToListSheet } from "../../_recipes/add-to-list-sheet";
 import { DeleteRecipe } from "../../_recipes/delete-recipe";
 import { loadRecipe } from "../../_recipes/load-recipe";
 import { RecipeIngredients } from "../../_recipes/recipe-ingredients";
+import { RecipePhoto } from "../../_recipes/recipe-photo";
 import { RecipeServingsProvider } from "../../_recipes/recipe-servings";
 import { bookSourceLabel, instructionSteps, prepTimeLabel, servingsLabel } from "../../_recipes/recipe-text";
 import { AppShell } from "../../app-shell";
@@ -35,10 +34,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
         <RecipeServingsProvider servings={recipe.servings}>
           <header className="recipe-header recipe-page-header">
             <BackLink href={recipesHref(household)}>Przepisy</BackLink>
-            {recipe.photo ? (
-              <img className="recipe-photo" src={recipePhotoHref(recipe.photo.id, "duze")} width={recipe.photo.width} height={recipe.photo.height}
-                alt={`Zdjęcie dania: ${recipe.title}`} decoding="async" fetchPriority="high" />
-            ) : <AddPhoto recipeId={recipe.id} householdId={recipe.householdId} />}
+            <RecipePhoto key={recipe.id} recipe={{ id: recipe.id, householdId: recipe.householdId, title: recipe.title }} photo={recipe.photo} />
             <h1>{recipe.title}</h1>
             <ul className="recipe-meta" aria-label="O przepisie">
               <li>

@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { request as httpRequest, type IncomingMessage } from "node:http";
+import { httpRelay } from "./extra-server";
 import { expect, test, type Page } from "./test";
 import { signUpWithHousehold } from "./signup";
 import { syntheticPng, withExifOrientation } from "./synthetic-image";
@@ -12,6 +15,36 @@ const natural = (page: Page, selector: string) => page.locator(selector).first()
   return { width: image.naturalWidth, height: image.naturalHeight };
 });
 const addressOf = async (page: Page) => (await photo(page).getAttribute("src"))!;
+
+const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).innerText || document.activeElement!.getAttribute("aria-label") || document.activeElement!.tagName);
+const place = (page: Page) => page.getByRole("group", { name: "Zdjęcie przepisu" });
+/**
+ * The app behind a connection that can break under the next save: before the request arrives, or after the server has done
+ * its work, when only the answer is lost. A real one, because WebKit sends an intercepted upload on without its files.
+ */
+async function weakConnection(target: string) {
+  const relay = Object.assign(await httpRelay(), { next: null as "lost request" | "lost answer" | null, finished: 0 });
+  relay.target = target;
+  relay.answer = async (request, response) => {
+    // A new connection each time: on a used one that breaks, Chromium sends the request again by itself.
+    request.headers.connection = "close";
+    if (request.method !== "POST" || !request.headers["next-action"] || !relay.next) return false;
+    const how = relay.next;
+    relay.next = null;
+    if (how === "lost answer") {
+      const { hostname, port } = new URL(target);
+      const upstream = httpRequest({ hostname, port, path: request.url, method: "POST", headers: request.headers });
+      request.pipe(upstream);
+      const [answer] = await once(upstream, "response") as [IncomingMessage];
+      answer.resume();
+      await once(answer, "end");
+      relay.finished += 1;
+    }
+    response.destroy();
+    return true;
+  };
+  return relay;
+}
 
 async function addRecipe(page: Page, household: string, title: string) {
   await page.goto(`/przepisy/nowy?dom=${household}`);
@@ -204,4 +237,139 @@ test("bez JavaScriptu przepis zapisuje się jak dotąd, a edycja zostawia zdjęc
   } finally {
     await context.close();
   }
+});
+
+test("nieudane „Dodaj zdjęcie” zostawia zdjęcie do ponowienia, a po zapisie mówi o tym i nie gubi fokusu", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const household = await signUpWithHousehold(page);
+  const recipe = await addRecipe(page, household, "Leczo");
+  const relay = await weakConnection(baseURL!);
+  try {
+    await page.goto(`${relay.url}${recipe}`);
+    const preview = page.getByRole("img", { name: "Podgląd wybranego zdjęcia" });
+    for (const how of ["lost request", "lost answer"] as const) {
+      relay.next = how;
+      if (how === "lost request") {
+        await place(page).getByRole("button", { name: "Dodaj zdjęcie" }).focus();
+        await choose(page, png(1600, 1200));
+      } else await page.getByRole("button", { name: "Spróbuj ponownie" }).click();
+      await expect(place(page).getByRole("alert")).toContainText("Nie udało się zapisać zdjęcia.");
+      await expect(preview).toBeVisible();
+      await expect.poll(() => focused(page)).toBe("Spróbuj ponownie");
+    }
+    await expect(page.getByRole("button", { name: "Wybierz inne" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    // The second try was saved, so the third one finds this very photo there and is a success.
+    await page.getByRole("button", { name: "Spróbuj ponownie" }).click();
+    await expect(photo(page)).toBeVisible();
+    await expect(place(page).getByRole("status").filter({ hasText: "Dodano zdjęcie." })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Zdjęcie przepisu");
+    expect(relay.finished).toBe(1);
+    await page.goto(recipe);
+    expect(await natural(page, ".recipe-photo")).toEqual({ width: 1200, height: 900 });
+  } finally {
+    relay.close();
+  }
+});
+
+test("zdjęcie dodane w tym samym czasie przez kogoś innego zostaje, a druga osoba dowiaduje się o tym", async ({ page, context }) => {
+  const household = await signUpWithHousehold(page);
+  const recipe = await addRecipe(page, household, "Bigos");
+  // Another device; for the recipe it is all the same whose.
+  const other = await context.newPage();
+  await other.goto(recipe);
+  await expect(other.getByRole("button", { name: "Dodaj zdjęcie" })).toBeEnabled();
+  await choose(page, png(1200, 900));
+  await expect(photo(page)).toBeVisible();
+  await choose(other, png(900, 1200));
+  await expect(place(other).getByRole("alert")).toContainText("Ktoś właśnie dodał zdjęcie");
+  await expect(photo(other)).toHaveAttribute("height", "900");
+  expect(await addressOf(other)).toBe(await addressOf(page));
+});
+
+test("zgubiona odpowiedź nie robi drugiego przepisu, a „Wstecz” zaczyna nowy", async ({ page, baseURL }) => {
+  const household = await signUpWithHousehold(page);
+  const relay = await weakConnection(baseURL!);
+  try {
+    await page.goto(`${relay.url}/przepisy?dom=${household}`);
+    await page.getByRole("link", { name: "Dodaj przepis" }).first().click();
+    await page.getByLabel("Nazwa przepisu").fill("Rosół");
+    await choose(page, png(1200, 900));
+    await expect(page.getByRole("img", { name: "Podgląd wybranego zdjęcia" })).toBeVisible();
+    relay.next = "lost answer";
+    const save = page.getByRole("button", { name: "Zapisz przepis" });
+    await save.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Nie udało się zapisać." })).toBeVisible();
+    expect(relay.finished).toBe(1);
+    await page.getByLabel("Nazwa przepisu").fill("Rosół poprawiony");
+    await save.click();
+    await expect(page.getByText("Ten przepis zapisał się już poprzednim razem.")).toBeVisible();
+    await expect(page.getByLabel("Nazwa przepisu")).toHaveValue("Rosół poprawiony");
+    await page.getByRole("link", { name: "Otwórz zapisany przepis" }).click();
+    await expect(page.getByRole("heading", { name: "Rosół", level: 1, exact: true })).toBeVisible();
+    await expect(photo(page)).toBeVisible();
+
+    await page.goBack();
+    await expect(save).toBeEnabled();
+    await page.getByLabel("Nazwa przepisu").fill("Barszcz");
+    await save.click();
+    await expect(page.getByRole("heading", { name: "Barszcz", level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(save).toBeEnabled();
+    await page.getByLabel("Nazwa przepisu").fill("Chłodnik");
+    await save.click();
+    await expect(page.getByRole("heading", { name: "Chłodnik", level: 1 })).toBeVisible();
+    await page.goto(`/przepisy?dom=${household}`);
+    await expect(page.locator(".recipe-card-title")).toHaveText(["Barszcz", "Chłodnik", "Rosół"]);
+  } finally {
+    relay.close();
+  }
+});
+
+test("formularz: fokus po wyborze zdjęcia, stary błąd zdjęcia znika, wygasła sesja i nowe wdrożenie nie gubią pracy", async ({ page, context }) => {
+  const household = await signUpWithHousehold(page);
+  await page.goto(`/przepisy/nowy?dom=${household}`);
+  await page.getByLabel("Nazwa przepisu").fill("Żurek");
+  await page.getByRole("button", { name: "Dodaj zdjęcie" }).focus();
+  await choose(page, png(1200, 900));
+  await expect.poll(() => focused(page)).toBe("Zmień zdjęcie");
+  const save = page.getByRole("button", { name: "Zapisz przepis" });
+  const preview = page.getByRole("img", { name: "Podgląd wybranego zdjęcia" });
+
+  await test.step("serwer nie przyjął zdjęcia, a inne nie dostaje jego błędu", async () => {
+    // The browser makes good photos, so the bytes are damaged on the way.
+    await page.route("**/przepisy/nowy**", (route) => {
+      const body = Buffer.from(route.request().postDataBuffer()!);
+      for (let at = body.indexOf(Buffer.from([0xff, 0xd8, 0xff])); at >= 0; at = body.indexOf(Buffer.from([0xff, 0xd8, 0xff]), at + 1)) body[at + 1] = 0;
+      return route.continue({ postData: body });
+    }, { times: 1 });
+    await save.click();
+    const refused = page.getByText("Nie udało się odczytać zdjęcia.");
+    await expect(refused).toBeVisible();
+    await choose(page, png(1000, 750));
+    await expect(refused).toHaveCount(0);
+  });
+
+  await test.step("strona sprzed wdrożenia", async () => {
+    await page.route("**/przepisy/nowy**", (route) => route.continue({ headers: { ...route.request().headers(), "next-action": `40${"0".repeat(40)}` } }), { times: 1 });
+    await save.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Aplikacja została zaktualizowana." })).toBeVisible();
+    await expect(page.getByLabel("Nazwa przepisu")).toHaveValue("Żurek");
+  });
+
+  await test.step("wygasła sesja: logowanie w nowej karcie, zapis w tej", async () => {
+    const cookies = await context.cookies();
+    await context.clearCookies();
+    await save.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Sesja wygasła." })).toBeVisible();
+    await expect(page.getByLabel("Nazwa przepisu")).toHaveValue("Żurek");
+    await expect(preview).toBeVisible();
+    const [signIn] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Zaloguj się" }).click()]);
+    await expect(signIn).toHaveURL(/\/logowanie/);
+    await context.addCookies(cookies);
+    await signIn.close();
+    await save.click();
+    await expect(page.getByRole("heading", { name: "Żurek", level: 1 })).toBeVisible();
+    await expect(photo(page)).toBeVisible();
+  });
 });

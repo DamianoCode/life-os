@@ -101,6 +101,9 @@ describe("a recipe's photo", () => {
     const id = await createRecipe(ola.id, home, recipe());
     const added = await Promise.all([ola, jan, ola].map((who) => addRecipePhoto(who.id, id, home, syntheticPhoto())));
     expect(added.filter(Boolean)).toHaveLength(1);
+    // The same photo sent again after a lost answer is a success, not somebody else's photo.
+    const [again, photo] = [await createRecipe(ola.id, home, recipe()), syntheticPhoto()];
+    for (let attempt = 0; attempt < 2; attempt++) expect(await addRecipePhoto(ola.id, again, home, photo)).toBe(true);
   });
 });
 
@@ -220,6 +223,22 @@ describe(`${photoLimits.householdBytes / 1024 / 1024} MB of photos per household
     await createRecipe(ola.id, home, recipe(), set(big()));
   });
 
+  it("holds against older snapshots and against a person switched off in the middle of the insert", async () => {
+    const full = await almostFull("Dom z obejściem", largest + 10);
+    const ids = await Promise.all(["A", "B", "C"].map((title) => createRecipe(ola.id, full, recipe(title))));
+    const row = (id: string) => ({ ...big(), recipeId: id, householdId: full });
+    const code = (error: { cause?: { code?: string } }) => error.cause?.code;
+    for (const isolationLevel of ["repeatable read", "serializable"] as const) {
+      expect(await asUser(ola.id, (tx) => tx.insert(recipePhotos).values(row(ids[0])), { isolationLevel }).then(() => "saved", code), isolationLevel).toBe("0A000");
+    }
+    // Room for one; the second one hides every row from the sum.
+    await asUser(ola.id, (tx) => tx.insert(recipePhotos).values(row(ids[0])));
+    const { photo, thumbnail } = big();
+    await expect(asUser(ola.id, (tx) => tx.execute(sql`insert into recipe_photos (recipe_id, household_id, photo, thumbnail, width, height)
+      values (${ids[1]}, ${full}, ${photo}, ${thumbnail}, 4, 3) returning set_config('life_os.user_id', '', true)`))).rejects.toThrow(RowLimitError);
+    expect(await usedBytes(full)).toBe(photoLimits.householdBytes - 10);
+  });
+
   it("is counted without reading the pictures", async () => {
     const full = await almostFull("Dom do liczenia", 1);
     const { rows } = await queryAs<{ "QUERY PLAN": [{ Plan: Record<string, number> }] }>(ola.id,
@@ -263,6 +282,61 @@ describe("the recipe form", () => {
     expect(await addRecipePhotoAction({}, form({ ...photoForm(), id, householdId: home }))).toEqual({ notice: expect.any(String) });
     expect(await addRecipePhotoAction({}, form({ ...photoForm(), id, householdId: home }))).toMatchObject({ error: expect.stringContaining("Ktoś") });
   });
+});
+
+describe("one form, one recipe", () => {
+  const own = (who: Person, householdId: string, id: string) =>
+    queryAs<{ title: string }>(who.id, "select title from recipes where household_id = $1 and id = $2", [householdId, id]).then(({ rows }) => rows);
+  const send = (who: Person, fields: Record<string, string | File>) => {
+    request.headers = who.headers;
+    return createRecipeAction({}, form({ ...typed, householdId: home, ...fields }));
+  };
+
+  it("sent again after a lost answer writes nothing and leads to the recipe already saved", async () => {
+    const newId = randomUUID();
+    expect(await redirected(send(ola, { newId, ...photoForm() }))).toBe(newId);
+    const saved = await getRecipe(ola.id, newId);
+    const again = await send(ola, { newId, title: "Poprawiony", photoChange: "keep" });
+    expect(again).toEqual({ notice: expect.stringContaining("poprzednim razem"), link: { href: expect.stringContaining(`/przepisy/${newId}`), label: expect.any(String) } });
+    expect(await getRecipe(ola.id, newId)).toEqual(saved);
+  });
+
+  it("sent several times at once makes one recipe", async () => {
+    const newId = randomUUID();
+    const before = (await listRecipes(ola.id, home)).length;
+    const outcomes = await Promise.all(Array.from({ length: 5 }, () => send(ola, { newId, ...photoForm() }).then((state) => state.notice ? "before" : JSON.stringify(state), (error: Error) => error.message.slice(0, 8))));
+    expect(outcomes.sort()).toEqual(["REDIRECT", "before", "before", "before", "before"].sort());
+    expect(await listRecipes(ola.id, home)).toHaveLength(before + 1);
+  });
+
+  it("with an id of somebody else's recipe is refused with the same words, whoever's it is", async () => {
+    const [partners, foreign, elsewhere] = [
+      await createRecipe(jan.id, home, recipe("Jana")), await createRecipe(obca.id, otherHome, recipe("Obcy")),
+      await createRecipe(ola.id, await household(ola, "Drugi dom Oli"), recipe("W drugim domu")),
+    ];
+    const answers = await Promise.all([partners, foreign, elsewhere, "nie-uuid"].map((newId) => send(ola, { newId })));
+    for (const answer of answers) expect(answer).toEqual({ error: expect.stringContaining("Nie udało się zapisać przepisu.") });
+    expect(new Set(answers.map(({ error }) => error)).size).toBe(1);
+    expect(await own(jan, home, partners)).toEqual([{ title: "Jana" }]);
+    expect(await own(obca, otherHome, foreign)).toEqual([{ title: "Obcy" }]);
+  });
+
+  it("without the field works as before", async () => {
+    expect(await redirected(send(ola, {}))).not.toBe(await redirected(send(ola, {})));
+  });
+});
+
+it("signed out: the three saves say so with a way to sign in beside, and save nothing", async () => {
+  const id = await createRecipe(ola.id, home, recipe());
+  const before = (await listRecipes(ola.id, home)).length;
+  request.headers = new Headers();
+  for (const [action, fields] of [[createRecipeAction, {}], [updateRecipeAction, { id }], [addRecipePhotoAction, { id, ...photoForm() }]] as const) {
+    expect(await action({}, form({ ...typed, ...fields, householdId: home }))).toEqual({
+      error: expect.stringContaining("Sesja wygasła"), link: { href: "/logowanie", label: expect.any(String), newTab: true },
+    });
+  }
+  expect(await listRecipes(ola.id, home)).toHaveLength(before);
+  expect((await getRecipe(ola.id, id)).title).toBe("Zupa");
 });
 
 it("the export holds each photo with its recipe, and nobody else's", async () => {
