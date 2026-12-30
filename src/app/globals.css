@@ -1378,7 +1378,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-photo { display: block; width: 100%; height: auto; max-height: 22rem; object-fit: cover; border-radius: 14px; background: var(--track); }
 .recipe-photo-place { width: 100%; margin-bottom: .45rem; border-radius: 14px; }
 .recipe-photo-place > :is(.form-error, .form-notice) { margin: .5rem 0 0; }
-:is(.recipe-photo-place, .recipe-form-actions) > :is(.form-error, .form-notice) a { display: inline-block; margin-block: -.65rem; padding-block: .65rem; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+:is(.recipe-photo-place, .recipe-form-actions) > :is(.form-error, .form-notice) a { display: inline-block; margin-block: -.85rem; padding-block: .85rem; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 /* A missing photo: the whole place is the button. */
 .photo-area {
   display: grid; place-content: center; justify-items: center; gap: .6rem; width: 100%; aspect-ratio: 4 / 3; padding: 1rem;

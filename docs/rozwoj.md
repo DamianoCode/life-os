@@ -212,7 +212,7 @@ Ekran `/konto` (`src/app/konto`), logika w `src/modules/account/` (opis dla domo
 
 ## Zdjęcia przepisów
 
-Kod: `src/modules/kitchen/photo/`, pola `src/app/_recipes/photo-field.tsx` i `add-photo.tsx`. Opis dla domowników: [kuchnia.md](kuchnia.md#zdjęcie-przepisu).
+Kod: `src/modules/kitchen/photo/`, pola `src/app/_recipes/photo-field.tsx` i `recipe-photo.tsx`. Opis dla domowników: [kuchnia.md](kuchnia.md#zdjęcie-przepisu).
 
 - **Przeglądarka** robi dwa JPEG-i: zdjęcie do 1200 px i miniaturę do 320 px (`photo-image.ts`; rysowanie wspólne z paragonami w `src/app/_images/draw.ts`). Jakość 0,74 i 0,7 wybrana z porównania na ekranie telefonu z trzykrotną gęstością: 0,82 daje plik o jedną trzecią większy i wygląda tak samo. Gdy plik jest za duży, jakość spada krok po kroku.
 - **Serwer** niczemu nie ufa (`jpeg.ts`): czyta segmenty, sprawdza wymiary i przepisuje tylko to, czego potrzebuje dekoder. EXIF z miejscem, XMP, profile, komentarze i wszystko po końcu obrazu odpadają. Obrazu nie dekoduje. Limity są w `photo/limits.ts` i jako CHECK w bazie, więc zmiana wymaga migracji.

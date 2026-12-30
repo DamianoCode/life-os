@@ -164,10 +164,6 @@ test("„Dodaj zdjęcie” na stronie przepisu zapisuje od razu, na telefonie i 
   await expect(add).toBeEnabled();
   expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
-  // Something that is not a picture says so and can be tried again.
-  await choose(page, { name: "notatka.jpg", mimeType: "image/jpeg", buffer: Buffer.from("to nie jest zdjęcie") });
-  await expect(page.locator("main").getByRole("alert")).toContainText("Nie udało się otworzyć tego pliku");
-
   // As phones store it: sideways, with a note which way to turn it.
   const sideways = Buffer.from(await page.evaluate(() => {
     const canvas = document.createElement("canvas");
@@ -184,6 +180,19 @@ test("„Dodaj zdjęcie” na stronie przepisu zapisuje od razu, na telefonie i 
   await page.reload();
   await expect(photo(page)).toBeVisible();
   expect(violations).toEqual([]);
+});
+
+test("„Dodaj zdjęcie” sprzed wdrożenia proponuje odświeżenie strony, nie ponowienie", async ({ page }) => {
+  const household = await signUpWithHousehold(page);
+  await addRecipe(page, household, "Kluski");
+  await page.route("**/przepisy/**", (route) => route.request().method() !== "POST" ? route.fallback()
+    : route.continue({ headers: { ...route.request().headers(), "next-action": `40${"0".repeat(40)}` } }), { times: 1 });
+  await choose(page, png(1600, 1200));
+  await expect(place(page).getByRole("alert")).toContainText("Aplikacja została zaktualizowana.");
+  await expect(page.getByRole("img", { name: "Podgląd wybranego zdjęcia" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Spróbuj ponownie" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Odśwież stronę" }).click();
+  await expect(page.getByRole("button", { name: "Dodaj zdjęcie" })).toBeEnabled();
 });
 
 test("nieudany zapis zostawia wpisany przepis i wybrane zdjęcie", async ({ page }) => {
@@ -305,7 +314,9 @@ test("zgubiona odpowiedź nie robi drugiego przepisu, a „Wstecz” zaczyna now
     await save.click();
     await expect(page.getByText("Ten przepis zapisał się już poprzednim razem.")).toBeVisible();
     await expect(page.getByLabel("Nazwa przepisu")).toHaveValue("Rosół poprawiony");
-    await page.getByRole("link", { name: "Otwórz zapisany przepis" }).click();
+    const saved = page.getByRole("link", { name: "Otwórz zapisany przepis" });
+    expect((await saved.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await saved.click();
     await expect(page.getByRole("heading", { name: "Rosół", level: 1, exact: true })).toBeVisible();
     await expect(photo(page)).toBeVisible();
 

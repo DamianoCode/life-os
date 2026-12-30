@@ -11,7 +11,7 @@ import { useSaveAction } from "./use-save-action";
 
 const failures = {
   failed: "Nie udało się zapisać zdjęcia. Sprawdź połączenie i spróbuj ponownie.",
-  outdated: "Aplikacja została zaktualizowana. Odśwież stronę i wybierz zdjęcie jeszcze raz.",
+  outdated: "Aplikacja została zaktualizowana. Odśwież stronę i wybierz zdjęcie jeszcze raz. Jeśli nie ma go w galerii, najpierw je zapisz: przytrzymaj podgląd.",
 };
 
 /**
@@ -32,17 +32,21 @@ export function RecipePhoto({ recipe, photo }: {
   const answered = useRef(state);
 
   function save(prepared: PreparedPhoto) {
+    // What was wrong with another file says nothing about this one.
+    clearError();
     const form = new FormData();
     form.set("id", recipe.id);
     form.set("householdId", recipe.householdId);
     setPhotoFields(form, prepared);
     startTransition(() => send(form));
   }
-  const { picker, open, preparing, error } = usePhotoPicker((prepared) => {
+  const { picker, open, preparing, error, clearError } = usePhotoPicker((prepared) => {
     setChosen(prepared);
     save(prepared);
   });
 
+  // Saved, so the preview must not come back when the photo goes one day.
+  useEffect(() => { if (photo) setChosen(null); }, [photo]);
   // The pressed button is gone by now. Somebody who has moved on to another field stays there.
   useEffect(() => {
     if (pending || answered.current === state) return;
@@ -51,6 +55,8 @@ export function RecipePhoto({ recipe, photo }: {
   }, [pending, state, photo]);
 
   const message = error ? { error } : pending || preparing ? {} : state;
+  // An older page cannot save any more, so trying again would be a dead end.
+  const outdated = state.error === failures.outdated;
   const shown = photo ? { src: recipePhotoHref(photo.id, "duze"), width: photo.width, height: photo.height, alt: `Zdjęcie dania: ${recipe.title}` }
     : chosen && chosenUrl ? { src: chosenUrl, width: chosen.width, height: chosen.height, alt: "Podgląd wybranego zdjęcia" } : null;
   return (
@@ -61,8 +67,12 @@ export function RecipePhoto({ recipe, photo }: {
       <SaveMessage state={message} />
       {!photo && chosen && !pending && !preparing && (
         <div className="recipe-photo-buttons">
-          <button ref={retryRef} type="button" className="primary" onClick={() => save(chosen)}>Spróbuj ponownie</button>
-          <button type="button" className="secondary" onClick={open}>Wybierz inne</button>
+          {outdated ? <button ref={retryRef} type="button" className="primary" onClick={() => window.location.reload()}>Odśwież stronę</button> : (
+            <>
+              <button ref={retryRef} type="button" className="primary" onClick={() => save(chosen)}>Spróbuj ponownie</button>
+              <button type="button" className="secondary" onClick={open}>Wybierz inne</button>
+            </>
+          )}
         </div>
       )}
       <p role="status" className="recipe-photo-status">{!photo && (pending || (chosen && preparing)) ? "Zapisuję zdjęcie…" : ""}</p>
