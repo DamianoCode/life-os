@@ -36,6 +36,8 @@ WITH CHECK (public.is_household_member(household_id));
 -- Like `enforce_row_limit` (0038), but counts bytes, from the `bytes` column and never from the pictures. Arguments: the
 -- column that says whose the rows are, and the limit. Always waits for the household's other photo being saved, so parallel
 -- ones cannot pass the limit together. A replaced photo is deleted before, in the same transaction, so it does not count.
+-- That works only when the sum sees what the others have just committed, hence the isolation level. It counts as whoever
+-- inserts; when that person has been switched off meanwhile, nothing can be counted and nothing is let in.
 CREATE FUNCTION public.enforce_photo_limit()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -45,9 +47,12 @@ DECLARE
   maximum constant bigint := TG_ARGV[1]::bigint;
   used bigint;
 BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'Photos are saved only at READ COMMITTED' USING ERRCODE = 'feature_not_supported';
+  END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('row-limit:' || TG_TABLE_NAME || ':' || NEW.household_id, 0));
   SELECT sum(bytes) INTO used FROM public.recipe_photos WHERE household_id = NEW.household_id;
-  IF used > maximum THEN
+  IF used IS NULL OR used > maximum THEN
     RAISE EXCEPTION 'Photo limit reached' USING ERRCODE = 'LFL01', TABLE = TG_TABLE_NAME;
   END IF;
   RETURN NULL;
