@@ -7,7 +7,7 @@ import { KitchenAccessError } from "../../src/modules/kitchen/access";
 import { createRecipe, deleteRecipe, getRecipe, listRecipes, listRecipesWithIngredients, updateRecipe } from "../../src/modules/kitchen/recipes";
 import {
   addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, listShoppingItems,
-  setShoppingItemChecked, updateShoppingItem,
+  RecipeChangedError, setShoppingItemChecked, updateShoppingItem,
 } from "../../src/modules/kitchen/shopping";
 import { getShoppingSnapshot } from "../../src/modules/kitchen/shopping-snapshot";
 import type { RecipeInput } from "../../src/modules/kitchen/validation";
@@ -212,7 +212,7 @@ describe("household kitchen access and shopping list", () => {
     await expect(addRecipeToList(member.id, home, privateRecipeId, 4, [
       { ingredientId: privateIngredientId, name: "Ziemniaki młode", quantity: 0.5, unit: "kg", rememberName: true },
       { ingredientId: foreign.id, name: "Śmietana obca", quantity: 0.125, unit: "l", rememberName: true },
-    ])).rejects.toBeInstanceOf(KitchenAccessError);
+    ])).rejects.toBeInstanceOf(RecipeChangedError);
     expect((await getRecipe(owner.id, privateRecipeId)).ingredients[0].shoppingName).toBeNull();
     expect(await listShoppingItems(owner.id, home)).not.toContainEqual(expect.objectContaining({ name: "Ziemniaki młode" }));
   });

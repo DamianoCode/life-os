@@ -7,7 +7,7 @@ import { ZodError } from "zod";
 import { RowLimitError } from "@/db/row-limit";
 import { auth } from "@/lib/auth";
 import {
-  addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, KitchenAccessError,
+  addRecipeToList, addShoppingItems, clearCheckedItems, deleteShoppingItem, KitchenAccessError, RecipeChangedError,
   setShoppingItemChecked, updateShoppingItem,
 } from "./shopping";
 import { itemsAccusative, parseShownBought } from "./settlement";
@@ -62,8 +62,14 @@ export async function addRecipeToListAction(_: FormState, form: FormData): Promi
 
   const { householdId, recipeId, servings, items } = input.data;
   return applyShoppingChange(async () => {
-    const { recipeTitle, addedCount } = await addRecipeToList(userId, householdId, recipeId, servings, items);
+    const added = await addRecipeToList(userId, householdId, recipeId, servings, items).catch((error: unknown) => {
+      if (error instanceof RecipeChangedError) return null;
+      throw error;
+    });
+    // Also when nothing was added: the sheet then gets the recipe's new ingredients and trying again works.
     revalidatePath(`/przepisy/${recipeId}`);
+    if (!added) return { error: "Ktoś zmienił ten przepis. Nic nie dodano. Sprawdź składniki i ilości, a potem dodaj jeszcze raz." };
+    const { recipeTitle, addedCount } = added;
     const plural = plurals.select(addedCount);
     const label = plural === "one" ? "pozycję" : plural === "few" ? "pozycje" : "pozycji";
     return { notice: `Dodano ${addedCount} ${label} z przepisu „${recipeTitle}”.` };

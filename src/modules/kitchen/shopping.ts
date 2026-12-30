@@ -134,6 +134,9 @@ export function addShoppingItems(
   });
 }
 
+/** Someone has edited the recipe since the page was read: an edit gives its ingredients new ids. */
+export class RecipeChangedError extends Error {}
+
 export function addRecipeToList(
   userId: string, householdId: string, recipeId: string, servings: number, items: RecipeShoppingItemInput[],
 ): Promise<{ recipeTitle: string; addedCount: number }> {
@@ -153,7 +156,7 @@ export function addRecipeToList(
         eq(recipeIngredients.recipeId, recipeId),
         inArray(recipeIngredients.id, selection.map(({ ingredientId }) => ingredientId)),
       ));
-    if (ingredients.length !== selection.length) throw new KitchenAccessError();
+    if (ingredients.length !== selection.length) throw new RecipeChangedError();
     const names = new Map(ingredients.map(({ id, name }) => [id, name.trim()]));
 
     for (const { ingredientId, name, rememberName } of selection) {
