@@ -145,7 +145,7 @@ Co to daje, a czego nie:
 - Kto ma link zaproszenia do aplikacji, widzi zaproszony adres. Sekret jest tylko we fragmencie adresu, jak w zaproszeniu do gospodarstwa.
 - Zamknięta rejestracja chroni przed obcymi bez konta. Gospodarstwa zakłada tylko administrator i osoby, którym na to pozwolił, a zaprasza do nich właściciel. Limity AI dzielą więc osoby zaproszone przez Ciebie i domownicy zaproszeni przez nie. Do aplikacji (osobne konto z własnym gospodarstwem) zaprasza tylko administrator.
 - Istniejące konta logują się i resetują hasło bez zmian, a ich gospodarstwa działają dalej.
-- Ilość danych jednego gospodarstwa ma limit ([Ile się zmieści](gospodarstwo-i-konto.md#ile-się-zmieści)). Eksport domu przy wszystkich limitach mieści się w pamięci kontenera `app` (1 GB). Na czas pobierania zajmuje do ok. 0,5 GB w katalogu tymczasowym kontenera, dla jednej osoby jeden plik naraz.
+- Ilość danych jednego gospodarstwa ma limit ([Ile się zmieści](gospodarstwo-i-konto.md#ile-się-zmieści)). Eksport domu przy wszystkich limitach mieści się w pamięci kontenera `app` (1 GB). Na czas pobierania zajmuje do ok. 0,8 GB (w tym ok. 0,25 GB zdjęć) w katalogu tymczasowym kontenera, dla jednej osoby jeden plik naraz.
 
 `REGISTRATION_OPEN=true` otwiera rejestrację dla każdego. Służy tylko do lokalnego rozwoju i testów. Na produkcji (`NODE_ENV=production`) aplikacja wypisuje wtedy ostrzeżenie przy starcie. `deploy/compose.yaml` tej zmiennej nie przekazuje.
 
@@ -210,7 +210,7 @@ Migracje działają tylko naprzód. Starsza wersja aplikacji na nowszej bazie zw
 
 ## 6. Kopie zapasowe i odtwarzanie
 
-Kopie robi `deploy/backup.sh` z crona i wysyła je do zewnętrznego S3, np. Cloudflare R2 (darmowe 10 GB, bez opłat za pobieranie; stan z grudnia 2026). Dzienna kopia małej bazy domowej to zwykle kilka MB.
+Kopie robi `deploy/backup.sh` z crona i wysyła je do zewnętrznego S3, np. Cloudflare R2 (darmowe 10 GB, bez opłat za pobieranie; stan z grudnia 2026). Dzienna kopia małej bazy domowej to kilka MB i zdjęcia przepisów ([Ile zajmują kopie](#ile-zajmują-kopie)).
 
 **Nie używaj zakładki Backups w Dokploy do tej bazy.** Panel robi zrzut z `--no-acl`, więc po odtworzeniu role aplikacji nie mają uprawnień do tabel (`permission denied`), a jego wbudowane odtwarzanie zmienia właścicieli obiektów (`-O --clean`).
 
@@ -221,7 +221,7 @@ Kopie robi `deploy/backup.sh` z crona i wysyła je do zewnętrznego S3, np. Clou
 
 ### Skrypt kopii
 
-Skrypt robi `pg_dump --format=custom` jako `postgres` (tabele mają wymuszone RLS, a uprawnienia ról są w zrzucie), wysyła plik przez `rclone` (z obrazu Dockera) i usuwa w S3 kopie starsze niż `KEEP_DAYS` (domyślnie 30 dni). Do S3 trafia tylko plik zaszyfrowany programem `age` (`life-os-<data>.dump.age`). Na serwerze przez 3 dni leży zwykła kopia w `/var/backups/life-os`, także gdy wysyłka się nie uda: baza i tak jest na tym samym dysku, a cofnięcie aktualizacji nie wymaga wtedy klucza. Klucze czyta z pliku, nie z wiersza poleceń.
+Skrypt robi `pg_dump --format=custom --compress=zstd:1` jako `postgres` (tabele mają wymuszone RLS, a uprawnienia ról są w zrzucie), wysyła plik przez `rclone` (z obrazu Dockera) i usuwa w S3 kopie starsze niż `KEEP_DAYS` (domyślnie 30 dni). Do S3 trafia tylko plik zaszyfrowany programem `age` (`life-os-<data>.dump.age`). Na serwerze przez 3 dni leży zwykła kopia w `/var/backups/life-os`, także gdy wysyłka się nie uda: baza i tak jest na tym samym dysku, a cofnięcie aktualizacji nie wymaga wtedy klucza. Klucze czyta z pliku, nie z wiersza poleceń.
 
 1. Pobierz skrypt z tej samej wersji, którą wdrażasz (tag albo commit, nie `main`): `sudo curl -fsSL -o /usr/local/bin/life-os-backup https://raw.githubusercontent.com/<konto>/life-os/<tag-albo-commit>/deploy/backup.sh`. Przeczytaj go przed pierwszym uruchomieniem.
 2. Klucz do kopii: `sudo apt install -y age`, potem `age-keygen`. Polecenie tylko wypisuje klucze, niczego nie zapisuje:
@@ -236,6 +236,21 @@ Skrypt robi `pg_dump --format=custom` jako `postgres` (tabele mają wymuszone RL
 **Bez szyfrowania:** `AGE_RECIPIENT=brak`. Wtedy w S3 leży zwykły zrzut z całym budżetem i adresami domowników, a czyta go każdy, kto ma dostęp do kubełka. Bez tej zmiennej skrypt kończy się błędem.
 
 **Nowy klucz:** wygeneruj następny i podmień `AGE_RECIPIENT`. Starsze kopie otwiera tylko stary klucz, więc trzymaj go jeszcze przez `KEEP_DAYS`.
+
+### Ile zajmują kopie
+
+Zdjęcia przepisów są w bazie, więc każda kopia zawiera wszystkie. Zmierzone na 1426 sztucznych zdjęciach (200 MB, czyli limit jednego gospodarstwa):
+
+| Kompresja `pg_dump` | Rozmiar na 1 MB zdjęć | Czas zrzutu 200 MB |
+| --- | --- | --- |
+| `zstd:1` (używana) | 1,00 MB | 0,9 s |
+| `zstd:3` | 1,04 MB | 3,3 s |
+| domyślna (gzip) | 1,11 MB | 13,8 s |
+| bez kompresji | 2,01 MB | 1,0 s |
+
+To pomiar na jednym komputerze i sztucznych zdjęciach. Czasy zależą od procesora: w drugim pomiarze, na jednym rdzeniu, `zstd:1` był ok. 6–7 razy szybszy od gzip.
+
+30 dziennych kopii to 30 razy tyle, ile zajmują zdjęcia: przy 300 zdjęciach (ok. 40 MB) ok. 1,3 GB, a przy pełnych 200 MB ok. 6,3 GB. Jedno gospodarstwo mieści się więc w darmowych 10 GB, dwa przy limicie już nie: zmniejsz wtedy `KEEP_DAYS`. Na serwerze leżą dodatkowo kopie z 3 dni.
 
 ### Odtwarzanie
 

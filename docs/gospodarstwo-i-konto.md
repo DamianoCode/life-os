@@ -126,6 +126,7 @@ Limity są tak wysokie, że zwykły dom do nich nie dojdzie. Chronią serwer prz
 | Co | Najwyżej |
 | --- | --- |
 | przepisy | 3000 na gospodarstwo, 200 składników w przepisie |
+| zdjęcia przepisów | 200 MB na gospodarstwo, zwykle ponad 1000 zdjęć |
 | zapisy importu książki | 20 na dobę na osobę |
 | zadania razem z ukończonymi | 50 000 na listę |
 | wydarzenia | 20 000 na osobę i tyle samo zmienionych terminów w powtarzanych |

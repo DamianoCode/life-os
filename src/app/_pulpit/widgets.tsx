@@ -26,6 +26,7 @@ import { expiringAmount, expiringProducts, expiryPhrase, expiryTone } from "../_
 import { groupTasks } from "@/modules/tasks/grouping";
 import { getOpenTaskSnapshot } from "@/modules/tasks/snapshot";
 import { plural, servingsLabel } from "../_recipes/recipe-text";
+import { RecipeThumb } from "../_recipes/recipe-thumb";
 import { QuickAdd } from "../_shopping/quick-add";
 import { taskCount } from "../_tasks/task-dates";
 import { TaskRows } from "../_tasks/task-groups";
@@ -328,6 +329,7 @@ export async function MealPlanTodayWidget({ userId, household, today }: PulpitWi
               const title = entry.recipeTitle ?? entry.title;
               return (
                 <li key={entry.id}>
+                  <RecipeThumb photoId={entry.photoId} />
                   {entry.recipeId && entry.recipeTitle !== null
                     ? <Link className="pulpit-meals-title" href={`/przepisy/${entry.recipeId}`}>{title}</Link>
                     : <span className="pulpit-meals-title">{title}</span>}

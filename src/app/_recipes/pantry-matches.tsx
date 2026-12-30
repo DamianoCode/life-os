@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { RecipeMatch } from "@/modules/kitchen/pantry-match";
 import type { RecipeWithIngredients } from "@/modules/kitchen/recipes";
 import { expiryPhrase, expiryTone } from "../_pantry/pantry-text";
+import { RecipeThumb } from "./recipe-thumb";
 import { pantryCoverageLabel, prepTimeLabel, servingsLabel } from "./recipe-text";
 
 /**
@@ -24,13 +25,16 @@ export function PantryMatches({ today, matches, missingHref }: {
         return (
           <li key={recipe.id}>
             <article className="panel pantry-match-card" aria-labelledby={headingId}>
-              <h2 id={headingId} className="pantry-match-title">
-                <Link href={`/przepisy/${recipe.id}`}>{recipe.title}</Link>
-              </h2>
-              <p className="pantry-match-meta">
-                <span>{servingsLabel(recipe.servings)}</span>
-                {recipe.prepMinutes !== null && <span>{prepTimeLabel(recipe.prepMinutes)}</span>}
-              </p>
+              <div className="pantry-match-head">
+                <RecipeThumb photoId={recipe.photoId} size="lg" />
+                <h2 id={headingId} className="pantry-match-title">
+                  <Link href={`/przepisy/${recipe.id}`}>{recipe.title}</Link>
+                </h2>
+                <p className="pantry-match-meta">
+                  <span>{servingsLabel(recipe.servings)}</span>
+                  {recipe.prepMinutes !== null && <span>{prepTimeLabel(recipe.prepMinutes)}</span>}
+                </p>
+              </div>
               <p className="pantry-match-have" data-complete={available === needed || undefined}>
                 <strong>{pantryCoverageLabel(available, needed)}</strong>
                 <span className="pantry-match-meter" aria-hidden="true">

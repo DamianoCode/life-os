@@ -9,6 +9,7 @@ import { CookbookImportLink } from "../_recipes/cookbook-import-link";
 import { PantryMatches } from "../_recipes/pantry-matches";
 import { RecipeLinkButton } from "../_recipes/recipe-link-button";
 import { NoHouseholdNote, recipeSession, recipesHref, type Household } from "../_recipes/recipe-page";
+import { RecipeThumb } from "../_recipes/recipe-thumb";
 import { bookSourceLabel, ingredientCountLabel, prepTimeLabel, servingsLabel } from "../_recipes/recipe-text";
 import { AppShell } from "../app-shell";
 import { StrokeIcon } from "../icons";
@@ -205,6 +206,7 @@ export default async function RecipesPage({ searchParams }: {
                   {recipes.map((recipe) => (
                     <li key={recipe.id}>
                       <Link className="panel recipe-card" href={`/przepisy/${recipe.id}`}>
+                        <RecipeThumb photoId={recipe.photoId} size="lg" />
                         <span className="recipe-card-title">{recipe.title}</span>
                         <span className="recipe-card-meta">
                           <span>{servingsLabel(recipe.servings)}</span>

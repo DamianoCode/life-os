@@ -3,7 +3,7 @@ import { budgetLines, budgetMonths, monthlyContributionPlans } from "../../db/bu
 import { calendarEventExceptions, calendarEvents } from "../../db/calendar-schema";
 import { asUser, type AppTransaction } from "../../db/database";
 import { expenses } from "../../db/expense-schema";
-import { recipeIngredients, recipes, shoppingListItems } from "../../db/kitchen-schema";
+import { recipeIngredients, recipePhotos, recipes, shoppingListItems } from "../../db/kitchen-schema";
 import { mealPlanEntries } from "../../db/meal-plan-schema";
 import { pantryItems } from "../../db/pantry-schema";
 import { taskLists, taskSeries, taskSteps, tasks } from "../../db/task-schema";
@@ -200,16 +200,25 @@ async function readRecipePart(tx: AppTransaction, ids: string[]) {
     instructions: recipes.instructions, sourceUrl: recipes.sourceUrl, sourceBook: recipes.sourceBook,
     sourcePage: recipes.sourcePage, sourcePageInFile: recipes.sourcePageInFile,
     createdAt: recipes.createdAt, updatedAt: recipes.updatedAt,
-  }).from(recipes).where(inArray(recipes.id, ids)).orderBy(asc(recipes.title), asc(recipes.id));
+    photo: { id: recipePhotos.id, width: recipePhotos.width, height: recipePhotos.height },
+  }).from(recipes).leftJoin(recipePhotos, eq(recipePhotos.recipeId, recipes.id)).where(inArray(recipes.id, ids)).orderBy(asc(recipes.title), asc(recipes.id));
   const ingredients = await tx.select({
     recipeId: recipeIngredients.recipeId, quantity: recipeIngredients.quantity, unit: recipeIngredients.unit,
     name: recipeIngredients.name, shoppingName: recipeIngredients.shoppingName, note: recipeIngredients.note,
     usuallyAtHome: recipeIngredients.usuallyAtHome,
   }).from(recipeIngredients).where(inArray(recipeIngredients.recipeId, ids)).orderBy(asc(recipeIngredients.position));
   const byRecipe = Map.groupBy(ingredients, ({ recipeId }) => recipeId);
-  return rows.map((recipe) => ({
-    ...recipe, ingredients: (byRecipe.get(recipe.id) ?? []).map(({ recipeId: _, ...ingredient }) => ingredient),
+  return rows.map(({ photo, ...recipe }) => ({
+    ...recipe,
+    // One picture at a time: read when its recipe is written and forgotten after it.
+    photo: photo && new Later(() => readPhoto(tx, photo)),
+    ingredients: (byRecipe.get(recipe.id) ?? []).map(({ recipeId: _, ...ingredient }) => ingredient),
   }));
+}
+
+async function readPhoto(tx: AppTransaction, { id, width, height }: { id: string; width: number; height: number }) {
+  const [{ bytes }] = await tx.select({ bytes: recipePhotos.photo }).from(recipePhotos).where(eq(recipePhotos.id, id));
+  return { mediaType: "image/jpeg", width, height, base64: bytes.toString("base64") };
 }
 
 const month = (day: string) => day.slice(0, 7);

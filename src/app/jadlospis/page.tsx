@@ -98,9 +98,9 @@ export default async function MealPlanPage({ searchParams }: {
             <AutoRefresh />
             <MealPlanBoard key={week} householdId={household.id} days={days} today={today} current={week === thisWeek}
               recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`} heading={heading}
-              recipes={recipes.map(({ id, title, servings, prepMinutes }) => ({ id, title, servings, prepMinutes }))}
-              entries={snapshot.entries.map(({ id, day, slot, position, recipeId, title, recipeTitle, servings, note, addedToListAt }) => ({
-                id, day, slot, position, recipeId, title, recipeTitle, servings, note, onList: addedToListAt !== null,
+              recipes={recipes.map(({ id, title, servings, prepMinutes, photoId }) => ({ id, title, servings, prepMinutes, photoId }))}
+              entries={snapshot.entries.map(({ id, day, slot, position, recipeId, title, recipeTitle, photoId, servings, note, addedToListAt }) => ({
+                id, day, slot, position, recipeId, title, recipeTitle, photoId, servings, note, onList: addedToListAt !== null,
               }))} />
           </>
         )}

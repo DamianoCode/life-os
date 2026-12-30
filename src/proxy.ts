@@ -36,6 +36,6 @@ export const config = {
   // Every page. Left out: static files and Route Handlers, which return no HTML; the proxy would also hold their uploads
   // in memory a second time. A forgotten one only gets headers it does not need.
   matcher: [
-    "/((?!_next/|api/|fonts/|ikony/|kalendarz/ics/|budzet/paragon$|konto/eksport$|zakupy/paragon$|zakupy/zmiany$|dodaj/rozpoznaj$|dodaj/zapis$|szukaj/wyniki$|przepisy/udostepnij$|przepisy/import/fragment$|przepisy/import/link$|przepisy/import/zapis$|powiadomienia/subskrypcja$|powiadomienia/zrobione$|powiadomienia/otworz$|zdrowie$|zdrowie/proces$|manifest\\.webmanifest$|icon$|apple-icon$).*)",
+    "/((?!_next/|api/|fonts/|ikony/|kalendarz/ics/|budzet/paragon$|konto/eksport$|zakupy/paragon$|zakupy/zmiany$|dodaj/rozpoznaj$|dodaj/zapis$|szukaj/wyniki$|przepisy/udostepnij$|przepisy/zdjecie/[^/]+/[^/]+$|przepisy/import/fragment$|przepisy/import/link$|przepisy/import/zapis$|powiadomienia/subskrypcja$|powiadomienia/zrobione$|powiadomienia/otworz$|zdrowie$|zdrowie/proces$|manifest\\.webmanifest$|icon$|apple-icon$).*)",
   ],
 };

@@ -11,6 +11,8 @@ export type PlanEntry = {
   title: string;
   /** The recipe's current title, `null` when the recipe is gone (the entry then keeps its own title). */
   recipeTitle: string | null;
+  /** The recipe's photo; `null` without one, also for a dish without a recipe. */
+  photoId: string | null;
   servings: number;
   note: string | null;
   /** Already sent to the shopping list ("na liście"). */
@@ -19,7 +21,7 @@ export type PlanEntry = {
   pending?: boolean;
 };
 
-export type PlanRecipe = { id: string; title: string; servings: number; prepMinutes: number | null };
+export type PlanRecipe = { id: string; title: string; servings: number; prepMinutes: number | null; photoId: string | null };
 
 export type PlanChange =
   | { type: "add"; entry: PlanEntry; index: number }

@@ -14,6 +14,7 @@ import {
 } from "@/modules/meal-plan/actions";
 import { mealSlots, type MealSlot } from "@/modules/meal-plan/vocabulary";
 import { servingsLabel } from "../_recipes/recipe-text";
+import { FreeDishThumb, RecipeThumb } from "../_recipes/recipe-thumb";
 import { StrokeIcon } from "../icons";
 import { AddSheet, EntrySheet, filterRecipes, type AddSheetState, type PlanApi } from "./plan-sheet";
 import { applyPlanChange, cellEntries, entryTitle, type PlanChange, type PlanEntry, type PlanRecipe } from "./plan-state";
@@ -211,7 +212,7 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
       const at = index ?? size;
       const entry: PlanEntry = {
         id: `nowe-${crypto.randomUUID()}`, day, slot, position: at, recipeId: dish.recipeId, title: dish.title,
-        recipeTitle: dish.recipeId ? dish.title : null, servings: dish.servings, note: null, onList: false, pending: true,
+        recipeTitle: dish.recipeId ? dish.title : null, photoId: dish.photoId, servings: dish.servings, note: null, onList: false, pending: true,
       };
       run({ type: "add", entry, index: at }, addMealPlanEntryAction, {
         householdId, day, slot, recipeId: dish.recipeId ?? "", title: dish.recipeId ? "" : dish.title,
@@ -274,7 +275,7 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
     // Picked up and put down without moving (Space, Space): nothing changes.
     if (!item || !place || (event.delta.x === 0 && event.delta.y === 0)) return;
     if (item.kind === "recipe") {
-      api.add({ recipeId: item.recipe.id, title: item.recipe.title, servings: item.recipe.servings }, place.day, place.slot, place.index);
+      api.add({ recipeId: item.recipe.id, title: item.recipe.title, servings: item.recipe.servings, photoId: item.recipe.photoId }, place.day, place.slot, place.index);
     } else if (item.kind === "free") {
       setSheet({ kind: "add", add: { dish: { kind: "free" }, day: place.day, slot: place.slot, index: place.index } });
     } else {
@@ -402,6 +403,7 @@ function RecipeSource({ item, onAdd }: { item: Extract<DragItem, { kind: "recipe
         aria-label={item.kind === "recipe" ? `Przeciągnij przepis: ${item.label}` : "Przeciągnij: danie bez przepisu"}>
         <GripIcon />
       </button>
+      {item.kind === "recipe" ? <RecipeThumb photoId={item.recipe.photoId} size="sm" /> : <FreeDishThumb size="sm" />}
       <span className="plan-recipe-text">
         <strong>{item.kind === "recipe" ? item.recipe.title : "Bez przepisu…"}</strong>
         <small>{item.kind === "recipe" ? servingsLabel(item.recipe.servings) : "wpiszesz nazwę"}</small>
@@ -479,6 +481,7 @@ function EntryCard({ entry, onMenu }: { entry: PlanEntry; onMenu: (entry: PlanEn
         {...attributes} aria-label={`Przeciągnij: ${title}`}>
         <GripIcon />
       </button>
+      <RecipeThumb photoId={entry.photoId} />
       <span className="plan-entry-text">
         {linked ? <Link href={`/przepisy/${entry.recipeId}`} draggable={false} className="plan-entry-title">{title}</Link>
           : <span className="plan-entry-title">{title}</span>}

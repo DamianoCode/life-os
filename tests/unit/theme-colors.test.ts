@@ -10,7 +10,7 @@ const tokens = /\n:root \{\n([\s\S]*?)\n\}/.exec(css)![1];
 /** The only places with a color of their own, each with its reason. */
 const exceptions = new Map([
   ["src/app/_brand/colors.ts", "icons, the manifest and theme-color have no CSS variables"],
-  ["src/app/budzet/receipt-image.ts", "a photo sent to be read: transparent parts become white paper"],
+  ["src/app/_images/draw.ts", "a photo made smaller: transparent parts become white paper"],
 ]);
 const names = "white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink|brown";
 const literal = new RegExp(`(?<!&)#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\\(|(?<=[:,"'(\\s])(?:${names})(?=[;,"'\\s)}])`, "gi");
