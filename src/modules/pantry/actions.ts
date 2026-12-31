@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import { RowLimitError } from "../../db/row-limit";
 import { auth } from "../../lib/auth";
 import { addShoppingItems, KitchenAccessError } from "../kitchen/shopping";
+import type { PackageColumns } from "../kitchen/amounts";
 import type { IngredientUnit } from "../kitchen/vocabulary";
 import {
   parsePantryAdjustForm, parsePantryItemId, parsePantryReviewForm, parsePantryTextForm, parsePantryToShoppingForm,
@@ -24,7 +25,7 @@ import type { PantryLocation } from "./vocabulary";
 export type PantryFormState = {
   error?: string;
   notice?: string;
-  conflict?: { id: string; quantity: number; location: PantryLocation; expiresOn: string | null; revision: number };
+  conflict?: PackageColumns & { id: string; quantity: number; location: PantryLocation; expiresOn: string | null; revision: number };
 };
 
 export type PantryReviewState = {
@@ -50,7 +51,7 @@ export type PantryTransferState = {
 
 const householdUnavailable = "Utracono dostęp do tego gospodarstwa.";
 const itemUnavailable = "Ta pozycja jest już niedostępna.";
-const invalidAdd = "Wpisz produkt i ilość, np. „jajka 10”.";
+const invalidAdd = "Wpisz produkt i ilość, np. „jajka 10” albo „ryż 2 opak. po 500 g”.";
 const plurals = new Intl.PluralRules("pl");
 
 async function currentUserId() {
@@ -78,10 +79,10 @@ async function applyPantryChange(
     if (error instanceof PantryAccessError || error instanceof KitchenAccessError) return { error: accessError };
     if (error instanceof PantryNotFoundError) return { error: "Tego produktu nie ma już w zapasach." };
     if (error instanceof PantryConflictError) {
-      const { id, quantity, location, expiresOn, revision } = error.current;
+      const { id, quantity, packageQuantity, packageUnit, location, expiresOn, revision } = error.current;
       return {
         error: "Ktoś zmienił tę partię w międzyczasie. Sprawdź nowe wartości i zapisz ponownie.",
-        conflict: { id, quantity, location, expiresOn, revision },
+        conflict: { id, quantity, packageQuantity, packageUnit, location, expiresOn, revision },
       };
     }
     if (error instanceof RowLimitError) return { error: error.message };
@@ -145,7 +146,7 @@ export async function transferToPantryAction(prev: PantryTransferState, form: Fo
   if (!input.success) {
     const key = transferShoppingToPantrySchema.shape.requestKey.safeParse(form.get("requestKey"));
     return {
-      error: "Wybierz kupione pozycje i sprawdź ich ilości, jednostki, daty ważności i miejsca.",
+      error: "Wybierz kupione pozycje i sprawdź ich ilości, jednostki, wielkość opakowań, daty ważności i miejsca.",
       requestKey: key.data ?? prev.requestKey,
     };
   }
@@ -208,7 +209,7 @@ export async function adjustPantryAction(_: PantryFormState, form: FormData): Pr
 export async function updatePantryItemAction(_: PantryFormState, form: FormData): Promise<PantryFormState> {
   const userId = await currentUserId();
   const input = parsePantryUpdateForm(form);
-  if (!input.success) return { error: "Sprawdź ilość, miejsce i datę ważności albo otwórz partię ponownie." };
+  if (!input.success) return { error: "Sprawdź ilość, wielkość opakowania z jednostką, miejsce i datę ważności albo otwórz partię ponownie." };
 
   const { id, ...batch } = input.data;
   return applyPantryChange(async () => {

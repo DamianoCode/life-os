@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
-import { expiryHint, pantryLocationLabels, productDomId } from "../../../app/_pantry/pantry-text";
+import { expiryHint, pantryLocationLabels, productAmount, productDomId } from "../../../app/_pantry/pantry-text";
 import { pantryItems } from "../../../db/pantry-schema";
-import { formatQuantity } from "../../kitchen/ingredients";
 import { groupPantry } from "../../pantry/group";
 import { mark, score } from "../query";
 import { best, type SearchSource } from "../source";
@@ -19,7 +18,7 @@ export const pantrySource: SearchSource = {
       return {
         rank, id: product.key, title: mark(query, product.name),
         details: product.total > 0
-          ? [formatQuantity(product.total, product.unit), pantryLocationLabels[product.location], ...(expiry ? [`termin: ${expiry}`] : [])] : ["skończyło się"],
+          ? [productAmount(product), pantryLocationLabels[product.location], ...(expiry ? [`termin: ${expiry}`] : [])] : ["skończyło się"],
         href: foundHref("/zapasy", { dom: householdId! }, productDomId(product.key)),
       };
     });

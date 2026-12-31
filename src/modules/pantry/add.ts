@@ -1,12 +1,14 @@
+import type { PackageColumns } from "../kitchen/amounts";
 import { itemKey, tidy } from "../kitchen/merge";
 import { sortBatchesFefo, type PantryBatch } from "./group";
 import { guessLocation } from "./locations";
+import { samePackage } from "./package";
 import type { PantryAddInput } from "./validation";
 import type { PantryLocation } from "./vocabulary";
 
 export type PantryAddPlan = {
-  updates: { id: string; quantity: number; expiresOn?: string | null; location?: PantryLocation }[];
-  inserts: (Required<Omit<PantryAddInput, "location">> & { location: PantryLocation })[];
+  updates: ({ id: string; quantity: number; expiresOn?: string | null; location?: PantryLocation } & Partial<PackageColumns>)[];
+  inserts: (Required<Omit<PantryAddInput, "location" | keyof PackageColumns>> & PackageColumns & { location: PantryLocation })[];
 };
 
 type Working = PantryBatch & { isNew: boolean };
@@ -17,8 +19,8 @@ const NEW_ROW_CREATED_AT = new Date(8.64e15);
 
 /**
  * Merges new stock into the pantry, item by item in the order given (so duplicates in `incoming` merge too):
- * 1. same product and same expiry as a batch in stock -> add to it;
- * 2. else the product has an emptied placeholder row -> reuse it (quantity, expiry, location if given);
+ * 1. same product, expiry and package size as a batch in stock -> add to it (an unknown size is not a known one);
+ * 2. else the product has an emptied placeholder row -> reuse it (quantity, expiry, package size, location if given);
  * 3. else insert a new batch; location is the given one, else the product's current one, else a guess.
  */
 export function planPantryAdd(existing: readonly PantryBatch[], incoming: readonly PantryAddInput[]): PantryAddPlan {
@@ -39,14 +41,15 @@ export function planPantryAdd(existing: readonly PantryBatch[], incoming: readon
   for (const item of incoming) {
     if (!Number.isFinite(item.quantity) || item.quantity <= 0) throw new RangeError(`Quantity must be positive, got ${item.quantity}`);
     const quantity = tidy(item.quantity);
+    const size: PackageColumns = { packageQuantity: item.packageQuantity ?? null, packageUnit: item.packageUnit ?? null };
     const key = itemKey(item.name, item.unit);
     const batches = byProduct.get(key) ?? [];
     byProduct.set(key, batches);
 
-    const sameExpiry = batches.find((batch) => batch.quantity > 0 && batch.expiresOn === item.expiresOn);
-    if (sameExpiry) {
-      sameExpiry.quantity = tidy(sameExpiry.quantity + quantity);
-      if (!sameExpiry.isNew) touch(sameExpiry.id, sameExpiry.quantity);
+    const same = batches.find((batch) => batch.quantity > 0 && batch.expiresOn === item.expiresOn && samePackage(batch, size));
+    if (same) {
+      same.quantity = tidy(same.quantity + quantity);
+      if (!same.isNew) touch(same.id, same.quantity);
       continue;
     }
 
@@ -54,8 +57,10 @@ export function planPantryAdd(existing: readonly PantryBatch[], incoming: readon
     if (placeholder) {
       placeholder.quantity = quantity;
       placeholder.expiresOn = item.expiresOn;
+      const resized = !samePackage(placeholder, size);
+      Object.assign(placeholder, size);
       if (item.location) placeholder.location = item.location;
-      touch(placeholder.id, quantity, { expiresOn: item.expiresOn, ...(item.location ? { location: item.location } : {}) });
+      touch(placeholder.id, quantity, { expiresOn: item.expiresOn, ...(resized ? size : {}), ...(item.location ? { location: item.location } : {}) });
       continue;
     }
 
@@ -64,6 +69,7 @@ export function planPantryAdd(existing: readonly PantryBatch[], incoming: readon
       name: item.name.trim(),
       quantity,
       unit: item.unit,
+      ...size,
       location: item.location ?? sortBatchesFefo(batches)[0]?.location ?? guessLocation(item.name),
       expiresOn: item.expiresOn,
       createdAt: NEW_ROW_CREATED_AT,
@@ -75,6 +81,7 @@ export function planPantryAdd(existing: readonly PantryBatch[], incoming: readon
 
   return {
     updates: [...updates.values()],
-    inserts: inserts.map(({ name, quantity, unit, location, expiresOn }) => ({ name, quantity, unit, location, expiresOn })),
+    inserts: inserts.map(({ name, quantity, unit, packageQuantity, packageUnit, location, expiresOn }) =>
+      ({ name, quantity, unit, packageQuantity, packageUnit, location, expiresOn })),
   };
 }

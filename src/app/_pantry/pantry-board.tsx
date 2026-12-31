@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { startTransition, useMemo, useOptimistic, useState } from "react";
+import type { PackageSize } from "@/modules/kitchen/amounts";
+import { matchKey } from "@/modules/kitchen/match-key";
 import { itemKey } from "@/modules/kitchen/merge";
 import { adjustPantryAction } from "@/modules/pantry/actions";
 import { planConsumption, planIncrease, stepFor } from "@/modules/pantry/consumption";
 import { groupPantry, type PantryProduct } from "@/modules/pantry/group";
+import { lastPackages } from "@/modules/pantry/package";
 import { pantryLocations } from "@/modules/pantry/vocabulary";
 import { PantryEmptyRow, PantryProductRow, type PantryBatchData } from "./pantry-product";
 import { expiringAmount, expiringProducts, expiryPhrase, expiryTone, pantryLocationLabels, productCount, productDomId } from "./pantry-text";
@@ -58,6 +61,8 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
   shoppingHref: string;
 }) {
   const batches = useMemo(() => rows.map((row) => ({ ...row, createdAt: new Date(row.createdAt) })), [rows]);
+  const packages = useMemo<ReadonlyMap<string, PackageSize>>(
+    () => lastPackages(rows.map((row) => ({ ...row, updatedAt: new Date(row.updatedAt) }))), [rows]);
   const [shown, adjustShown] = useOptimistic(batches, adjustRows);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [adjustError, setAdjustError] = useState("");
@@ -140,6 +145,7 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
             <ul className="shopping-items">
               {here.map((product) => (
                 <PantryProductRow key={product.key} product={product} today={today} open={openKey === product.key}
+                  lastPackage={packages.get(matchKey(product.name))}
                   onOpenChange={(open) => setOpenKey(open ? product.key : null)} onAdjust={adjust} />
               ))}
             </ul>

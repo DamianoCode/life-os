@@ -1,10 +1,11 @@
+import type { PackageColumns } from "../kitchen/amounts";
 import { itemKey, tidy } from "../kitchen/merge";
 import type { IngredientUnit } from "../kitchen/vocabulary";
 import { expiryStatus, type ExpiryStatus } from "./expiry";
 import { pantryLocations, type PantryLocation } from "./vocabulary";
 
-/** One pantry row: a product (name + unit) with at most one expiry date. */
-export type PantryBatch = {
+/** One pantry row: a product (name + unit) with at most one expiry date and one size of its packages. */
+export type PantryBatch = PackageColumns & {
   id: string;
   name: string;
   quantity: number;

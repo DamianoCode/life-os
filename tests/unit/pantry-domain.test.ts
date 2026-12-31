@@ -4,6 +4,7 @@ import { planConsumption, planIncrease, stepFor } from "../../src/modules/pantry
 import { daysUntil, expiryStatus } from "../../src/modules/pantry/expiry";
 import { groupPantry, sortBatchesFefo, type PantryBatch } from "../../src/modules/pantry/group";
 import { guessLocation } from "../../src/modules/pantry/locations";
+import { noPackage } from "../../src/modules/pantry/package";
 import { itemKey } from "../../src/modules/kitchen/merge";
 
 let seq = 0;
@@ -14,6 +15,8 @@ function batch(over: Partial<PantryBatch> = {}): PantryBatch {
     name: "Mleko",
     quantity: 1,
     unit: "l",
+    packageQuantity: null,
+    packageUnit: null,
     location: "lodowka",
     expiresOn: null,
     createdAt: new Date(`2026-01-01T00:00:${String(seq % 60).padStart(2, "0")}Z`),
@@ -375,7 +378,7 @@ describe("planPantryAdd", () => {
     const dated = milk({ id: "d", expiresOn: "2026-03-20" });
     const plan = planPantryAdd([dated], [{ name: "mleko", quantity: 1, unit: "l", expiresOn: null }]);
     expect(plan.updates).toEqual([]);
-    expect(plan.inserts).toEqual([{ name: "mleko", quantity: 1, unit: "l", location: "lodowka", expiresOn: null }]);
+    expect(plan.inserts).toEqual([{ name: "mleko", quantity: 1, unit: "l", ...noPackage, location: "lodowka", expiresOn: null }]);
   });
 
   it("a) does not merge different units or different dates", () => {
@@ -425,7 +428,7 @@ describe("planPantryAdd", () => {
 
   it("c) inserts with the given location first", () => {
     const plan = planPantryAdd([], [{ name: "  Makaron ", quantity: 2, unit: "opak", expiresOn: null, location: "inne" }]);
-    expect(plan.inserts).toEqual([{ name: "Makaron", quantity: 2, unit: "opak", location: "inne", expiresOn: null }]);
+    expect(plan.inserts).toEqual([{ name: "Makaron", quantity: 2, unit: "opak", ...noPackage, location: "inne", expiresOn: null }]);
   });
 
   it("c) falls back to the product's current location, then to a guess", () => {
@@ -451,8 +454,8 @@ describe("planPantryAdd", () => {
     );
     expect(plan.updates).toEqual([]);
     expect(plan.inserts).toEqual([
-      { name: "Mleko", quantity: 0.3, unit: "l", location: "lodowka", expiresOn: null },
-      { name: "mleko", quantity: 1, unit: "l", location: "lodowka", expiresOn: "2026-03-20" },
+      { name: "Mleko", quantity: 0.3, unit: "l", ...noPackage, location: "lodowka", expiresOn: null },
+      { name: "mleko", quantity: 1, unit: "l", ...noPackage, location: "lodowka", expiresOn: "2026-03-20" },
     ]);
   });
 
@@ -479,6 +482,6 @@ describe("planPantryAdd", () => {
       ],
     );
     expect(plan.updates).toEqual([{ id: "z", quantity: 3, expiresOn: "2026-03-20" }]);
-    expect(plan.inserts).toEqual([{ name: "mleko", quantity: 4, unit: "l", location: "lodowka", expiresOn: "2026-03-25" }]);
+    expect(plan.inserts).toEqual([{ name: "mleko", quantity: 4, unit: "l", ...noPackage, location: "lodowka", expiresOn: "2026-03-25" }]);
   });
 });

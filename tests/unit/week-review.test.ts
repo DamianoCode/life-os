@@ -113,13 +113,15 @@ const book: [title: string, minutes: number | null, ingredients: string][] = [
 ];
 const recipes: ProposableRecipe[] = book.map(([title, prepMinutes, list], index) => ({
   id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, title, prepMinutes, servings: 4,
-  ingredients: parseIngredientList(list).map(({ name }, position) => ({ id: `${index}-${position}`, name, shoppingName: null, usuallyAtHome: false })),
+  ingredients: parseIngredientList(list).map(({ name, quantity, unit }, position) => ({ id: `${index}-${position}`, name, quantity, unit, shoppingName: null, usuallyAtHome: false })),
 }));
 const idOf = (title: string) => recipes.find((recipe) => recipe.title === title)!.id;
-const batch = (name: string, expiresOn: string | null = null, quantity = 1): MatchPantryBatch => ({ name, quantity, expiresOn });
+const batch = (name: string, expiresOn: string | null = null, quantity = 5, unit: MatchPantryBatch["unit"] = null): MatchPantryBatch =>
+  ({ name, quantity, unit, packageQuantity: null, packageUnit: null, expiresOn });
 const pantry = [
-  batch("szpinak", wed), batch("makaron"), batch("feta"), batch("czosnek"), batch("jajka", "2027-01-20", 10), batch("ser żółty"), batch("ser"),
-  batch("cebula"), batch("ziemniaki"), batch("mąka"), batch("papryka", fri), batch("pomidory"),
+  batch("szpinak", wed, 300, "g"), batch("makaron", null, 1, "kg"), batch("feta", null, 200, "g"), batch("czosnek"), batch("jajka", "2027-01-20", 10),
+  batch("ser żółty", null, 300, "g"), batch("ser", null, 300, "g"), batch("cebula"), batch("ziemniaki", null, 2, "kg"), batch("mąka", null, 1, "kg"),
+  batch("papryka", fri), batch("pomidory"),
 ];
 const breakfastOnly = [{ recipeId: idOf("Owsianka"), slot: "sniadanie" as const, lastDay: "2026-11-02" }, { recipeId: idOf("Szarlotka"), slot: "przekaska" as const, lastDay: "2026-11-08" }];
 const propose = (input: Partial<ProposalInput<ProposableRecipe>> = {}) =>
