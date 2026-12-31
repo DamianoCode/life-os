@@ -234,7 +234,7 @@ describe("household meal plan", () => {
       week: "2026-W50",
       entries: [{ entryId: id, addedToListAt: expect.any(Date) }, { entryId: empty, ingredients: [] }],
     });
-    expect(source?.pantry).toEqual([{ name: "Pomidory", unit: "kg", quantity: 0.25 }]);
+    expect(source?.pantry).toEqual([{ name: "Pomidory", unit: "kg", quantity: 0.25, packageQuantity: null, packageUnit: null }]);
     expect((await listMealPlan(owner.id, home, day, day)).find((entry) => entry.id === plain)?.addedToListAt).toBeNull();
     await expect(listMealPlan(outsider.id, otherHome, day, day)).resolves.toMatchObject([{ id: foreign, addedToListAt: null }]);
   });

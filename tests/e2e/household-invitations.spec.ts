@@ -3,6 +3,7 @@ import { expect, test, type Page } from "./test";
 import { mailLink } from "./mailpit";
 import { fillSignupEmail, invitationPage } from "./signup";
 import { openExpenseSheet } from "./expense-sheet";
+import { chooseMonth } from "./month-picker";
 
 const invitationSubject = "Life OS — zaproszenie do gospodarstwa";
 
@@ -97,8 +98,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
     const budgetMonth = "2024-12";
     await test.step("Obie osoby widzą ten sam plan, a starszy formularz nie nadpisuje zapisu", async () => {
       await owner.locator(".shell-sidebar").getByRole("link", { name: "Budżet" }).click();
-      await owner.getByLabel("Miesiąc", { exact: true }).fill(budgetMonth);
-      await owner.getByRole("button", { name: "Pokaż miesiąc" }).click();
+      await chooseMonth(owner, budgetMonth);
       await expect(owner).toHaveURL(/miesiac=2024-12/);
       const budgetUrl = owner.url();
       const memberBudget = await memberContext.newPage();
@@ -218,8 +218,7 @@ test("dwa konta: zaproszenie, wspólny plan budżetu i odebranie dostępu", asyn
         await expect(memberBudget.getByText(/Zwrócono 10,00\s*zł z 35,00\s*zł/)).toBeVisible();
       });
 
-      await memberBudget.getByLabel("Miesiąc", { exact: true }).fill("2025-01");
-      await memberBudget.getByRole("button", { name: "Pokaż miesiąc" }).click();
+      await chooseMonth(memberBudget, "2025-01");
       await expect(memberBudget).toHaveURL(/miesiac=2025-01/);
       await openTab(memberBudget, "Plan");
       await expect(memberBudget.getByRole("heading", { name: "Utwórz plan" })).toBeVisible();

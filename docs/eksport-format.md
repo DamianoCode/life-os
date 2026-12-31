@@ -57,7 +57,7 @@
 | `recipes` | `id`, `title`, `servings`, `prepMinutes`, `instructions`, `sourceUrl`, `sourceBook`, `sourcePage`, `sourcePageInFile`, `createdAt`, `updatedAt`, `photo` (opis niżej), `ingredients` (w kolejności: `quantity`, `unit`, `name`, `shoppingName`, `note`, `usuallyAtHome`) |
 | `mealPlan` | `id`, `day`, `slot` (jak w [imporcie jadłospisu](jadlospis-format.md)), `position`, `recipeId`, `title`, `servings`, `note`, `addedToListAt` |
 | `shoppingList` | `id`, `name`, `quantity`, `unit`, `aisle`, `checked`, `checkedAt`, `transferredAt`, `boughtQuantity`, `boughtUnit`, `recipeId`, `expenseId`, `createdAt` |
-| `pantry` | `id`, `name`, `quantity`, `unit`, `location`, `expiresOn`, `createdAt`, `updatedAt` |
+| `pantry` | `id`, `name`, `quantity`, `unit`, `packageQuantity` i `packageUnit` (ile mieści jedno opakowanie, np. 500 i `g`; oba albo `null`), `location`, `expiresOn`, `createdAt`, `updatedAt` |
 
 `photo` przepisu to `null` albo obiekt: `mediaType` (zawsze `image/jpeg`), `width`, `height` (piksele) i `base64` (cały plik zdjęcia). Miniatur w pliku nie ma. Dom z wieloma zdjęciami ma duży plik: przy 200 MB zdjęć ok. 250 MB.
 

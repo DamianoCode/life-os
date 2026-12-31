@@ -3,6 +3,7 @@ import type { AppTransaction } from "../../db/database";
 import { pantryItems } from "../../db/pantry-schema";
 import { itemKey, tidy } from "../kitchen/merge";
 import { asPantryUser, PantryAccessError, requirePantryMembership } from "./access";
+import { countedInPackages } from "../kitchen/amounts";
 import { planPantryAdd } from "./add";
 import { planConsumption, planIncrease } from "./consumption";
 import {
@@ -107,13 +108,14 @@ export function updatePantryItem(
   userId: string, itemId: string, input: UpdatePantryItemInput,
 ): Promise<{ revision: number }> {
   return asPantryUser(userId, async (tx) => {
-    const { expectedRevision, quantity, location, expiresOn } = updatePantryItemSchema.parse(input);
+    const { expectedRevision, quantity, location, expiresOn, packageQuantity, packageUnit } = updatePantryItemSchema.parse(input);
     const current = await lockHouseholdOfItem(tx, itemId);
     if (!current) throw new PantryAccessError();
     if (current.revision !== expectedRevision) throw new PantryConflictError(current);
 
     const [updated] = await tx.update(pantryItems).set({
-      quantity, location, expiresOn: quantity === 0 ? null : expiresOn, ...touched(),
+      quantity, location, expiresOn: quantity === 0 ? null : expiresOn,
+      ...(countedInPackages(current.unit) ? { packageQuantity, packageUnit } : {}), ...touched(),
     }).where(eq(pantryItems.id, itemId)).returning({ revision: pantryItems.revision });
     if (!updated) throw new PantryAccessError();
     return { revision: updated.revision };

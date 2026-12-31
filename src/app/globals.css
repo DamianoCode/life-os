@@ -425,6 +425,22 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 
 /* Budget: header, month switcher and section switcher */
 .budget-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-bottom: 1.1rem; }
+/* The title and "Dodaj wydatek" always share the first row; the sections go under them until all of it fits in one. */
+@media (width >= 52rem) {
+  .budget-header { display: grid; grid-template: "title month add" "tabs tabs tabs" / minmax(0, max-content) max-content minmax(max-content, 1fr); }
+  .budget-header > .page-title { grid-area: title; }
+  .budget-header > .page-title > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .budget-header > .month-nav { grid-area: month; }
+  .budget-header > .budget-tabbar { grid-area: tabs; justify-self: start; }
+  .budget-header > .budget-tabbar-add { grid-area: add; justify-self: end; }
+  .budget-header > .form-error { grid-column: 1 / -1; }
+}
+@media (width >= 78rem) {
+  .budget-header { grid-template: "title month tabs add" / minmax(0, max-content) max-content minmax(max-content, 1fr) max-content; }
+  .budget-header > .budget-tabbar { justify-self: end; }
+  /* A future month has no "Dodaj wydatek", so the sections end the row. */
+  .budget-header > .budget-tabbar:last-child { grid-column: tabs / -1; }
+}
 .budget-header > .page-title { display: flex; align-items: baseline; gap: .6rem; min-width: 0; }
 .budget-header > .form-error { flex-basis: 100%; }
 @media (width >= 60rem) and (width < 100rem) {
@@ -436,34 +452,53 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .month-nav { display: flex; align-items: center; gap: .15rem; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .month-nav-step { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 9px; color: var(--accent); }
 .month-nav-step:hover { background: var(--soft); }
-.month-nav-form { display: flex; align-items: center; min-width: 0; }
-.month-nav-form label { min-width: 0; }
-.month-nav-form input {
-  width: 10rem; max-width: 100%; min-height: 40px; padding: .35rem .5rem; border: 0; border-radius: 9px; background: transparent;
-  font: inherit; font-size: 1rem; font-weight: 700; color: var(--ink); text-transform: capitalize;
+/* The budget's month opens a list of months; the list is as wide as the switcher or wider, so it hangs from the switcher. */
+.budget-header > .month-nav { position: relative; padding: 1px; }
+.month-picker { flex: 1; min-width: 0; }
+.budget-header .month-nav-step { width: 44px; height: 44px; }
+.month-picker > summary {
+  display: flex; align-items: center; justify-content: center; gap: .35rem; min-width: 10.5rem; min-height: 44px; box-sizing: border-box; padding: .35rem .5rem;
+  border-radius: 9px; font-weight: 700; list-style: none; white-space: nowrap;
 }
-.month-nav-form input:hover { background: var(--soft); }
-.month-nav-form input::-webkit-calendar-picker-indicator { display: none; }
-.month-nav-form input { cursor: pointer; text-align: center; }
-.month-nav-form .quiet { min-height: 40px; padding-inline: .5rem; }
+.month-picker > summary::-webkit-details-marker { display: none; }
+.month-picker > summary:hover, .month-picker[open] > summary { background: var(--soft); }
+.month-picker > summary .icon { color: var(--accent); }
+.month-picker[open] > summary .icon { rotate: 180deg; }
+.month-picker-panel {
+  position: absolute; z-index: 5; top: calc(100% + .35rem); left: 0; box-sizing: border-box; width: max(100%, 20rem); padding: .5rem;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: var(--shadow-bar);
+}
+.month-picker-year { display: flex; align-items: center; justify-content: space-between; margin-bottom: .25rem; }
+.month-picker-year > p { font-weight: 700; font-variant-numeric: proportional-nums; }
+.month-picker-panel > ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.month-picker-panel li > a {
+  display: grid; place-items: center; min-height: 44px; box-sizing: border-box; border: 1px solid transparent; border-radius: 9px;
+  color: var(--ink); font-size: .9rem; font-weight: 600; text-decoration: none;
+}
+.month-picker-panel li > a:hover { background: var(--soft); }
+.month-picker-panel li > a[data-today] { border-color: var(--control-line); }
+.month-picker-panel li > a[aria-current="page"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 
 .budget-tabbar { display: none; }
 @media (width >= 52rem) {
   .budget-tabbar {
-    display: flex; gap: 3px; margin-left: auto; padding: 3px; border-radius: 12px; background: var(--track);
+    display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--track);
   }
   .budget-tabbar-add {
-    order: 10; display: inline-flex; align-items: center; gap: .35rem; min-height: 40px; margin-left: .35rem; padding: .3rem .9rem .3rem .65rem;
+    display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: .3rem .9rem .3rem .65rem;
     border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: .9rem; font-weight: 700;
   }
   .budget-tabbar-add::after { content: "Dodaj wydatek"; }
   .budget-tabbar-add > span { display: inline-grid; }
   .budget-tabbar-add .icon { width: 18px; height: 18px; }
   .budget-tabbar-add:hover { background: var(--accent-hover); }
-  /* The bar's button needs JavaScript; without it the month's card keeps its own. */
-  @media (scripting: enabled) { .month-status .expense-entry > summary { display: none; } }
-  @media (scripting: none) { .budget-tabbar .budget-tabbar-add { display: none; } }
-  .month-status-actions:has(> .expense-entry:only-of-type) > .budget-plan-link { margin-left: 0; }
+  /* The header's button needs JavaScript; without it the month's card keeps its own. Hidden, the entry leaves the row of
+     buttons too, or its place and its gap would push "Edytuj plan". */
+  @media (scripting: enabled) {
+    .month-status .expense-entry { position: absolute; }
+    .month-status .expense-entry > summary { display: none; }
+  }
+  @media (scripting: none) { .budget-header > .budget-tabbar-add { display: none; } }
   .budget-tabbar a {
     display: inline-flex; align-items: center; gap: .35rem; min-height: 40px; padding: .3rem .65rem .3rem .55rem; border-radius: 9px;
     color: var(--muted); font-size: .9rem; font-weight: 650; text-decoration: none;
@@ -510,7 +545,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .15rem 1rem;
   margin: .75rem 0 0; padding-block: .55rem; border-block: 1px solid var(--line); color: var(--muted); font-size: .9rem;
 }
-.month-status-pool strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.month-status-pool strong { color: var(--ink); font-variant-numeric: proportional-nums; }
 .month-status-compact .month-status-lead {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .15rem 1rem;
 }
@@ -523,14 +558,13 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .month-status-today { position: absolute; top: -.3rem; bottom: -.3rem; width: 2px; border-radius: 2px; background: var(--ink); translate: -1px 0; }
 .month-status-today > span {
   position: absolute; bottom: calc(100% + .2rem); left: 50%; translate: -50% 0;
-  color: var(--muted); font-size: .75rem; font-weight: 700; white-space: nowrap;
+  color: var(--muted); font-size: .875rem; font-weight: 700; white-space: nowrap;
 }
 .month-status-scale { display: flex; justify-content: space-between; gap: 1rem; margin: .65rem 0 0; font-variant-numeric: proportional-nums; }
 .month-status-scale > div:last-child:not(:first-child) { text-align: right; }
 .month-status-scale dt { font-size: .875rem; color: var(--muted); }
 .month-status-scale dd { margin: 0; font-weight: 700; }
 .month-status-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; margin-top: 1.15rem; }
-.month-status-actions > .budget-plan-link { margin-left: auto; }
 
 .category-list { display: grid; gap: .9rem; margin: 0; padding: 0; list-style: none; }
 .category-row { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); column-gap: .8rem; align-items: center; }
@@ -545,7 +579,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .category-bar > span:last-child { border-radius: 0 999px 999px 0; }
 .category-bar > span:only-child { border-radius: 999px; }
 .category-bar > .category-bar-over { flex: 1; background: var(--error); }
-.category-scale { margin-top: .2rem; color: var(--muted); font-size: .8125rem; font-variant-numeric: proportional-nums; }
+.category-scale { margin-top: .2rem; color: var(--muted); font-size: .875rem; font-variant-numeric: proportional-nums; }
 .category-near .category-bar > span { background: var(--warn); }
 .category-near .category-state, .category-near .category-state strong { color: var(--warn); }
 .category-over .category-state, .category-over .category-state strong { color: var(--error); }
@@ -571,7 +605,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .plan-card > .icon { grid-row: 1 / span 3; grid-column: 2; color: var(--muted); }
 .plan-card-label { color: var(--muted); font-size: .875rem; font-weight: 650; }
 .plan-card strong { font-size: 1.25rem; font-weight: 780; letter-spacing: -.02em; font-variant-numeric: proportional-nums; }
-.plan-card-hint { color: var(--muted); font-size: .8125rem; }
+.plan-card-hint { color: var(--muted); font-size: .875rem; }
 .plan-card:hover { border-color: var(--control-line); }
 .plan-card-warn { background: var(--warn-soft); border-color: var(--warn-line); }
 .plan-card-warn :where(.plan-card-label, strong, .plan-card-hint, .icon) { color: var(--warn); }
@@ -581,12 +615,12 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .goals-mini li { display: grid; justify-items: center; align-content: start; align-self: start; gap: .1rem; min-width: 0; }
 .goals-mini .goal-jar { width: 2.6rem; height: 3.25rem; }
 .goals-mini strong { font-size: .95rem; font-weight: 780; font-variant-numeric: proportional-nums; }
-.goals-mini span { max-width: 100%; color: var(--muted); font-size: .8125rem; line-height: 1.25; overflow-wrap: anywhere; }
+.goals-mini span { max-width: 100%; color: var(--muted); font-size: .875rem; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; }
 .trend-mini { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; gap: .45rem; height: 6.5rem; margin: .5rem 0 0; padding: 0 0 1.25rem; list-style: none; }
 .trend-mini li { position: relative; display: flex; align-items: end; justify-content: center; height: 100%; }
 .trend-mini-bar { display: block; width: 100%; max-width: 2rem; border-radius: 6px 6px 2px 2px; background: var(--track); }
 .trend-mini li[aria-current] .trend-mini-bar { background: var(--accent); }
-.trend-mini-label { position: absolute; top: 100%; margin-top: .25rem; color: var(--muted); font-size: .75rem; font-weight: 600; }
+.trend-mini-label { position: absolute; top: 100%; margin-top: .25rem; color: var(--muted); font-size: .875rem; font-weight: 600; }
 .trend-mini li[aria-current] .trend-mini-label { color: var(--ink); font-weight: 800; }
 
 /* Wydatki: ledger and the trend beside it */
@@ -628,12 +662,12 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .budget-fields legend { width: 100%; padding: 0 0 .45rem; font-size: 1.13rem; font-weight: 650; }
 .field-stack .budget-input, .budget-former { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 8rem); align-items: center; gap: .75rem; padding-block: .45rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .field-stack .budget-input input { margin-top: 0; text-align: right; }
-.budget-input small { display: block; }
+.budget-input small { display: block; font-size: .875rem; }
 .budget-field-error { grid-column: 1 / -1; }
 .expense-field-error { display: block; margin-top: .35rem; }
 .budget-page .field-stack :where(input, select)[aria-invalid="true"] { border-color: var(--error); }
 .budget-former { font-size: .9rem; color: var(--muted); }
-.budget-former small { display: block; }
+.budget-former small { display: block; font-size: .875rem; }
 .budget-former > span:last-child { text-align: right; }
 .budget-summary h3 { margin: 0 0 1rem; font-size: 1.13rem; font-weight: 650; }
 .budget-summary dl { display: grid; gap: .65rem; margin: 0; }
@@ -656,7 +690,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 .expense-trend-heading label { min-width: 10rem; }
 .expense-trend-chart {
   position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
-  height: 7rem; margin: 1.15rem 0 2.25rem 1.1rem; font-size: .8rem; color: var(--muted);
+  height: 7rem; margin: 1.15rem 0 2.25rem 1.1rem; font-size: .875rem; color: var(--muted);
 }
 .expense-trend-zero {
   position: absolute; z-index: 1; left: -1.1rem; right: 0; display: flex; align-items: center;
@@ -670,7 +704,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 }
 .expense-trend-bar-negative { background: var(--muted); }
 .expense-trend-month { position: absolute; inset: calc(100% + .35rem) 0 auto; }
-.expense-trend-current { display: inline-block; margin-inline-start: .55rem; color: var(--muted); font-size: .8rem; }
+.expense-trend-current { display: inline-block; margin-inline-start: .55rem; color: var(--muted); font-size: .875rem; }
 .expense-over-limit { color: var(--error); font-weight: 650; }
 .expense-list { list-style: none; margin: .45rem 0 0; padding: 0; }
 .expense-list > li { border-top: 1px solid var(--line); padding-block: .6rem; }
@@ -810,7 +844,6 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 /* Receipt reading: a quiet secondary action above the fields; ochre only for what needs checking. */
 .receipt-picker { display: grid; gap: .4rem; }
 .receipt-picker > button { justify-self: start; }
-.receipt-picker > .expense-hint { font-size: .8125rem; }
 .receipt-mark { margin-left: .45rem; padding: .05rem .4rem; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: .75rem; font-weight: 650; white-space: nowrap; }
 .receipt-warnings { padding: .65rem .8rem; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-soft); font-size: .875rem; }
 .receipt-warnings > p { margin: 0 0 .25rem; color: var(--warn); font-weight: 650; }
@@ -824,7 +857,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
 }
 
 /* Opłaty: recurring bills. Terms by due day, then every bill with its schedule and history. */
-.bills-view { display: grid; gap: 1rem; min-width: 0; max-width: 60rem; }
+.bills-view { display: grid; align-items: start; gap: 1rem; min-width: 0; }
 .bills-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
 .bills-total { margin-top: .35rem; font-variant-numeric: proportional-nums; }
 .bills-total strong { font-weight: 750; white-space: nowrap; }
@@ -861,7 +894,7 @@ p.bill-overdue { font-size: .875rem; }
 .bill-history ul { margin: 0; padding: 0; list-style: none; font-size: .875rem; }
 .bill-history li { display: flex; justify-content: space-between; gap: .75rem; padding-block: .35rem; border-top: 1px solid var(--line); font-variant-numeric: proportional-nums; }
 .bill-history li > span:last-child { text-align: right; font-weight: 650; }
-.bill-history small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+.bill-history small { display: block; color: var(--muted); font-size: .875rem; font-weight: 500; }
 .bills-finished { padding-block: .4rem; }
 .bill-sheet-body { display: grid; align-content: start; gap: .95rem; padding: 1rem 1.5rem 1.5rem; }
 .bill-sheet .sheet-header { margin-bottom: 0; }
@@ -879,6 +912,17 @@ p.bill-overdue { font-size: .875rem; }
   .bills-view .bill-terms > li { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; align-items: center; column-gap: 1rem; }
   .bills-view .bill-terms > li .bill-term-actions { margin: 0; }
   .bills-view .bill-answer { grid-column: 1 / -1; }
+  /* "Zmień" and "Zakończ" end the bill's first row, like "Zapłacone" above them. */
+  .bill-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 1rem; }
+  /* Their text stands in line with the amount and ends at the card's edge. */
+  .bill-card > .bill-term-actions { grid-area: 1 / 2; margin: -.6rem -.85rem 0 0; }
+  .bill-card > :is(.bill-card-facts, .bill-history) { grid-column: 1 / -1; }
+}
+@media (width >= 100rem) {
+  /* What is due beside every bill. */
+  .bills-view:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bills-view > :first-child { grid-row: 1 / span 2; }
+  .bills-view > :not(:first-child) { grid-column: 2; }
 }
 @media (width < 24rem) {
   /* A long name gets the whole width; the amount stands under it, in line with the text. */
@@ -897,11 +941,8 @@ p.bill-overdue { font-size: .875rem; }
   .budget-header { gap: .65rem; }
   .budget-header > .page-title { flex: 1 1 100%; }
   .month-nav { flex: 1; justify-content: space-between; min-width: 0; }
-  .month-nav-form { flex: 1; justify-content: center; }
-  .month-nav-form input { width: 100%; text-align: center; }
-  /* Beside "Pokaż" (another month picked, or no JavaScript) the month gives way, so the row fits at 320px. */
-  .month-nav-form:has(.month-nav-submit) label { flex: 0 1 9.5rem; }
-  .month-nav-form:has(.month-nav-submit) input { padding-inline: .15rem; }
+  .month-picker > summary { min-width: 0; }
+  .month-picker-panel { width: 100%; }
 
   .budget-tabbar { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 3px; min-width: 0; padding: 3px; border-radius: 12px; background: var(--track); }
   .budget-tabbar a {
@@ -938,8 +979,8 @@ p.bill-overdue { font-size: .875rem; }
   /* One "Dodaj wydatek" on the screen: the floating one (the card keeps "Wróć do szkicu wydatku"), or without JavaScript the one in the month's card. */
   @media (scripting: enabled) {
     .month-status .expense-entry > summary:not(:has(.expense-draft-closed)) { display: none; }
-    .month-status .expense-entry:not([open], :has(.expense-draft-closed)) { display: none; }
-    .month-status-actions:has(> .expense-entry:only-of-type) > .budget-plan-link { margin-left: 0; }
+    .month-status .expense-entry:not(:has(.expense-draft-closed)) { position: absolute; }
+    .month-status .expense-entry:has(> dialog:modal) { flex: none; }
   }
   @media (scripting: none) { .budget-tabbar-add { display: none; } }
 
@@ -967,9 +1008,9 @@ p.bill-overdue { font-size: .875rem; }
     position: sticky; bottom: calc(.5rem + var(--dock)); z-index: 4; padding: .6rem .85rem .7rem;
     box-shadow: var(--shadow-summary);
   }
-  .budget-plan-section .budget-summary h3 { margin: 0 0 .25rem; color: var(--muted); font-size: .8125rem; font-weight: 650; }
+  .budget-plan-section .budget-summary h3 { margin: 0 0 .25rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
   .budget-plan-section .budget-summary dl { gap: 0; }
-  .budget-plan-section .budget-summary dl div { font-size: .8125rem; line-height: 1.35; }
+  .budget-plan-section .budget-summary dl div { font-size: .875rem; line-height: 1.35; }
   .budget-plan-section .budget-summary dl div dt { color: var(--muted); }
   .budget-plan-section .budget-summary dl div:last-child { margin-top: .25rem; padding-top: .35rem; font-size: .95rem; }
   .budget-plan-section .budget-summary dl div:last-child dt { color: var(--ink); }
@@ -1515,6 +1556,9 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-ingredient-amount { font-weight: 750; white-space: nowrap; font-variant-numeric: proportional-nums; }
 .recipe-ingredient-name { min-width: 0; overflow-wrap: anywhere; }
 .recipe-ingredient-note { display: block; color: var(--muted); font-size: .9rem; }
+.recipe-ingredient-stock { display: block; color: var(--muted); font-size: .875rem; }
+.recipe-ingredient-stock[data-coverage="short"] { color: var(--warn); }
+.recipe-ingredient-stock > a { display: flex; align-items: center; width: fit-content; min-height: 44px; margin-bottom: -.5rem; color: var(--accent); font-weight: 650; text-underline-offset: .2em; }
 .recipe-at-home {
   display: inline-block; margin-left: .45rem; padding: 0 .5rem; border-radius: 999px; background: var(--track);
   color: var(--muted); font-size: .75rem; font-weight: 650; line-height: 1.5rem; vertical-align: .1em; white-space: nowrap;
@@ -1881,6 +1925,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .field-stack label.list-sheet-remember { display: inline-flex; align-items: center; gap: .45rem; min-height: 36px; color: var(--muted); font-size: .875rem; font-weight: 600; }
 .list-sheet-row[data-skipped] :is(.list-sheet-amount, input:not([type="checkbox"])) { color: var(--muted); }
 .list-sheet-row[data-skipped] .list-sheet-name input { background: var(--canvas); text-decoration: line-through; }
+.list-sheet-home { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .list-sheet-notice a { font-weight: 700; }
 
 /* "Do listy zakupów" on the meal plan: the week's merged ingredients, quantity and unit side by side */
@@ -1986,6 +2031,8 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 }
 .pantry-product-main:hover, .pantry-product[data-open] .pantry-product-main { background: var(--row-hover); }
 .pantry-product-text { display: grid; min-width: 0; }
+.pantry-product-amount { display: grid; justify-items: end; text-align: right; }
+.pantry-product-amount .shopping-row-amount { white-space: normal; }
 .pantry-hint { color: var(--muted); font-size: .8125rem; }
 .pantry-hint[data-tone] { color: var(--tone); font-weight: 650; }
 .pantry-hint[data-tone="calm"] { color: var(--muted); font-weight: 500; }
@@ -2011,7 +2058,13 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .pantry-batch[data-editing] .shopping-row-edit { background: var(--soft); color: var(--accent); }
 .pantry-batch-panel { padding: 0 .6rem .85rem 0; }
 .pantry-edit-form { background: var(--surface); border: 1px solid var(--line); }
-.pantry-edit-form > :is(.pantry-edit-date, .pantry-conflict) { grid-column: 1 / -1; }
+.pantry-edit-form > :is(.pantry-edit-date, .pantry-conflict, .package-fields) { grid-column: 1 / -1; }
+.package-fields { display: grid; min-width: 0; }
+.package-fields-label { font-size: .9rem; font-weight: 600; }
+.package-fields-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .65rem; }
+.package-fields .recipe-scaled-reset { justify-self: start; }
+.transfer-row-fields .package-fields { grid-column: 1 / -1; }
+.transfer-row-fields .package-fields-label { color: var(--muted); font-size: .8125rem; }
 .pantry-conflict {
   display: grid; gap: .35rem; justify-items: start; padding: .7rem .85rem; border: 1px solid var(--warn-line); border-radius: 10px;
   background: var(--warn-soft); color: var(--ink); font-size: .9rem;
@@ -2061,6 +2114,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
   font-variant-numeric: tabular-nums;
 }
 .pantry-review-amount input[data-unit] { padding-right: 2.6rem; }
+.pantry-review-amount input[data-unit="long"] { padding-right: 3.4rem; }
 .pantry-review-amount > span {
   position: absolute; right: .65rem; top: 50%; translate: 0 -50%; color: var(--muted); font-size: .875rem; font-weight: 600; pointer-events: none;
 }

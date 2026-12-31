@@ -10,6 +10,7 @@ import { PantryMatches } from "../_recipes/pantry-matches";
 import { RecipeLinkButton } from "../_recipes/recipe-link-button";
 import { NoHouseholdNote, recipeSession, recipesHref, type Household } from "../_recipes/recipe-page";
 import { RecipeThumb } from "../_recipes/recipe-thumb";
+import { stockOf } from "../_recipes/stock-line";
 import { bookSourceLabel, ingredientCountLabel, prepTimeLabel, servingsLabel } from "../_recipes/recipe-text";
 import { AppShell } from "../app-shell";
 import { StrokeIcon } from "../icons";
@@ -30,7 +31,7 @@ type ViewOptions = {
   product?: string;
   /** Cards shown; the default page is left out of the address. */
   shown?: number;
-  /** Recipe whose missing products open in the shopping sheet. */
+  /** Recipe whose lacking products open in the shopping sheet. */
   missingFor?: string;
 };
 
@@ -59,6 +60,7 @@ async function loadMatches(userId: string, householdId: string, today: string, p
     listPantryItems(userId, householdId),
   ]);
   return {
+    pantry,
     pantryEmpty: !pantry.some(({ quantity }) => quantity > 0),
     matches: matchRecipesToPantry(recipes, pantry, today, { product: product || undefined }),
   };
@@ -84,7 +86,7 @@ export default async function RecipesPage({ searchParams }: {
   const newHref = household ? `/przepisy/nowy?dom=${encodeURIComponent(household.id)}` : "/przepisy/nowy";
   const importEnabled = Boolean(household) && cookbookImportEnabled();
   const listed = fromPantry?.matches.slice(0, shown) ?? [];
-  const sheetFor = fromPantry?.matches.find(({ recipe, missing }) => recipe.id === missingFor && missing.length > 0);
+  const sheetFor = fromPantry?.matches.find(({ recipe, available, needed }) => recipe.id === missingFor && available < needed);
 
   return (
     <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={(item) => viewHref(item, view)}>
@@ -168,7 +170,7 @@ export default async function RecipesPage({ searchParams }: {
             {sheetFor && (
               <AddToListSheet key={sheetFor.recipe.id} recipeId={sheetFor.recipe.id} householdId={household.id}
                 servings={sheetFor.recipe.servings}
-                selectedIds={sheetFor.missing.flatMap(({ ingredientIds }) => ingredientIds)}
+                stock={stockOf(sheetFor.recipe.ingredients, fromPantry.pantry)}
                 closeHref={viewHref(household, "z-zapasow", { product, shown })}
                 ingredients={sheetFor.recipe.ingredients.map(({ id, name, shoppingName, quantity, unit, note, usuallyAtHome }) => ({
                   id, name, shoppingName, quantity, unit, note, usuallyAtHome,

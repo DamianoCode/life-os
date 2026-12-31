@@ -20,3 +20,26 @@ export const largerUnit = (base: IngredientUnit | null): LargeUnit | null => bas
 export const fromBase = (quantity: number, unit: IngredientUnit | null): number => isLarge(unit) ? tidy(quantity / 1000) : quantity;
 /** Whether kg or l can say this amount to the gram or millilitre, with the three decimals an amount may have. */
 export const fitsLarger = (quantity: number): boolean => Number.isInteger(quantity);
+
+/** An amount as people say it: kilograms and litres from 1000 up, when that loses nothing. */
+export function readable(quantity: number, unit: IngredientUnit | null): { quantity: number; unit: IngredientUnit | null } {
+  const [base, amount] = [baseUnit(unit), toBase(quantity, unit)];
+  const larger = largerUnit(base);
+  return larger && amount >= 1000 && fitsLarger(amount) ? { quantity: fromBase(amount, larger), unit: larger } : { quantity: amount, unit: base };
+}
+
+/** Steps for what is bought by weight or volume, in g or ml: from this amount up, in steps of so many. */
+const steps = [[1000, 50], [100, 25], [10, 5], [0, 1]] as const;
+
+/**
+ * An amount as one buys it, rounded up: whole pieces and packages, 850 g for 833 g, half a spoon. Only for what goes to
+ * the shopping list; what a recipe needs and what is at home stay exact.
+ */
+export function purchaseAmount(quantity: number, unit: IngredientUnit | null): number {
+  const base = baseUnit(unit);
+  const amount = toBase(quantity, unit);
+  const step = base === "g" || base === "ml" ? steps.find(([from]) => amount >= from)![1]
+    : base === null || base === "szt" || base === "opak" ? 1 : 0.5;
+  // The tenth decimal keeps 0.3 / 0.1 from becoming four.
+  return fromBase(Math.ceil(Number((amount / step).toFixed(10))) * step, unit);
+}

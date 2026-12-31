@@ -56,9 +56,9 @@ export default async function PantryPage({ searchParams }: { searchParams: Promi
             <AutoRefresh />
             <PantryQuickAdd householdId={household.id} />
             <PantryBoard householdId={household.id} today={today} shoppingHref={`/zakupy?dom=${encodeURIComponent(household.id)}`}
-              rows={snapshot.rows.map(({ id, name, quantity, unit, location, expiresOn, revision, createdAt }) => ({
+              rows={snapshot.rows.map(({ id, name, quantity, unit, location, expiresOn, revision, createdAt, updatedAt, packageQuantity, packageUnit }) => ({
                 id, name, quantity: Number(quantity), unit: unit as IngredientUnit | null, location: location as PantryLocation,
-                expiresOn, revision, createdAt: createdAt.toISOString(),
+                expiresOn, revision, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(), packageQuantity, packageUnit,
               }))} />
           </div>
         )}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { formatMonthName } from "../../src/modules/budget/plan";
 import type { BudgetPlan } from "../../src/modules/budget/service";
-import { barShare, budgetOverview, goalForecast, monthProgress, planBalance, planBalanceLabel, shiftMonth } from "../../src/modules/budget/summary";
+import { barShare, budgetOverview, goalForecast, monthProgress, monthsOfYear, planBalance, planBalanceLabel, shiftMonth } from "../../src/modules/budget/summary";
 
 describe("budget month summary", () => {
   it("derives net expenses, plan totals and available cash for a saved budget", () => {
@@ -83,5 +84,17 @@ describe("budget month summary", () => {
     expect(goalForecast(0n, 30_000n, "2026-12")).toBeNull();
     expect(goalForecast(100n, 0n, "2026-12")).toBeNull();
     expect(goalForecast(30_001n, 30_000n, "2026-12")).toBe("2027-01");
+  });
+});
+
+describe("months to choose from", () => {
+  it("lists the whole year of the given month, from January", () => {
+    const months = monthsOfYear("2027-08");
+    expect(months).toHaveLength(12);
+    expect([months[0], months[8], months[11]]).toEqual(["2027-01", "2027-09", "2027-12"]);
+  });
+
+  it("names a month in Polish without its year", () => {
+    expect(["2026-01", "2026-10", "2026-12"].map(formatMonthName)).toEqual(["styczeń", "październik", "grudzień"]);
   });
 });

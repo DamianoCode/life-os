@@ -27,7 +27,7 @@ const labels: Record<BudgetView, string> = { przeglad: "Przegląd", wydatki: "Wy
 /**
  * The budget shows one section at a time: a segmented control beside the title on wide screens, under it on phones,
  * where "Dodaj wydatek" floats above the app's bottom bar.
- * The view lives in `?widok=`, so links, reloads and the month form keep it; links to an anchor in another section switch to it.
+ * The view lives in `?widok=`, so links and reloads keep it; links to an anchor in another section switch to it.
  */
 function syncUrl(view: BudgetView) {
   const url = new URL(window.location.href);
@@ -80,18 +80,11 @@ export function BudgetTabs({ header, initialView, navigationKey, expenseCount, p
       const url = new URL(link.href);
       if (url.hash && url.pathname === window.location.pathname && url.search === window.location.search) reveal(url.hash, false);
     }
-    // A server re-render after a save puts the server's view back into the month form, so stamp the current one on submit.
-    function onSubmit(event: SubmitEvent) {
-      const input = (event.target as HTMLFormElement | null)?.querySelector?.<HTMLInputElement>('input[name="widok"]');
-      if (input && root.current?.dataset.view) input.value = root.current.dataset.view;
-    }
     const onHashChange = () => reveal(window.location.hash, true);
     document.addEventListener("click", onClick, true);
-    document.addEventListener("submit", onSubmit, true);
     window.addEventListener("hashchange", onHashChange);
     return () => {
       document.removeEventListener("click", onClick, true);
-      document.removeEventListener("submit", onSubmit, true);
       window.removeEventListener("hashchange", onHashChange);
     };
   }, []);
@@ -131,12 +124,12 @@ export function BudgetTabs({ header, initialView, navigationKey, expenseCount, p
             <span>{labels[name]}{name === "plan" && planWarning && <span className="sr-only"> (planowany niedobór)</span>}</span>
           </a>
         ))}
-        {canAdd && (
-          <button type="button" className="budget-tabbar-add" onClick={(event) => addExpense(event.currentTarget)} aria-label="Dodaj wydatek">
-            <span><Icon name="add" /></span>
-          </button>
-        )}
       </nav>
+      {canAdd && (
+        <button type="button" className="budget-tabbar-add" onClick={(event) => addExpense(event.currentTarget)} aria-label="Dodaj wydatek">
+          <span><Icon name="add" /></span>
+        </button>
+      )}
       </div>
       {children}
     </div>

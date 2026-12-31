@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { FormMessage } from "@/app/forms";
-import { formatQuantity } from "@/modules/kitchen/ingredients";
+import { countedInPackages, packageOf, type PackageColumns, type PackageSize } from "@/modules/kitchen/amounts";
 import { unitLabels } from "@/modules/kitchen/vocabulary";
 import {
   addPantryToShoppingAction, deletePantryItemAction, updatePantryItemAction, type PantryFormState,
@@ -11,8 +11,10 @@ import {
 import { expiryStatus } from "@/modules/pantry/expiry";
 import type { PantryProduct } from "@/modules/pantry/group";
 import { pantryLocations, type PantryLocation } from "@/modules/pantry/vocabulary";
+import { packageField, PackageFields } from "./package-fields";
 import {
-  batchCount, dayText, expiryHint, expiryPhrase, expiryTone, pantryLocationLabels, productDomId, quantityField,
+  amountText, batchCount, dayText, expiryHint, expiryPhrase, expiryTone, pantryLocationLabels, productAmount, productContents,
+  productDomId, quantityField,
 } from "./pantry-text";
 import type { PantryRowData } from "./pantry-row-data";
 
@@ -28,10 +30,10 @@ function Icon({ children, size = 20 }: { children: ReactNode; size?: number }) {
 
 const TrashPath = <path d="M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 10.5v5M13.5 10.5v5" />;
 
-/** "1 l · do 12 grudnia · Lodówka": a batch in words. */
-function batchText(batch: { quantity: number; expiresOn: string | null; location: PantryLocation }, unit: Product["unit"], today: string) {
+/** "2 opak. po 500 g · do 12 grudnia · Lodówka": a batch in words. */
+function batchText(batch: PackageColumns & { quantity: number; expiresOn: string | null; location: PantryLocation }, unit: Product["unit"], today: string) {
   return [
-    formatQuantity(batch.quantity, unit),
+    amountText(batch.quantity, unit, batch),
     batch.expiresOn ? `do ${dayText(batch.expiresOn, today)}` : "bez terminu",
     pantryLocationLabels[batch.location],
   ].join(" · ");
@@ -41,14 +43,17 @@ function batchText(batch: { quantity: number; expiresOn: string | null; location
  * One product (name + unit) with its total. The row opens its batches; − and + sit at the thumb, 48px each.
  * The minus at zero is disabled; the product then moves to "Skończyło się" instead of disappearing.
  */
-export function PantryProductRow({ product, today, open, onOpenChange, onAdjust }: {
+export function PantryProductRow({ product, today, open, lastPackage, onOpenChange, onAdjust }: {
   product: Product;
   today: string;
   open: boolean;
+  /** The package size this product had last, in any unit it is counted in. */
+  lastPackage?: PackageSize;
   onOpenChange: (open: boolean) => void;
   onAdjust: (product: Product, direction: "up" | "down") => void;
 }) {
-  const amount = formatQuantity(product.total, product.unit);
+  const amount = productAmount(product);
+  const contents = productContents(product);
   const hint = expiryHint(product.nearestExpiry, product.status, today);
   const rowId = productDomId(product.key);
   const panelId = `${rowId}-batches`;
@@ -56,13 +61,16 @@ export function PantryProductRow({ product, today, open, onOpenChange, onAdjust 
   return (
     <li className="shopping-row pantry-product" id={rowId} data-open={open || undefined}>
       <button type="button" className="pantry-product-main" aria-expanded={open} aria-controls={open ? panelId : undefined}
-        aria-label={`${product.name}, ${amount}`} aria-describedby={hint ? `${panelId}-hint` : undefined}
+        aria-label={[product.name, amount, contents && `razem ${contents}`].filter(Boolean).join(", ")} aria-describedby={hint ? `${panelId}-hint` : undefined}
         onClick={() => onOpenChange(!open)}>
         <span className="pantry-product-text">
           <span className="shopping-row-name">{product.name}</span>
           {hint && <span id={`${panelId}-hint`} className="pantry-hint" data-tone={expiryTone(product.status)}>{hint}</span>}
         </span>
-        <span className="shopping-row-amount">{amount}</span>
+        <span className="pantry-product-amount">
+          <span className="shopping-row-amount">{amount}</span>
+          {contents && <span className="pantry-hint">razem {contents}</span>}
+        </span>
       </button>
       <div className="pantry-stepper">
         <button type="button" className="pantry-step" aria-label={`Zmniejsz: ${product.name}`} disabled={product.total <= 0}
@@ -74,7 +82,7 @@ export function PantryProductRow({ product, today, open, onOpenChange, onAdjust 
         <div id={panelId} className="pantry-batches">
           <p className="pantry-batches-count">{batchCount(product.batches.length)}, najpierw te z najbliższym terminem</p>
           <ul className="pantry-batch-list" aria-label={`Partie: ${product.name}`}>
-            {product.batches.map((batch) => <PantryBatchRow key={batch.id} batch={batch} product={product} today={today} />)}
+            {product.batches.map((batch) => <PantryBatchRow key={batch.id} batch={batch} product={product} today={today} lastPackage={lastPackage} />)}
           </ul>
         </div>
       )}
@@ -82,7 +90,7 @@ export function PantryProductRow({ product, today, open, onOpenChange, onAdjust 
   );
 }
 
-function PantryBatchRow({ batch, product, today }: { batch: PantryBatchData; product: Product; today: string }) {
+function PantryBatchRow({ batch, product, today, lastPackage }: { batch: PantryBatchData; product: Product; today: string; lastPackage?: PackageSize }) {
   const [editing, setEditing] = useState(false);
   const status = batch.quantity > 0 ? expiryStatus(batch.expiresOn, today) : "none";
   const text = batchText(batch, product.unit, today);
@@ -92,7 +100,7 @@ function PantryBatchRow({ batch, product, today }: { batch: PantryBatchData; pro
     <li className="pantry-batch" data-editing={editing || undefined}>
       <div className="pantry-batch-summary">
         <span className="pantry-batch-text">
-          <span className="pantry-batch-amount">{formatQuantity(batch.quantity, product.unit)}</span>
+          <span className="pantry-batch-amount">{amountText(batch.quantity, product.unit, batch)}</span>
           <span className="pantry-batch-meta">
             {batch.expiresOn ? `do ${dayText(batch.expiresOn, today)}` : "bez terminu"}
             {expiryTone(status) && batch.expiresOn && (
@@ -106,25 +114,27 @@ function PantryBatchRow({ batch, product, today }: { batch: PantryBatchData; pro
           <Icon>{editing ? <path d="m6 15 6-6 6 6" /> : <path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" />}</Icon>
         </button>
       </div>
-      {editing && <PantryBatchEditor id={editorId} batch={batch} product={product} today={today} onDone={() => setEditing(false)} />}
+      {editing && <PantryBatchEditor id={editorId} batch={batch} product={product} today={today} lastPackage={lastPackage} onDone={() => setEditing(false)} />}
     </li>
   );
 }
 
 /**
- * Quantity, place and date of one batch. Fields are controlled, so a conflict keeps what the user typed: the message
+ * Quantity, package size, place and date of one batch. Fields are controlled, so a conflict keeps what the user typed: the message
  * shows what is stored now, and the next save goes against that version.
  */
-function PantryBatchEditor({ id, batch, product, today, onDone }: {
+function PantryBatchEditor({ id, batch, product, today, lastPackage, onDone }: {
   id: string;
   batch: PantryBatchData;
   product: Product;
   today: string;
+  lastPackage?: PackageSize;
   onDone: () => void;
 }) {
   const [state, action, pending] = useActionState(updatePantryItemAction, {});
   const [deleteState, deleteAction, deleting] = useActionState(deletePantryItemAction, {});
   const [quantity, setQuantity] = useState(quantityField(batch.quantity));
+  const [size, setSize] = useState(packageField(packageOf(batch)));
   const [location, setLocation] = useState<PantryLocation>(batch.location);
   const [expiresOn, setExpiresOn] = useState(batch.expiresOn ?? "");
   const [revision, setRevision] = useState(batch.revision);
@@ -157,6 +167,9 @@ function PantryBatchEditor({ id, batch, product, today, onDone }: {
             {pantryLocations.map((place) => <option key={place} value={place}>{pantryLocationLabels[place]}</option>)}
           </select>
         </label>
+        {countedInPackages(product.unit) && (
+          <PackageFields names={{ quantity: "packageQuantity", unit: "packageUnit" }} value={size} onChange={setSize} suggestion={lastPackage} />
+        )}
         <label className="pantry-edit-date">Termin <span className="optional">(puste = bez terminu)</span>
           <input type="date" name="expiresOn" value={expiresOn} min="2000-01-01" max="2100-12-31"
             onChange={(event) => setExpiresOn(event.target.value)} />
@@ -168,6 +181,7 @@ function PantryBatchEditor({ id, batch, product, today, onDone }: {
               {" "}Zapisz jeszcze raz, żeby nadpisać, albo wczytaj zapisane wartości.</p>
             <button type="button" className="quiet" onClick={() => {
               setQuantity(quantityField(conflict.quantity));
+              setSize(packageField(packageOf(conflict)));
               setLocation(conflict.location);
               setExpiresOn(conflict.expiresOn ?? "");
             }}>Wczytaj zapisane wartości</button>

@@ -6,7 +6,7 @@ import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitc
 import { planWeekShopping, type WeekShoppingItem } from "@/modules/meal-plan/shopping-plan";
 import type { WeekShoppingSource } from "@/modules/meal-plan/shopping-source";
 import { ChevronIcon } from "../_tasks/task-icons";
-import { quantityField } from "../_pantry/pantry-text";
+import { quantityField, stockText } from "../_pantry/pantry-text";
 import { plural } from "../_recipes/recipe-text";
 
 /** What the user changed in a row; anything left out follows the computed proposal. An amount and its unit go together: a refresh may turn g into kg. */
@@ -14,20 +14,22 @@ type RowEdit = { name?: string; include?: boolean; quantity?: string; unit?: str
 
 export const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "pozycje", "pozycji")}`;
 
-/**
- * The prefilled amount: what is left to buy, else (unknown, or nothing left because the pantry covers it) what the
- * meals need, else nothing. Never 0, so ticking a covered row buys the meals' amount instead of being refused.
- */
-const proposedQuantity = (item: WeekShoppingItem) => {
-  const amount = item.toBuy ? item.toBuy : item.needed;
-  return amount === null ? "" : quantityField(amount);
-};
+/** The prefilled amount. Never 0, so ticking a covered row buys the meals' amount instead of being refused. */
+const proposedQuantity = ({ proposed }: WeekShoppingItem) => proposed === null ? "" : quantityField(proposed);
 
-/** "potrzeba 750 g · w zapasach 500 g": only when the pantry has something to say about this product. */
-function pantryHint(item: WeekShoppingItem): string | null {
-  if (item.inPantry === null) return null;
-  const inPantry = `w zapasach ${formatQuantity(item.inPantry, item.unit)}`;
-  return item.needed === null ? inPantry : `potrzeba ${formatQuantity(item.needed, item.unit)} · ${inPantry}`;
+/**
+ * "potrzeba 750 g · w zapasach 500 g", "… ok. 640 g", "… 2 opak., nie wiadomo, czy wystarczy": only when the pantry has
+ * something to say about this product.
+ */
+function pantryHint({ needed, inPantry, toBuy, approximate, uncompared, stock, unit }: WeekShoppingItem): string | null {
+  const unknown = stockText(uncompared);
+  if (needed === null) return unknown ? `w zapasach ${unknown}` : null;
+  if (inPantry === null && !unknown) return null;
+  const amount = inPantry === null || (inPantry === 0 && unknown) ? null : `${approximate ? "ok. " : ""}${formatQuantity(inPantry, unit)}`;
+  // Enough for two spoons: "1 l" says more than "66⅔ łyż.".
+  const inSpoons = unit === "lyzka" || unit === "lyzeczka" || unit === "szklanka";
+  const known = inSpoons && toBuy === 0 ? `${stockText(stock)}${approximate ? `, ${amount}` : ""}` : amount;
+  return `potrzeba ${formatQuantity(needed, unit)} · w zapasach ${[known, unknown && `${unknown}, nie wiadomo, czy wystarczy`].filter(Boolean).join(" i ")}`;
 }
 
 /**

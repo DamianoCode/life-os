@@ -18,7 +18,7 @@ export const getWeekShoppingSource = cache(async (
       listShoppingItems(userId, householdId),
     ]);
     return {
-      week, entries, pantry: pantry.map(({ name, unit, quantity }) => ({ name, unit, quantity })),
+      week, entries, pantry: pantry.map(({ name, unit, quantity, packageQuantity, packageUnit }) => ({ name, unit, quantity, packageQuantity, packageUnit })),
       // The items a new one joins (`mergeShoppingItemsInTx`).
       list: list.filter(({ checked, transferredAt }) => !checked && transferredAt === null).map(({ name, unit }) => ({ name, unit })),
     };
