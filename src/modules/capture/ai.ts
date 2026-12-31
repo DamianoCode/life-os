@@ -9,7 +9,8 @@ import { categoryCodes, parseAmount } from "../budget/plan";
 import { isoWeekday, repeatFrequencies, repeatLimits, type RepeatRule } from "../calendar/recurrence";
 import { dataNotInstructions, nullableString } from "../kitchen/recipe-prompt";
 import { ingredientUnits } from "../kitchen/vocabulary";
-import { pantryLocations } from "../pantry/vocabulary";
+import { countedInPackages } from "../kitchen/amounts";
+import { packageUnits, pantryLocations } from "../pantry/vocabulary";
 import { firstDay } from "../tasks/repeat";
 import { capitalize } from "./polish";
 import { captureFields, captureKinds, captureMaxEntries, emptyProposal, needsHousehold, type CaptureContext, type CaptureField, type CaptureKind, type Proposal } from "./types";
@@ -36,6 +37,7 @@ Fields (null when the note does not say; never invent a value):
 - amount: for an expense, as "45" or "45,50", in PLN.
 - category: for an expense: "housing" (rent, repairs, furniture), "bills" (power, gas, internet, phone), "food" (groceries, eating out), "transport" (fuel, bus and train tickets, car) or "other" (also tickets to a cinema, a match or a museum).
 - quantity and unit: for shopping and pantry. Units: ${ingredientUnits.join(", ")}; null for plain pieces.
+- packageQuantity and packageUnit (pantry only): what one package holds, when the note says so. "ryż 2 opak. po 500 g" and "ryż 2x500 g" are quantity 2, unit "opak", packageQuantity 500, packageUnit "g". For shopping give the total instead: "kup mleko 2x1 l" is quantity 2, unit "l".
 - location (pantry only): "lodowka", "zamrazarka", "szafka" or "inne". expiresOn: YYYY-MM-DD.
 - private: true only when the note says that the task or event is private or only for its author ("prywatnie", "prywatne:", "tylko dla mnie"); leave these words out of text. A private lesson or a private clinic is not private in this sense.
 - unsure: names of the fields you had to guess, "kind" included; an empty list when the note is clear.
@@ -62,6 +64,8 @@ const entryProperties = {
   category: nullableEnum(categoryCodes),
   quantity: nullable({ type: "number" }),
   unit: nullableEnum(ingredientUnits),
+  packageQuantity: nullable({ type: "number" }),
+  packageUnit: nullableEnum(packageUnits),
   location: nullableEnum(pantryLocations),
   expiresOn: nullableString,
   private: { type: "boolean" },
@@ -93,6 +97,7 @@ export function captureUserPrompt(text: string, { today, now, household }: Pick<
 
 const day = z.iso.date().refine((value) => value >= "2000-01-01" && value <= repeatLimits.lastDay).nullable().catch(null);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().catch(null);
+const amountOf = z.number().max(9_999_999).transform((value) => Math.round(value * 1000) / 1000).pipe(z.number().positive()).nullable().catch(null);
 /** One entry; a field the model got wrong counts as not given, so one bad date does not lose the rest. */
 const entrySchema = z.object({
   kind: z.enum(captureKinds),
@@ -104,8 +109,9 @@ const entrySchema = z.object({
   person: z.string().trim().min(1).max(60).nullable().catch(null),
   amount: z.string().refine((value) => (parseAmount(value) ?? 0n) > 0n).nullable().catch(null),
   category: z.enum(categoryCodes).nullable().catch(null),
-  quantity: z.number().positive().max(9_999_999).transform((value) => Math.round(value * 1000) / 1000).nullable().catch(null),
+  quantity: amountOf,
   unit: z.enum(ingredientUnits).nullable().catch(null),
+  packageQuantity: amountOf, packageUnit: z.enum(packageUnits).nullable().catch(null),
   location: z.enum(pantryLocations).nullable().catch(null),
   expiresOn: day,
   private: z.boolean().catch(false),
@@ -157,7 +163,9 @@ function toProposal(entry: Entry, { today, now, household }: Pick<CaptureContext
     case "shopping": return { ...base, quantity: entry.quantity, unit: entry.unit, unsure: [...unsure] };
     case "pantry": {
       if (entry.quantity === null) unsure.add("quantity");
-      return { ...base, quantity: entry.quantity ?? 1, unit: entry.unit, location: entry.location, expiresOn: entry.expiresOn, unsure: [...unsure] };
+      const packed = entry.packageQuantity !== null && entry.packageUnit !== null && countedInPackages(entry.unit);
+      const amount = packed ? { unit: entry.unit ?? "opak" as const, packageQuantity: entry.packageQuantity, packageUnit: entry.packageUnit } : { unit: entry.unit };
+      return { ...base, quantity: entry.quantity ?? 1, ...amount, location: entry.location, expiresOn: entry.expiresOn, unsure: [...unsure] };
     }
     case "expense": {
       // Nobody has paid yet on a day still to come.

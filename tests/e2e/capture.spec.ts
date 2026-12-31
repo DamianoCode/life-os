@@ -201,6 +201,27 @@ test("karty z klawiatury: zmiana rodzaju, usunięcie, zapis Ctrl+Enter", async (
   await context.close();
 });
 
+test("zapasy z wielkością opakowania: karta ją pokazuje, daje poprawić i zapisuje", async ({ browser }) => {
+  const { context, page } = await account(browser, { width: 390 });
+  await open(page);
+  await field(page).fill("do zapasów ryż 2 opak. po 500 g");
+  await field(page).press("Enter");
+  const rice = card(page, "ryż");
+  await expect(rice.locator(".capture-summary")).toContainText("2 opak. po 500 g");
+  await rice.locator(".capture-summary").click();
+  await rice.getByLabel("Jednostka opakowania: ryż").selectOption("");
+  await page.getByRole("button", { name: "Zapisz 1 wpis" }).click();
+  await expect(rice.locator(".capture-problem")).toHaveText("Wybierz jednostkę opakowania.");
+  await rice.getByLabel("Ile ma opakowanie: ryż").fill("1");
+  await rice.getByLabel("Jednostka opakowania: ryż").selectOption("kg");
+  await expect(rice.locator(".capture-summary")).toContainText("2 opak. po 1 kg");
+  await page.getByRole("button", { name: "Zapisz 1 wpis" }).click();
+  await expect(heading(page)).toHaveText("Zapisano 1 wpis");
+  await page.goto("/zapasy");
+  await expect(page.locator(".pantry-product")).toContainText("2 opak. po 1 kg");
+  await context.close();
+});
+
 test("bez gospodarstwa: prywatne zadania i wydarzenia, reszta rodzajów niedostępna", async ({ browser }) => {
   const { context, page } = await account(browser, { household: false });
   await open(page);

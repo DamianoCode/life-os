@@ -8,9 +8,11 @@ import type { SaveField } from "@/modules/capture/protocol";
 import { captureKinds, needsHousehold, type CaptureField, type CaptureKind, type CapturePerson } from "@/modules/capture/types";
 import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitchen/vocabulary";
 import { reminderChoices } from "@/modules/notifications/reminder";
-import { pantryLocations, type PantryLocation } from "@/modules/pantry/vocabulary";
+import { pantryLocations, type PackageUnit, type PantryLocation } from "@/modules/pantry/vocabulary";
+import { countedInPackages } from "@/modules/kitchen/amounts";
 import { everyLabel, repeatSummary } from "../_calendar/repeat-text";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "../icons";
+import { PackageFields } from "../_pantry/package-fields";
 import { pantryLocationLabels } from "../_pantry/pantry-text";
 import { ScopeToggle } from "../_tasks/scope-toggle";
 import { cardSummary, kindLabels, markLabels } from "./capture-text";
@@ -131,6 +133,13 @@ export function CaptureCardView({ card, position, total, today, userId, househol
     pantry: (
       <>
         {field("Ilość", quantityInput, "quantity")}{field("Jednostka", unitSelect)}
+        {countedInPackages(card.unit || null) && (
+          <div className="capture-cell capture-wide">
+            <PackageFields names={{ quantity: `${id}-package`, unit: `${id}-package-unit` }} product={card.text || undefined}
+              value={{ quantity: card.packageQuantity ?? "", unit: card.packageUnit ?? "" }} refusedBy={problem?.field === "package" ? problemId : undefined}
+              onChange={({ quantity, unit }) => onChange({ packageQuantity: quantity, packageUnit: unit as PackageUnit | "" })} />
+          </div>
+        )}
         {field("Miejsce", (
           <select value={card.location} onChange={(event) => onChange({ location: event.target.value as PantryLocation | "" })}>
             <option value="">Dobierz samo</option>

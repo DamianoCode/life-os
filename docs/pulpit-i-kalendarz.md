@@ -37,6 +37,7 @@ Zasady:
 - **Wydatek** nigdy nie zgaduje, kto płaci. Wybierasz to na karcie, a urządzenie pamięta ostatni wybór w tym gospodarstwie. Kwota przy czymś do zrobienia („zapłacić 200 zł za prąd do piątku”) to zadanie.
 - **Widoczność:** w gospodarstwie nowe zadanie i wydarzenie są wspólne. Zadanie dodane z widoku „Prywatne” w Zadaniach zaczyna jako prywatne.
 - **„Prywatnie” albo „tylko dla mnie”** we wpisie ustawia „Prywatne”, a „prywatne: …” na początku dotyczy wszystkich wpisów. Prywatne „kup prezent” to zadanie, nie pozycja wspólnej listy zakupów. Wydatek jest zawsze wspólny. „Prywatna wizyta” to zwykła nazwa.
+- **Opakowania:** „do zapasów ryż 2 opak. po 500 g” i „do zapasów mleko 2x1 l” zapisują liczbę opakowań i ile mieści jedno. Na karcie poprawisz to w polu „Opakowanie ma”. Lista zakupów nie zna opakowań, więc „kup mleko 2x1 l” to 2 l do kupienia.
 - **Imię domownika** na początku („Ania odbierze paczkę”) proponuje osobę.
 - **Przypomnienie** mają zadania i wydarzenia z godziną, domyślnie takie jak w ich formularzach. Zmienisz je w szczegółach karty.
 - **Urodziny, imieniny i rocznica** z datą proponują powtarzanie co rok.

@@ -71,6 +71,20 @@ describe("cards", () => {
     expect(problemOf(card({ kind: "shopping" }), { today, household: false })?.message).toContain("gospodarstwo");
     expect(problemOf(card(), { today, household: true })).toBeUndefined();
   });
+  it("carry a package size to the pantry, and only there", () => {
+    const rice = card({ kind: "pantry", text: "ryż", quantity: 2, unit: "opak", packageQuantity: 1.5, packageUnit: "kg" });
+    expect(cardSummary(rice, { today, people, shared: true })).toBe("2 opak. po 1,5 kg");
+    expect(saveEntryOf(rice, at)?.data).toMatchObject({ quantity: 2, unit: "opak", packageQuantity: 1.5, packageUnit: "kg" });
+    // Counted in kilograms there is no package, whatever was typed before.
+    expect(saveEntryOf({ ...rice, unit: "kg" }, at)?.data).not.toHaveProperty("packageQuantity");
+    const problem = (change: Partial<CaptureCard>) => problemOf({ ...rice, ...change }, { today, household: true })?.field;
+    expect([problem({}), problem({ packageQuantity: "" }), problem({ packageUnit: "" }), problem({ packageQuantity: "dużo" }), problem({ packageQuantity: "0" })])
+      .toEqual([undefined, undefined, "package", "package", "package"]);
+    // A draft from before there were sizes.
+    const { packageQuantity: _, packageUnit: __, ...old } = rice;
+    expect(problemOf(old, { today, household: true })).toBeUndefined();
+    expect(saveEntryOf(old, at)?.data).not.toHaveProperty("packageQuantity");
+  });
   it("become the fields of each module's form", () => {
     expect(saveEntryOf(card({ personId: "ania", day: today }), at)?.data).toMatchObject({ scope: "household", householdId: "dom", assignedUserId: "ania", plannedFor: today });
     expect(saveEntryOf(card({ private: true }), at)?.data).not.toHaveProperty("householdId");

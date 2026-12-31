@@ -20,6 +20,8 @@ export type ExpectedEntry = {
   category?: CategoryCode;
   quantity?: number;
   unit?: IngredientUnit;
+  /** What one package holds: "500 g". */
+  package?: string;
   location?: PantryLocation;
   expiresOn?: string;
   private?: true;
@@ -137,6 +139,14 @@ export const captureExamples: CaptureExample[] = [
   { text: "zapłacić za miesiąc z góry", expect: [{ kind: "task", text: "Zapłacić za miesiąc z góry" }], rules: "ask" },
 
   // The pantry.
+  { text: "do zapasów ryż 2 opak. po 500 g, mleko 2x1,5 l", expect: [
+    { kind: "pantry", text: "ryż", quantity: 2, unit: "opak", package: "500 g" }, { kind: "pantry", text: "mleko", quantity: 2, unit: "opak", package: "1.5 l" },
+  ] },
+  { text: "w szafce makaron 3 paczki po 400 g", expect: [{ kind: "pantry", text: "makaron", quantity: 3, unit: "opak", package: "400 g", location: "szafka" }] },
+  { text: "do zapasów dwie paczki ryżu po 1 kg", expect: [{ kind: "pantry", text: "ryż", quantity: 2, unit: "opak", package: "1 kg" }] },
+  { text: "do zapasów ryż 1 kg po 500 g", expect: [{ kind: "pantry", text: "ryż", quantity: 1, unit: "kg", check: ["quantity"] }] },
+  // The shopping list has no package sizes: all of it together.
+  { text: "kup mleko 2x1 l, ryż 2 opak. po 500 g", expect: [{ kind: "shopping", text: "mleko", quantity: 2, unit: "l" }, { kind: "shopping", text: "ryż", quantity: 1, unit: "kg" }] },
   { text: "do zapasów ryż 1 kg, makaron 2 opak", expect: [{ kind: "pantry", text: "ryż", quantity: 1, unit: "kg" }, { kind: "pantry", text: "makaron", quantity: 2, unit: "opak" }] },
   { text: "w zamrażarce 2 kg mięsa", expect: [{ kind: "pantry", text: "mięso", quantity: 2, unit: "kg", location: "zamrazarka" }] },
   { text: "do lodówki 4 jogurty ważne do 15.01", expect: [{ kind: "pantry", text: "jogurty", quantity: 4, location: "lodowka", expiresOn: "2027-01-15" }] },

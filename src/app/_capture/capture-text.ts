@@ -2,7 +2,7 @@ import { addDays } from "@/lib/iso-day";
 import { nearDayLabel } from "../_calendar/calendar-text";
 import { repeatSummary } from "../_calendar/repeat-text";
 import { categoryLabels } from "@/modules/budget/plan";
-import type { CaptureCard } from "@/modules/capture/cards";
+import { packageOfCard, type CaptureCard } from "@/modules/capture/cards";
 import type { CaptureField, CaptureKind, CapturePerson } from "@/modules/capture/types";
 import { unitAbbreviations } from "@/modules/kitchen/ingredients";
 import { pantryLocationLabels } from "../_pantry/pantry-text";
@@ -28,6 +28,7 @@ export function cardSummary(card: CaptureCard, { today, people, shared }: { toda
   const day = dayText(card.day, today);
   const when = day && (card.time ? `${day}, ${card.time}${card.kind === "event" && card.endTime ? `–${card.endTime}` : ""}` : day);
   const amount = card.quantity.trim() && `${card.quantity.trim()}${card.unit ? ` ${unitAbbreviations[card.unit]}` : ""}`;
+  const size = packageOfCard(card) && [card.packageQuantity?.trim(), card.packageUnit && unitAbbreviations[card.packageUnit]].filter(Boolean).join(" ");
   switch (card.kind) {
     case "task":
       return [when || "Bez dnia", card.repeat && repeatSummary(validDay(card.day) ? card.day : today, card.repeat),
@@ -36,6 +37,6 @@ export function cardSummary(card: CaptureCard, { today, people, shared }: { toda
       return [when || "Bez dnia", !card.time && "cały dzień", card.repeat && repeatSummary(validDay(card.day) ? card.day : today, card.repeat)].filter(Boolean).join(" · ");
     case "shopping": return amount;
     case "expense": return [categoryLabels[card.category], day].filter(Boolean).join(" · ");
-    case "pantry": return [amount || "Bez ilości", card.location && pantryLocationLabels[card.location], validDay(card.expiresOn) && `ważne do: ${dayText(card.expiresOn, today)}`].filter(Boolean).join(" · ");
+    case "pantry": return [[amount || "Bez ilości", size && `po ${size}`].filter(Boolean).join(" "), card.location && pantryLocationLabels[card.location], validDay(card.expiresOn) && `ważne do: ${dayText(card.expiresOn, today)}`].filter(Boolean).join(" · ");
   }
 }
