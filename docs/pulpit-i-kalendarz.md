@@ -8,14 +8,14 @@ Adres: `/`. Otwiera się po zalogowaniu.
 
 ### Najważniejsze
 
-- Na górze zawsze są: powitanie z datą i nazwą gospodarstwa, pole „Dodaj cokolwiek” i karta „Na dziś”.
-- Poniżej stoją karty, które sam wybierasz w „Dostosuj”.
+- Na górze zawsze są: powitanie z datą i nazwą gospodarstwa oraz pole „Dodaj cokolwiek”.
+- Poniżej stoją karty. W „Dostosuj” wybierasz, które widać, gdzie stoją i jak są duże.
 - Układ kart zapisuje się na koncie i obowiązuje we wszystkich gospodarstwach. Przy dwóch zapisach wygrywa ostatni.
 
 ### Stałe elementy
 
 - **Pole „Dodaj cokolwiek”** przyjmuje jedno zdanie i rozkłada je na wpisy (opis [niżej](#dodaj-cokolwiek)). Zastąpiło przyciski „Dodaj zadanie” i „Dodaj wydatek”. Pełne formularze są w Zadaniach i Budżecie, a prowadzą do nich też linki w „Dodaj”.
-- **„Na dziś”** zbiera zadania zaległe i zaplanowane na dziś. Pokazuje do 6 zadań, a resztę pod linkiem „Jeszcze N” do `/zadania`.
+- **„Na dziś”** zbiera zadania zaległe i zaplanowane na dziś. Pokazuje tyle, ile mieści karta (na telefonie do 6), a reszta jest pod linkiem „i jeszcze N” do `/zadania`. Kartę możesz przesunąć i powiększyć, ale nie ukryć.
 
 ### Przegląd tygodnia
 
@@ -46,36 +46,45 @@ Zasady:
 - **Bez gospodarstwa** działają prywatne zadania i wydarzenia.
 - **AI** czyta tylko tekst, którego nie rozstrzygają proste reguły, i tylko gdy właściciel instancji skonfigurował dostawcę. Dostawca dostaje sam wpisany tekst, bieżącą datę i informację, czy jest gospodarstwo. Listy domowników nie dostaje. Gdy nie odpowiada albo skończył się limit, zostaje wynik reguł z wyjaśnieniem.
 
-### Jak zmienić karty
+### Jak ułożyć karty
 
 1. Wybierz „Dostosuj” w nagłówku Pulpitu.
-2. Zaznacz albo odznacz karty.
-3. Ułóż kolejność przyciskami „w górę” i „w dół”.
-4. Wybierz „Zapisz układ”.
+2. Przeciągnij kartę na nowe miejsce. Pozostałe ustępują jej na bieżąco.
+3. Rozciągnij kartę za prawy dolny róg. Listy pokazują wtedy więcej wierszy.
+4. Ukryj kartę przyciskiem „×” albo dodaj ukrytą z półki „Dodaj kartę”.
+5. Wybierz „Gotowe”. „Anuluj” zostawia wszystko, jak było.
 
-„Przywróć domyślne” wraca do zestawu startowego. Wybór kart i zapis działają bez JavaScriptu. Zmiana kolejności wymaga JavaScriptu. Gdy ukryjesz wszystkie karty, Pulpit pokaże odnośnik „Dostosuj Pulpit”.
+- **„Ułóż automatycznie”** układa widoczne karty w prostokąt bez dziur, w ich kolejności.
+- **„Przywróć domyślne”** wraca do zestawu startowego (zapisuje go „Gotowe”).
+- **Dopóki nie ustawisz niczego ręcznie**, dodanie i ukrycie karty układa całość od nowa, bez dziur. Potem nowa karta zajmuje pierwsze wolne miejsce, w którym się mieści, a reszta stoi.
+- **Tablet** pokazuje te same karty w dwóch kolumnach, a **telefon** w jednej. Układanie jest tam listą: zmieniasz kolejność i ukrywasz karty. Kolejność ustawiona na telefonie nie rusza układu, który ułożyłeś na komputerze.
+- **Klawiatura:** na uchwycie karty spacja podnosi, strzałki przesuwają (albo zmieniają rozmiar na uchwycie w rogu), spacja zostawia, Escape cofa.
+- **Bez JavaScriptu** „Dostosuj” otwiera formularz, w którym zaznaczasz karty. Miejsca znajdują same.
+- **Układ zapisany przed tą zmianą** (sama kolejność) wczytuje się jako układ automatyczny w tej kolejności.
 
 ### Dostępne karty
+
+Lista w karcie pokazuje tyle wierszy, ile się w niej mieści, i „i jeszcze N”. Na telefonie zakupy, zapasy i opłaty pokazują do 5 wierszy, a kalendarz do 8.
 
 Domyślnie włączone:
 
 - **Miesiąc**: pozostały limit miesiąca i środki dostępne we wspólnej puli. Bez planu prowadzi do jego utworzenia.
-- **Stałe opłaty**: ile zostało do zapłaty w tym miesiącu, a pod tym do 5 opłat: zaległe i z terminem w ciągu 14 dni. „Zapłacone” przy stałej kwocie zapisuje wydatek od razu, a „Wpisz kwotę” przy zmiennej prowadzi do Budżetu. Opis w [budzet.md](budzet.md#stałe-opłaty). Układ zapisany wcześniej się nie zmienia: kartę włączysz w „Dostosuj”.
-- **Lista zakupów**: ile zostało do kupienia, do 5 pozycji w kolejności działów i pole szybkiego dopisywania. „Cała lista ›” prowadzi do `/zakupy`.
+- **Stałe opłaty**: ile zostało do zapłaty w tym miesiącu, a pod tym opłaty zaległe i z terminem w ciągu 14 dni. „Zapłacone” przy stałej kwocie zapisuje wydatek od razu, a „Wpisz kwotę” przy zmiennej prowadzi do Budżetu. Opis w [budzet.md](budzet.md#stałe-opłaty).
+- **Lista zakupów**: ile zostało do kupienia, pozycje w kolejności działów i pole szybkiego dopisywania. „Cała lista ›” prowadzi do `/zakupy`.
 
 Budżet, do włączenia:
 
 - **Wspólna pula**: środki na zakupy, saldo puli i wpłaty w miesiącu.
-- **Wykorzystanie limitów**: do 3 kategorii z największym wykorzystaniem limitu.
+- **Wykorzystanie limitów**: kategorie z największym wykorzystaniem limitu.
 - **Cele**: postęp celów oszczędzania.
 - **Trend wydatków**: wydatki netto z ostatnich 6 miesięcy.
 - **Saldo planu**: czy wpłaty pokrywają limity i cele miesiąca.
 
 Dom i czas, do włączenia:
 
-- **Zapasy: termin się kończy**: do 5 produktów po terminie albo z terminem w ciągu tygodnia. Link „Wszystkie zapasy ›”. Gdy nic się nie kończy: „Nic nie kończy się w tym tygodniu.”.
+- **Zapasy: termin się kończy**: produkty po terminie albo z terminem w ciągu tygodnia. Link „Wszystkie zapasy ›”. Gdy nic się nie kończy: „Nic nie kończy się w tym tygodniu.”.
 - **Dziś w jadłospisie**: dzisiejsze posiłki z linkami do przepisów i do całego tygodnia.
-- **Najbliższe 7 dni**: wydarzenia, zadania i terminy z zapasów na dziś i 6 kolejnych dni, pogrupowane po dniach („Dziś”, „Jutro”, dalej dzień tygodnia i data). Do 8 wpisów i link „Cały kalendarz ›”.
+- **Najbliższe 7 dni**: wydarzenia, zadania i terminy z zapasów na dziś i 6 kolejnych dni, pogrupowane po dniach („Dziś”, „Jutro”, dalej dzień tygodnia i data). Link „Cały kalendarz ›”.
 - **Najbliższe zadania**: zadania na jutro i resztę tygodnia (nagłówek karty: „Najbliższe dni”).
 
 ### Bez gospodarstwa
