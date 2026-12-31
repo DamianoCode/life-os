@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { Wordmark } from "../_brand/wordmark";
 
 /** The error's identifier in the server log; nothing else about the error is shown. */
 export function errorDigest(error: unknown): string | undefined {
@@ -21,7 +22,7 @@ export function ErrorScreen({ title, text, retry, digest }: {
   return (
     <main className="login-screen">
       <section className="login-panel error-panel">
-        <p className="wordmark">Life OS</p>
+        <p><Wordmark /></p>
         <div role={retry ? "alert" : undefined}>
           <h1>{title}</h1>
           <p>{text}</p>

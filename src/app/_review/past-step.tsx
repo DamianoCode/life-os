@@ -29,7 +29,7 @@ export async function PastStep({ context, overview, userId, today }: { context: 
         </div>
       </section>
       {money && (money.week > 0n || money.limit > 0n) && <Spending money={money} />}
-      <section className="panel" aria-labelledby="review-overdue-heading">
+      <section className="panel review-overdue" aria-labelledby="review-overdue-heading">
         <div className="panel-heading"><h2 id="review-overdue-heading">Zostało z wcześniej</h2>
           {overdue.length > 0 && <span>{taskCount(overdue.length)}</span>}</div>
         {overdue.length > 0 && <p className="review-quiet">Dotknij dnia, żeby przełożyć. Czego nie ruszysz, zostaje bez zmian.</p>}
@@ -44,7 +44,7 @@ function Spending({ money: { month, week, spent, limit } }: { money: NonNullable
   const left = limit - spent;
   const when = inMonth(month);
   return (
-    <section className="panel" aria-labelledby="review-money-heading">
+    <section className="panel review-money" aria-labelledby="review-money-heading">
       <div className="panel-heading"><h2 id="review-money-heading">Wydatki domu</h2></div>
       <p className="side-card-figure">{formatAmount(week)} <span>w minionym tygodniu</span></p>
       {limit > 0n ? (

@@ -32,8 +32,12 @@ export function TaskRows({ rows, today, people, markShared, group, openId, fitFr
   );
 }
 
+/** What can wait: on a wide screen these stand beside what is due. */
+const laterGroups = new Set<TaskGroupId>(["later", "unscheduled"]);
+
 /**
- * The full task list in agenda sections (Zaległe … Ukończone), each with its own heading.
+ * The full task list in agenda sections (Zaległe … Ukończone), each with its own heading. A wide screen has two columns, up to
+ * the end of this week and the rest, in the same order.
  * Empty sections are left out; finished tasks sit folded at the end with their full count, newest first, a page at a time.
  */
 export function TaskGroups({ rows, completed, today, people, markShared, empty, openId }: {
@@ -58,35 +62,47 @@ export function TaskGroups({ rows, completed, today, people, markShared, empty, 
   const open = groupTasks(rows, today);
   if (open.length === 0 && completed.total === 0) return <p className="task-empty">{empty}</p>;
 
+  const section = (group: (typeof open)[number]) => (
+    <section key={group.id} className="task-group" data-group={group.id} aria-labelledby={`task-group-${group.id}`}>
+      <div className="task-group-heading">
+        <h2 id={`task-group-${group.id}`}>{group.label}</h2>
+        <span>{taskCount(group.tasks.length)}</span>
+      </div>
+      <TaskRows rows={group.tasks} today={today} people={people} markShared={markShared} group={group.id} openId={openId} />
+    </section>
+  );
+  const due = open.filter(({ id }) => !laterGroups.has(id));
+  const later = open.filter(({ id }) => laterGroups.has(id));
+
   return (
-    <>
-      {open.length === 0 && <p className="task-empty">Wszystko zrobione. Nowe zadania pojawią się tutaj.</p>}
-      {open.map((group) => (
-        <section key={group.id} className="task-group" data-group={group.id} aria-labelledby={`task-group-${group.id}`}>
-          <div className="task-group-heading">
-            <h2 id={`task-group-${group.id}`}>{group.label}</h2>
-            <span>{taskCount(group.tasks.length)}</span>
-          </div>
-          <TaskRows rows={group.tasks} today={today} people={people} markShared={markShared} group={group.id} openId={openId} />
-        </section>
-      ))}
-      {completed.total > 0 && (
-        <details className="task-group task-group-done" data-group="done" open={completed.open}>
-          <summary className="task-group-heading">
-            <h2>{taskGroupLabels.done}</h2>
-            <span>{taskCount(completed.total)}</span>
-            <svg className="icon task-row-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
-              fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-          </summary>
-          <TaskRows rows={completed.rows} today={today} people={people} markShared={markShared} group="done" />
-          {completed.total > completed.rows.length && (
-            <p className="task-done-more">
-              <span>Pokazano {completed.rows.length} z {completed.total}</span>
-              <Link className="secondary" href={completed.olderHref} scroll={false}>Pokaż starsze</Link>
-            </p>
+    <div className="task-columns">
+      <div>
+        {open.length === 0 ? <p className="task-empty">Wszystko zrobione. Nowe zadania pojawią się tutaj.</p>
+          : due.length === 0 && <p className="task-empty task-empty-due">Na ten tydzień nic nie zostało.</p>}
+        {due.map(section)}
+      </div>
+      {(later.length > 0 || completed.total > 0) && (
+        <div>
+          {later.map(section)}
+          {completed.total > 0 && (
+            <details className="task-group task-group-done" data-group="done" open={completed.open}>
+              <summary className="task-group-heading">
+                <h2>{taskGroupLabels.done}</h2>
+                <span>{taskCount(completed.total)}</span>
+                <svg className="icon task-row-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"
+                  fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <TaskRows rows={completed.rows} today={today} people={people} markShared={markShared} group="done" />
+              {completed.total > completed.rows.length && (
+                <p className="task-done-more">
+                  <span>Pokazano {completed.rows.length} z {completed.total}</span>
+                  <Link className="secondary" href={completed.olderHref} scroll={false}>Pokaż starsze</Link>
+                </p>
+              )}
+            </details>
           )}
-        </details>
+        </div>
       )}
-    </>
+    </div>
   );
 }

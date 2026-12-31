@@ -377,7 +377,7 @@ Ten sam dom po zmroku: tło to las w nocy, ciepły i zielonkawy, nigdy czerń. T
 ### Hierarchy
 
 - **Kwota główna** (`amount-display`): kwota w zdaniu „Zostało …” na karcie stanu miesiąca. W stanie przekroczenia ma kolor `error`.
-- **Tytuł ekranu** (`headline`): „Budżet”, „Zadania”. Panel logowania używa stałego `2rem`.
+- **Tytuł ekranu** (`headline`): „Budżet”, „Zadania”. Panel logowania używa stałego `2rem`, a nad tytułem ma znak aplikacji z nazwą „Life OS”, jak w ramie.
 - **Liczba karty** (`figure`): główna kwota karty bocznej, np. środki puli „na zakupy”. Karty planu i sumy w Celach używają mniejszego kroku tej samej wagi (`1.25–1.35rem`).
 - **Tytuł sekcji** (`title`) i **tytuł karty** (`title-card`): nagłówki sekcji i nagłówki wewnątrz kart.
 - **Tekst** (`body`): treść, pola i nazwy w wierszach.
@@ -401,7 +401,7 @@ Ten sam dom po zmroku: tło to las w nocy, ciepły i zielonkawy, nigdy czerń. T
 - **Wydatki** od `64rem` mają księgę (`1.6fr`) i przyklejony trend obok.
 - **Opłaty** od `100rem` mają dwie równe kolumny: „Stałe opłaty” (do zapłaty) i „Wszystkie opłaty”. Węziej karty stoją jedna pod drugą na całą szerokość.
 - **Telefon** (do `51.99rem`): widoczna jest jedna sekcja naraz. Przełącznik sekcji stoi pod przełącznikiem miesiąca, oba na całą szerokość. Podsumowanie planu przykleja się nad paskiem.
-- **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (do `60rem` szerokości). Zarządzanie gospodarstwem nie mieszka na Zadaniach, tylko na osobnym ekranie Gospodarstwo. Poniżej `52rem` przełącznik zajmuje całą szerokość. Poniżej `60rem` zamiast „Dodaj zadanie” jest „Dodaj” w dolnym pasku.
+- **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (do `60rem` szerokości). Od `84rem` okna karta ma całą szerokość i dwie kolumny z włosową linią: po lewej Zaległe, Dziś, Jutro i Ten tydzień, po prawej Później, Bez terminu i Ukończone, w tej samej kolejności czytania. Gdy po prawej nic by nie stało, zostaje jedna kolumna. Zarządzanie gospodarstwem nie mieszka na Zadaniach, tylko na osobnym ekranie Gospodarstwo. Poniżej `52rem` przełącznik zajmuje całą szerokość. Poniżej `60rem` zamiast „Dodaj zadanie” jest „Dodaj” w dolnym pasku.
 - **Pulpit** (`/`) ma nagłówek z powitaniem, datą i gospodarstwem oraz polem „Dodaj cokolwiek” (do `34rem`) na prawym końcu. Pod nim karty stoją na siatce 12 kolumn z wierszami `2rem` i odstępem `1rem`, każda w miejscu i rozmiarze wybranym na koncie. O układzie decyduje szerokość samej siatki, nie okna: od `54rem` jest 12 kolumn, od `40rem` dwie kolumny wyliczone z układu użytkownika, poniżej jedna kolumna z kartami o naturalnej wysokości. Poniżej `52rem` okna pole dodawania stoi pod powitaniem na całą szerokość.
 - **Gospodarstwo** (`/gospodarstwo`) leży poza modułami, więc pasek nie podświetla żadnego. Lewa kolumna (`1fr`) to karty Domownicy i Zaproś domownika, prawa (`16–22rem`) to karta Nowe gospodarstwo. Poniżej `52rem` karty układają się w jedną kolumnę.
 - **Konto** (`/konto`) też leży poza modułami: karty w jednej kolumnie do `44rem`, a od okna `72rem` w dwóch równych (razem do `80rem`): Dane, Wygląd, Hasło i Urządzenia po lewej, Powiadomienia i Eksport danych po prawej. Kolejność czytania jest w obu układach ta sama. W pasku podświetla się blok konta.
@@ -552,6 +552,7 @@ Jedno spojrzenie na dzień domu, nie ściana kart. Nagłówek mówi zdaniem: „
 
 Najspokojniejszy ekran aplikacji: jeden krok naraz, dużo papieru, jedno działanie główne przy kciuku.
 
+- **Szerokość:** każdy krok ma do `72rem` i stoi przy lewej krawędzi jak inne moduły, więc tytuł i „Dalej” nie przeskakują. Od `76rem` okna Miniony tydzień i Zakupy mają listę po lewej, a krótkie karty (Zrobione i Wydatki domu albo Lista zakupów) obok, w kolumnie `22rem`. Poniżej wszystko stoi w jednej kolumnie.
 - **Postęp:** „Przegląd tygodnia · krok 2 z 5” i pięć kresek na torze. Bieżąca jest grubsza i w zieleni działania, przejrzana w jasnej zieleni. Kreski to linki o wysokości `44px`. Krok zrobiony przez kogoś ma pas `soft`: „Ten krok już ktoś przeszedł: Ola, dziś o 18:12”.
 - **Dolny pasek kroku:** „wstecz” jako ikona, ciche „Pomiń” i główny przycisk, który mówi, co zrobi („Dalej”, „Zaplanuj 9 dań”, „Dodaj 12 pozycji”, „Gotowe”). Nad nimi jedno zdanie o ostatniej zmianie albo błąd. Na telefonie zastępuje nawigację, od `60rem` jest przyklejoną kartą z działaniem po prawej.
 - **Kafelki dni:** siedem w rzędzie także przy 320 px, skrót, numer i do pięciu kropek. Ochrowe kropki to pełny dzień (czytnik słyszy „pełny dzień”). Wybrany dzień ma wypełnienie zieleni działania. Zadanie po decyzji zostaje na miejscu, żeby lista nie skakała pod palcem.
@@ -731,7 +732,7 @@ Tytuł „Konto”, pod nim „Twoje dane, wygląd, hasło, urządzenia i powiad
 
 ### Strony błędów
 
-Ekran jak logowanie: biała karta (do `25rem`) na środku papieru, bez ramy aplikacji, bo rama wymaga danych, które mogły się nie wczytać. Znak słowny „Life OS”, tytuł `1.65rem`, jedno zdanie o tym, co się stało, i przyciski obok siebie. Bez ilustracji, kodów HTTP i szczegółów technicznych.
+Ekran jak logowanie: biała karta (do `25rem`) na środku papieru, bez ramy aplikacji, bo rama wymaga danych, które mogły się nie wczytać. Znak aplikacji z nazwą „Life OS”, tytuł `1.65rem`, jedno zdanie o tym, co się stało, i przyciski obok siebie. Bez ilustracji, kodów HTTP i szczegółów technicznych.
 
 - **Nie ma takiej strony** (404): główny „Wróć do Pulpitu”. Ten sam tekst dla złego adresu, usuniętej rzeczy i braku dostępu, żeby nie zdradzać, co istnieje.
 - **Bez połączenia:** jedno zdanie i, gdy jest zapisana lista zakupów, główny „Otwórz listę zakupów” (w zdaniu nazwa gospodarstwa i godzina danych), a obok drugorzędny „Spróbuj ponownie”. Bez zapisanej listy „Spróbuj ponownie” jest główny. Karta znika sama, gdy sieć wróci.
