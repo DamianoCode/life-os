@@ -3,13 +3,13 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { Person } from "@/app/person";
 import { PersonBadge } from "@/app/person";
+import { DayTiles } from "@/app/_tasks/day-tiles";
 import { taskRepeatLabel } from "@/app/_tasks/repeat-text";
 import { CheckIcon, ChevronIcon } from "@/app/_tasks/task-icons";
 import { taskDateLabel } from "@/app/_tasks/task-dates";
 import { RepeatIcon } from "@/app/icons";
 import { decideTaskAction, type TaskDecisionsState } from "@/modules/week-review/actions";
 import type { TaskSeriesRule } from "@/modules/tasks/repeat";
-import { dayLabel, dayNumber } from "../_meal-plan/plan-text";
 import { useOnlineAction } from "../_shopping/use-online-action";
 import { reviewOffline, StepBar, type StepContext } from "./review-bar";
 
@@ -52,28 +52,17 @@ function TaskFields({ task }: { task: ReviewTask }) {
   );
 }
 
-/** Short enough for seven in a row at 320 px. */
-const tileDays = ["pn", "wt", "śr", "czw", "pt", "sob", "nd"];
-
-/** Seven days, one tap: the task goes there. The one it is on is marked, so a slip is corrected by tapping another. */
-function DayTiles({ task }: { task: ReviewTask }) {
+/** The week's days, one tap: the task goes there. A slip is corrected by tapping another. */
+function TaskDays({ task }: { task: ReviewTask }) {
   const { state, decide, days } = useDecisions();
   const [tapped, setTapped] = useState<{ day: string; before: TaskDecisionsState } | null>(null);
   const waiting = tapped?.before === state ? tapped.day : null;
-  const current = waiting ?? state.results[task.id]?.day ?? task.plannedFor;
   return (
-    <form action={decide} className="review-days" aria-label={`Dzień dla zadania ${task.title}`}>
+    <form action={decide} className="review-task-days" aria-label={`Dzień dla zadania ${task.title}`}>
       <TaskFields task={task} />
       <input type="hidden" name="op" value="move" />
-      {days.map(({ day, count, full, past }, index) => (
-        <button key={day} name="day" value={day} disabled={past} aria-pressed={current === day} data-full={full || undefined}
-          aria-label={`${dayLabel(day)}, ${count === 0 ? "wolny" : full ? `pełny dzień, na liście ${count}` : `na liście ${count}`}`}
-          onClick={() => setTapped({ day, before: state })}>
-          <small>{tileDays[index]}</small>
-          <span>{dayNumber(day)}</span>
-          <span className="review-day-dots" aria-hidden="true">{Array.from({ length: Math.min(count, 5) }, (_, index) => <i key={index} />)}</span>
-        </button>
-      ))}
+      <DayTiles days={days.map(({ day, count, full, past }) => ({ day, past, load: { count, full } }))}
+        current={waiting ?? state.results[task.id]?.day ?? task.plannedFor} onTap={(day) => setTapped({ day, before: state })} />
     </form>
   );
 }
@@ -155,7 +144,7 @@ function TaskItem({ task, late }: { task: ReviewTask; late: boolean }) {
       </form>
       <p className="review-task-title">{task.title}<TaskMeta task={task} late={late} /></p>
       <MoreDecisions task={task} />
-      <DayTiles task={task} />
+      <TaskDays task={task} />
     </li>
   );
 }
@@ -199,7 +188,7 @@ export function DayTask({ task }: { task: ReviewTask }) {
           <span className="cal-entry-meta">{[task.plannedTime, task.shared ? task.turns[0]?.name ?? task.assigneeName ?? "Wspólne" : "Prywatne"].filter(Boolean).join(" · ")}</span></span>
         <span className="review-day-task-hint">Przełóż<ChevronIcon /></span>
       </summary>
-      <DayTiles task={task} />
+      <TaskDays task={task} />
     </details>
   );
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cardSummary } from "../../src/app/_capture/capture-text";
 import { cardsFrom, changeCard, isShared, marksOf, problemOf, saveEntryOf, savedHref, shoppingItemOf, type CaptureCard } from "../../src/modules/capture/cards";
 import { captureDraftKey, clearCaptureData, emptyDraft, hasCaptureData, parseDraft, rememberedSource, rememberSource, writeDraft } from "../../src/modules/capture/draft";
 import { defaultReminder, noReminder } from "../../src/modules/notifications/reminder";
@@ -21,6 +22,11 @@ describe("cards", () => {
     expect(isShared(card({ personId: "ania" }), true)).toBe(true);
     expect(isShared(card({ kind: "event" }), false)).toBe(false);
     expect(isShared(card({ kind: "event" }, { shared: false }), true)).toBe(false);
+  });
+  it("name another year, except for tomorrow on New Year's Eve", () => {
+    const said = (day: string) => cardSummary(card({ day }), { today: "2026-12-31", people });
+    expect(said("2027-01-01")).toBe("Jutro · prywatne");
+    expect(said("2027-01-02")).toContain("2027");
   });
   it("never guess who pays", () => {
     const expense = card({ kind: "expense", amount: "45", day: today });

@@ -145,6 +145,9 @@ export default async function CalendarPage({ searchParams }: {
             <h1>Kalendarz</h1>
             <p>{household ? household.name : "Prywatne"}</p>
           </div>
+          <Link className="primary cal-add-event" href={addEventHref} scroll={false}>
+            <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Dodaj wydarzenie
+          </Link>
           <nav className="month-nav cal-period" aria-label="Okres">
             <Link className="month-nav-step" href={calendarHref(previous, today)} scroll={false}
               aria-label={`Poprzedni ${unit}: ${periodName(previous)}`}><Arrow direction="left" /></Link>
@@ -154,17 +157,16 @@ export default async function CalendarPage({ searchParams }: {
           </nav>
           <Link className="secondary cal-today" scroll={false} aria-current={current ? "date" : undefined}
             href={href({ view: auto ? null : layout, month: today.slice(0, 7), anchor: today, panel: undefined })}>Dziś</Link>
-          <nav className="task-scope cal-views" aria-label="Widok kalendarza">
-            {(Object.keys(viewLabels) as CalendarView[]).map((target) => (
-              <Link key={target} href={switchHref(target)} scroll={false} aria-current={target === layout ? "page" : undefined}>
-                {viewLabels[target]}
-              </Link>
-            ))}
-          </nav>
-          <KindFilters chips={chips} />
-          <Link className="primary cal-add-event" href={addEventHref} scroll={false}>
-            <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Dodaj wydarzenie
-          </Link>
+          <div className="cal-switches">
+            <nav className="task-scope cal-views" aria-label="Widok kalendarza">
+              {(Object.keys(viewLabels) as CalendarView[]).map((target) => (
+                <Link key={target} href={switchHref(target)} scroll={false} aria-current={target === layout ? "page" : undefined}>
+                  {viewLabels[target]}
+                </Link>
+              ))}
+            </nav>
+            <KindFilters chips={chips} />
+          </div>
         </header>
         {note}
         {truncated && (
@@ -271,13 +273,11 @@ export default async function CalendarPage({ searchParams }: {
             return <DayGroup key={kind} kind={kind} items={group} today={today} entryHref={entryHref} />;
           })}
           {panelItems.length === 0 && <p className="cal-empty">Nic nie zaplanowano na ten dzień.</p>}
+          <Link className="secondary cal-sheet-add-event" href={href({ panel, event: newEventParam })} scroll={false}>
+            <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Dodaj wydarzenie
+          </Link>
           <section className="cal-sheet-add" aria-labelledby="cal-add-task-heading">
-            <div className="cal-sheet-add-head">
-              <h3 id="cal-add-task-heading">Dodaj zadanie na ten dzień</h3>
-              <Link className="secondary cal-sheet-add-event" href={href({ panel, event: newEventParam })} scroll={false}>
-                <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>Dodaj wydarzenie
-              </Link>
-            </div>
+            <h3 id="cal-add-task-heading">Dodaj zadanie na ten dzień</h3>
             <QuickAddTask key={panel} household={sharedHousehold} plannedFor={panel}
               defaultScope={sharedHousehold ? "household" : "personal"} label="Dodaj zadanie na ten dzień" />
           </section>

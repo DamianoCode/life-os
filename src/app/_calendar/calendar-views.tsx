@@ -9,7 +9,7 @@ import { slotLabels, dayNumber, shortWeekdayLabel } from "../_meal-plan/plan-tex
 import { expiryPhrase, expiryTone } from "../_pantry/pantry-text";
 import { servingsLabel } from "../_recipes/recipe-text";
 import { RepeatIcon, StrokeIcon } from "../icons";
-import { chipText, dayLabel, dayName, emptyRunLabel, expenseCountLabel } from "./calendar-text";
+import { chipParts, dayLabel, dayName, emptyRunLabel, expenseCountLabel } from "./calendar-text";
 
 const kindPaths: Record<CalendarKind, ReactNode> = {
   event: <path d="M4.5 6.5h15v13h-15zM4.5 10.5h15M8.5 4.5v4M15.5 4.5v4M10.5 15h3" />,
@@ -47,13 +47,14 @@ const toneOf = (item: CalendarItem, today: string) => item.kind === "expiry" ? e
 /** A finished task or a paid bill: struck through, with its word for screen readers. */
 const doneWord = (item: CalendarItem) => item.kind === "task" && item.done ? "zrobione" : item.kind === "bill" && item.paid ? "zapłacone" : null;
 
-/** One compact line in a month cell: kind dot and text; done tasks and paid bills are struck through. */
+/** One entry in a month cell: kind dot and text (CSS leaves out what a narrow cell has no room for); done tasks and paid bills are struck through. */
 function Chip({ item, today }: { item: CalendarItem; today: string }) {
+  const { lead, text } = chipParts(item);
   return (
     <span className="cal-chip" data-kind={item.kind} data-done={doneWord(item) !== null || undefined}
       data-forecast={isForecast(item) || undefined} data-tone={toneOf(item, today)}>
       <span className="cal-dot" aria-hidden="true" />
-      <span className="cal-chip-text">{chipText(item)}</span>
+      <span className="cal-chip-text">{lead && <span className="cal-chip-lead">{lead} </span>}{text}</span>
       {repeats(item) && <span className="cal-chip-repeat"><RepeatIcon size={12} /><span className="sr-only">{repeatsText}</span></span>}
       {item.kind === "event" && item.private && <span className="cal-chip-lock"><LockIcon size={12} /><span className="sr-only"> (prywatne)</span></span>}
       {doneWord(item) && <span className="sr-only"> ({doneWord(item)})</span>}
@@ -76,7 +77,8 @@ export function entryMeta(item: CalendarItem, today: string): string | null {
     case "expiry": {
       const amount = formatQuantity(item.quantity, item.unit);
       const when = expiryPhrase(item.date, today);
-      return amount ? `${amount} · termin ${when}` : `termin ${when}`;
+      // "po terminie 2 dni" says the word itself.
+      return [amount, item.date < today ? when : `termin ${when}`].filter(Boolean).join(" · ");
     }
     case "expenses": return expenseCountLabel(item.count);
     case "event": return [item.time && (item.endTime ? `${item.time}–${item.endTime}` : item.time), item.location].filter(Boolean).join(" · ") || null;
@@ -170,7 +172,7 @@ export function MonthGrid({ label, days, byDay, today, dayHref }: {
   );
 }
 
-/** Seven days side by side (stacked on narrow screens), every entry listed. */
+/** Seven days side by side, four and three where seven would be too narrow, or stacked; every entry listed. */
 export function WeekColumns({ days, byDay, today, dayHref, entryHref }: {
   days: readonly string[];
   byDay: ReadonlyMap<string, CalendarItem[]>;
