@@ -13,6 +13,7 @@ import { taskRepeatLabel, taskRepeatSummary } from "./repeat-text";
 import { taskDateLabel } from "./task-dates";
 import { TaskEdit, type TaskEditState } from "./task-edit";
 import { CheckIcon, ChevronIcon, NoteIcon, StepsIcon } from "./task-icons";
+import { MoveTask, useMoveTask } from "./task-move";
 import { TaskNote } from "./task-note";
 import { TaskSteps, type StepForm, type TaskStepData } from "./task-steps";
 
@@ -72,8 +73,10 @@ export function TaskRow({ task, people, today, date, overdue = false, late = fal
   const edit = useActionState<TaskFormState, FormData>(updateTaskAction, {});
   const steps = useActionState<StepFormState, FormData>(changeStepAction, {});
   const add = useActionState<StepFormState, FormData>(addStepsAction, {});
-  // Without JavaScript the page after a refused edit or a ticked step comes back with its row open.
-  const [open, setOpen] = useState(() => startOpen || openRows.has(task.id) || Boolean(edit[0].error || steps[0].keepOpen || add[0].keepOpen));
+  const move = useMoveTask();
+  // Without JavaScript the page after a refused edit, a move or a ticked step comes back with its row open.
+  const [open, setOpen] = useState(() => startOpen || openRows.has(task.id) || Boolean(edit[0].error || steps[0].keepOpen || add[0].keepOpen
+    || move.posted.error || move.posted.notice));
   const former = task.assignedUserId !== null && !task.assigneeIsActive;
   const assignee = task.assignedUserId ? (task.assigneeName ?? "Nieznana osoba") : null;
   const shownDone = statusPending ? !done : done;
@@ -133,21 +136,23 @@ export function TaskRow({ task, people, today, date, overdue = false, late = fal
           )}
           <ChevronIcon />
         </summary>
-        <TaskPanel task={task} people={people} former={former} today={today} edit={edit} steps={steps} add={add} />
+        <TaskPanel task={task} people={people} former={former} today={today} edit={edit} steps={steps} add={add} move={move} />
       </details>
       {statusState.error && <div className="task-row-message"><FormMessage state={statusState} /></div>}
     </li>
   );
 }
 
-function TaskPanel({ task, people, former, today, edit, steps, add }: {
+function TaskPanel({ task, people, former, today, edit, steps, add, move }: {
   task: TaskRowData; people: readonly Person[]; former: boolean; today: string; edit: TaskEditState; steps: StepForm; add: StepForm;
+  move: ReturnType<typeof useMoveTask>;
 }) {
   // A completed occurrence is history: its repeat and its steps are changed on the open one.
   const open = task.status !== "DONE";
   const series = open ? task.series : null;
   return (
     <div className="task-row-panel">
+      {open && <MoveTask task={task} today={today} move={move} />}
       {series && (
         <div className="task-series-info">
           <p className="task-repeat-label"><RepeatIcon size={16} />{taskRepeatSummary(series)}</p>

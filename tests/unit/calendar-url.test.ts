@@ -3,7 +3,7 @@ import {
   allKindsParam, anchorForMonth, calendarHref, coveringRanges, kindsParam, parseDayParam, shiftMonth, stepLocation, toggleKind,
   type CalendarLocation,
 } from "../../src/app/_calendar/calendar-url";
-import { chipText, dayName, emptyRunLabel, entriesLabel, monthLabel } from "../../src/app/_calendar/calendar-text";
+import { chipParts, dayName, emptyRunLabel, entriesLabel, monthLabel } from "../../src/app/_calendar/calendar-text";
 
 const today = "2026-12-08";
 const base: CalendarLocation = { householdId: "dom-1", view: null, month: "2026-12", anchor: today, kinds: null };
@@ -89,10 +89,10 @@ describe("calendar labels", () => {
   });
 
   it("labels the expense day total", () => {
-    const text = chipText({
+    const { lead, text } = chipParts({
       kind: "expenses", id: "expenses:2026-12-08", date: today, time: null, title: "Wydatki", href: "/budzet",
       private: false, totalMinor: "18450", count: 3,
     });
-    expect(text.replace(/\s/g, " ")).toBe("Wydatki 184,50 zł");
+    expect([lead, text.replace(/\s/g, " ")]).toEqual(["Wydatki", "184,50 zł"]);
   });
 });

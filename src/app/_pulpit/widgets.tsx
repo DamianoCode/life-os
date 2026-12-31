@@ -399,8 +399,8 @@ export async function CalendarWeekWidget({ userId, household, today }: PulpitWid
       </div>
       {days.length === 0 ? <p className="expense-hint">Najbliższy tydzień jest wolny.</p> : (
         <FitRows total={shown.length + more} chrome={cardHeading("Najbliższe 7 dni", "Cały kalendarz ›")} phone={calendarPhoneRows} rows={shown.map(({ item, starts }) => ({
-          rem: (entryMeta(item, today) ? 3.4 : 2.2) + (starts ? groupRem : 0),
-          wraps: [{ chars: item.title.length, font: 1, beside: 3.2 }, { chars: entryMeta(item, today)?.length ?? 0, font: .8125, beside: 3.2 }],
+          rem: (entryMeta(item, today) ? 3.7 : 3.05) + (starts ? groupRem : 0),
+          wraps: [{ chars: item.title.length, font: 1, beside: 3.2 }, { chars: entryMeta(item, today)?.length ?? 0, font: .875, beside: 3.2 }],
         }))}>
           {days.map((day) => {
             const from = shown.findIndex(({ item }) => item === day.items[0]);

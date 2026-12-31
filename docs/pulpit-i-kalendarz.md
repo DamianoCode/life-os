@@ -180,8 +180,8 @@ Zadanie [powtarzane według kalendarza](zadania.md#powtarzanie) ma w kalendarzu 
 
 ### Widoki
 
-- **Miesiąc**: siatka 6 tygodni od poniedziałku. Na telefonie to numery dni z kropkami w kolorach rodzajów wpisów.
-- **Tydzień**: 7 kolumn. Na węższym ekranie dni stoją jeden pod drugim.
+- **Miesiąc**: siatka 6 tygodni od poniedziałku. W węższej komórce wydatki to sama kwota. Na telefonie to numery dni z kropkami w kolorach rodzajów wpisów.
+- **Tydzień**: 7 kolumn. Na laptopie i tablecie cztery dni, a pod nimi trzy. Na telefonie dni stoją jeden pod drugim.
 - **Agenda**: najbliższe 14 dni. Kolejne puste dni zwijają się w jedną linię „Brak wpisów”.
 
 Bez wybranego widoku szeroki ekran pokazuje miesiąc, a telefon agendę. Strzałki przechodzą o miesiąc, tydzień albo 14 dni. „Dziś” wraca do bieżącego okresu.
@@ -193,8 +193,8 @@ Bez wybranego widoku szeroki ekran pokazuje miesiąc, a telefon agendę. Strzał
 Kliknij dzień, żeby go otworzyć. Panel zawiera:
 
 - wszystkie wpisy pogrupowane według rodzaju, każdy z odnośnikiem do źródła (Zadania, opłata w Budżecie, przepis albo tydzień jadłospisu, Zapasy, wydatki miesiąca w Budżecie),
-- formularz „Dodaj zadanie na ten dzień” z wpisaną datą (w gospodarstwie domyślnie jako wspólne),
-- przycisk „Dodaj wydarzenie”.
+- przycisk „Dodaj wydarzenie”,
+- formularz „Dodaj zadanie na ten dzień”: nazwa i widoczność (w gospodarstwie domyślnie wspólne).
 
 Kolejność w dniu: wydarzenia z godziną (według godziny), potem całodniowe, potem zadania (z godziną pierwsze, według godziny), opłaty do zapłaty i reszta. Zapłacona opłata jest przekreślona, a pominiętej nie ma.
 
