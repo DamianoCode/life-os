@@ -45,11 +45,10 @@ export const entriesLabel = (count: number) => `${count} ${plural(count, "wpis",
 /** The accessible name of a day: "Wtorek, 8 grudnia: 3 wpisy" / "…: brak wpisów". */
 export const dayName = (day: string, count: number) => `${dayLabel(day)}: ${count === 0 ? "brak wpisów" : entriesLabel(count)}`;
 
-/** One line for a chip: the title, or the day total for expenses ("Wydatki 184,50 zł"). */
-export function chipText(item: CalendarItem): string {
-  if (item.kind === "expenses") return `Wydatki ${formatExpenseTotal(item.totalMinor)}`;
-  if ((item.kind === "event" || item.kind === "task") && item.time) return `${item.time} ${item.title}`;
-  return item.title;
+/** What a chip says: the title with the time before it, or the day total for expenses ("Wydatki", "184,50 zł"). */
+export function chipParts(item: CalendarItem): { lead: string | null; text: string } {
+  if (item.kind === "expenses") return { lead: "Wydatki", text: formatExpenseTotal(item.totalMinor) };
+  return { lead: item.kind === "event" || item.kind === "task" ? item.time : null, text: item.title };
 }
 
 /** A run of empty agenda days: "Środa, 9 grudnia" or "9–11 grudnia". */
