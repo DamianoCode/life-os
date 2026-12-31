@@ -231,6 +231,7 @@ test("„prywatnie” w tekście i widok „Prywatne” zaczynają od prywatnego
   await page.goto("/zadania?widok=prywatne");
   await addButton(page, "zadanie").click();
   await page.getByRole("form", { name: "Dodaj zadanie" }).getByRole("link", { name: "Dodaj cokolwiek" }).click();
+  await expect(field(page)).toBeFocused();
   await field(page).fill("oddać książki");
   await field(page).press("Enter");
   await expect(card(page, "Oddać książki").getByRole("radio", { name: "Prywatne" })).toBeChecked();
