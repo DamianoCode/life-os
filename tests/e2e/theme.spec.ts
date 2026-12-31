@@ -4,7 +4,11 @@ import { contrastStates, weakContrast } from "./contrast";
 import { signUpWithHousehold } from "./signup";
 import { openList } from "./shopping-list";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
+import { weekOf } from "../../src/modules/meal-plan/week";
+import { reviewableWeeks } from "../../src/modules/week-review/week";
 
+/** Without a week in the address "Przegląd tygodnia" asks for one on Thursdays and Fridays. */
+const reviewWeek = `tydzien=${weekOf(reviewableWeeks(todayInWarsaw())[1])}`;
 const night = "rgb(23, 30, 23)";
 const day = "rgb(243, 244, 239)";
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -148,7 +152,7 @@ test.describe("bez sieci", () => {
 test("górny pasek z „Dodaj” i „Szukaj” mieści się w jednej linii przy 320 px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const household = await signUpWithHousehold(page);
-  await page.goto(`/przeglad?dom=${household}&krok=tydzien`);
+  await page.goto(`/przeglad?dom=${household}&${reviewWeek}&krok=tydzien`);
   const bar = page.locator(".shell-topbar");
   await expect(bar.getByRole("link", { name: "Dodaj" })).toBeVisible();
   await expect(bar.getByRole("link", { name: "Szukaj" })).toBeVisible();
@@ -187,7 +191,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         [`/budzet?${dom}`], [`/budzet?${dom}`, ".budget-tabbar-add"], [`/budzet?${dom}&widok=oplaty`, ".bill-sheet > summary"],
         [`/budzet?${dom}&widok=cele`], [`/budzet?${dom}&widok=plan`], [`/zakupy?${dom}`, ".shopping-row-edit"], [`/zakupy/ceny?${dom}`],
         [`/zapasy?${dom}`], [`/zapasy/przeglad?${dom}`], [`/przepisy?${dom}`], [`/przepisy/nowy?${dom}`], [`/jadlospis?${dom}`, ".plan-day-add"],
-        [`/przeglad?${dom}&krok=tydzien`], [`/przeglad?${dom}&krok=zakupy`], [`/dodaj?${dom}`], [`/szukaj?${dom}&q=mle`],
+        [`/przeglad?${dom}&${reviewWeek}&krok=tydzien`], [`/przeglad?${dom}&${reviewWeek}&krok=zakupy`], [`/dodaj?${dom}`], [`/szukaj?${dom}&q=mle`],
         [`/konto?${dom}`], [`/gospodarstwo?${dom}`], ["/nie-ma-takiej"], ["/bez-sieci"], ["/logowanie/odzyskaj-haslo"],
       ];
       const weak: string[] = [];
