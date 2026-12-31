@@ -10,14 +10,15 @@ let nextId = 0;
 
 function ingredient(name: string, extra: Partial<MatchIngredient> = {}): MatchIngredient {
   nextId += 1;
-  return { id: `i${nextId}`, name, shoppingName: null, usuallyAtHome: false, ...extra };
+  return { id: `i${nextId}`, name, shoppingName: null, quantity: null, unit: null, usuallyAtHome: false, ...extra };
 }
 
 function recipe(title: string, ingredients: MatchIngredient[]): MatchRecipe {
   return { id: `r-${title}`, title, ingredients };
 }
 
-const batch = (name: string, quantity = 1, expiresOn: string | null = null): MatchPantryBatch => ({ name, quantity, expiresOn });
+const batch = (name: string, quantity = 1, expiresOn: string | null = null): MatchPantryBatch =>
+  ({ name, quantity, unit: null, packageQuantity: null, packageUnit: null, expiresOn });
 
 describe("pantry stock", () => {
   it("adds batches up by name, whatever their case, diacritics or unit", () => {
@@ -85,12 +86,10 @@ describe("matching a recipe", () => {
     expect(match.missing.map(({ name }) => name)).toEqual(["mleko"]);
   });
 
-  it("counts a product listed twice once, and keeps both rows for the shopping sheet", () => {
-    const first = ingredient("cebula");
-    const second = ingredient("Cebula");
-    const [match] = matchRecipesToPantry([recipe("Gulasz", [first, ingredient("mięso"), second])], [batch("mięso")], today);
+  it("counts a product listed twice once", () => {
+    const [match] = matchRecipesToPantry([recipe("Gulasz", [ingredient("cebula"), ingredient("mięso"), ingredient("Cebula")])], [batch("mięso")], today);
     expect(match).toMatchObject({ needed: 2, available: 1 });
-    expect(match.missing).toEqual([{ key: matchKey("cebula"), name: "cebula", ingredientIds: [first.id, second.id] }]);
+    expect(match.missing).toEqual([{ key: matchKey("cebula"), name: "cebula" }]);
   });
 
   it("lists used products past their date or due within a week, nearest first, with the pantry's statuses", () => {
@@ -112,6 +111,36 @@ describe("matching a recipe", () => {
     const recipes = [recipe("Kakao", [ingredient("Mleko")]), recipe("Omlet", [ingredient("jajka"), ingredient("mleko")]), recipe("Tost", [ingredient("chleb")])];
     const matches = matchRecipesToPantry(recipes, [batch("mleko"), batch("chleb")], today, { product: "MLEKO" });
     expect(matches.map(({ recipe: { title } }) => title)).toEqual(["Kakao", "Omlet"]);
+  });
+});
+
+describe("amounts", () => {
+  const stock = (name: string, quantity: number, unit: MatchPantryBatch["unit"], size: Partial<MatchPantryBatch> = {}): MatchPantryBatch =>
+    ({ ...batch(name, quantity), unit, ...size });
+  const match = (ingredients: MatchIngredient[], ...pantry: MatchPantryBatch[]) => matchRecipesToPantry([recipe("Placki", ingredients)], pantry, today)[0];
+  const names = (products: readonly { name: string }[]) => products.map(({ name }) => name);
+
+  it("tells enough from too little and from who knows", () => {
+    const placki = match([
+      ingredient("mąki", { quantity: 500, unit: "g" }), ingredient("mleka", { quantity: 500, unit: "ml" }),
+      ingredient("ryż", { quantity: 300, unit: "g" }), ingredient("jajka", { quantity: 2 }),
+    ], stock("mąka", 10, "g"), stock("mleko", 2, "l"), stock("ryż", 2, "opak"));
+    expect(placki).toMatchObject({ needed: 4, available: 1 });
+    expect([names(placki.short), names(placki.unknown), names(placki.missing)]).toEqual([["mąki"], ["ryż"], ["jajka"]]);
+    expect(placki.short[0]).toMatchObject({ need: { quantity: 500, unit: "g" }, comparison: { kind: "exact", available: 10, missing: 490 } });
+  });
+
+  it("adds up a product listed twice, but not cloves to heads", () => {
+    const twice = [ingredient("masło", { quantity: 0.1, unit: "kg" }), ingredient("masła", { quantity: 50, unit: "g" })];
+    expect(match(twice, stock("masło", 120, "g")).short[0]).toMatchObject({ need: { quantity: 150, unit: "g" }, comparison: { missing: 30 } });
+    expect(match(twice, stock("masło", 1, "opak", { packageQuantity: 200, packageUnit: "g" }))).toMatchObject({ available: 1, short: [] });
+    const garlic = [ingredient("czosnek", { quantity: 1 }), ingredient("ząbki czosnku", { quantity: 2 })];
+    expect(names(match(garlic, stock("czosnek", 5, null)).unknown)).toEqual(["czosnek"]);
+  });
+
+  it("shows a recipe there is only a little for, after the ones there is enough for", () => {
+    const recipes = [recipe("A mało", [ingredient("ryż", { quantity: 1, unit: "kg" })]), recipe("B dość", [ingredient("ryż", { quantity: 100, unit: "g" })])];
+    expect(names(matchRecipesToPantry(recipes, [stock("ryż", 200, "g")], today).map(({ recipe: { title } }) => ({ name: title })))).toEqual(["B dość", "A mało"]);
   });
 });
 

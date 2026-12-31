@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ingredientUnits } from "../kitchen/vocabulary";
-import { pantryLocations } from "./vocabulary";
+import { countedInPackages } from "../kitchen/amounts";
+import { packageUnits, pantryLocations } from "./vocabulary";
 
 const MAX_QUANTITY = 9_999_999.999;
 
@@ -13,24 +14,37 @@ const revision = z.number().int().min(0);
 /** A stored amount: zero means "used up". */
 export const pantryQuantitySchema = z.number().min(0).max(MAX_QUANTITY).multipleOf(0.001);
 
-export const pantryAddInputSchema = z.strictObject({
+const packageColumns = {
+  /** What one package holds ("po 500 g"); both or neither. */
+  packageQuantity: pantryQuantitySchema.positive().nullable().optional(),
+  packageUnit: z.enum(packageUnits).nullable().optional(),
+};
+type PackageInput = { packageQuantity?: number | null; packageUnit?: string | null };
+const packageComplete = ({ packageQuantity, packageUnit }: PackageInput) => (packageQuantity ?? null) === null === ((packageUnit ?? null) === null);
+/** Only what is counted has packages: "2 l po 500 ml" says nothing. */
+const packageCounted = ({ unit: counted, packageQuantity }: PackageInput & { unit: z.output<typeof unit> }) =>
+  (packageQuantity ?? null) === null || countedInPackages(counted);
+
+const pantryAddColumns = z.strictObject({
   name,
   quantity: pantryQuantitySchema.positive(),
   unit,
   location: location.optional(),
   expiresOn,
+  ...packageColumns,
 });
+export const pantryAddInputSchema = pantryAddColumns.refine(packageComplete).refine(packageCounted);
 
 export const pantryAddItemsSchema = z.array(pantryAddInputSchema);
 
-const shoppingTransferItemSchema = pantryAddInputSchema.omit({ name: true }).extend({
+const shoppingTransferItemSchema = pantryAddColumns.omit({ name: true }).extend({
   shoppingItemId: z.uuid().transform((id) => id.toLowerCase()),
   /**
    * `updated_at` of the shopping row as the sheet showed it (ISO): the suggestion came from that version. Left out only
    * by callers that show no suggestion; the sheet always sends it.
    */
   version: z.iso.datetime().optional(),
-});
+}).refine(packageComplete).refine(packageCounted);
 
 export const transferShoppingToPantrySchema = z.strictObject({
   requestKey: z.uuid(),
@@ -48,8 +62,10 @@ export const updatePantryItemSchema = z.strictObject({
   quantity: pantryQuantitySchema,
   location,
   expiresOn,
+  /** Left out: the size stays as it is. */
+  ...packageColumns,
   expectedRevision: revision,
-});
+}).refine(packageComplete);
 
 export const savePantryReviewSchema = z.strictObject({
   requestKey: z.uuid(),

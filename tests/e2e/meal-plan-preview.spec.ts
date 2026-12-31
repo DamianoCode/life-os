@@ -6,9 +6,18 @@ const week = "2030-W10";
 const drawer = (page: Page) => page.getByRole("dialog");
 const dish = (page: Page) => page.locator(".plan-entry").getByRole("link", { name: "Placki z podglądu" });
 
-/** A household with one recipe for 4, planned for Monday's lunch for 2; ends on that week. */
+const atHome = (page: Page) => page.locator(".recipe-ingredient-stock");
+
+/** A household with flour and eggs at home and one recipe for 4, planned for Monday's lunch for 2; ends on that week. */
 async function plannedDish(page: Page) {
   const household = await signUpWithHousehold(page);
+  await page.goto(`/zapasy?dom=${household}`);
+  const pantry = page.getByRole("form", { name: "Szybkie dodawanie do zapasów" });
+  for (const text of ["mąka 250 g", "jajka 2 opak."]) {
+    await pantry.getByLabel("Dodaj do zapasów", { exact: true }).fill(text);
+    await page.keyboard.press("Enter");
+    await expect(pantry.getByLabel("Dodaj do zapasów", { exact: true })).toHaveValue("");
+  }
   await page.goto(`/przepisy/nowy?dom=${household}`);
   const form = page.getByRole("form", { name: "Nowy przepis" });
   await form.getByLabel("Nazwa przepisu").fill("Placki z podglądu");
@@ -18,6 +27,8 @@ async function plannedDish(page: Page) {
   await form.getByLabel("Przygotowanie").fill("Wymieszaj.\nUsmaż.");
   await form.getByRole("button", { name: "Zapisz przepis" }).click();
   await expect(page).toHaveURL(/\/przepisy\/[0-9a-f-]{36}/);
+  // For the recipe's own 4 servings.
+  await expect(atHome(page).first()).toHaveText("masz 250 g z 400 g");
   await page.goto(`/jadlospis?dom=${household}&tydzien=${week}`);
   await page.getByRole("button", { name: /^Dodaj danie/ }).first().click();
   await drawer(page).getByRole("button", { name: /Placki z podglądu/ }).click();
@@ -41,6 +52,8 @@ test("podgląd przepisu: składniki na porcje z planu, zmiana porcji, przeniesie
     await expect(drawer(page).getByRole("heading", { name: "Placki z podglądu" })).toBeVisible();
     await expect(drawer(page).getByText("na 2 porcje")).toBeVisible();
     await expect(drawer(page).locator(".recipe-ingredient-amount")).toHaveText(["200 g", "1"]);
+    await expect(atHome(page)).toHaveText(["w domu 250 g", /^w domu 2 opak\., nie wiadomo, ile w środku/]);
+    await expect(drawer(page).getByRole("link", { name: /^Podaj wielkość opakowania/ })).toHaveAttribute("href", /^\/zapasy\?dom=.+#/);
     await expect(drawer(page).locator(".recipe-step-list > li")).toHaveCount(2);
     await expect(drawer(page).getByRole("link", { name: "Otwórz przepis" })).toHaveAttribute("href", address);
     expect((await drawer(page).boundingBox())!.width).toBeGreaterThanOrEqual(640);
@@ -58,6 +71,7 @@ test("podgląd przepisu: składniki na porcje z planu, zmiana porcji, przeniesie
     await drawer(page).getByRole("button", { name: "Zapisz porcje" }).click();
     await expect(drawer(page).getByText("na 3 porcje")).toBeVisible();
     await expect(drawer(page).locator(".recipe-ingredient-amount").first()).toHaveText("300 g");
+    await expect(atHome(page).first()).toHaveText("masz 250 g z 300 g");
   });
 
   await test.step("przeniesienie", async () => {

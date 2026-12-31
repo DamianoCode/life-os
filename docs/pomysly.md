@@ -70,7 +70,8 @@ Do rozważenia zostaje:
 
 - łączenie g z kg i ml z l na samej liście zakupów: „ryż 1 kg” i dopisane „ryż 100 g” to dziś dwie pozycje. Propozycja z jadłospisu omija to, bo bierze nazwę i jednostkę pozycji, która już jest na liście. Zmiana łączenia (`itemKey`, `mergeIntoList`) wymaga jednoczesnej zmiany w kilku miejscach: zapisana kolejka offline i stara karta łączą po swojemu (`shopping-overlay.ts`), a `decideUndo` odejmuje ilość z dopisku od ilości w wierszu bez patrzenia na jednostkę, więc cofnięcie „100 g” z wiersza „1,1 kg” zostawiłoby złą ilość albo odmówiło. Najpierw kolejka musiałaby zapamiętywać, w jakiej jednostce i ile dodano do wiersza,
 - „Do jadłospisu” prosto z karty w „Z tego, co mam” (dziś ekran Jadłospisu nie przyjmuje przepisu w adresie),
-- porównywanie ilości, nie tylko obecności produktu (wymaga przeliczania jednostek, np. łyżki na gramy),
+- „Ugotowane”: odejmowanie składników ugotowanego przepisu od zapasów. Ile zabrać z której partii, mówi już `compareNeeds` (`uses`, opis w [rozwoj.md](rozwoj.md#miary-przepisu-a-zapasy)),
+- wielkość opakowania w „Dodaj cokolwiek” („do zapasów ryż 2 opak. po 500 g”) i z nazwy na paragonie,
 - pełniejsze rozpoznawanie nazw: dziś działają typowe odmiany („mleka” → „mleko”), ale nie nazwy wielowyrazowe z dodatkiem („mąki” ↔ „Mąka pszenna”); import przepisów z książek zapisze nazwę zakupową w mianowniku od modelu, przepisy wpisane ręcznie jej nie mają,
 - układanie całego tygodnia jadłospisu przez AI (bez AI robi to już [przegląd tygodnia](przeglad-tygodnia.md)).
 

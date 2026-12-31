@@ -77,7 +77,7 @@ export function RecipePreviewBody({ entry, loaded, error, onRetry, onServings, o
       ) : loaded.status === "ready" ? (
         <>
           <section className="plan-preview-section" aria-labelledby="recipe-ingredients-heading">
-            <RecipeIngredients servings={loaded.recipe.servings} fixedServings={entry.servings}
+            <RecipeIngredients servings={loaded.recipe.servings} fixedServings={entry.servings} pantry={loaded.recipe.pantry}
               ingredients={loaded.recipe.ingredients.map(({ id, ...ingredient }) => ({ key: id, ...ingredient }))} />
           </section>
           <section className="plan-preview-section" aria-labelledby="plan-preview-steps">

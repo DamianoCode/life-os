@@ -180,7 +180,7 @@ Ten sam produkt poznajemy po nazwie bez wielkości opakowania, wielkości liter 
 
 1. W sekcji „Kupione” wybierz „Przenieś do zapasów”.
 2. Arkusz pokazuje odhaczone pozycje, których jeszcze nie ma w zapasach. Wszystkie są zaznaczone.
-3. Odznacz zbędne, popraw kupioną ilość i jednostkę, dopisz termin ważności, zmień miejsce (aplikacja zgaduje je z nazwy).
+3. Odznacz zbędne, popraw kupioną ilość i jednostkę, dopisz termin ważności, zmień miejsce (aplikacja zgaduje je z nazwy). Przy opakowaniach i sztukach pole „Opakowanie ma” podpowiada wielkość, którą ten produkt miał w zapasach ostatnio.
 4. Zatwierdź. Lista pokaże „Przeniesiono N pozycji do zapasów.” z linkiem „Zobacz zapasy”.
 
 Skąd arkusz bierze ilość:
@@ -213,7 +213,7 @@ Adres: `/zapasy`.
 
 ### Jak dodać produkt
 
-1. Wpisz w pole na górze „jajka 10” albo „mleko 2 l”, albo kilka linii naraz.
+1. Wpisz w pole na górze „jajka 10”, „mleko 2 l” albo „ryż 2 opak. po 500 g”, albo kilka linii naraz. „mleko 2 x 1 l” i „mleko 2x1l” to dwa opakowania po litrze.
 2. Opcjonalnie: wybierz termin ważności i miejsce pod polem.
 3. Zatwierdź.
 
@@ -222,8 +222,10 @@ Bez wybranego miejsca aplikacja zgaduje je z nazwy: mleko trafia do lodówki, a 
 ### Produkty i partie
 
 - Produkt to nazwa z jednostką.
+- **Opakowanie ma:** partia liczona w opakowaniach, sztukach albo bez jednostki może mieć wielkość opakowania, np. 500 g. Wiersz mówi wtedy „2 opak. po 500 g” i „razem 1 kg”, a przepisy wiedzą, czy [wystarczy](kuchnia.md#miary-przepisu-a-zapasy). Wielkość wpiszesz przy dodawaniu albo w edycji partii. Gdy pole jest puste, „Ostatnio 500 g” wpisuje ostatnią znaną.
+- Opakowania różnej wielkości to osobne partie. Partia bez podanej wielkości też nie łączy się z partią, która ją ma.
 - Ten sam produkt z różnymi terminami to osobne partie. Wiersz pokazuje ich sumę i najbliższy termin.
-- Dotknięcie wiersza rozwija partie. Każdą można poprawić (ilość, miejsce, termin) albo usunąć po potwierdzeniu.
+- Dotknięcie wiersza rozwija partie. Każdą można poprawić (ilość, wielkość opakowania, miejsce, termin) albo usunąć po potwierdzeniu.
 - Gdy inny domownik zmienił tę samą partię w międzyczasie, aplikacja pokazuje zapisane wartości i pozwala zapisać jeszcze raz.
 
 ### Przyciski − i +
@@ -251,7 +253,7 @@ Cotygodniowe sprawdzenie przy lodówce. Przycisk „Przegląd zapasów” w nag�
 
 1. Popraw ilości partii (pogrupowane według miejsc).
 2. Zużyte wyzeruj przyciskiem „Wyzeruj”.
-3. Brakujące wpisz w „Dopisz brakujące”, jedna linia to jeden produkt, np. „chleb 1”.
+3. Brakujące wpisz w „Dopisz brakujące”, jedna linia to jeden produkt, np. „chleb 1” albo „ryż 2 opak. po 500 g”.
 4. Sprawdź licznik „Zmienione: N” i wybierz „Zapisz przegląd”.
 
 Zasady zapisu:

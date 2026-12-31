@@ -42,7 +42,8 @@ const unitByWord = new Map<string, { unit: IngredientUnit; factor: number }>(
   unitWords.flatMap(([unit, factor, words]) => words.map((word) => [itemNameKey(word), { unit, factor }] as const)),
 );
 
-function unitOf(word: string) {
+/** The unit a word names ("litry", "dag"), and what to multiply the amount by. */
+export function unitOf(word: string) {
   return unitByWord.get(itemNameKey(word.replace(/\.$/, "")));
 }
 

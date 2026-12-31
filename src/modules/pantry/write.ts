@@ -35,11 +35,13 @@ export async function claimPantryOperation(
 
 export async function applyAdd(tx: AppTransaction, userId: string, householdId: string, plan: PantryAddPlan) {
   const updatedRows: (typeof pantryItems.$inferSelect)[] = [];
-  for (const { id, quantity, expiresOn, location } of plan.updates) {
+  for (const { id, quantity, expiresOn, location, packageQuantity, packageUnit } of plan.updates) {
     const [updated] = await tx.update(pantryItems).set({
       quantity: pantryQuantitySchema.parse(quantity),
       ...(expiresOn !== undefined ? { expiresOn } : {}),
       ...(location ? { location } : {}),
+      // Both or neither: `planPantryAdd` gives them together. Drizzle leaves out what is undefined.
+      packageQuantity, packageUnit,
       ...touched(),
     }).where(eq(pantryItems.id, id)).returning();
     if (!updated) throw new PantryAccessError();

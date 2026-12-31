@@ -81,6 +81,7 @@ async function readHousehold(tx: AppTransaction, userId: string, { id, name }: H
       .orderBy(asc(shoppingListItems.createdAt), asc(shoppingListItems.id))),
     pantry: new Later(() => tx.select({
       id: pantryItems.id, name: pantryItems.name, quantity: pantryItems.quantity, unit: pantryItems.unit,
+      packageQuantity: pantryItems.packageQuantity, packageUnit: pantryItems.packageUnit,
       location: pantryItems.location, expiresOn: pantryItems.expiresOn, createdAt: pantryItems.createdAt, updatedAt: pantryItems.updatedAt,
     }).from(pantryItems).where(eq(pantryItems.householdId, id)).orderBy(asc(pantryItems.name), asc(pantryItems.id))),
     prices: new Later(() => readPricesForExport(tx, id)),

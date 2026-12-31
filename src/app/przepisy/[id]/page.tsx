@@ -4,6 +4,7 @@ import { AddToListSheet } from "../../_recipes/add-to-list-sheet";
 import { DeleteRecipe } from "../../_recipes/delete-recipe";
 import { loadRecipe } from "../../_recipes/load-recipe";
 import { RecipeIngredients } from "../../_recipes/recipe-ingredients";
+import { recipePantry } from "../../_recipes/recipe-pantry";
 import { RecipePhoto } from "../../_recipes/recipe-photo";
 import { RecipeServingsProvider } from "../../_recipes/recipe-servings";
 import { RecipeSteps } from "../../_recipes/recipe-steps";
@@ -27,6 +28,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const recipe = await loadRecipe(user.id, id);
   const household = households.find((item) => item.id === recipe.householdId);
   const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile);
+  const pantry = await recipePantry(user.id, recipe);
 
   return (
     <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={recipesHref}>
@@ -67,7 +69,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
                 <StrokeIcon size={18}><path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" /></StrokeIcon>
                 Edytuj
               </Link>
-              <AddToListSheet recipeId={recipe.id} householdId={recipe.householdId} servings={recipe.servings}
+              <AddToListSheet recipeId={recipe.id} householdId={recipe.householdId} servings={recipe.servings} stock={pantry?.stock}
                 ingredients={recipe.ingredients.map(({ id: key, name, shoppingName, quantity, unit, note, usuallyAtHome }) => ({
                   id: key, name, shoppingName, quantity, unit, note, usuallyAtHome,
                 }))} />
@@ -76,9 +78,10 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
           </header>
           <div className="recipe-layout">
             <section className="panel recipe-ingredients" aria-labelledby="recipe-ingredients-heading">
-              <RecipeIngredients servings={recipe.servings} ingredients={recipe.ingredients.map(({ id: key, quantity, unit, name, note, usuallyAtHome }) => ({
-                key, quantity, unit, name, note, usuallyAtHome,
-              }))} />
+              <RecipeIngredients servings={recipe.servings} ingredients={recipe.ingredients.map(({ id: key, quantity, unit, name, shoppingName, note, usuallyAtHome }) => ({
+                key, quantity, unit, name, shoppingName, note, usuallyAtHome,
+              }))}
+                pantry={pantry} />
             </section>
             <section className="panel recipe-steps" aria-labelledby="recipe-steps-heading">
               <h2 id="recipe-steps-heading">Przygotowanie</h2>

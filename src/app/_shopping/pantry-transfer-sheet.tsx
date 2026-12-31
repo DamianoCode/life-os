@@ -2,19 +2,21 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
+import { countedInPackages, type PackageSize } from "@/modules/kitchen/amounts";
 import { transferSuggestion, type TransferSuggestion } from "@/modules/kitchen/transfer-suggestion";
-import { ingredientUnits, unitLabels } from "@/modules/kitchen/vocabulary";
+import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitchen/vocabulary";
 import type { PantryTransferState } from "@/modules/pantry/actions";
 import { pantryLocations } from "@/modules/pantry/vocabulary";
+import { packageField, PackageFields, type PackageFieldValue } from "../_pantry/package-fields";
 import { pantryLocationLabels, quantityField } from "../_pantry/pantry-text";
 import { plural } from "../_recipes/recipe-text";
 import type { ShoppingRowData } from "./shopping-row";
 
-type Row = { include: boolean; quantity: string; unit: string; expiresOn: string; location: string };
+type Row = { include: boolean; quantity: string; unit: string; size: PackageFieldValue; expiresOn: string; location: string };
 
-/** Starts from what was bought: the receipt's amount, else the list's, else 1 (`transferSuggestion`). */
-function rowFor(item: ShoppingRowData, { quantity, unit }: TransferSuggestion): Row {
-  return { include: true, quantity: quantityField(quantity), unit: unit ?? "", expiresOn: "", location: item.pantryLocation };
+/** Starts from what was bought: the receipt's amount, else the list's, else 1 (`transferSuggestion`); packages as big as last time. */
+function rowFor(item: ShoppingRowData, { quantity, unit }: TransferSuggestion, size?: PackageSize): Row {
+  return { include: true, quantity: quantityField(quantity), unit: unit ?? "", size: packageField(size), expiresOn: "", location: item.pantryLocation };
 }
 
 const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "pozycje", "pozycji")}`;
@@ -26,10 +28,12 @@ const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "poz
  * The same drawer / bottom sheet as "Dodaj do listy zakupów"; the action state lives in the list, because after a
  * transfer there may be nothing left to offer and the sheet with its trigger disappears.
  */
-export function PantryTransferSheet({ householdId, items, state, action, pending, fresh, waiting, onOpen }: {
+export function PantryTransferSheet({ householdId, items, packages = {}, state, action, pending, fresh, waiting, onOpen }: {
   householdId: string;
   /** Bought and not yet transferred. */
   items: readonly ShoppingRowData[];
+  /** The package size each product had last, by item id: filled in, to be corrected. */
+  packages?: Readonly<Record<string, PackageSize>>;
   state: PantryTransferState;
   action: (form: FormData) => void;
   pending: boolean;
@@ -62,11 +66,11 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
   // Once per item and render of the list: the field values and the note come from the same suggestion.
   const suggestions = useMemo(() => new Map(items.map((item) => [item.id, transferSuggestion(item)])), [items]);
   const suggestion = (item: ShoppingRowData) => suggestions.get(item.id) ?? transferSuggestion(item);
-  const row = (item: ShoppingRowData) => rows[item.id] ?? rowFor(item, suggestion(item));
+  const row = (item: ShoppingRowData) => rows[item.id] ?? rowFor(item, suggestion(item), packages[item.id]);
   const chosen = items.filter((item) => row(item).include);
 
   function update(item: ShoppingRowData, change: Partial<Row>) {
-    setRows((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? rowFor(item, suggestion(item))), ...change } }));
+    setRows((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? rowFor(item, suggestion(item), packages[item.id])), ...change } }));
   }
 
   function close() {
@@ -136,6 +140,10 @@ export function PantryTransferSheet({ householdId, items, state, action, pending
                         {ingredientUnits.map((unit) => <option key={unit} value={unit}>{unitLabels[unit]}</option>)}
                       </select>
                     </label>
+                    {countedInPackages((current.unit || null) as IngredientUnit | null) && (
+                      <PackageFields names={{ quantity: `pq_${item.id}`, unit: `pu_${item.id}` }} product={item.name} disabled={off}
+                        value={current.size} onChange={(size) => update(item, { size })} suggestion={packages[item.id]} />
+                    )}
                     <label>Termin <span className="optional">(opcjonalnie)</span>
                       <input type="date" name={`exp_${item.id}`} aria-label={`Termin: ${item.name}`} disabled={off} value={current.expiresOn} data-controlled={current.expiresOn}
                         onChange={(event) => update(item, { expiresOn: event.target.value })} />

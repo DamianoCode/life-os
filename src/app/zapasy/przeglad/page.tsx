@@ -54,9 +54,9 @@ export default async function PantryReviewPage({ searchParams }: { searchParams:
           <p className="form-error">Nie udało się wczytać zapasów tego gospodarstwa.</p>
         ) : (
           <PantryReview householdId={household.id} today={todayInWarsaw()} requestKey={randomUUID()}
-            rows={snapshot.rows.map(({ id, name, quantity, unit, location, expiresOn, revision, createdAt }) => ({
+            rows={snapshot.rows.map(({ id, name, quantity, unit, location, expiresOn, revision, createdAt, updatedAt, packageQuantity, packageUnit }) => ({
               id, name, quantity: Number(quantity), unit: unit as IngredientUnit | null, location: location as PantryLocation,
-              expiresOn, revision, createdAt: createdAt.toISOString(),
+              expiresOn, revision, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(), packageQuantity, packageUnit,
             }))} />
         )}
       </main>

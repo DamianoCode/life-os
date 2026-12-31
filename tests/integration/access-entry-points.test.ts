@@ -209,10 +209,10 @@ const actions: Record<string, Probe> = {
   "modules/notifications/actions.ts#saveSettingsAction": fields(() => ({ on: ["task"], digestTime: "09:00" }), { own: true }),
   "modules/notifications/actions.ts#sendTestAction": { args: ({ browser }) => [browser.endpoint], quiet: true },
   "modules/pantry/actions.ts#savePantryReviewAction": fields(({ pantry }) => ({ [`q_${pantry.id}`]: "9", [`orig_${pantry.id}`]: "2", [`rev_${pantry.id}`]: String(pantry.revision) })),
-  "modules/pantry/actions.ts#transferToPantryAction": fields(({ bought }) => ({ [`sel_${bought.id}`]: "on", [`q_${bought.id}`]: "1", [`unit_${bought.id}`]: "szt" })),
+  "modules/pantry/actions.ts#transferToPantryAction": fields(({ bought }) => ({ [`sel_${bought.id}`]: "on", [`q_${bought.id}`]: "1", [`unit_${bought.id}`]: "szt", [`pq_${bought.id}`]: "500", [`pu_${bought.id}`]: "g" })),
   "modules/pantry/actions.ts#addPantryTextAction": fields(() => ({ text })),
   "modules/pantry/actions.ts#adjustPantryAction": fields(({ pantry }) => ({ name: pantry.name, unit: pantry.unit ?? "", direction: "up" })),
-  "modules/pantry/actions.ts#updatePantryItemAction": fields(({ pantry }) => ({ id: pantry.id, quantity: "9", location: "szafka", expiresOn: "", expectedRevision: String(pantry.revision) })),
+  "modules/pantry/actions.ts#updatePantryItemAction": fields(({ pantry }) => ({ id: pantry.id, quantity: "9", packageQuantity: "1", packageUnit: "kg", location: "szafka", expiresOn: "", expectedRevision: String(pantry.revision) })),
   "modules/pantry/actions.ts#deletePantryItemAction": fields(({ pantry }) => ({ id: pantry.id })),
   "modules/pantry/actions.ts#addPantryToShoppingAction": fields(() => ({ name: text, unit: "szt" })),
   "modules/pulpit/actions.ts#saveDashboardLayoutAction": fields(() => ({ widgets: ["pool"] }), { own: true }),
@@ -388,6 +388,8 @@ describe("Route Handlers", () => {
   it("give a recipe's preview to its household alone, and to others the answer for a recipe that does not exist", async () => {
     const { GET } = await import("../../src/app/przepisy/[id]/podglad/route");
     const full = await fullHome(former);
+    const { addPantryItems } = await import("../../src/modules/pantry/service");
+    await addPantryItems(full.owner.id, full.home, [{ name: `${secret} por`, quantity: 3, unit: "szt", expiresOn: null }]);
     const ask = async (who: Person | null, id: string) => {
       const response = await GET(new Request(`${base}/przepisy/${id}/podglad`, { headers: who?.headers }), { params: Promise.resolve({ id }) });
       return { status: response.status, headers: [...response.headers], body: await response.text() };
@@ -400,6 +402,10 @@ describe("Route Handlers", () => {
       const answer = await ask(member, full.recipe);
       expect(answer.status).toBe(200);
       expect(answer.body).toContain(secret);
+      // Of the pantry only this recipe's products, and of them only what comparing needs.
+      expect(JSON.parse(answer.body).pantry).toEqual({
+        stock: [{ name: `${secret} por`, quantity: 3, unit: "szt", packageQuantity: null, packageUnit: null }], href: `/zapasy?dom=${full.home}`,
+      });
       expect(answer.headers).toContainEqual(["cache-control", "no-store"]);
     }
   });

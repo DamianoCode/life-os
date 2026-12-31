@@ -6,6 +6,7 @@ import { FormMessage } from "@/app/forms";
 import { clearCheckedItemsAction, setShoppingItemCheckedAction } from "@/modules/kitchen/shopping-actions";
 import type { ExpenseState } from "@/modules/budget/expense-input";
 import { clearUnsettledNote, shownBoughtValue, unsettledItems } from "@/modules/kitchen/settlement";
+import type { PackageSize } from "@/modules/kitchen/amounts";
 import type { ListPrices } from "@/modules/kitchen/prices/service";
 import { settleShoppingExpenseAction } from "@/modules/kitchen/settlement-action";
 import { transferToPantryAction, type PantryTransferState } from "@/modules/pantry/actions";
@@ -58,7 +59,7 @@ function Chevron() {
  * - "Przenieś do zapasów" moves chosen bought items into the pantry, independently of the expense.
  * - "Wyczyść kupione" only removes the bought items; it says when some of them have no expense yet.
  */
-export function ShoppingList({ userId, householdId, householdName, items, readAt, recipesHref, transferKey, expense, prices, savedOffline, openedOffline = false }: {
+export function ShoppingList({ userId, householdId, householdName, items, readAt, recipesHref, transferKey, expense, prices, packages, savedOffline, openedOffline = false }: {
   /** Whose changes wait on this device. */
   userId: string;
   householdId: string;
@@ -73,6 +74,8 @@ export function ShoppingList({ userId, householdId, householdName, items, readAt
   expense: ExpenseContext | null;
   /** What items to buy usually cost. Apart from `items` on purpose: the list saved on this device has no amounts. */
   prices?: ListPrices;
+  /** The package size each item had last in the pantry, by item id. Not saved on this device either: moving needs a connection. */
+  packages?: Readonly<Record<string, PackageSize>>;
   /** Whether this list stays on the device for opening it without a connection. */
   savedOffline: boolean;
   /** Shown from this device by the page the service worker opened. Goes back to the server's page when it can. */
@@ -236,7 +239,7 @@ export function ShoppingList({ userId, householdId, householdName, items, readAt
               <ul className="shopping-items">{bought.map(row)}</ul>
               <div className="shopping-bought-actions">
                 {toTransfer.length > 0 && (
-                  <PantryTransferSheet householdId={householdId} items={toTransfer} state={transferState} action={transferAction}
+                  <PantryTransferSheet householdId={householdId} items={toTransfer} packages={packages} state={transferState} action={transferAction}
                     pending={transferring} fresh={transferState !== seenTransfer} waiting={waiting} onOpen={() => {
                       setSeenTransfer(transferState);
                       flush();

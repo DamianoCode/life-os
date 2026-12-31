@@ -281,6 +281,13 @@
       "when": 1798640344683,
       "tag": "0039_recipe_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798708969715,
+      "tag": "0040_pantry_packages",
+      "breakpoints": true
     }
   ]
 }

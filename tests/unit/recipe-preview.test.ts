@@ -5,21 +5,27 @@ import { handleRecipePreviewGet, type PreviewDeps } from "../../src/modules/kitc
 
 const id = randomUUID();
 const request = new Request(`http://localhost/przepisy/${id}/podglad`);
-const ingredient = { id: randomUUID(), quantity: 200, unit: "g", name: "mąki", note: null, usuallyAtHome: false };
+const ingredient = { id: randomUUID(), quantity: 200, unit: "g", name: "mąki", shoppingName: "mąka", note: null, usuallyAtHome: false };
 const recipe = {
   id, householdId: randomUUID(), createdByUserId: "autor", title: "Placki", servings: 4, prepMinutes: 20, instructions: "Usmaż.",
-  ingredients: [{ ...ingredient, recipeId: id, position: 0, shoppingName: "mąka" }],
+  ingredients: [{ ...ingredient, recipeId: id, position: 0 }],
 };
 const deps = (read: PreviewDeps["read"], user: string | null = "iga") => ({ userId: async () => user, read });
 
 describe("recipe preview", () => {
   it("answers with what the drawer shows and nothing else, never cached", async () => {
-    const read = vi.fn(async () => recipe as never);
+    const pantry = { stock: [{ name: "mąka", quantity: 1, unit: "kg" as const, packageQuantity: null, packageUnit: null }], href: "/zapasy?dom=dom" };
+    const read = vi.fn(async () => ({ recipe: recipe as never, pantry }));
     const response = await handleRecipePreviewGet(request, { id }, deps(read));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ servings: 4, prepMinutes: 20, instructions: "Usmaż.", ingredients: [ingredient] });
+    expect(await response.json()).toEqual({ servings: 4, prepMinutes: 20, instructions: "Usmaż.", ingredients: [ingredient], pantry });
     expect(read).toHaveBeenCalledWith("iga", id);
+  });
+
+  it("leaves the pantry out when nobody keeps one", async () => {
+    const response = await handleRecipePreviewGet(request, { id }, deps(async () => ({ recipe: recipe as never, pantry: undefined })));
+    expect(await response.json()).not.toHaveProperty("pantry");
   });
 
   it("does not read for somebody signed out or a malformed id", async () => {

@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useRef, useState, useSyncExternalStore } from "react";
+import { useActionState, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FormMessage } from "@/app/forms";
+import { compareNeeds, coverageOf, stockByProduct, type StockBatch } from "@/modules/kitchen/amounts";
 import { formatQuantity, scaleIngredients } from "@/modules/kitchen/ingredients";
 import { addRecipeToListAction, type FormState } from "@/modules/kitchen/shopping-actions";
+import { purchaseAmount } from "@/modules/kitchen/units";
 import type { IngredientUnit } from "@/modules/kitchen/vocabulary";
 import { ServingsStepper, useShownServings } from "./recipe-servings";
 import { plural } from "./recipe-text";
+import { needOf, stockLine } from "./stock-line";
 
 export type ListIngredient = {
   id: string;
@@ -21,12 +24,11 @@ export type ListIngredient = {
   usuallyAtHome: boolean;
 };
 
-type Row = { include: boolean; name: string; remember: boolean; rememberTouched: boolean };
+/** `include`: what the person chose; until then the row follows what is at home for the servings shown. */
+type Row = { include?: boolean; name: string; remember: boolean; rememberTouched: boolean };
 
-/** Ticked rows: `selectedIds` when given, otherwise everything not usually at home. */
-function initialRows(ingredients: readonly ListIngredient[], selectedIds?: readonly string[]): Record<string, Row> {
+function initialRows(ingredients: readonly ListIngredient[]): Record<string, Row> {
   return Object.fromEntries(ingredients.map((item) => [item.id, {
-    include: selectedIds ? selectedIds.includes(item.id) : !item.usuallyAtHome,
     name: item.shoppingName ?? item.name,
     remember: false,
     rememberTouched: false,
@@ -36,9 +38,9 @@ function initialRows(ingredients: readonly ListIngredient[], selectedIds?: reado
 type Choice = { ingredients: readonly ListIngredient[]; rows: Record<string, Row> };
 
 /** The rows after the recipe was read again. An edit gives its ingredients new ids; what was chosen stays with the same name. */
-function carryRows({ ingredients: before, rows }: Choice, ingredients: readonly ListIngredient[], selectedIds?: readonly string[]) {
+function carryRows({ ingredients: before, rows }: Choice, ingredients: readonly ListIngredient[]) {
   const byName = new Map(before.map(({ id, name }) => [name, rows[id]]));
-  const fresh = initialRows(ingredients, selectedIds);
+  const fresh = initialRows(ingredients);
   return Object.fromEntries(ingredients.map(({ id, name }) => [id, rows[id] ?? byName.get(name) ?? fresh[id]]));
 }
 
@@ -50,7 +52,7 @@ const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "poz
 
 /**
  * "Dodaj do listy zakupów": the recipe's ingredients for the chosen servings, each with a checkbox
- * (ingredients usually at home start unchecked) and the name it gets on the list. Editing a name shows and ticks
+ * and the name it gets on the list. Editing a name shows and ticks
  * "zapamiętaj nazwę", so the next time this recipe goes to the list it is already right.
  * The same drawer / bottom sheet as "Dodaj zadanie"; without JavaScript it adds the default selection (the fields
  * stay disabled until JavaScript runs, so what is shown is what is sent).
@@ -60,15 +62,18 @@ const countLabel = (count: number) => `${count} ${plural(count, "pozycję", "poz
  * JavaScript too and the result of a plain form post stays on screen.
  */
 export function AddToListSheet({
-  recipeId, householdId, servings, ingredients, selectedIds, label = "Dodaj do listy zakupów", closeHref,
+  recipeId, householdId, servings, ingredients, stock, label = "Dodaj do listy zakupów", closeHref,
 }: {
   recipeId: string;
   householdId: string;
   /** The recipe's own serving count, which the quantities are written for. */
   servings: number;
   ingredients: readonly ListIngredient[];
-  /** Ingredients ticked when the sheet opens (e.g. only what the pantry lacks); by default all not usually at home. */
-  selectedIds?: readonly string[];
+  /**
+   * The pantry's batches of these products (`stockOf`). What there is enough of starts unticked, like what is usually at
+   * home, and a product there is too little of goes to the list as the missing amount.
+   */
+  stock?: readonly StockBatch[];
   /** The button's text. */
   label?: string;
   /** Render open, closed by going to this address (see above). */
@@ -79,19 +84,35 @@ export function AddToListSheet({
   const [state, action, pending] = useActionState(addRecipeToListAction, {});
   const [shownServings] = useShownServings(servings);
   const [listServings, setListServings] = useState(shownServings);
-  const [choice, setChoice] = useState(() => ({ ingredients, rows: initialRows(ingredients, selectedIds) }));
+  const [choice, setChoice] = useState(() => ({ ingredients, rows: initialRows(ingredients) }));
   // The page may bring an edited recipe while the sheet stays, so the rows always follow the ingredients shown.
-  const rows = choice.ingredients === ingredients ? choice.rows : carryRows(choice, ingredients, selectedIds);
+  const rows = choice.ingredients === ingredients ? choice.rows : carryRows(choice, ingredients);
   const setRows = (next: Record<string, Row>) => setChoice({ ingredients, rows: next });
   // A message belongs to the visit that produced it; reopening the sheet starts clean.
   const [seenState, setSeenState] = useState<FormState | null>(null);
   const sheetRef = useRef<HTMLDetailsElement>(null);
 
+  const products = useMemo(() => stockByProduct(stock ?? []), [stock]);
   const scaled = scaleIngredients(ingredients, servings, listServings);
-  const chosen = scaled.filter(({ id }) => rows[id]?.include);
-  const items = chosen.map(({ id, quantity, unit }) => ({
-    ingredientId: id, name: rows[id].name.trim(), quantity, unit, rememberName: rows[id].remember,
+  const needs = scaled.map(needOf);
+  const comparisons = compareNeeds(needs, products);
+  const shown = scaled.map((item, index) => {
+    const comparison = comparisons[index];
+    const atHome = coverageOf(comparison);
+    // Enough at home and ticked all the same: the person wants the recipe's amount.
+    const lacking = comparison.kind !== "incomparable" && comparison.missing > 0 ? comparison.missing : item.quantity;
+    const toBuy = lacking === null ? null : purchaseAmount(lacking, item.unit);
+    return {
+      ...item, toBuy, include: rows[item.id].include ?? (!item.usuallyAtHome && atHome !== "enough"),
+      home: stock && atHome !== "none" ? stockLine(needs[index], comparison, products).text : null,
+      atHome,
+    };
+  });
+  const chosen = shown.filter(({ include }) => include);
+  const items = chosen.map(({ id, toBuy, unit }) => ({
+    ingredientId: id, name: rows[id].name.trim(), quantity: toBuy, unit, rememberName: rows[id].remember,
   }));
+  const allAtHome = shown.length > 0 && chosen.length === 0 && shown.every(({ atHome, usuallyAtHome }) => usuallyAtHome || atHome === "enough");
   const missingName = items.some(({ name }) => !name);
   const fresh = state !== seenState;
 
@@ -122,7 +143,7 @@ export function AddToListSheet({
         // (later, asynchronous) toggle event, so nothing typed right after opening is thrown away.
         if (sheetRef.current?.open) return;
         setListServings(shownServings);
-        setRows(initialRows(ingredients, selectedIds));
+        setRows(initialRows(ingredients));
         setSeenState(state);
       }}>
         <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none"
@@ -154,19 +175,20 @@ export function AddToListSheet({
           <p className="recipe-steps-empty">Ten przepis nie ma składników do dodania.</p>
         ) : (
           <ul className="list-sheet-rows" aria-label="Składniki do kupienia">
-            {scaled.map((item) => {
+            {shown.map((item) => {
               const row = rows[item.id];
-              const amount = formatQuantity(item.quantity, item.unit);
+              const { include } = item;
+              const amount = formatQuantity(include ? item.toBuy : item.quantity, item.unit);
               return (
-                <li key={item.id} className="list-sheet-row" data-skipped={!row.include || undefined}>
+                <li key={item.id} className="list-sheet-row" data-skipped={!include || undefined}>
                   <label className="list-sheet-include">
-                    <input type="checkbox" checked={row.include} disabled={!hydrated} onChange={(event) => update(item.id, { include: event.target.checked })} />
+                    <input type="checkbox" checked={include} disabled={!hydrated} onChange={(event) => update(item.id, { include: event.target.checked })} />
                     <span className="sr-only">Kup: {item.name}</span>
                   </label>
                   <div className="list-sheet-fields">
                     <span className="list-sheet-name">
-                      <input value={row.name} maxLength={120} aria-label={`Nazwa na liście: ${item.name}`} disabled={!hydrated || !row.include}
-                        aria-invalid={row.include && !row.name.trim() ? true : undefined}
+                      <input value={row.name} maxLength={120} aria-label={`Nazwa na liście: ${item.name}`} disabled={!hydrated || !include}
+                        aria-invalid={include && !row.name.trim() ? true : undefined}
                         onChange={(event) => update(item.id, {
                           name: event.target.value,
                           ...(row.rememberTouched ? {} : { remember: event.target.value.trim() !== (item.shoppingName ?? item.name) }),
@@ -175,8 +197,9 @@ export function AddToListSheet({
                     </span>
                     <span className="list-sheet-meta">
                       {item.usuallyAtHome && <span className="recipe-at-home">zwykle w domu</span>}
+                      {item.home && <span className="list-sheet-home">{item.home}</span>}
                       {/* Only a name that differs from the recipe's is worth remembering (or forgetting). */}
-                      {row.include && (row.name.trim() !== item.name || item.shoppingName !== null) && (
+                      {include && (row.name.trim() !== item.name || item.shoppingName !== null) && (
                         <label className="list-sheet-remember">
                           <input type="checkbox" checked={row.remember}
                             onChange={(event) => update(item.id, { remember: event.target.checked, rememberTouched: true })} />
@@ -196,6 +219,7 @@ export function AddToListSheet({
             <Link href={`/zakupy?dom=${encodeURIComponent(householdId)}`}>Przejdź do listy</Link>
           </p>
         ) : fresh ? <FormMessage state={state} /> : null}
+        {allAtHome && <p className="recipe-steps-empty">Wszystko jest w domu. Zaznacz, co mimo to chcesz kupić.</p>}
         {missingName && <p className="form-error">Wpisz nazwę każdego zaznaczonego składnika.</p>}
         <button className="primary" disabled={pending || items.length === 0 || missingName}>
           {pending ? "Dodawanie…" : items.length === 0 ? "Zaznacz składniki" : `Dodaj ${countLabel(items.length)} do listy`}
