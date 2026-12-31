@@ -32,7 +32,8 @@ export function ShoppingStep({ context, householdId, source, entryTitles, reques
         <div className="panel-heading"><h2 id="review-shopping-heading">Do kupienia na ten tydzień</h2></div>
         {week.items.length === 0 ? (
           <p className="review-quiet">
-            {week.addedCount > 0 ? "Składniki zaplanowanych dań są już na liście zakupów."
+            {week.allCooked ? "Wszystkie dania z przepisów w tym tygodniu są już ugotowane."
+              : week.addedCount > 0 ? "Składniki zaplanowanych dań są już na liście zakupów."
               : <>W tym tygodniu nie ma dań z przepisów. <Link href={planUrl}>Otwórz jadłospis</Link></>}
           </p>
         ) : (

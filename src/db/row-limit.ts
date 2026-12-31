@@ -28,6 +28,8 @@ export const rowLimits: Readonly<Record<string, { max: number; message: string }
   pantry_operations: { max: 50_000, message: keys },
   meal_plan_entries: { max: 50_000, message: `W jadłospisie jest już 50 000 dań. ${forgetting}` },
   meal_plan_imports: { max: 50_000, message: keys },
+  cooked_meals: { max: 50_000, message: "Zapisano już 50 000 ugotowanych dań. Więcej się nie zmieści. Skontaktuj się z administratorem aplikacji." },
+  cooked_meal_items: { max: 500_000, message: "W historii gotowania jest już 500 000 składników. Więcej się nie zmieści. Skontaktuj się z administratorem aplikacji." },
   journal_entries: { max: 100_000, message: "W budżecie jest już 100 000 wydatków, wpłat i korekt. Więcej się nie zmieści. Skontaktuj się z administratorem aplikacji." },
   savings_goals: { max: 300, message: "Gospodarstwo może mieć najwyżej 300 celów oszczędzania. Użyj jednego z istniejących." },
   savings_goal_events: { max: 50_000, message: "W historii celów jest już 50 000 wpisów. Więcej się nie zmieści. Skontaktuj się z administratorem aplikacji." },

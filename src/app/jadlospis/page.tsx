@@ -5,9 +5,10 @@ import { getWeekShoppingSource } from "@/modules/meal-plan/shopping-source";
 import { getMealPlanSnapshot } from "@/modules/meal-plan/snapshot";
 import { parseWeekParam, shiftWeek, weekDays, weekOf } from "@/modules/meal-plan/week";
 import { todayInWarsaw } from "@/lib/warsaw-date";
+import { CookingPanel } from "../_cooking/cooking-panel";
 import { MealPlanBoard } from "../_meal-plan/plan-board";
 import { entryTitle } from "../_meal-plan/plan-state";
-import { weekLabel } from "../_meal-plan/plan-text";
+import { cellLabel, weekLabel } from "../_meal-plan/plan-text";
 import { isRecipePanelFolded, recipePanelCookie } from "../_meal-plan/recipe-panel";
 import { WeekShoppingSheet } from "../_meal-plan/week-shopping-sheet";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
@@ -28,7 +29,7 @@ function Arrow({ direction }: { direction: "left" | "right" }) {
 }
 
 export default async function MealPlanPage({ searchParams }: {
-  searchParams: Promise<{ dom?: string | string[]; tydzien?: string | string[] }>;
+  searchParams: Promise<{ dom?: string | string[]; tydzien?: string | string[]; ugotowane?: string | string[] }>;
 }) {
   const { user, households } = await recipeSession();
   const query = await searchParams;
@@ -43,6 +44,7 @@ export default async function MealPlanPage({ searchParams }: {
     listRecipes(user.id, household.id),
     getWeekShoppingSource(user.id, household.id, week),
   ]) : [null, [], null];
+  const cooking = snapshot?.entries.find(({ id }) => id === first(query.ugotowane));
   const days = snapshot?.days ?? weekDays(week);
   const label = weekLabel(days);
 
@@ -104,11 +106,15 @@ export default async function MealPlanPage({ searchParams }: {
             <AutoRefresh />
             <MealPlanBoard key={week} householdId={household.id} days={days} today={today} current={week === thisWeek}
               recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`} heading={heading}
-              actions={actions} panelFolded={isRecipePanelFolded((await cookies()).get(recipePanelCookie)?.value)}
+              actions={actions} cookingOpen={cooking !== undefined} panelFolded={isRecipePanelFolded((await cookies()).get(recipePanelCookie)?.value)}
               recipes={recipes.map(({ id, title, servings, prepMinutes, photoId }) => ({ id, title, servings, prepMinutes, photoId }))}
-              entries={snapshot.entries.map(({ id, day, slot, position, recipeId, title, recipeTitle, photoId, servings, note, addedToListAt }) => ({
-                id, day, slot, position, recipeId, title, recipeTitle, photoId, servings, note, onList: addedToListAt !== null,
+              entries={snapshot.entries.map(({ id, day, slot, position, recipeId, title, recipeTitle, photoId, servings, note, addedToListAt, cookedAt }) => ({
+                id, day, slot, position, recipeId, title, recipeTitle, photoId, servings, note, onList: addedToListAt !== null, cooked: cookedAt !== null,
               }))} />
+            {cooking && (
+              <CookingPanel key={cooking.id} userId={user.id} show={{ entryId: cooking.id }} today={today} place={cellLabel(cooking.day, cooking.slot)}
+                closeHref={planHref(household, week)} returnFocus={`plan-entry-menu-${cooking.id}`} />
+            )}
           </>
         )}
       </main>

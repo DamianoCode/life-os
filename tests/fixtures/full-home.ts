@@ -33,6 +33,7 @@ import { commitMealPlanImport } from "../../src/modules/meal-plan/import";
 import { addMealPlanEntry } from "../../src/modules/meal-plan/service";
 import { saveSettings } from "../../src/modules/notifications/settings";
 import { saveSubscription } from "../../src/modules/notifications/subscriptions";
+import { cook } from "../../src/modules/cooking/service";
 import { listPantryItems, savePantryReview } from "../../src/modules/pantry/service";
 import { automaticLayout } from "../../src/modules/pulpit/cards";
 import { saveDashboardLayout } from "../../src/modules/pulpit/layout";
@@ -123,7 +124,17 @@ export async function fullHome(former: Person) {
   await setShoppingItemChecked(me, (await listed("ser")).id, true);
   const bought = await listed("ser");
   await savePantryReview(me, home, { requestKey: randomUUID(), changes: [], additions: [{ name: `${secret} ryż`, quantity: 2, unit: "opak", packageQuantity: 500, packageUnit: "g", expiresOn: null }] });
-  const pantry = (await listPantryItems(me, home))[0];
+  // Cooked on its own, so the planned dish can still be cooked and shopped for.
+  const dish = (await getRecipe(me, plainRecipe)).ingredients[0];
+  await savePantryReview(me, home, { requestKey: randomUUID(), changes: [], additions: [{ name: `${secret} por`, quantity: 5, unit: "szt", expiresOn: null }] });
+  const seen = async () => (await listPantryItems(me, home)).map(({ id, revision }) => ({ id, revision }));
+  const cooked = await cook(me, {
+    requestKey: randomUUID(), source: { recipeId: plainRecipe }, servings: 2, rows: [{ id: dish.id, include: true, amount: null }], sizes: [], seen: await seen(),
+  });
+  if (cooked.status !== "saved") throw new Error(`Full home: cooking ${cooked.status}`);
+  const stock = await listPantryItems(me, home);
+  const pantry = must(stock.find(({ name }) => name === `${secret} ryż`), "rice");
+  const leek = must(stock.find(({ name }) => name === `${secret} por`), "leek");
 
   // Budget: a plan, money in the pool, a goal, a purchase with prices, a bill paid and a bill to pay.
   await saveBudgetPlan(me, {
@@ -186,7 +197,7 @@ export async function fullHome(former: Person) {
   await leave(home, former.id);
   return {
     owner, partner, former, home, task, repeating, privateTask, event: event.id, single: single.id, privateEvent: privateEvent.id, feedToken, formerFeedToken,
-    recipe, photo, plainRecipe, meal, toBuy, bought, pantry, goal, expense, price: price.id, nameKey: price.nameKey, product, otherProduct, paidBill, openBill, browser, ...ids,
+    recipe, photo, plainRecipe, meal, toBuy, bought, pantry, leek, cooking: cooked.id, goal, expense, price: price.id, nameKey: price.nameKey, product, otherProduct, paidBill, openBill, browser, ...ids,
   };
 }
 export type FullHome = Awaited<ReturnType<typeof fullHome>>;

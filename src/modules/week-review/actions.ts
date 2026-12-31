@@ -15,7 +15,7 @@ import { KitchenAccessError } from "../kitchen/access";
 import { addTextError, parseShoppingTextForm } from "../kitchen/shopping-form";
 import { parseAddWeekToShoppingForm, parseMealPlanEntryId } from "../meal-plan/meal-plan-form";
 import { deleteMealPlanEntry, fillEmptyMeals, MealPlanAccessError } from "../meal-plan/service";
-import { addWeekToShopping } from "../meal-plan/shopping";
+import { addWeekToShopping, weekCooked } from "../meal-plan/shopping";
 import {
   deleteTask, handOverTask, moveTask, setTaskStatus, skipTask, TaskAccessError, TaskAssigneeError, TaskConflictError,
 } from "../tasks/service";
@@ -212,8 +212,9 @@ export async function addReviewShoppingAction(_: ReviewFormState, form: FormData
     if (!input.success || !isShared(scope)) return { error: "Sprawdź ilości zaznaczonych produktów." };
     const { householdId, ...week } = input.data;
     try {
-      const { alreadyAdded } = await addWeekToShopping(scope.userId, householdId, week);
+      const { alreadyAdded, cooked } = await addWeekToShopping(scope.userId, householdId, week);
       revalidate("/jadlospis", "/zakupy");
+      if (cooked) return { error: weekCooked };
       if (alreadyAdded) return { notice: "Te dania są już na liście zakupów. Nic nie dopisano drugi raz." };
     } catch (error) {
       if (error instanceof z.ZodError) return { error: "Sprawdź ilości. Łączna ilość pozycji może być zbyt duża." };

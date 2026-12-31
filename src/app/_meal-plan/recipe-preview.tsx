@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { recipePhotoHref } from "@/modules/kitchen/photo/href";
 import type { RecipePreview } from "@/modules/kitchen/preview";
+import { CookLink } from "../_cooking/cook-link";
 import { RecipeIngredients } from "../_recipes/recipe-ingredients";
 import { RecipeSteps } from "../_recipes/recipe-steps";
 import { prepTimeLabel } from "../_recipes/recipe-text";
@@ -48,8 +49,9 @@ export function useRecipePreview(recipeId: string | null) {
 }
 
 /** A planned dish's recipe beside the week: the photo, what can be done with the dish, amounts for the planned servings, steps. */
-export function RecipePreviewBody({ entry, loaded, error, onRetry, onServings, onMove }: {
+export function RecipePreviewBody({ entry, cookHref, loaded, error, onRetry, onServings, onMove }: {
   entry: PlanEntry;
+  cookHref: string;
   loaded: Loaded;
   /** A change made from here that the server refused; the week's own message is behind the drawer. */
   error: string;
@@ -64,6 +66,7 @@ export function RecipePreviewBody({ entry, loaded, error, onRetry, onServings, o
         <img className="plan-preview-photo" src={recipePhotoHref(entry.photoId, "duze")} alt={`Zdjęcie dania: ${entryTitle(entry)}`} decoding="async" />
       )}
       <div className="plan-preview-actions">
+        <CookLink className={entry.cooked ? "secondary" : "primary"} href={cookHref} cooked={entry.cooked} />
         <Link className="secondary" href={`/przepisy/${entry.recipeId}`}>
           Otwórz przepis
         </Link>

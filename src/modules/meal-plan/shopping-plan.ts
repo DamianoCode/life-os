@@ -26,6 +26,8 @@ export type PlannedEntry = {
   recipeServings: number;
   /** When this entry was last sent to the shopping list; such entries are skipped unless asked for. */
   addedToListAt: Date | null;
+  /** Cooked dishes are always skipped: what they needed is already used up. */
+  cooked?: boolean;
   ingredients: readonly PlannedIngredient[];
 };
 
@@ -103,7 +105,7 @@ export function planWeekShopping(entries: readonly PlannedEntry[], options: Week
   const rows = new Map<string, Row>();
 
   for (const entry of entries) {
-    if (entry.addedToListAt && !includeAlreadyAdded) continue;
+    if (entry.cooked || (entry.addedToListAt && !includeAlreadyAdded)) continue;
     // In base units before scaling: scaling rounds kilograms to 10 g, and grams to one.
     const ingredients = entry.ingredients.map((item) => ({
       ...item, writtenUnit: item.unit, unit: baseUnit(item.unit), quantity: item.quantity === null ? null : toBase(item.quantity, item.unit),

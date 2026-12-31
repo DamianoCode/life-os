@@ -9,6 +9,7 @@ import { addDays } from "@/lib/iso-day";
 import { calendarItemKey, previewByDay } from "@/modules/calendar/group";
 import { getCalendarSnapshot } from "@/modules/calendar/snapshot";
 import type { CalendarKind } from "@/modules/calendar/types";
+import { cookEntryHref } from "@/modules/cooking/href";
 import { cardHeading } from "@/modules/pulpit/fit";
 import { formatQuantity } from "@/modules/kitchen/ingredients";
 import { getShoppingSnapshot } from "@/modules/kitchen/shopping-snapshot";
@@ -22,6 +23,7 @@ import type { PantryLocation } from "@/modules/pantry/vocabulary";
 import { nearDayLabel } from "../_calendar/calendar-text";
 import { calendarHref } from "../_calendar/calendar-url";
 import { EntryLink, entryMeta } from "../_calendar/calendar-views";
+import { PotIcon } from "../_cooking/cook-link";
 import { slotLabels } from "../_meal-plan/plan-text";
 import { expiringAmount, expiringProducts, expiryPhrase, expiryTone } from "../_pantry/pantry-text";
 import { groupTasks } from "@/modules/tasks/grouping";
@@ -347,7 +349,7 @@ export async function MealPlanTodayWidget({ userId, household, today }: PulpitWi
       </div>
       {dishes.length === 0 ? <p className="expense-hint">Na dziś nic nie zaplanowano.</p> : (
         <FitRows total={dishes.length} chrome={cardHeading("Dziś w jadłospisie", "Cały tydzień ›")} phone={sentRows} rows={shown.map((entry, index) => ({
-          rem: startsMeal(index) ? 5.4 : 3.75, wraps: [{ chars: (entry.recipeTitle ?? entry.title ?? "").length, font: 1, beside: 3.4 }],
+          rem: startsMeal(index) ? 5.4 : 3.75, wraps: [{ chars: (entry.recipeTitle ?? entry.title ?? "").length, font: 1, beside: entry.cookedAt ? 3.4 : 6.8 }],
         }))}>
           {mealSlots.map((slot) => {
             const from = shown.findIndex((entry) => entry.slot === slot);
@@ -365,8 +367,14 @@ export async function MealPlanTodayWidget({ userId, household, today }: PulpitWi
                           : <span className="pulpit-meals-title">{title}</span>}
                         <span className="pulpit-meals-meta">
                           <span>{servingsLabel(entry.servings)}</span>
-                          {entry.addedToListAt && <span className="plan-on-list">na liście</span>}
+                          {entry.cookedAt ? <span className="plan-cooked">ugotowane</span>
+                            : entry.addedToListAt && <span className="plan-on-list">na liście</span>}
                         </span>
+                        {!entry.cookedAt && (
+                          <Link className="pulpit-meals-cook" href={cookEntryHref(household.id, entry.day, entry.id)} prefetch={false} title="Ugotowane">
+                            <PotIcon size={20} /><span>Ugotowane</span><span className="sr-only">: {title}</span>
+                          </Link>
+                        )}
                       </FitItem>
                     );
                   })}

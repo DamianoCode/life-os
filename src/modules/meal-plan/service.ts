@@ -1,6 +1,7 @@
-import { and, between, DrizzleQueryError, eq, gt, gte, inArray, isNotNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, between, DrizzleQueryError, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import { DatabaseError } from "pg";
 import { z } from "zod";
+import { cookedMeals } from "../../db/cooking-schema";
 import { asUser, type AppTransaction } from "../../db/database";
 import { recipeIngredients, recipePhotos, recipes } from "../../db/kitchen-schema";
 import { mealPlanEntries as entries } from "../../db/meal-plan-schema";
@@ -21,10 +22,14 @@ export type WeekEntryIngredients = {
   servings: number;
   recipeServings: number;
   addedToListAt: Date | null;
+  /** Its ingredients are already gone from the pantry, so there is nothing to shop for. */
+  cooked: boolean;
   ingredients: WeekIngredient[];
 };
 
 const slotOrder = sql`array_position(ARRAY[${sql.join(mealSlots.map((slot) => sql`${slot}`), sql`, `)}]::text[], ${entries.slot})`;
+/** The dish's cooking that was not undone; at most one. */
+export const entryCooking = and(eq(cookedMeals.householdId, entries.householdId), eq(cookedMeals.mealPlanEntryId, entries.id), isNull(cookedMeals.undoneAt));
 const matchingRecipe = and(eq(recipes.id, entries.recipeId), eq(recipes.householdId, entries.householdId));
 
 export function asMealPlanUser<T>(userId: string, operation: (tx: AppTransaction) => Promise<T>): Promise<T> {
@@ -86,7 +91,9 @@ export function listMealPlan(userId: string, householdId: string, from: string, 
       servings: entries.servings,
       note: entries.note,
       addedToListAt: entries.addedToListAt,
+      cookedAt: cookedMeals.cookedAt,
     }).from(entries).leftJoin(recipes, matchingRecipe).leftJoin(recipePhotos, eq(recipePhotos.recipeId, recipes.id))
+      .leftJoin(cookedMeals, entryCooking)
       .where(inRange(householdId, from, to))
       .orderBy(entries.day, slotOrder, entries.position);
   });
@@ -210,6 +217,7 @@ export function listWeekIngredients(userId: string, householdId: string, from: s
       servings: entries.servings,
       recipeServings: recipes.servings,
       addedToListAt: entries.addedToListAt,
+      cooked: isNotNull(cookedMeals.id).mapWith(Boolean),
       ingredient: {
         name: recipeIngredients.name,
         shoppingName: recipeIngredients.shoppingName,
@@ -217,7 +225,7 @@ export function listWeekIngredients(userId: string, householdId: string, from: s
         unit: recipeIngredients.unit,
         usuallyAtHome: recipeIngredients.usuallyAtHome,
       },
-    }).from(entries).innerJoin(recipes, matchingRecipe)
+    }).from(entries).innerJoin(recipes, matchingRecipe).leftJoin(cookedMeals, entryCooking)
       .leftJoin(recipeIngredients, eq(recipeIngredients.recipeId, recipes.id))
       .where(inRange(householdId, from, to))
       .orderBy(entries.day, slotOrder, entries.position, recipeIngredients.position);

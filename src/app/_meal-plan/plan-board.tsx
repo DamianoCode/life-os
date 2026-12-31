@@ -12,6 +12,7 @@ import {
   addMealPlanEntryAction, deleteMealPlanEntryAction, moveMealPlanEntryAction, updateMealPlanEntryAction,
   type MealPlanFormState,
 } from "@/modules/meal-plan/actions";
+import { cookEntryHref } from "@/modules/cooking/href";
 import { mealSlots, type MealSlot } from "@/modules/meal-plan/vocabulary";
 import { prepTimeLabel, servingsLabel } from "../_recipes/recipe-text";
 import { FreeDishThumb, RecipeThumb } from "../_recipes/recipe-thumb";
@@ -137,7 +138,7 @@ const failure = "Nie udało się zapisać zmiany. Sprawdź połączenie i sprób
  * and use the pickers.
  * Every change shows at once (optimistic) and rolls back with a message when the server says no.
  */
-export function MealPlanBoard({ householdId, days, today, current, entries, recipes, recipesHref, heading, actions, panelFolded }: {
+export function MealPlanBoard({ householdId, days, today, current, entries, recipes, recipesHref, heading, actions, panelFolded, cookingOpen }: {
   householdId: string;
   days: string[];
   today: string;
@@ -152,6 +153,8 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
   actions: ReactNode;
   /** This device keeps the recipes beside the week folded away. */
   panelFolded: boolean;
+  /** The "Ugotowane" sheet is open over the week; a dish's own sheet leads there and gives way to it. */
+  cookingOpen: boolean;
 }) {
   const [shown, apply] = useOptimistic(entries, applyPlanChange);
   const [error, setError] = useState("");
@@ -184,6 +187,8 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
       setFocusTarget(null);
     }
   }, [focusTarget, shown, sheet]);
+
+  useEffect(() => { if (cookingOpen) setSheet(null); }, [cookingOpen]);
 
   // Phones: the week starts with today in view. Once per week shown (the board is keyed by week), not on refreshes.
   const scrolled = useRef(false);
@@ -222,7 +227,7 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
       const at = index ?? size;
       const entry: PlanEntry = {
         id: `nowe-${crypto.randomUUID()}`, day, slot, position: at, recipeId: dish.recipeId, title: dish.title,
-        recipeTitle: dish.recipeId ? dish.title : null, photoId: dish.photoId, servings: dish.servings, note: null, onList: false, pending: true,
+        recipeTitle: dish.recipeId ? dish.title : null, photoId: dish.photoId, servings: dish.servings, note: null, onList: false, cooked: false, pending: true,
       };
       run({ type: "add", entry, index: at }, addMealPlanEntryAction, {
         householdId, day, slot, recipeId: dish.recipeId ?? "", title: dish.recipeId ? "" : dish.title,
@@ -418,7 +423,7 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
           onClose={() => setSheet(null)} />
       )}
       {sheet?.kind === "entry" && sheetEntry && (
-        <EntrySheet key={sheetEntry.id} entry={sheetEntry} start={sheet.start} error={error} entries={shown} days={days} today={today} api={api}
+        <EntrySheet key={sheetEntry.id} entry={sheetEntry} cookHref={cookEntryHref(householdId, sheetEntry.day, sheetEntry.id)} start={sheet.start} error={error} entries={shown} days={days} today={today} api={api}
           onClose={() => setSheet(null)} />
       )}
     </div>
@@ -538,7 +543,7 @@ function EntryCard({ entry, onOpen }: { entry: PlanEntry; onOpen: OpenEntry }) {
           : <span className="plan-entry-title">{title}</span>}
         <span className="plan-entry-meta">
           <span>{servingsLabel(entry.servings)}</span>
-          {entry.onList && <span className="plan-on-list">na liście</span>}
+          {entry.cooked ? <span className="plan-cooked">ugotowane</span> : entry.onList && <span className="plan-on-list">na liście</span>}
         </span>
         {entry.note && <span className="plan-entry-note">{entry.note}</span>}
       </span>

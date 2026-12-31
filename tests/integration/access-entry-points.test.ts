@@ -150,6 +150,8 @@ const actions: Record<string, Probe> = {
   "modules/calendar/actions.ts#updateCalendarEventAction": fields(event),
   "modules/calendar/actions.ts#deleteCalendarEventAction": fields(event),
   "modules/calendar/feed/actions.ts#calendarFeedAction": fields(() => ({ intent: "disable", version: "2020-01-01T00:00:00.000Z" }), { own: true, quiet: true }),
+  "modules/cooking/actions.ts#cookAction": fields(({ meal, ingredient, leek }) => ({ entryId: meal, servings: "2", row: ingredient, [`take_${ingredient}`]: "on", [`amount_${ingredient}`]: "1", [`unit_${ingredient}`]: "szt", seen: `${leek.id}:${leek.revision}` })),
+  "modules/cooking/actions.ts#undoCookingAction": fields(({ cooking }) => ({ id: cooking })),
   "modules/households/actions.ts#inviteHouseholdMember": fields(() => ({ email: `${randomUUID()}@example.test` })),
   "modules/households/actions.ts#cancelHouseholdInvitation": {
     async args({ home, owner }) {

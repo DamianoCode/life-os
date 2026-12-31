@@ -288,6 +288,13 @@
       "when": 1798708969715,
       "tag": "0040_pantry_packages",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798714381122,
+      "tag": "0041_cooked_meals",
+      "breakpoints": true
     }
   ]
 }

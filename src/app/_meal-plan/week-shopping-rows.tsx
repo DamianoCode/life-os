@@ -51,7 +51,9 @@ export function useWeekShopping(source: WeekShoppingSource) {
     items, row, usePantry, setUsePantry, includeAdded, setIncludeAdded,
     chosen: items.filter((item) => row(item).include),
     entryIds: [...new Set(items.flatMap(({ entryIds }) => entryIds))],
-    addedCount: source.entries.filter(({ addedToListAt }) => addedToListAt !== null).length,
+    addedCount: source.entries.filter(({ addedToListAt, cooked }) => addedToListAt !== null && !cooked).length,
+    /** Every dish from a recipe is already cooked, so nothing is left to shop for. */
+    allCooked: source.entries.length > 0 && source.entries.every(({ cooked }) => cooked),
     update: (item: WeekShoppingItem, change: RowEdit) => setEdits((current) => ({ ...current, [item.key]: { ...current[item.key], ...change } })),
     reset: () => {
       setUsePantry(true);

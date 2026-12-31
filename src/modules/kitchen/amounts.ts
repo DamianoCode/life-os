@@ -121,6 +121,15 @@ function roughly(quantity: number, unit: IngredientUnit | null): number {
 const sizeMissing = (batch: StockBatch, measure: Measure) => packageOf(batch) === null
   && (measure === "szt" ? batch.unit === "opak" : measure !== "opak" && countedInPackages(batch.unit));
 
+/** Whether an amount in `unit` could be compared with this batch if somebody said what one package holds. */
+export function sizeWouldHelp(batch: StockBatch, unit: IngredientUnit | null): boolean {
+  const measure = measureOf(unit);
+  return measure !== null && sizeMissing(batch, measure[0]);
+}
+
+/** Whether amounts in this unit can be taken away at all: a pinch cannot. */
+export const isMeasured = (unit: IngredientUnit | null) => measureOf(unit) !== null;
+
 /** Compares needs with the stock, in order. Stock taken by one need is not there for the next one. */
 export function compareNeeds<B extends StockBatch>(needs: readonly Need[], stock: Stock<B>): Comparison<B>[] {
   const left = new Map<B, number>();

@@ -1491,6 +1491,15 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 .pulpit-meals-title { align-self: end; font-weight: 700; overflow-wrap: anywhere; }
 a.pulpit-meals-title { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
 a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
+/* The third column: a 44px target as tall as the row's two lines. The word shows on phones, where the card is as tall as its content. */
+.pulpit-meals-list li:has(.pulpit-meals-cook) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.pulpit-meals-cook {
+  grid-column: 3; grid-row: 1 / span 2; align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  min-width: 44px; min-height: 44px; margin-block: -.15rem; border-radius: 8px; color: var(--accent); font-size: .875rem; font-weight: 700; text-decoration: none;
+}
+.pulpit-meals-cook:hover { background: var(--soft); }
+/* Beside other columns the pot alone leaves the title its room; `beside` in widgets.tsx counts on that. */
+@container board (width >= 40rem) { .pulpit-meals-cook > span:not(.sr-only) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .pulpit-meals-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; color: var(--muted); font-size: .8125rem; }
 .pulpit-shopping .shopping-quick-add :is(input:not([type="hidden"]), textarea) { min-height: 48px; font-size: 1rem; }
 .pulpit-shopping .shopping-quick-add .primary { width: 48px; min-height: 48px; justify-content: center; padding: 0; }
@@ -1647,6 +1656,8 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-photo-field > .form-error { margin: .4rem 0 0; }
 .recipe-meta { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-weight: 600; }
 .recipe-meta li { display: inline-flex; align-items: center; gap: .35rem; }
+.recipe-last-cooked { display: inline-flex; align-items: center; min-height: 44px; margin-block: -.5rem; color: inherit; text-decoration-color: var(--line); text-underline-offset: .2em; }
+.recipe-last-cooked:hover { text-decoration-color: currentColor; }
 .recipe-source { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; color: var(--accent); text-underline-offset: .2em; overflow-wrap: anywhere; }
 .recipe-meta li:has(.recipe-source) { margin-block: -.5rem; }
 .recipe-meta li:has(.recipe-book) { min-width: 0; align-items: flex-start; }
@@ -2070,6 +2081,29 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .list-sheet-home { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .list-sheet-notice a { font-weight: 700; }
 
+/* "Ugotowane": a row says what goes, from which batch, and what stays */
+.cook-row-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .1rem .75rem; }
+.cook-row-name { display: flex; flex: 1 1 8rem; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; min-height: 44px; align-content: center; font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
+.cook-row-name .recipe-at-home { margin-left: 0; }
+.cook-row-needed { color: var(--muted); font-size: .875rem; font-weight: 500; }
+.cook-row-amount { display: grid; grid-template-columns: 5.25rem 3.25rem; align-items: center; gap: .4rem; font-weight: 600; }
+.field-stack .cook-row-amount input { width: 100%; min-width: 0; min-height: 44px; margin-top: 0; text-align: right; }
+.cook-row-plan { display: grid; gap: .1rem; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.cook-row-plan strong { color: var(--warn); font-weight: 650; }
+.cook-row[data-skipped] .cook-row-name > span:first-child { color: var(--muted); font-weight: 500; }
+.field-stack .cook-row[data-skipped] .cook-row-amount input { color: var(--muted); background: var(--canvas); }
+.cook-row .package-fields { margin-top: .35rem; }
+.cooked-dish { display: grid; gap: 1rem; }
+.cooked-dish p { margin: 0; }
+.cooked-dish-meta { color: var(--muted); font-weight: 600; }
+.cooked-dish h3 { margin: 0 0 .25rem; font-size: 1rem; }
+.cooked-taken { margin: 0; padding: 0; list-style: none; }
+.cooked-taken li { display: flex; justify-content: space-between; gap: 1rem; padding-block: .6rem; border-top: 1px solid var(--line); }
+.cooked-taken li:first-child { border-top: 0; }
+.cooked-taken li > :first-child { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.cooked-taken li > :last-child { flex: none; max-width: 60%; text-align: right; font-variant-numeric: proportional-nums; }
+.cooked-undo { display: grid; justify-items: start; gap: .5rem; }
+
 /* "Do listy zakupów" on the meal plan: the week's merged ingredients, quantity and unit side by side */
 .week-list-toggles { display: grid; gap: .1rem; padding: .35rem .85rem; border-radius: 12px; background: var(--canvas); }
 .field-stack .week-list-toggles label { display: flex; align-items: center; gap: .65rem; min-height: 44px; font-weight: 600; cursor: pointer; }
@@ -2376,6 +2410,7 @@ a.plan-entry-title { text-decoration: underline; text-decoration-color: var(--li
 a.plan-entry-title:hover { text-decoration-color: currentColor; }
 .plan-entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; color: var(--muted); font-size: .8125rem; }
 .plan-on-list { padding: .05rem .45rem; border-radius: 999px; background: var(--soft); color: var(--accent); font-size: .72rem; font-weight: 700; }
+.plan-cooked { padding: .05rem .45rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .72rem; font-weight: 700; }
 .plan-entry-note {
   display: -webkit-box; overflow: hidden; color: var(--muted); font-size: .8125rem; line-height: 1.35;
   -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere;
@@ -2552,6 +2587,7 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
 .plan-sheet-header h2:focus { outline: none; }
 .plan-sheet-back { display: inline-flex; align-items: center; gap: .15rem; margin-left: -.6rem; padding-inline: .4rem .6rem; }
 .plan-sheet-close { margin-right: -.5rem; }
+a.plan-sheet-close { display: inline-flex; align-items: center; text-decoration: none; }
 .plan-sheet-subtitle { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .9rem; font-weight: 600; overflow-wrap: anywhere; }
 .plan-sheet-form { display: grid; gap: 1.1rem; }
 .plan-sheet-note { margin: 0; color: var(--muted); font-size: .875rem; }
