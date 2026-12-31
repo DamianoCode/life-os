@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { listRecipes } from "@/modules/kitchen/recipes";
 import { getWeekShoppingSource } from "@/modules/meal-plan/shopping-source";
@@ -7,6 +8,7 @@ import { todayInWarsaw } from "@/lib/warsaw-date";
 import { MealPlanBoard } from "../_meal-plan/plan-board";
 import { entryTitle } from "../_meal-plan/plan-state";
 import { weekLabel } from "../_meal-plan/plan-text";
+import { isRecipePanelFolded, recipePanelCookie } from "../_meal-plan/recipe-panel";
 import { WeekShoppingSheet } from "../_meal-plan/week-shopping-sheet";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
 import { AutoRefresh } from "../_shopping/auto-refresh";
@@ -64,6 +66,12 @@ export default async function MealPlanPage({ searchParams }: {
           Ten tydzień
         </Link>
       )}
+      {requested && requested !== week && <p className="form-error plan-header-note">Nieprawidłowy tydzień. Wyświetlam bieżący.</p>}
+      {dom && !household && <p className="form-error plan-header-note">To gospodarstwo jest niedostępne.</p>}
+    </>
+  );
+  const actions = (
+    <>
       {household && snapshot && shopping && (
         <WeekShoppingSheet key={week} householdId={household.id} source={shopping}
           entryTitles={Object.fromEntries(snapshot.entries.map((entry) => [entry.id, entryTitle(entry)]))} />
@@ -75,8 +83,6 @@ export default async function MealPlanPage({ searchParams }: {
           <span className="plan-import-label">Importuj</span>
         </Link>
       )}
-      {requested && requested !== week && <p className="form-error plan-header-note">Nieprawidłowy tydzień. Wyświetlam bieżący.</p>}
-      {dom && !household && <p className="form-error plan-header-note">To gospodarstwo jest niedostępne.</p>}
     </>
   );
 
@@ -98,6 +104,7 @@ export default async function MealPlanPage({ searchParams }: {
             <AutoRefresh />
             <MealPlanBoard key={week} householdId={household.id} days={days} today={today} current={week === thisWeek}
               recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`} heading={heading}
+              actions={actions} panelFolded={isRecipePanelFolded((await cookies()).get(recipePanelCookie)?.value)}
               recipes={recipes.map(({ id, title, servings, prepMinutes, photoId }) => ({ id, title, servings, prepMinutes, photoId }))}
               entries={snapshot.entries.map(({ id, day, slot, position, recipeId, title, recipeTitle, photoId, servings, note, addedToListAt }) => ({
                 id, day, slot, position, recipeId, title, recipeTitle, photoId, servings, note, onList: addedToListAt !== null,

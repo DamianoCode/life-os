@@ -1622,9 +1622,18 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .photo-area-text > small { color: var(--muted); font-size: .875rem; font-weight: 400; }
 .photo-area-low { grid-auto-flow: column; justify-content: start; align-items: center; gap: .9rem; aspect-ratio: auto; min-height: 6.5rem; background: none; text-align: left; }
 @media (width >= 52rem) {
-  .recipe-page-header { grid-template-columns: minmax(0, 1fr) minmax(18rem, 25rem); grid-template-rows: repeat(4, auto) 1fr; column-gap: 1.5rem; }
-  .recipe-page-header > * { grid-column: 1; }
-  .recipe-page-header > .recipe-photo-place { grid-column: 2; grid-row: 1 / -1; align-self: start; }
+  /* The photo stands over the ingredients and the title over the steps, so the page reads as two columns from the top. */
+  .recipe-page-header { grid-template-columns: var(--recipe-columns); grid-template-rows: auto 1fr repeat(3, auto) 1fr; column-gap: 1.75rem; }
+  .recipe-page-header > * { grid-column: 2; }
+  .recipe-page-header > .recipe-back { grid-column: 1 / -1; }
+  .recipe-page-header > .recipe-photo-place { grid-column: 1; grid-row: 2 / -1; margin-bottom: 0; }
+  .recipe-page-header > h1 { grid-row: 3; }
+  .recipe-page-header > .recipe-meta { grid-row: 4; }
+  .recipe-page-header > .recipe-actions { grid-row: 5; }
+  /* No photo yet: the title keeps its place at the edge and the empty field steps aside. */
+  .recipe-page-header:has(> .recipe-photo-place[data-empty]) { grid-template-columns: minmax(0, 1fr) minmax(16rem, 23rem); grid-template-rows: auto 0 repeat(3, auto) 1fr; }
+  .recipe-page-header:has(> .recipe-photo-place[data-empty]) > :not(.recipe-photo-place, .recipe-back) { grid-column: 1; }
+  .recipe-page-header > .recipe-photo-place[data-empty] { grid-column: 2; }
 }
 /* In the form: under the fields on a phone, beside them on wide screens, where it makes the form no longer. */
 .recipe-form-basics { display: grid; gap: .95rem; }
@@ -1661,10 +1670,25 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-delete-confirm p { overflow-wrap: anywhere; }
 .recipe-delete-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
-.recipe-layout { display: grid; gap: 1rem; align-items: start; max-width: 72rem; }
+/* Read from the counter, an arm away: bigger type than anywhere else in the app. */
+.recipe-page { --recipe-columns: minmax(19rem, 2fr) minmax(0, 3fr); max-width: 88rem; }
+.recipe-page > .recipe-page-header { max-width: none; margin-bottom: 1.5rem; }
+.recipe-page-header h1 { font-size: clamp(1.9rem, 1.3rem + 2.2vw, 3rem); line-height: 1.08; text-wrap: balance; }
+.recipe-page-header > .recipe-meta { font-size: 1.0625rem; }
+.recipe-page h2 { font-size: 1.35rem; }
+.recipe-page .recipe-ingredient-list li { padding-block: .7rem; font-size: 1.1875rem; }
+.recipe-page :is(.recipe-ingredient-note, .recipe-ingredient-stock) { font-size: 1rem; }
+/* In the narrow column the link takes two lines. */
+.recipe-page .recipe-ingredient-stock > a { padding-block: .4rem; }
+.recipe-page :is(.recipe-step-list p, .recipe-step-single) { max-width: 60ch; font-size: 1.1875rem; line-height: 1.6; }
+.recipe-page .recipe-step-list li { grid-template-columns: 2.4rem minmax(0, 1fr); padding-block: 1.1rem; }
+.recipe-page .recipe-step-number { width: 2.4rem; height: 2.4rem; font-size: 1.125rem; }
+.recipe-layout { display: grid; gap: 1rem; align-items: start; }
 @media (width >= 52rem) {
-  .recipe-layout { grid-template-columns: minmax(19rem, 25rem) minmax(0, 1fr); }
+  .recipe-layout { grid-template-columns: var(--recipe-columns); column-gap: 1.75rem; }
   .recipe-ingredients { position: sticky; top: 1rem; }
+  .recipe-page :is(.recipe-ingredients, .recipe-steps) { padding: 1.35rem 1.5rem; }
+  .recipe-page :is(.recipe-step-list p, .recipe-step-single) { font-size: 1.3125rem; }
 }
 .recipe-ingredients-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
 .servings-stepper { display: flex; align-items: center; gap: .15rem; padding: 3px; border-radius: 12px; background: var(--track); }
@@ -1672,6 +1696,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .servings-stepper .quiet:disabled { color: var(--muted); background: var(--segment); cursor: default; opacity: 1; }
 .servings-stepper output { min-width: 6.5rem; padding-inline: .35rem; text-align: center; font-weight: 600; font-variant-numeric: proportional-nums; }
 .servings-stepper output strong { font-size: 1.15rem; font-weight: 780; }
+.recipe-ingredients-for { color: var(--muted); font-weight: 650; font-variant-numeric: proportional-nums; }
 .recipe-scaled-note { margin-top: .55rem; color: var(--muted); font-size: .875rem; }
 .recipe-scaled-reset { min-height: 44px; padding: 0 .25rem; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 /* One amount column for the whole list (subgrid), so names line up under each other. */
@@ -2383,8 +2408,9 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 }
 
 /* Jadłospis: a week of meals. Wide boards: recipes beside a 7-day grid. Narrow: days one under another. */
-.plan-page { padding-bottom: 4rem; }
-@media (width >= 60rem) { .plan-page { padding-inline: clamp(1rem, 2vw, 1.75rem); } }
+/* Wider than other pages: seven days and the recipes use every bit of a big monitor. */
+.plan-page { max-width: 132rem; }
+@media (width >= 60rem) { .plan-page { padding-inline: clamp(1rem, 2vw, 1.75rem); padding-bottom: 1.5rem; } }
 .plan-layout { container: plan / inline-size; display: grid; gap: 1rem; }
 .plan-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-bottom: .25rem; }
 .plan-page > .plan-header { margin-bottom: 1.25rem; }
@@ -2392,13 +2418,13 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .plan-header-note { flex-basis: 100%; }
 .plan-week-nav { display: flex; align-items: center; gap: .15rem; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .plan-week-label { min-width: 12.5rem; margin: 0; padding-inline: .5rem; font-weight: 700; text-align: center; font-variant-numeric: proportional-nums; }
-.plan-this-week { display: inline-flex; text-decoration: none; }
+.plan-this-week { display: inline-flex; align-items: center; text-decoration: none; }
 .plan-this-week[aria-current] { border-color: var(--line); color: var(--muted); }
 .plan-add-button { display: inline-flex; align-items: center; gap: .4rem; padding-left: .7rem; }
 .plan-error { margin: 0; }
 
 .plan-workspace { display: grid; gap: 1rem; min-width: 0; }
-.plan-recipes, .plan-slot-label, .plan-day-short, .plan-day-add { display: none; }
+.plan-recipes, .plan-panel-open, .plan-slot-label, .plan-day-short, .plan-day-add { display: none; }
 .plan-week { display: grid; gap: .75rem; min-width: 0; }
 .plan-day {
   display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-width: 0; padding: .85rem 1rem 1rem;
@@ -2438,13 +2464,15 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
   .plan-layout[data-dragging] .plan-cell[data-empty] .plan-cell-label { display: block; }
 }
 
-.plan-entries { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.plan-entries { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .plan-entry {
   position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .25rem .65rem;
   padding: .5rem .2rem .5rem .5rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
   cursor: grab; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
 }
 .plan-entry:hover { border-color: var(--control-line); }
+.plan-entry[data-recipe] { cursor: pointer; }
+.plan-entry > .recipe-thumb { width: 3.5rem; height: 3.5rem; }
 .plan-entry[data-dragging] { opacity: .35; }
 .plan-entry[data-pending] { border-style: dashed; }
 .plan-entry-text { display: grid; gap: .15rem; min-width: 0; }
@@ -2484,94 +2512,137 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
   background: var(--surface); color: var(--ink); font: inherit;
 }
 
-@container plan (width >= 56rem) {
-  .plan-workspace { grid-template-columns: 12rem minmax(0, 1fr); align-items: start; }
+/*
+ * The grid fits from 44rem (a 1024px window beside the sidebar). Until 68rem the days keep the whole width and the recipes
+ * slide over them on demand; from there the recipes have a column of their own, which can be folded away.
+ */
+@container plan (width >= 44rem) {
   .plan-recipes {
-    position: sticky; top: 1rem; display: grid; gap: .6rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding: .85rem .6rem;
+    --plan-panel-over: 1;
+    position: sticky; top: 1rem; z-index: 5; grid-area: 1 / 1; width: 21rem; flex-direction: column; gap: .65rem; padding: .85rem .35rem .35rem .85rem;
+    /* As tall as the week, at most the window, however many recipes there are: the list scrolls on its own. */
+    contain: size; max-height: calc(100dvh - 2rem); min-height: min(28rem, 100dvh - 2rem);
   }
-  .plan-recipes-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
-  .plan-recipes-heading h2 { font-size: 1rem; }
-  .plan-recipes-hint, .plan-recipes-empty { margin: 0; color: var(--muted); font-size: .8125rem; }
+  .plan-layout[data-panel-over] .plan-recipes { display: flex; background: var(--raised); box-shadow: var(--shadow-drag); transition: opacity 120ms; }
+  /* A dish picked up from there needs the days underneath. Faded, not removed: the drag still belongs to it. */
+  .plan-layout[data-panel-over][data-dragging] .plan-recipes { opacity: 0; pointer-events: none; }
+  .plan-panel-open { display: inline-flex; align-items: center; gap: .45rem; }
+  .plan-panel-open[aria-expanded="true"] { background: var(--soft); }
+  .plan-recipes > :not(.plan-recipe-list) { margin-right: .5rem; }
+  .plan-recipes-heading { display: flex; align-items: center; gap: .35rem; }
+  .plan-recipes-heading h2 { margin-right: auto; font-size: 1.13rem; }
+  .plan-recipes-heading > .panel-more { padding-inline: .4rem; }
+  .plan-panel-close { display: grid; place-items: center; width: 44px; height: 44px; margin-block: -.4rem; padding: 0; }
+  .plan-recipes-hint, .plan-recipes-empty { margin: 0; color: var(--muted); font-size: .875rem; }
   .plan-recipes-empty a { color: var(--accent); font-weight: 650; }
-  .plan-recipe-list { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+  .plan-recipe-list {
+    flex: 1; min-height: 0; margin: 0 0 0 -.35rem; padding: 0 .15rem .35rem 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin;
+  }
   .plan-recipe {
-    display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0 .1rem; padding: .3rem .4rem .2rem .1rem;
-    border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: grab;
+    display: grid; grid-template-columns: 1.25rem auto minmax(0, 1fr) auto; align-items: center; gap: 0 .6rem; padding: .4rem .15rem .4rem .1rem;
+    border-radius: 10px; cursor: grab; content-visibility: auto; contain-intrinsic-size: auto 3.8rem;
     -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
   }
-  .plan-recipe:hover { border-color: var(--control-line); }
-  .plan-recipe[data-free] { border-style: dashed; background: var(--canvas); }
-  .plan-recipe > .recipe-thumb { align-self: start; margin: .15rem .35rem 0 0; }
+  .plan-recipe:hover { background: var(--soft); }
   .plan-recipe[data-dragging] { opacity: .45; }
+  .plan-recipe > .recipe-thumb { width: 3rem; height: 3rem; }
   .plan-recipe > .plan-grip {
-    display: grid; place-items: center; width: 20px; height: 36px; padding: 0; border: 0; border-radius: 6px;
+    display: grid; place-items: center; width: 1.25rem; height: 2.75rem; padding: 0; border: 0; border-radius: 6px;
     background: transparent; color: var(--control-line); cursor: grab;
   }
-  .plan-recipe > .plan-grip:hover { background: var(--soft); color: var(--accent); }
-  .plan-recipe-text { display: grid; min-width: 0; line-height: 1.25; }
-  .plan-recipe-text strong { font-size: .875rem; overflow-wrap: anywhere; }
-  .plan-recipe-text small { color: var(--muted); font-size: .75rem; }
-  .plan-recipe > .plan-grip { grid-row: 1 / span 2; align-self: start; }
-  .plan-recipe-add { grid-column: -2; justify-self: start; min-height: 28px; margin-left: -.35rem; padding: .15rem .35rem; font-size: .75rem; }
+  .plan-recipe > .plan-grip:hover { color: var(--accent); }
+  .plan-recipe-text { display: grid; gap: .1rem; min-width: 0; line-height: 1.3; }
+  .plan-recipe-text strong {
+    display: -webkit-box; overflow: hidden; font-size: .9375rem; font-weight: 650; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  }
+  .plan-recipe-text small { color: var(--muted); font-size: .8125rem; font-variant-numeric: proportional-nums; }
+  .plan-recipe-add { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
+  .plan-recipe-add:hover { background: var(--segment); }
 
-}
-/* The grid itself fits from 44rem (a 1024px window beside the sidebar); the recipe panel joins it from 56rem. */
-@container plan (width >= 44rem) {
   .plan-week {
-    grid-template-columns: 2rem repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(4, minmax(5.75rem, auto)); gap: 0;
+    grid-area: 1 / 1; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0;
+    /* Each meal: a line with its name across the week, then the dishes. Only the dishes share the height that is left. */
+    grid-template-rows: max-content repeat(4, max-content minmax(5rem, auto)); min-height: min(100dvh - 11.5rem, 56rem);
     border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-card); overflow: hidden;
   }
   .plan-slot-label {
-    display: block; grid-column: 1; grid-row: var(--plan-row); padding: .6rem 0; border-top: 1px solid var(--line);
-    color: var(--muted); font-size: .6875rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
-    writing-mode: vertical-rl; rotate: 180deg; text-align: end; line-height: 2rem;
+    position: relative; z-index: 1; display: block; grid-column: 1 / -1; grid-row: var(--plan-row); padding: .3rem .75rem; border-block: 1px solid var(--line);
+    background: var(--canvas); color: var(--muted); font-size: .8125rem; font-weight: 700; line-height: 1.35;
   }
   .plan-day {
-    grid-column: var(--plan-col); grid-row: 1 / span 5; display: grid; grid-template-rows: subgrid; align-items: stretch; gap: 0; padding: 0;
+    grid-column: var(--plan-col); grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; align-items: stretch; gap: 0; padding: 0;
     border: 0; border-left: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none;
   }
+  .plan-slot-label + .plan-day { border-left: 0; }
   .plan-day[data-today] { border-color: var(--line); background: var(--today); box-shadow: inset 0 3px 0 var(--accent); }
-  .plan-day-heading { flex: none; flex-wrap: wrap; gap: .1rem .35rem; padding: .55rem .5rem .5rem; font-size: 1rem; }
+  .plan-day-heading { flex: none; flex-wrap: wrap; gap: .1rem .4rem; padding: .7rem .5rem .6rem .75rem; font-size: 1rem; }
   .plan-day-long {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
-  .plan-day-short { display: inline-flex; align-items: baseline; gap: .3rem; font-size: 1.2rem; font-weight: 760; letter-spacing: -.02em; }
-  .plan-day-short small { color: var(--muted); font-size: .75rem; font-weight: 700; letter-spacing: 0; text-transform: uppercase; }
-  .plan-today { padding: 0 .4rem; font-size: .6875rem; }
+  .plan-day-short { display: inline-flex; align-items: baseline; gap: .3rem; font-size: 1.25rem; font-weight: 760; letter-spacing: -.02em; }
+  .plan-day-short small { color: var(--muted); font-size: .8125rem; font-weight: 700; letter-spacing: 0; }
   .plan-cell, .plan-cell[data-empty] {
-    order: 0; display: flex; flex-direction: column; gap: .3rem; padding: .35rem; border-top: 1px solid var(--line);
+    order: 0; grid-row: var(--plan-row); display: flex; flex-direction: column; gap: .25rem; padding: .3rem; border: 0;
   }
   .plan-cell[data-over] { outline-offset: -3px; border-radius: 0; }
   .plan-cell-label { display: none; }
+  /* Whatever the dishes leave of the cell adds another; it shows itself under the pointer. */
   .plan-cell > .plan-cell-add, .plan-cell:not([data-empty]) > .plan-cell-add {
-    justify-content: center; align-self: stretch; min-height: 30px; margin-top: auto; padding: .1rem;
-    border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); opacity: 0;
+    flex: 1; justify-content: center; align-self: stretch; min-height: 1.75rem; padding: 0; border: 0; border-radius: 8px; color: var(--muted); opacity: 0;
   }
   .plan-cell-add span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .plan-cell:hover > .plan-cell-add, .plan-cell > .plan-cell-add:focus-visible { opacity: 1; }
   .plan-layout[data-dragging] .plan-cell > .plan-cell-add { opacity: 0; }
-  /* Columns are narrow: the title gets the full width, the menu sits at the end of the servings line. */
-  .plan-entry { display: block; padding: .35rem .3rem .2rem .45rem; border-radius: 8px; }
-  .plan-entry-text { display: flex; flex-direction: column; gap: .1rem; }
-  /* A strip above the title, which keeps the whole width; the same without a photo, so the dishes line up. */
-  .plan-entry > .recipe-thumb { width: auto; height: 2rem; margin: 0 .15rem .25rem 0; border-radius: 6px; }
+  .plan-entry { display: block; padding: .3rem; border-radius: 10px; }
+  /* A dish with a photo shows it; one without is just its name, not an empty frame. */
+  .plan-entry > .recipe-thumb { position: relative; width: auto; height: auto; aspect-ratio: 5 / 3; max-height: 6.5rem; margin-bottom: .3rem; border-radius: 7px; }
+  .plan-entry > .recipe-thumb > img { position: absolute; inset: 0; }
+  .plan-entry > .recipe-thumb[data-empty] { display: none; }
+  .plan-entry-text { display: flex; flex-direction: column; gap: .15rem; padding-inline: .2rem; }
+  .plan-entry-title { font-size: .84rem; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
   .plan-entry-note { order: 1; }
-  .plan-entry-meta { order: 2; min-height: 26px; padding-right: 1.5rem; }
-  .plan-entry-title { font-size: .8125rem; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
-  .plan-entry-meta { font-size: .72rem; }
-  .plan-on-list { padding-inline: .35rem; font-size: .6875rem; }
-  .plan-entry-note { font-size: .72rem; }
-  .plan-entry-menu { position: absolute; right: .05rem; bottom: .2rem; width: 26px; height: 26px; margin: 0; }
+  .plan-entry-meta { order: 2; min-height: 32px; padding-right: 1.6rem; white-space: nowrap; }
+  .plan-entry-menu { position: absolute; right: .1rem; bottom: .25rem; width: 32px; height: 32px; margin: 0; }
 }
-@media (hover: none) {
-  .plan-cell > .plan-cell-add, .plan-cell:not([data-empty]) > .plan-cell-add { opacity: 1; }
+/* About 105px a day: the edges give way, so that words such as "ziemniakami" stay whole. */
+@container plan (44rem <= width < 52rem) {
+  .plan-cell, .plan-cell[data-empty] { padding: .2rem; }
+  .plan-entry { padding: .25rem; }
+  .plan-entry-text { padding-inline: .05rem; }
+  .plan-entry-title { font-size: .8125rem; }
 }
+@container plan (44rem <= width < 68rem) {
+  /* Two lines on purpose: where one is in time, then what can be done; the recipes open under their button. */
+  .plan-header::before { content: ""; flex-basis: 100%; order: 1; height: 0; margin-top: -.75rem; }
+  .plan-header > :is(.plan-panel-open, .plan-panel-open ~ *) { order: 2; }
+  .plan-panel-open { margin-right: auto; }
+  .plan-header-note { order: 3; }
+}
+@container plan (width >= 68rem) {
+  .plan-workspace { grid-template-columns: clamp(19rem, 24cqi, 23rem) minmax(0, 1fr); }
+  .plan-recipes { --plan-panel-over: 0; display: flex; width: auto; z-index: auto; }
+  .plan-week { grid-column: 2; min-height: min(100dvh - 8.25rem, 60rem); }
+  .plan-layout:not([data-panel-folded]) .plan-panel-open, .plan-layout[data-panel-folded] .plan-recipes { display: none; }
+  .plan-layout[data-panel-folded] .plan-workspace { grid-template-columns: minmax(0, 1fr); }
+  .plan-layout[data-panel-folded] .plan-week { grid-column: 1; }
+  .plan-entry { padding: .4rem; }
+  .plan-cell, .plan-cell[data-empty] { padding: .4rem; }
+  .plan-entry-title { font-size: .9375rem; }
+}
+/* Fingers: full-size targets, and no hover to reveal the plus. */
+@media (hover: none), (pointer: coarse) {
+  .plan-cell > .plan-cell-add, .plan-cell:not([data-empty]) > .plan-cell-add { min-height: 44px; opacity: 1; }
+  .plan-entry-menu { width: 44px; height: 44px; }
+  @container plan (width >= 44rem) { .plan-entry-meta { min-height: 44px; } }
+}
+@media (scripting: none) { .plan-panel-open, .plan-panel-close { display: none; } }
 
 /* Sheets: a drawer from the right, a bottom sheet on phones (native <dialog>). */
 .plan-sheet {
   position: fixed; inset: 0 0 0 auto; width: min(28rem, 100vw); height: 100dvh; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink); overflow: visible;
 }
+.plan-sheet-wide { width: min(43rem, 100vw); }
 .plan-sheet::backdrop { background: var(--scrim); }
 :root:has(.plan-sheet[open]) { overflow: hidden; }
 .plan-sheet-body {
@@ -2583,6 +2654,7 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
   margin: -1rem 0 0; padding: 1rem 0 .35rem; background: var(--raised);
 }
 .plan-sheet-header h2 { flex: 1; min-width: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
+.plan-sheet-header h2:focus { outline: none; }
 .plan-sheet-back { display: inline-flex; align-items: center; gap: .15rem; margin-left: -.6rem; padding-inline: .4rem .6rem; }
 .plan-sheet-close { margin-right: -.5rem; }
 .plan-sheet-subtitle { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .9rem; font-weight: 600; overflow-wrap: anywhere; }
@@ -2639,11 +2711,28 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
 .plan-menu button:disabled, .plan-menu button:disabled .icon { color: var(--muted); opacity: 1; cursor: default; background: transparent; }
 .plan-menu-value { margin-left: auto; color: var(--muted); font-size: .875rem; font-weight: 500; }
 .plan-menu .plan-menu-danger, .plan-menu .plan-menu-danger .icon { color: var(--error); }
+/* A planned dish's recipe, read beside the week. */
+.plan-preview { display: grid; gap: 1.1rem; }
+.plan-preview-photo { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 16rem; object-fit: cover; border-radius: 14px; background: var(--track); }
+.plan-preview-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.plan-preview-actions > a { display: inline-flex; align-items: center; gap: .4rem; text-decoration: none; }
+.plan-preview-note { margin: 0; padding: .65rem .85rem; border-radius: 10px; background: var(--soft); overflow-wrap: anywhere; }
+.plan-preview-section { min-width: 0; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.plan-preview-section h2 { font-size: 1.13rem; }
+.plan-preview-status { margin: 0; color: var(--muted); }
+.plan-preview-status:empty { display: none; }
+.plan-preview-skeleton { display: grid; gap: 1.1rem; }
+.plan-preview-skeleton > span { height: 1.1rem; border-radius: 6px; background: var(--track); }
+.plan-preview-skeleton > span:nth-child(even) { width: 72%; }
+.plan-preview-problem { display: grid; justify-items: start; gap: .75rem; }
+.plan-preview-problem p { margin: 0; }
+.plan-preview-problem a { color: var(--accent); font-weight: 650; }
 .plan-confirm { display: grid; gap: .85rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); }
 .plan-confirm p { margin: 0; }
 .plan-confirm-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 @media (width < 52rem) {
+  .plan-preview-actions > * { flex: 1 1 auto; justify-content: center; padding-inline: .6rem; }
   .plan-header > .page-title { flex: 1 1 100%; }
   .plan-week-nav { flex: 1 1 auto; justify-content: space-between; }
   .plan-week-label { flex: 1; min-width: 0; font-size: .95rem; }

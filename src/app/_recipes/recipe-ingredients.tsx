@@ -27,13 +27,16 @@ export type ShownIngredient = {
  * nothing is saved, so the recipe keeps its own serving count. Inside `RecipeServingsProvider` the count is shared.
  * With `pantry` every line quietly says what is at home for the amount shown.
  */
-export function RecipeIngredients({ servings, ingredients, pantry }: {
+export function RecipeIngredients({ servings, ingredients, pantry, fixedServings }: {
   servings: number;
   ingredients: ShownIngredient[];
   /** The pantry's batches of these products (`stockOf`) and its address; left out when the pantry is not in use. */
   pantry?: { stock: readonly StockBatch[]; href: string };
+  /** Amounts for exactly this many, without the stepper: a planned dish has its own servings. */
+  fixedServings?: number;
 }) {
-  const [shownServings, setShownServings] = useShownServings(servings);
+  const [chosenServings, setShownServings] = useShownServings(servings);
+  const shownServings = fixedServings ?? chosenServings;
   const scaled = scaleIngredients(ingredients, servings, shownServings);
   const products = useMemo(() => stockByProduct(pantry?.stock ?? []), [pantry?.stock]);
   const needs = scaled.map(needOf);
@@ -43,9 +46,10 @@ export function RecipeIngredients({ servings, ingredients, pantry }: {
     <>
       <div className="recipe-ingredients-head">
         <h2 id="recipe-ingredients-heading">Składniki</h2>
-        <ServingsStepper value={shownServings} onChange={setShownServings} />
+        {fixedServings === undefined ? <ServingsStepper value={shownServings} onChange={setShownServings} />
+          : <span className="recipe-ingredients-for">na {fixedServings} {plural(fixedServings, "porcję", "porcje", "porcji")}</span>}
       </div>
-      {shownServings !== servings && (
+      {fixedServings === undefined && shownServings !== servings && (
         <p className="recipe-scaled-note">
           Przepis podaje ilości na {servings} {plural(servings, "porcję", "porcje", "porcji")}.{" "}
           <button type="button" className="recipe-scaled-reset" onClick={() => setShownServings(servings)}>Przywróć</button>

@@ -24,7 +24,13 @@ test("plik, który nie jest zdjęciem: mówi o tym, a ponowiony zapis dobrego zd
   await input.setInputFiles(notPhoto);
   await expect(alert).toContainText("Nie udało się otworzyć tego pliku");
 
-  await page.route("**/przepisy/**", (route) => route.request().method() === "POST" ? route.abort() : route.fallback(), { times: 1 });
+  // One save, not one request: the page also reads its links ahead under these addresses.
+  let broken = false;
+  await page.route("**/przepisy/**", (route) => {
+    if (broken || route.request().method() !== "POST") return route.fallback();
+    broken = true;
+    return route.abort();
+  });
   await input.setInputFiles({ name: "danie.png", mimeType: "image/png", buffer: syntheticPng(1600, 1200) });
   await expect(alert).toContainText("Nie udało się zapisać zdjęcia.");
   await input.setInputFiles(notPhoto);
