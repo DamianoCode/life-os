@@ -106,8 +106,8 @@ const onlyForMe = "(?:prywatn(?:ie|e|y|a)|tylko\\s+dla\\s+mnie)";
 /** "zadzwonić do Ani, prywatnie": about the entry before it; at the front about all of them, like "prywatne: …". */
 const privateAlone = new RegExp(`^\\s*\\(?\\s*${onlyForMe}\\s*\\)?\\s*[.!:]*\\s*$`);
 const privateHeading = new RegExp(`^\\s*${onlyForMe}\\s*(?::|[–-]\\s)\\s*(?=\\S)`);
-/** Without a sign only the adverb: "prywatna wizyta" and "lekcje prywatne" are names of things. */
-const privateInside = new RegExp(`^\\s*(?:prywatnie|tylko\\s+dla\\s+mnie)\\s+(?=\\S)|\\s+(?:prywatnie|tylko\\s+dla\\s+mnie|\\(\\s*${onlyForMe}\\s*\\)|[–-]\\s*${onlyForMe})\\s*[.!]*$`);
+/** Without a sign only the adverb, anywhere: "prywatna wizyta" and "lekcje prywatne" are names of things. */
+const privateInside = new RegExp(`(?:^|\\s)(?:(?:prywatnie|tylko\\s+dla\\s+mnie)(?=[\\s.!]|$)|\\(\\s*${onlyForMe}\\s*\\)|[–-]\\s*${onlyForMe}\\s*[.!]*$)`);
 
 /** Takes the words about privacy out of the entries and marks the ones they are about. */
 function markPrivate(entries: Entry[]): Entry[] {
@@ -124,7 +124,7 @@ function markPrivate(entries: Entry[]): Entry[] {
     const heading = privateHeading.test(key);
     all ||= heading;
     const found = (heading ? privateHeading : privateInside).exec(key);
-    const raw = found ? `${entry.raw.slice(0, found.index)}${entry.raw.slice(found.index + found[0].length)}`.trim() : entry.raw;
+    const raw = found ? `${entry.raw.slice(0, found.index)} ${entry.raw.slice(found.index + found[0].length).trim()}`.trim() : entry.raw;
     result.push({ ...entry, raw, private: all || found !== null });
   }
   // Nothing but the words themselves: an entry with them, as anything the rules do not know.
