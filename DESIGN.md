@@ -387,7 +387,7 @@ Ten sam dom po zmroku: tło to las w nocy, ciepły i zielonkawy, nigdy czerń. T
 - **Tytuł sekcji** (`title`) i **tytuł karty** (`title-card`): nagłówki sekcji i nagłówki wewnątrz kart.
 - **Tekst** (`body`): treść, pola i nazwy w wierszach.
 - **Etykieta** (`label`) i **akcja** (`action`): etykiety pól nad polem i teksty przycisków.
-- **Drobny** (`small`): podpisy, daty, stany kategorii. **Podpis** (`caption`): skale pasków („276,40 zł z 1300,00 zł”) i podpowiedzi kart.
+- **Drobny** (`small`): podpisy, daty, stany kategorii. W Budżecie to najmniejszy stopień treści, także dla skal pasków („276,40 zł z 1300,00 zł”), podpowiedzi kart i pól planu. **Podpis** (`caption`): drobne dopiski w innych modułach.
 - **Zakładka** (`tab-label`): podpisy dolnego paska na telefonie, liczniki i plakietki „wkrótce”.
 
 ### Named Rules
@@ -400,9 +400,10 @@ Ten sam dom po zmroku: tło to las w nocy, ciepły i zielonkawy, nigdy czerń. T
 
 - **Rama.** Od `60rem` siatka ma pasek modułów o szerokości `15.5rem` (przyklejony, na pełną wysokość) i obszar roboczy. Poniżej `60rem` jest przyklejony górny pasek w zieleni lasu z samym znakiem i stały dolny pasek: Pulpit, Kalendarz, Dodaj, Zadania, Zakupy, Więcej. Na desktopie „Dodaj” stoi w pasku modułów pod gospodarstwem. „Więcej” rozwija od dołu panel ze wszystkimi modułami, gospodarstwem i kontem. Na obu szerokościach pierwsza grupa zawiera Pulpit, Kalendarz, Zadania i Budżet. Po większym odstępie podpis „Kuchnia” poprzedza Jadłospis, Zakupy, Zapasy i Przepisy. Znak prowadzi do Pulpitu wybranego gospodarstwa. „Więcej” po rozwinięciu zmienia się w „Zamknij”. Panel stoi na dolnym pasku i przewija się wewnętrznie. Przyciemnione tło nad paskiem przechwytuje dotknięcia. Fokus na zieleni lasu używa koloru `leaf`.
 - **Obszar roboczy** ma maksymalnie `92rem`, płynne marginesy (`page-block`, `page-inline`) i odstęp `1rem` między kartami.
-- **Nagłówek budżetu** to jeden wiersz: tytuł, przełącznik miesiąca, przełącznik sekcji (Przegląd / Wydatki / Opłaty / Cele / Plan) i „Dodaj wydatek” na prawym końcu. Między `60rem` a `100rem` nagłówek chowa nazwę gospodarstwa i ikony zakładek, żeby zmieścić się w jednym wierszu.
+- **Nagłówek budżetu:** tytuł, przełącznik miesiąca i „Dodaj wydatek” na prawym końcu zawsze stoją w pierwszym wierszu. Przełącznik sekcji (Przegląd / Wydatki / Opłaty / Cele / Plan) od `78rem` mieści się między nimi, a na węższym ekranie stoi pod tytułem, od lewej. Między `60rem` a `100rem` nagłówek chowa nazwę gospodarstwa i ikony zakładek. Za długa nazwa gospodarstwa kończy się wielokropkiem.
 - **Przegląd** od `52rem` ma dwie kolumny (`1.7fr` / min. `17rem`). Lewa to karta stanu miesiąca i kategorie, prawa to pula, plan, cele i trend. Prawa kolumna przykleja się przy wysokości okna od `50rem`. Pierwszy widok na 1280×900 mieści się bez przewijania.
 - **Wydatki** od `64rem` mają księgę (`1.6fr`) i przyklejony trend obok.
+- **Opłaty** od `100rem` mają dwie równe kolumny: „Stałe opłaty” (do zapłaty) i „Wszystkie opłaty”. Węziej karty stoją jedna pod drugą na całą szerokość.
 - **Telefon** (do `51.99rem`): widoczna jest jedna sekcja naraz. Przełącznik sekcji stoi pod przełącznikiem miesiąca, oba na całą szerokość. „Dodaj wydatek” to pływająca pastylka jak na Zadaniach; na zakładce Plan jej nie ma. Podsumowanie planu przykleja się nad paskiem.
 - **Zadania** mają nagłówek w jednym wierszu (tytuł z nazwą gospodarstwa, przełącznik Wszystkie / Prywatne / Wspólne i „Dodaj zadanie” na prawym końcu), a pod nim jedną kartę listy (do `60rem` szerokości). Zarządzanie gospodarstwem nie mieszka na Zadaniach, tylko na osobnym ekranie Gospodarstwo. Poniżej `52rem` przełącznik zajmuje całą szerokość, a „Dodaj zadanie” staje się pływającą pastylką w prawym dolnym rogu.
 - **Pulpit** (`/`) ma nagłówek z powitaniem, datą i gospodarstwem oraz polem „Dodaj cokolwiek” (do `34rem`) na prawym końcu. Pod nim siatka `1.5fr` / min. `17rem`: po lewej „Na dziś”, a pod nią pozostałe karty (siatka kart od `21rem`), po prawej pierwsze dwie karty. Domyślnie są to zwięzły stan budżetu i lista zakupów. Poniżej `52rem` jest jedna kolumna w kolejności: „Na dziś”, karty obok, reszta. Pole dodawania stoi wtedy pod powitaniem na całą szerokość, a Pulpit nie ma pływających przycisków.
@@ -470,16 +471,16 @@ Pewne, ciężkie w tekście i proste w formie.
 ### Navigation
 
 - **Pasek modułów:** znak Life OS, przełącznik gospodarstwa, moduły z ikonami i konto na dole. Blok konta to link do ekranu Konto (awatar, mały podpis „Konto” i imię), a obok niego jest ciche „Wyloguj”. Rozwinięty przełącznik ma pod listą gospodarstw, za włosową linią, „Ustawienia gospodarstwa” i „Nowe gospodarstwo”. Konto bez gospodarstwa ma w tym miejscu „Utwórz gospodarstwo”: kafel z plusem w kolorze listka w przerywanej ramce. Bieżący moduł ma jaśniejsze tło i ikonę w kolorze listka. Wszystkie moduły (Pulpit, Zadania, Budżet, Przepisy, Jadłospis, Zakupy, Zapasy) są linkami i zachowują wybrane gospodarstwo (`?dom=`).
-- **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” zamyka tor.
+- **Przełącznik sekcji (desktop):** segmenty na torze. Bieżący segment jest biały z cieniem zakładki i zieloną ikoną. Wydatki mają licznik, Plan ma ochrową kropkę przy niedoborze. „Dodaj wydatek” to osobny przycisk główny (`44px`) poza torem.
 - **Przełącznik sekcji (telefon):** ten sam tor bez ikon, segmenty `48px` na całą szerokość, pięć w jednym rzędzie także przy 320 px. Poniżej `24rem` licznik wydatków znika, a poniżej `22.5rem` podpisy mają `.8125rem`.
 - **„Dodaj” w ramie:** działanie, nie miejsce. W dolnym pasku stoi pośrodku: plus na kaflu w kolorze listka i podpis. Na desktopie to przycisk w kolorze listka z podpisem skrótu. Na ekranie z własnym paskiem zapisu przenosi się do górnego paska. Poniżej `22.5rem` „Szukaj” jest tam samą lupą, żeby nazwa „Life OS” została w jednej linii. Zastępuje pływające przyciski Pulpitu, więc nie dokładaj obok niego kolejnych.
 - **Dolny pasek (telefon):** sześć pól w zieleni lasu, ikona `24px` i podpis. Bieżące pole ma ikonę w kolorze listka, jasny podpis i kreskę listka przy górnej krawędzi. Gdy bieżący ekran jest tylko w „Więcej”, tak samo zaznaczone jest „Więcej”. Podpis rośnie z tekstem użytkownika tylko do szerokości pola (`min(.75rem, 3.25vw)`). Bez liczników.
 - **Zasada jednego paska:** u dołu jest najwyżej jeden pasek na całą szerokość. Ekran z własnym paskiem zapisu pokazuje go zamiast nawigacji. Arkusz zakrywa pasek. Pływające przyciski stoją `1rem` nad paskiem, a ostatni wiersz treści zawsze przewija się ponad nie.
-- **Przełącznik miesiąca:** strzałki poprzedni / następny i nazwa miesiąca jako natywny wybór miesiąca.
+- **Przełącznik miesiąca:** strzałki poprzedni / następny (`44px`) i nazwa miesiąca („grudzień 2026”) ze strzałką w dół. Nazwa rozwija własną listę: rok ze strzałkami i dwanaście miesięcy w trzech kolumnach, pola po `44px`. Otwarty miesiąc jest wypełniony zielenią działania, bieżący ma obrys. Na telefonie lista ma szerokość przełącznika. Escape i dotknięcie obok ją zamykają, a po wyborze fokus wraca na nazwę miesiąca. To linki w `<details>`, bo `type="month"` w Safari na komputerze i w Firefoksie jest zwykłym polem „2026-12”.
 
 ### Karta stanu miesiąca
 
-Kwota główna ma podpis „Do limitu miesiąca” lub „Ponad limit o”. Pod nią osobny wiersz „Dostępne we wspólnej puli” pokazuje środki na zakupy. Następnie liczba dni i kwota na dzień, pasek wydatków netto ze znacznikiem „dziś” oraz skala.
+Kwota główna ma podpis „Do limitu miesiąca” lub „Ponad limit o”. Pod nią osobny wiersz „Dostępne we wspólnej puli” pokazuje środki na zakupy. Następnie liczba dni i kwota na dzień, pasek wydatków netto ze znacznikiem „dziś” oraz skala. „Edytuj plan” stoi w linii z lewą krawędzią treści karty i nie rusza się, gdy otwiera się szuflada wydatku.
 
 ### Wiersz kategorii
 
@@ -495,6 +496,7 @@ Zakładka „Opłaty” jest osobną sekcją, bo ma dwie listy i własny przycis
 
 - **Suma:** „W tym miesiącu zostało do zapłaty” i kwota w skali `figure`. „ok.” przed kwotą oznacza szacunki. Zaległości z wcześniejszych miesięcy pod spodem, w ochrze.
 - **Wiersz terminu:** chip kategorii, nazwa, wyciszony termin i płatnik, kwota wagą 650 po prawej (poniżej `24rem` pod nazwą, żeby długa nazwa miała całą szerokość). „po terminie” w ochrze, słowem. Pod spodem „Zapłacone” (główny) i „Więcej” (cichy); od `52rem` w tym samym wierszu po prawej.
+- **Wiersz opłaty** („Wszystkie opłaty”): chip, nazwa, rytm i kwota, pod spodem następny termin i historia. „Zmień” i „Zakończ” (ciche) od `52rem` stoją w pierwszym wierszu za kwotą, węziej na dole.
 - **Po zapłaceniu** wiersz zostaje na miejscu: ptaszek na `soft` zamiast chipa, tekst wyciszony, a pod nim pas `soft` z potwierdzeniem i „Cofnij”. Fokus przechodzi na potwierdzenie. Lista nie przeskakuje pod palcem.
 - **Arkusze** to ta sama szuflada co wpis wydatku. „Więcej” ma do trzech części pod włosowymi liniami: „Zapłać inaczej”, „Wydatek jest już w Budżecie”, „Bez płacenia”. Źródło płatności to jedna lista (pula, osoby, cele), więc działa bez JavaScriptu.
 - **Bez pływającego „Dodaj wydatek”:** zasłaniałby „Zapłacone” i zachęcał do wpisania rachunku drugi raz.

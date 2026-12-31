@@ -49,6 +49,11 @@ export function shiftMonth(month: string, offset: number) {
   return `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** The twelve months of the given month's year, from January. */
+export function monthsOfYear(month: string) {
+  return Array.from({ length: 12 }, (_, index) => `${month.slice(0, 4)}-${String(index + 1).padStart(2, "0")}`);
+}
+
 export type MonthPhase = "past" | "current" | "future";
 
 /**
