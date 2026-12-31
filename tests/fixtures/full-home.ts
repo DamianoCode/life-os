@@ -121,7 +121,7 @@ export async function fullHome(former: Person) {
   const toBuy = (await listed("mleko")).id;
   await setShoppingItemChecked(me, (await listed("ser")).id, true);
   const bought = await listed("ser");
-  await savePantryReview(me, home, { requestKey: randomUUID(), changes: [], additions: [{ name: `${secret} ryż`, quantity: 2, unit: "kg", expiresOn: null }] });
+  await savePantryReview(me, home, { requestKey: randomUUID(), changes: [], additions: [{ name: `${secret} ryż`, quantity: 2, unit: "opak", packageQuantity: 500, packageUnit: "g", expiresOn: null }] });
   const pantry = (await listPantryItems(me, home))[0];
 
   // Budget: a plan, money in the pool, a goal, a purchase with prices, a bill paid and a bill to pay.

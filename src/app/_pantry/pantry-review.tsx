@@ -2,13 +2,14 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FormMessage } from "@/app/forms";
+import { packageOf } from "@/modules/kitchen/amounts";
 import { formatQuantity, unitAbbreviations } from "@/modules/kitchen/ingredients";
 import { savePantryReviewAction, type PantryReviewState } from "@/modules/pantry/actions";
 import { expiryStatus } from "@/modules/pantry/expiry";
 import { groupPantry, type PantryProduct } from "@/modules/pantry/group";
 import { pantryLocations } from "@/modules/pantry/vocabulary";
 import type { PantryBatchData } from "./pantry-product";
-import { expiryHint, expiryTone, pantryLocationLabels, quantityField } from "./pantry-text";
+import { expiryHint, expiryTone, packageText, pantryLocationLabels, quantityField } from "./pantry-text";
 import type { PantryRowData } from "./pantry-row-data";
 
 type Product = PantryProduct<PantryBatchData>;
@@ -198,7 +199,7 @@ export function PantryReview({ householdId, today, rows, requestKey }: {
       <div className="panel pantry-review-add">
         <label htmlFor="pantry-review-additions">Dopisz brakujące</label>
         <textarea id="pantry-review-additions" name="additions" rows={3} maxLength={4000} autoComplete="off"
-          placeholder={"np. jajka 10\nchleb 1"} aria-describedby="pantry-review-additions-hint" value={additions}
+          placeholder={"np. jajka 10\nryż 2 opak. po 500 g"} aria-describedby="pantry-review-additions-hint" value={additions}
           onChange={(event) => setAdditions(event.target.value)} />
         <p id="pantry-review-additions-hint" className="shopping-quick-add-hint">Każda linia to osobny produkt, np. „jajka 10”.</p>
       </div>
@@ -230,11 +231,13 @@ function ReviewRow({ product, batch, field, today, hydrated, conflict, onChange,
 }) {
   const several = product.batches.length > 1;
   const status = batch.quantity > 0 ? expiryStatus(batch.expiresOn, today) : "none";
+  const known = packageOf(batch);
+  const size = known && packageText(known);
   const hint = [
     expiryHint(batch.expiresOn, status, today) ?? (several ? "bez terminu" : null),
     batch.location !== product.location ? pantryLocationLabels[batch.location] : null,
   ].filter(Boolean).join(" · ");
-  const label = several && hint ? `${product.name}, ${hint}` : product.name;
+  const label = several ? [product.name, size, hint].filter(Boolean).join(", ") : product.name;
   const unit = product.unit ? unitAbbreviations[product.unit] : null;
   const changed = isChanged(field);
   const inputId = `q-${batch.id}`;
@@ -246,6 +249,7 @@ function ReviewRow({ product, batch, field, today, hydrated, conflict, onChange,
       <label className="pantry-review-text" htmlFor={inputId}>
         <span className="shopping-row-name">{product.name}</span>
         <span className="pantry-review-meta">
+          {size && <span className="pantry-hint">{size}</span>}
           {hint && <span className="pantry-hint" data-tone={batch.quantity > 0 ? expiryTone(status) : undefined}>{hint}</span>}
           {changed && <span className="pantry-review-mark">zmienione</span>}
         </span>
@@ -253,7 +257,7 @@ function ReviewRow({ product, batch, field, today, hydrated, conflict, onChange,
       <span className="pantry-review-amount">
         <input id={inputId} name={`q_${batch.id}`} inputMode="decimal" maxLength={12} autoComplete="off"
           aria-label={`Ilość: ${label}`} value={field.value} onChange={(event) => onChange(event.target.value)}
-          data-unit={unit ? true : undefined} />
+          data-unit={unit ? (unit.length > 2 ? "long" : "short") : undefined} />
         {unit && <span aria-hidden="true">{unit}</span>}
       </span>
       <button type="button" className="quiet pantry-review-zero" aria-label={`Wyzeruj: ${label}`}

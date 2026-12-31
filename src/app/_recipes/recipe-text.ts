@@ -50,7 +50,7 @@ export function instructionSteps(instructions: string): string[] {
 
 /**
  * "Masz w domu 5 z 7 składników", "… 1 z 1 składnika" (after "z" the genitive: składnika, then składników).
- * About presence only: amounts are not compared.
+ * Counts products there is enough of for the recipe's servings.
  */
 export const pantryCoverageLabel = (available: number, needed: number) =>
   `Masz w domu ${available} z ${needed} ${needed === 1 ? "składnika" : "składników"}`;

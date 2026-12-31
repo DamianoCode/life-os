@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getPantrySnapshot } from "@/modules/pantry/snapshot";
 import { BackLink, recipeSession, recipesHref } from "../../_recipes/recipe-page";
 import { AddToListSheet } from "../../_recipes/add-to-list-sheet";
 import { DeleteRecipe } from "../../_recipes/delete-recipe";
@@ -7,6 +8,7 @@ import { RecipeIngredients } from "../../_recipes/recipe-ingredients";
 import { RecipePhoto } from "../../_recipes/recipe-photo";
 import { RecipeServingsProvider } from "../../_recipes/recipe-servings";
 import { bookSourceLabel, instructionSteps, prepTimeLabel, servingsLabel } from "../../_recipes/recipe-text";
+import { stockOf } from "../../_recipes/stock-line";
 import { AppShell } from "../../app-shell";
 import { StrokeIcon } from "../../icons";
 
@@ -25,6 +27,9 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const { user, households } = await recipeSession();
   const recipe = await loadRecipe(user.id, id);
   const household = households.find((item) => item.id === recipe.householdId);
+  const pantry = (await getPantrySnapshot(user.id, recipe.householdId))?.rows.filter(({ quantity }) => quantity > 0) ?? [];
+  // An empty pantry is one nobody keeps: then the recipe says nothing about it.
+  const stock = pantry.length > 0 ? stockOf(recipe.ingredients, pantry) : undefined;
   const steps = instructionSteps(recipe.instructions);
   const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile);
 
@@ -67,7 +72,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
                 <StrokeIcon size={18}><path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" /></StrokeIcon>
                 Edytuj
               </Link>
-              <AddToListSheet recipeId={recipe.id} householdId={recipe.householdId} servings={recipe.servings}
+              <AddToListSheet recipeId={recipe.id} householdId={recipe.householdId} servings={recipe.servings} stock={stock}
                 ingredients={recipe.ingredients.map(({ id: key, name, shoppingName, quantity, unit, note, usuallyAtHome }) => ({
                   id: key, name, shoppingName, quantity, unit, note, usuallyAtHome,
                 }))} />
@@ -76,8 +81,8 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
           </header>
           <div className="recipe-layout">
             <section className="panel recipe-ingredients" aria-labelledby="recipe-ingredients-heading">
-              <RecipeIngredients servings={recipe.servings} ingredients={recipe.ingredients.map(({ id: key, quantity, unit, name, note, usuallyAtHome }) => ({
-                key, quantity, unit, name, note, usuallyAtHome,
+              <RecipeIngredients servings={recipe.servings} stock={stock} pantryHref={`/zapasy?dom=${encodeURIComponent(recipe.householdId)}`} ingredients={recipe.ingredients.map(({ id: key, quantity, unit, name, shoppingName, note, usuallyAtHome }) => ({
+                key, quantity, unit, name, shoppingName, note, usuallyAtHome,
               }))} />
             </section>
             <section className="panel recipe-steps" aria-labelledby="recipe-steps-heading">

@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { parseIngredientList } from "../kitchen/ingredients";
+import type { IngredientUnit } from "../kitchen/vocabulary";
 import { householdIdSchema, normalizeQuantityInput, shoppingItemInputSchema } from "../kitchen/validation";
+import { countedInPackages, type PackageColumns } from "../kitchen/amounts";
 import { stepFor } from "./consumption";
+import { readPackage } from "./package";
 import {
   adjustPantryProductSchema, pantryAddInputSchema, pantryAddItemsSchema, pantryQuantitySchema,
   savePantryReviewSchema, transferShoppingToPantrySchema, updatePantryItemSchema, type PantryAddInput,
@@ -17,12 +20,17 @@ const adjustFormSchema = productSchema.extend({ direction: z.enum(["up", "down"]
     unit,
     delta: (direction === "up" ? 1 : -1) * stepFor(unit),
   }));
-const updateFormSchema = updatePantryItemSchema.extend({ id: itemIdSchema });
+const updateFormSchema = updatePantryItemSchema.safeExtend({ id: itemIdSchema });
 
 function readPantryAdditions(text: string, expiresOn: PantryAddInput["expiresOn"], location?: PantryAddInput["location"]) {
-  return parseIngredientList(text, { preserveInvalidValues: true }).map(({ name, quantity, unit }) => ({
-    name, quantity: quantity ?? 1, unit, expiresOn, ...(location ? { location } : {}),
-  }));
+  return text.split(/\r?\n/).flatMap((line) => {
+    const packed = readPackage(line);
+    return parseIngredientList(packed?.line ?? line, { preserveInvalidValues: true }).map(({ name, quantity, unit }) => ({
+      name, quantity: quantity ?? 1, expiresOn, ...(location ? { location } : {}),
+      // "ryż 2 po 500 g" are packages, though nobody said the word.
+      ...(packed ? { unit: unit ?? "opak" as const, packageQuantity: packed.size.quantity, packageUnit: packed.size.unit } : { unit }),
+    }));
+  });
 }
 
 const addFormSchema = z.object({
@@ -61,6 +69,12 @@ function blankToNull(value: FormDataEntryValue | null) {
   return typeof value === "string" && value.trim() === "" ? null : value;
 }
 
+/** "Opakowanie ma": an empty amount means the size is not known, whatever unit stands next to it. */
+function readPackageFields(quantity: FormDataEntryValue | null, unit: FormDataEntryValue | null): Record<keyof PackageColumns, unknown> {
+  const amount = normalizeQuantityInput(quantity);
+  return { packageQuantity: amount, packageUnit: amount === null ? null : unit };
+}
+
 function normalizeRevision(value: FormDataEntryValue | null) {
   return typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value) : value;
 }
@@ -88,6 +102,7 @@ export function parsePantryUpdateForm(form: FormData) {
     quantity: normalizeQuantityInput(form.get("quantity")),
     location: form.get("location"),
     expiresOn: blankToNull(form.get("expiresOn")),
+    ...(form.has("packageQuantity") ? readPackageFields(form.get("packageQuantity"), form.get("packageUnit")) : {}),
     expectedRevision: normalizeRevision(form.get("expectedRevision")),
   });
 }
@@ -119,10 +134,14 @@ export function parsePantryTransferForm(form: FormData) {
   const items = [...form.entries()].flatMap(([key, value]) => {
     if (!key.startsWith("sel_") || value !== "on") return [];
     const shoppingItemId = key.slice(4);
+    const unit = blankToNull(form.get(`unit_${shoppingItemId}`));
+    // Without JavaScript the field stays when the unit changes to kilograms; there it means nothing.
+    const packed = form.has(`pq_${shoppingItemId}`) && countedInPackages(unit as IngredientUnit | null);
     return [{
       shoppingItemId,
       quantity: normalizeQuantityInput(form.get(`q_${shoppingItemId}`)),
-      unit: blankToNull(form.get(`unit_${shoppingItemId}`)),
+      unit,
+      ...(packed ? readPackageFields(form.get(`pq_${shoppingItemId}`), form.get(`pu_${shoppingItemId}`)) : {}),
       expiresOn: blankToNull(form.get(`exp_${shoppingItemId}`)),
       location: blankToNull(form.get(`loc_${shoppingItemId}`)) ?? undefined,
       version: blankToNull(form.get(`ver_${shoppingItemId}`)) ?? undefined,

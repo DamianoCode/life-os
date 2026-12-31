@@ -7,7 +7,7 @@ import { pantryLocations } from "@/modules/pantry/vocabulary";
 import { pantryLocationLabels } from "./pantry-text";
 
 /**
- * "jajka 10" and Enter, like the shopping list's quick add, with an optional expiry date and place under the field.
+ * "jajka 10" or "ryż 2 opak. po 500 g" and Enter, like the shopping list's quick add, with an optional expiry date and place under the field.
  * The text keeps focus for the next product; date and place are cleared after a successful add. Pasting several
  * lines switches to a text area where each line is its own product (they share the date and place).
  * A plain form posting a server action, so it works before hydration too.
@@ -63,7 +63,7 @@ export function PantryQuickAdd({ householdId }: { householdId: string }) {
       <input type="hidden" name="householdId" value={householdId} />
       <div className="shopping-quick-add-row">
         {pasted === null ? (
-          <input {...fieldProps} maxLength={2000} placeholder="np. jajka 10" enterKeyHint="enter" onPaste={(event) => {
+          <input {...fieldProps} maxLength={2000} placeholder="np. ryż 2 opak. po 500 g" enterKeyHint="enter" onPaste={(event) => {
             const text = event.clipboardData.getData("text");
             if (!/\r?\n/.test(text.trim())) return;
             event.preventDefault();
