@@ -15,7 +15,7 @@ import { mayStartHousehold } from "../household-start";
 import { BillsView, linkableFrom } from "./bills-view";
 import { BudgetForm } from "./budget-form";
 import { BudgetTabs } from "./budget-tabs";
-import { budgetViews, type BudgetView } from "./budget-views";
+import { budgetMonthHref, budgetViews, type BudgetView } from "./budget-views";
 import { ExpenseForm } from "./expense-form";
 import { CategoryComparison, ExpenseHistory, parseExpenseFilter } from "./expense-overview";
 import { MonthPicker } from "./month-picker";
@@ -53,8 +53,6 @@ export default async function BudgetPage({ searchParams }: {
   const monthLabel = formatMonth(month);
   const planAction = budget?.revision ? "Edytuj plan" : "Utwórz plan";
   const view: BudgetView = budgetViews.find((name) => name === query.widok) ?? "przeglad";
-  const monthHref = (householdId: string, target: string) =>
-    `/budzet?dom=${encodeURIComponent(householdId)}&miesiac=${target}${view === "przeglad" ? "" : `&widok=${view}`}`;
   const payerFilter = typeof query.platnik === "string" ? query.platnik : undefined;
   const viewHref = (householdId: string, name: BudgetView) =>
     `/budzet?dom=${encodeURIComponent(householdId)}&miesiac=${month}${payerFilter ? `&platnik=${encodeURIComponent(payerFilter)}` : ""}&widok=${name}`;
@@ -73,14 +71,10 @@ export default async function BudgetPage({ searchParams }: {
                 <p>{household.name}</p>
               </div>
               <nav className="month-nav" aria-label="Miesiąc budżetu">
-                <Link className="month-nav-step" href={monthHref(household.id, shiftMonth(month, -1))}
+                <Link className="month-nav-step" href={budgetMonthHref(household.id, shiftMonth(month, -1), view)}
                   aria-label={`Poprzedni miesiąc: ${formatMonth(shiftMonth(month, -1))}`}><ArrowIcon direction="left" /></Link>
-                <form className="month-nav-form" action="/budzet">
-                  <input type="hidden" name="dom" value={household.id} />
-                  <input type="hidden" name="widok" defaultValue={view} />
-                  <MonthPicker key={month} month={month} />
-                </form>
-                <Link className="month-nav-step" href={monthHref(household.id, shiftMonth(month, 1))}
+                <MonthPicker householdId={household.id} month={month} currentMonth={currentMonth} view={view} />
+                <Link className="month-nav-step" href={budgetMonthHref(household.id, shiftMonth(month, 1), view)}
                   aria-label={`Następny miesiąc: ${formatMonth(shiftMonth(month, 1))}`}><ArrowIcon direction="right" /></Link>
               </nav>
               {query.miesiac && !parsedMonth.success && <p className="form-error">Nieprawidłowy miesiąc. Wyświetlam bieżący plan.</p>}
@@ -123,13 +117,12 @@ export default async function BudgetPage({ searchParams }: {
                   </>}
                   <div><dt>Wpłaty w wybranym miesiącu</dt><dd>{formatAmount(budget.pool.monthContributions)}</dd></div>
                 </dl>
-                <div className="budget-actions">
-                  {!future && (
+                {!future && (
+                  <div className="budget-actions">
                     <PoolContributionForm key={`${session.user.id}:${household.id}:${month}`} householdId={household.id}
                       month={month} today={today} requestKey={randomUUID()} currentUserId={session.user.id} members={overview.payers} />
-                  )}
-                  <a className="section-link" href="#savings-heading">Cele oszczędzania</a>
-                </div>
+                  </div>
+                )}
               </section>
               <SavingsGoals key={`${session.user.id}:${household.id}`} householdId={household.id} month={month} currentMonth={currentMonth}
                 goals={budget.savings} availableMinor={overview.availableMinor} />
