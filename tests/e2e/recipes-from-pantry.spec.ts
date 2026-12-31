@@ -78,7 +78,7 @@ test("przepisy z tego, co mam: odmiany, termin na górze, braki na listę zakup�
     await addToPantry(page, `${longName} 1 l`, warsawDay(5));
     await addToPantry(page, "jajka 10");
     await addToPantry(page, "ryż 1 kg");
-    await addToPantry(page, "fasola 2");
+    await addToPantry(page, "fasola 1 opak. po 500 g");
   });
 
   await test.step("Widok „Z tego, co mam”: przepis z mlekiem na górze, z terminem i brakami", async () => {

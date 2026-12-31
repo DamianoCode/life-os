@@ -27,11 +27,11 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const { user, households } = await recipeSession();
   const recipe = await loadRecipe(user.id, id);
   const household = households.find((item) => item.id === recipe.householdId);
-  const pantry = (await getPantrySnapshot(user.id, recipe.householdId))?.rows.filter(({ quantity }) => quantity > 0) ?? [];
-  // An empty pantry is one nobody keeps: then the recipe says nothing about it.
-  const stock = pantry.length > 0 ? stockOf(recipe.ingredients, pantry) : undefined;
   const steps = instructionSteps(recipe.instructions);
   const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile);
+  const inStock = (await getPantrySnapshot(user.id, recipe.householdId))?.rows.filter(({ quantity }) => quantity > 0) ?? [];
+  // An empty pantry is one nobody keeps: then the recipe says nothing about it.
+  const stock = inStock.length > 0 ? stockOf(recipe.ingredients, inStock) : undefined;
 
   return (
     <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={recipesHref}>
@@ -81,9 +81,10 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
           </header>
           <div className="recipe-layout">
             <section className="panel recipe-ingredients" aria-labelledby="recipe-ingredients-heading">
-              <RecipeIngredients servings={recipe.servings} stock={stock} pantryHref={`/zapasy?dom=${encodeURIComponent(recipe.householdId)}`} ingredients={recipe.ingredients.map(({ id: key, quantity, unit, name, shoppingName, note, usuallyAtHome }) => ({
+              <RecipeIngredients servings={recipe.servings} ingredients={recipe.ingredients.map(({ id: key, quantity, unit, name, shoppingName, note, usuallyAtHome }) => ({
                 key, quantity, unit, name, shoppingName, note, usuallyAtHome,
-              }))} />
+              }))}
+                pantry={stock && { stock, href: `/zapasy?dom=${encodeURIComponent(recipe.householdId)}` }} />
             </section>
             <section className="panel recipe-steps" aria-labelledby="recipe-steps-heading">
               <h2 id="recipe-steps-heading">Przygotowanie</h2>

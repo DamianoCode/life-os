@@ -13,7 +13,7 @@ export function stockOf(ingredients: readonly { name: string; shoppingName: stri
   return batches.filter(({ name, quantity }) => quantity > 0 && keys.has(matchKey(name))).map(stockBatch);
 }
 
-export const needOf = ({ name, shoppingName, quantity, unit }: { name: string; shoppingName: string | null } & Omit<Need, "name">): Need =>
+export const needOf = ({ name, shoppingName, quantity, unit }: { name: string; shoppingName?: string | null } & Omit<Need, "name">): Need =>
   ({ name: shoppingName ?? name, quantity, unit });
 
 /** "200 g z 500 g", "ok. 1¼ szkl. z 2 szkl."; `null` when nothing could be compared. */

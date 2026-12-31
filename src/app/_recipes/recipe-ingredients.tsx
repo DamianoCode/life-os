@@ -16,7 +16,8 @@ export type ShownIngredient = {
   quantity: number | null;
   unit: IngredientUnit | null;
   name: string;
-  shoppingName: string | null;
+  /** Left out where nothing is compared with the pantry. */
+  shoppingName?: string | null;
   note: string | null;
   usuallyAtHome: boolean;
 };
@@ -24,20 +25,19 @@ export type ShownIngredient = {
 /**
  * The ingredient list with a servings stepper. Changing servings rescales amounts on the spot;
  * nothing is saved, so the recipe keeps its own serving count. Inside `RecipeServingsProvider` the count is shared.
- * With `stock` every line quietly says what is at home for the amount shown.
+ * With `pantry` every line quietly says what is at home for the amount shown.
  */
-export function RecipeIngredients({ servings, ingredients, stock, pantryHref }: {
+export function RecipeIngredients({ servings, ingredients, pantry }: {
   servings: number;
   ingredients: ShownIngredient[];
-  /** The pantry's batches of these products (`stockOf`); left out when the pantry is not in use. */
-  stock?: readonly StockBatch[];
-  pantryHref: string;
+  /** The pantry's batches of these products (`stockOf`) and its address; left out when the pantry is not in use. */
+  pantry?: { stock: readonly StockBatch[]; href: string };
 }) {
   const [shownServings, setShownServings] = useShownServings(servings);
   const scaled = scaleIngredients(ingredients, servings, shownServings);
-  const products = useMemo(() => stockByProduct(stock ?? []), [stock]);
+  const products = useMemo(() => stockByProduct(pantry?.stock ?? []), [pantry?.stock]);
   const needs = scaled.map(needOf);
-  const lines = stock && compareNeeds(needs, products).map((comparison, index) => ({ comparison, ...stockLine(needs[index], comparison, products) }));
+  const lines = pantry && compareNeeds(needs, products).map((comparison, index) => ({ comparison, ...stockLine(needs[index], comparison, products) }));
 
   return (
     <>
@@ -71,7 +71,7 @@ export function RecipeIngredients({ servings, ingredients, stock, pantryHref }: 
                     <span className="recipe-ingredient-stock" data-coverage={shown.coverage}>
                       {shown.text}
                       {shown.askSize && (
-                        <Link href={`${pantryHref}#${productDomId(itemKey(shown.comparison.uncompared[0].name, shown.comparison.uncompared[0].unit))}`}>
+                        <Link href={`${pantry?.href}#${productDomId(itemKey(shown.comparison.uncompared[0].name, shown.comparison.uncompared[0].unit))}`}>
                           Podaj wielkość opakowania<span className="sr-only"> ({item.name})</span>
                         </Link>
                       )}
