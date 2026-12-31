@@ -78,6 +78,7 @@ Zakres dostępu sprawdza serwer, a PostgreSQL dodatkowo wymusza go przez Row-Lev
 - `0038_security_decisions`: trzy decyzje po przeglądzie bezpieczeństwa. `user.can_create_households` ([Prawo do zakładania gospodarstw](#prawo-do-zakładania-gospodarstw)), prawo roli logowania do znalezienia i usunięcia linku kalendarza bez odczytu skrótu tokenu ([Konto](#konto)) i triggery `row_limit` ([Limity ilości danych](#limity-ilości-danych)). `cookbook_imports`: autor widzi własne wiersze także po odejściu z gospodarstwa (limit na osobę). Starsza wersja aplikacji działa na tej bazie.
 - `0039_recipe_photos`: zdjęcia przepisów, opis w [Zdjęcia przepisów](#zdjęcia-przepisów). Tabela `recipe_photos` (klucz: przepis, `ON DELETE CASCADE`), klucz obcy razem z gospodarstwem, a do niego `UNIQUE (household_id, id)` w `recipes`. RLS: członkowie gospodarstwa, bez `UPDATE`. Trigger `row_limit` liczy bajty. Starsza wersja aplikacji nie używa tej tabeli.
 - `0040_pantry_packages`: wielkość opakowania w zapasach (`pantry_items.package_quantity`, `package_unit`), opis w [Miary przepisu a zapasy](#miary-przepisu-a-zapasy). CHECK: obie kolumny albo żadna, ilość dodatnia, jednostka g, kg, ml, l albo szt, i tylko przy `opak`, `szt` albo bez jednostki. Uprawnienie `UPDATE` obu kolumn dla roli aplikacji. Starsza wersja aplikacji ich nie czyta i nie zapisuje. Nie zna też zasady o różnych wielkościach: w trakcie wdrożenia może dodać opakowania do partii z podaną wielkością.
+- `0041_cooked_meals`: „Ugotowane”, opis w [Ugotowane](#ugotowane). Tabele `cooked_meals` i `cooked_meal_items` (co zeszło z której partii). Klucze obce razem z gospodarstwem, a do nich `UNIQUE (household_id, id)` w `meal_plan_entries`. Usunięcie przepisu albo dania zeruje tylko powiązanie (`ON DELETE SET NULL (kolumna)`). Częściowy indeks unikalny: jedno nieodwołane ugotowanie na danie. RLS: członkowie gospodarstwa czytają, zapisać i cofnąć można tylko we własnym imieniu. Bez `DELETE`, a `UPDATE` dotyczy tylko kolumn cofnięcia i tylko raz. Starsza wersja aplikacji nie używa tych tabel, a dania i przepisy zmienia i usuwa jak dotąd.
 
 Testy integracyjne (`tests/integration`) sprawdzają te zakresy, także w zapytaniach wykonywanych bezpośrednio przez rolę aplikacji, oraz odebranie członkostwa przy ważnej sesji.
 
@@ -152,6 +153,21 @@ Kod: `src/modules/budget/bills`, ekran: `src/app/budzet/bill*.tsx`. Działanie o
 - **Anulowanie** przywraca termin triggerem na `journal_entries`, więc działa też z wersji aplikacji sprzed opłat.
 - **Zmiana od terminu** usuwa wersje od tego miesiąca i dodaje nową. `revision` opłaty wykrywa równoległą edycję.
 - **Przypomnienia:** `listDueBills(userId, householdId, days, today)` zwraca zaległe (`overdue`) i nadchodzące (`upcoming`) terminy gospodarstwa. Czyta przez RLS, więc potrzebuje aktywnego członka.
+
+## Ugotowane
+
+Opis dla domowników: [kuchnia.md](kuchnia.md#ugotowane). Kod: `src/modules/cooking`, ekran: `src/app/_cooking`.
+
+- **Jeden plan, dwa miejsca.** `planCooking` (`plan.ts`, czysta) liczy to samo w arkuszu i na serwerze. Formularz niesie tylko wybory: zaznaczenia, poprawione ilości z jednostką, wielkości opakowań oraz identyfikatory i rewizje pokazanych partii.
+- **Zapis** (`cook`) w jednej transakcji, pod blokadami jadłospisu i zapasów, w tej kolejności. Partie idą w FEFO, a opróżnia je `settleBatches`, wspólne z przyciskiem −.
+- **Nieaktualny arkusz** (`stale`): zmieniła się partia zaznaczonego składnika, zniknęła któraś z pokazanych, plan sięgnąłby po partię, której nie było widać, albo przepis ma inne składniki. Nowy zakup, który tylko czeka w kolejce, nie przeszkadza.
+- **Klucz żądania** to `cooked_meals.id`. Wiersz zostaje po cofnięciu, więc spóźniona powtórka formularza też nic nie zabierze.
+- **Cofnięcie** (`planUndo`) dodaje do partii o tym samym identyfikatorze, dopóki ma ten sam termin i wielkość opakowania. Opróżniony wiersz mógł już przyjąć nowy zakup, więc w innym razie ilość wraca tak, jak dodaje się nowy towar (`planPantryAdd`). Wielkości opakowania cofnięcie nie zabiera.
+- **Okruchy.** Trzy razy ⅓ opakowania to 0,999, więc resztka do 0,002 opakowania albo sztuki też schodzi. Miary metryczne liczą się co do tysięcznej.
+- **Arkusz w adresie** (`href.ts`): `?gotuj=4` i `?ugotowane=<id>` na stronie przepisu, `&ugotowane=<danie>` w Jadłospisie. `RoutedSheet` (`src/app/sheet.tsx`) bez JavaScriptu jest zwykłym otwartym `<dialog>`, a potem staje się modalny.
+- **Zakupy:** `listWeekIngredients` oznacza ugotowane dania, a `addWeekToShopping` odrzuca arkusz otwarty przed ugotowaniem.
+
+Testy: `tests/unit/cooking-plan.test.ts`, `tests/integration/cooking.test.ts` (wyścigi, RLS, eksport), `tests/e2e/cooking.spec.ts`.
 
 ## Przegląd tygodnia
 

@@ -9,15 +9,16 @@ const batchAmount = (quantity: number, unit: IngredientUnit | null, columns: Pac
   packageOf(columns) ? amountText(quantity, unit, columns) : readableAmount(quantity, unit);
 
 /** "z 2 opak. po 500 g (termin 3 stycznia), zostanie 1,4 opak." */
-function fromBatch({ batch, before, left }: Use, today: string): string {
+function fromBatch({ batch, before, left }: Use, today: string, about: string): string {
   const date = batch.expiresOn ? ` (termin ${dayText(batch.expiresOn, today)})` : "";
-  return `z ${batchAmount(before, batch.unit, batch)}${date}, ${left > 0 ? `zostanie ${readableAmount(left, batch.unit)}` : "nic nie zostanie"}`;
+  return `z ${batchAmount(before, batch.unit, batch)}${date}, ${left > 0 ? `zostanie ${about}${readableAmount(left, batch.unit)}` : "nic nie zostanie"}`;
 }
 
 /** What goes in one row, one line per batch: "300 g z 2 opak. po 500 g, zostanie 1,4 opak.". */
-export function useLines({ uses, taken, unit, approximate }: CookingRow, today: string): string[] {
-  if (uses.length === 1) return [`${approximate ? "ok. " : ""}${formatQuantity(taken, unit)} ${fromBatch(uses[0], today)}`];
-  return uses.map((use) => `${approximate ? "ok. " : ""}${readableAmount(use.quantity, use.batch.unit)} ${fromBatch(use, today)}`);
+export function takenLines({ uses, taken, unit, approximate }: CookingRow, today: string): string[] {
+  const about = approximate ? "ok. " : "";
+  if (uses.length === 1) return [`${about}${formatQuantity(taken, unit)} ${fromBatch(uses[0], today, about)}`];
+  return uses.map((use) => `${about}${readableAmount(use.quantity, use.batch.unit)} ${fromBatch(use, today, about)}`);
 }
 
 /** Why nothing goes, or what is at home while the row is left out. */

@@ -37,6 +37,8 @@ export function Sheet({ title, subtitle, wide, onClose, onBack, closeHref, retur
     const dialog = ref.current;
     const opener = currentOpener();
     if (dialog && !dialog.open) dialog.showModal();
+    // Nobody pressed anything on a page that came with its sheet: the heading says what this is, better than the first link.
+    if (closeHref !== undefined) headingRef.current?.focus({ preventScroll: true });
     return () => {
       dialog?.close();
       // React has taken the dialog off the page by now, so the browser no longer gives the focus back by itself.
@@ -44,7 +46,7 @@ export function Sheet({ title, subtitle, wide, onClose, onBack, closeHref, retur
       const next = opener?.isConnected ? opener : returnFocus ? document.getElementById(returnFocus) : null;
       next?.focus({ preventScroll: true });
     };
-  }, [hydrated, returnFocus]);
+  }, [hydrated, returnFocus, closeHref]);
 
   // The next step replaces the button that led to it; without this the focus is nowhere and nothing says what is shown now.
   // Safari does not focus a clicked button; there it is the dialog that has the focus.

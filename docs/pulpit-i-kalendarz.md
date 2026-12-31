@@ -83,7 +83,7 @@ Budżet, do włączenia:
 Dom i czas, do włączenia:
 
 - **Zapasy: termin się kończy**: produkty po terminie albo z terminem w ciągu tygodnia. Link „Wszystkie zapasy ›”. Gdy nic się nie kończy: „Nic nie kończy się w tym tygodniu.”.
-- **Dziś w jadłospisie**: dzisiejsze posiłki z linkami do przepisów i do całego tygodnia.
+- **Dziś w jadłospisie**: dzisiejsze posiłki z linkami do przepisów i do całego tygodnia. Ikona garnka („Ugotowane”) otwiera arkusz, który [zdejmuje składniki z zapasów](kuchnia.md#ugotowane).
 - **Najbliższe 7 dni**: wydarzenia, zadania i terminy z zapasów na dziś i 6 kolejnych dni, pogrupowane po dniach („Dziś”, „Jutro”, dalej dzień tygodnia i data). Link „Cały kalendarz ›”.
 - **Najbliższe zadania**: zadania na jutro i resztę tygodnia (nagłówek karty: „Najbliższe dni”).
 

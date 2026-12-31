@@ -16,7 +16,7 @@ import { ingredientCountLabel, servingsLabel } from "../_recipes/recipe-text";
 import { connectionError, useOnlineAction } from "../_shopping/use-online-action";
 import { FormMessage } from "../forms";
 import { RoutedSheet } from "../sheet";
-import { cookedDay, cookedTime, restText, takenText, useLines } from "./cooking-text";
+import { cookedDay, cookedTime, restText, takenText, takenLines } from "./cooking-text";
 
 export type SheetBatch = CookingBatch & { revision: number };
 export type CookView = {
@@ -192,7 +192,7 @@ function CookRow({ row, needed, today, text, invalid, sizes, lastSizes, onInclud
         </div>
         {(row.uses.length > 0 || rest) && (
           <span className="cook-row-plan">
-            {useLines(row, today).map((line, index) => <span key={index}>{line}</span>)}
+            {takenLines(row, today).map((line, index) => <span key={index}>{line}</span>)}
             {row.uses.length > 0 && row.missing > 0 && <strong>brakło {row.approximate ? "ok. " : ""}{formatQuantity(row.missing, row.unit)}</strong>}
             {rest && <span>{rest}</span>}
           </span>

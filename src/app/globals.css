@@ -2082,6 +2082,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .list-sheet-notice a { font-weight: 700; }
 
 /* "Ugotowane": a row says what goes, from which batch, and what stays */
+.field-stack .cook-row > .list-sheet-include { display: grid; align-content: center; }
 .cook-row-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .1rem .75rem; }
 .cook-row-name { display: flex; flex: 1 1 8rem; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; min-height: 44px; align-content: center; font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
 .cook-row-name .recipe-at-home { margin-left: 0; }
@@ -2572,6 +2573,8 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
   position: fixed; inset: 0 0 0 auto; width: min(28rem, 100vw); height: 100dvh; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink); overflow: visible;
 }
+/* Opened by its address without JavaScript it is not modal, so it has to stand over the bottom bar by itself. */
+.plan-sheet[open]:not(:modal) { z-index: 60; }
 .plan-sheet-wide { width: min(43rem, 100vw); }
 .plan-sheet::backdrop { background: var(--scrim); }
 :root:has(.plan-sheet[open]) { overflow: hidden; }
