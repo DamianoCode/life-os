@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultWidgetIds, pulpitWidgetCatalog, pulpitWidgetIds, resolveWidgets } from "../../src/app/_pulpit/widget-catalog";
+import { defaultWidgetIds, pulpitWidgetCatalog, pulpitWidgetIds } from "../../src/app/_pulpit/widget-catalog";
 
 describe("pulpit widget catalog", () => {
   it("lists every id once, with metadata", () => {
@@ -43,38 +43,5 @@ describe("pulpit widget catalog", () => {
   it("only the task and calendar widgets work without a household", () => {
     expect(pulpitWidgetCatalog.filter(({ requiresHousehold }) => !requiresHousehold).map(({ id }) => id))
       .toEqual(["calendar-week", "upcoming-tasks"]);
-  });
-});
-
-describe("resolveWidgets", () => {
-  it.each([undefined, null, "month", 42, { month: true }])("falls back to defaults for %j", (saved) => {
-    expect(resolveWidgets(saved)).toEqual(defaultWidgetIds);
-  });
-
-  it("keeps the saved order", () => {
-    expect(resolveWidgets(["trend", "month", "upcoming-tasks"])).toEqual(["trend", "month", "upcoming-tasks"]);
-    expect(resolveWidgets(["shopping-list", "month"])).toEqual(["shopping-list", "month"]);
-  });
-
-  it("does not add new widgets to a layout saved before them", () => {
-    expect(resolveWidgets(["month", "pool", "categories-near-limit", "goals"])).toEqual(["month", "pool", "categories-near-limit", "goals"]);
-  });
-
-  it("drops unknown ids, non-strings and duplicates", () => {
-    expect(resolveWidgets(["pool", "weather", 3, "pool", null, "goals", "goals"])).toEqual(["pool", "goals"]);
-  });
-
-  it("falls back to defaults when nothing in the list is known", () => {
-    expect(resolveWidgets(["weather", "news"])).toEqual(defaultWidgetIds);
-  });
-
-  it("respects a deliberately empty list", () => {
-    expect(resolveWidgets([])).toEqual([]);
-  });
-
-  it("returns a fresh array the caller may change", () => {
-    const ids = resolveWidgets(undefined);
-    ids.pop();
-    expect(defaultWidgetIds).toHaveLength(3);
   });
 });

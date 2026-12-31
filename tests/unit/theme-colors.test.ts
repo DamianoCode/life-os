@@ -48,7 +48,7 @@ describe("colors of the interface", () => {
   it("every variable used exists", () => {
     const defined = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name));
     // Set by components in `style`.
-    for (const name of ["--plan-row", "--plan-col", "--keyboard"]) defined.add(name);
+    for (const name of ["--plan-row", "--plan-col", "--keyboard", "--x", "--y", "--w", "--h", "--tx", "--ty", "--tw", "--th", "--i"]) defined.add(name);
     expect([...new Set([...css.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name))].filter((name) => !defined.has(name))).toEqual([]);
   });
 

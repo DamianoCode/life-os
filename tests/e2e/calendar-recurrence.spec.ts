@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { showCard } from "./customize";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 
 const addDays = (day: string, days: number) => {
@@ -81,13 +82,7 @@ test("kalendarz: wydarzenie co tydzień — tworzenie, „tylko to”, usuwanie 
 
   await test.step("Pulpit: karta „Najbliższe 7 dni” pokazuje jedno wystąpienie z tygodnia", async () => {
     await page.goto(`/?dom=${householdId}`);
-    const main = page.getByRole("main");
-    await main.getByText("Dostosuj", { exact: true }).click();
-    const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
-    await editor.getByRole("checkbox", { name: "Najbliższe 7 dni" }).check();
-    await editor.getByRole("button", { name: "Zapisz układ" }).click();
-    await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
-    await editor.getByRole("button", { name: "Zamknij" }).click();
+    await showCard(page, "Najbliższe 7 dni");
     const widget = page.getByRole("region", { name: "Najbliższe 7 dni" });
     // The card counts from the server's today: one weekly occurrence falls into any seven days.
     await expect(widget.locator(".cal-entry-title")).toHaveText(["Basen (powtarza się)"]);

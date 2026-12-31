@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { httpRelay } from "./extra-server";
 import { expect, test, type Page } from "./test";
+import { showCard } from "./customize";
 import { signUpWithHousehold } from "./signup";
 import { syntheticPng, withExifOrientation } from "./synthetic-image";
 import { watchViolations } from "./violations";
@@ -90,9 +91,7 @@ test("zdjęcie w formularzu: dodanie, widok w listach i jadłospisie, zamiana i 
     await expect(page.locator(".plan-entry:not([data-pending]) img")).toBeVisible();
     expect(await natural(page, ".plan-entry img")).toEqual({ width: 320, height: 240 });
     await page.goto(`/?${dom}`);
-    await page.getByRole("main").getByText("Dostosuj", { exact: true }).click();
-    await page.getByRole("checkbox", { name: /^Dziś w jadłospisie/ }).check();
-    await page.getByRole("button", { name: /^Zapisz/ }).click();
+    await showCard(page, "Dziś w jadłospisie");
     await expect(page.locator(".pulpit-meals img")).toBeVisible();
     expect(await natural(page, ".pulpit-meals img")).toEqual({ width: 320, height: 240 });
   });

@@ -38,7 +38,7 @@ export default async function PulpitPage({ searchParams }: {
       <main className="page pulpit-page">
         {query.dom && !household && <p className="form-error pulpit-error">To gospodarstwo jest niedostępne.</p>}
         <PulpitView userId={session.user.id} userName={session.user.name} household={household}
-          households={households.map(({ id, name }) => ({ id, name }))} widgetIds={layout} configOpen={query.dostosuj === "1"} />
+          households={households.map(({ id, name }) => ({ id, name }))} layout={layout} customize={query.dostosuj === "1"} />
       </main>
     </AppShell>
   );

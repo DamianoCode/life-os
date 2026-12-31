@@ -105,6 +105,17 @@ Jedna osoba nie może zapełnić dysku ani pamięci. Limity są w `src/db/row-li
 - **Nowa tabela** potrzebuje triggera i wpisu w `rowLimits` albo powodu w `tests/integration/row-limits.test.ts`. Ten test porównuje też liczby w bazie i w kodzie.
 - Pomiar: przy 50 000 zadań dodanie następnego trwało ok. 0,1 s, a przy 20 000 pozycji listy zakupów ok. 1,2 s (razem ze scalaniem listy, na obciążonym laptopie).
 
+## Układ Pulpitu
+
+Opis dla domowników: [pulpit-i-kalendarz.md](pulpit-i-kalendarz.md#jak-ułożyć-karty). Kod: `src/modules/pulpit`, ekran: `src/app/_pulpit`.
+
+- **Zapis:** `dashboard_layouts.widgets` to tablica `{ id, x, y, w, h }` na siatce 12 kolumn, z kartą `today` („Na dziś”). Miejsca dotyczą szerokiego ekranu, a kolejność tablicy to kolejność na telefonie i podstawa dwóch kolumn tabletu. Dopóki nikt nie zmieni jej ręcznie, idzie za miejscami (`followPlaces`). Układ równy domyślnemu nie ma wiersza.
+- **`grid.ts`:** geometria. Karta zawsze opiera się o górę albo o inną kartę, więc `y` wynika z kolejności układania (`stack`). Przesunięcie i rozmiar to wstawienie karty w odpowiednie miejsce tej kolejności.
+- **`arrange.ts`:** układ automatyczny. Pasy na całą szerokość z kolumnami o równej wysokości, programowanie dynamiczne po kolejności kart. Rozwiązanie istnieje zawsze, gdy każda karta dopuszcza 4–6 kolumn i wspólną wysokość 7 wierszy, a „Na dziś” całą szerokość. Pilnuje tego test katalogu.
+- **`cards.ts`:** zasady Pulpitu. `resolveLayout` czyta też stary format (lista nazw) i nigdy nie rzuca błędu. `validation.ts` przyjmuje tylko układ poprawny w całości.
+- **Ile wierszy się mieści** liczy `fit.ts` z rozmiaru karty i długości tekstów, zanim powstanie HTML. W stronie są wszystkie wysłane wiersze, a `data-over` mówi, na jakiej szerokości wiersz się nie mieści. Progi szerokości są w `fit.ts` i w `globals.css`: zmieniaj oba miejsca. Zmiana wysokości wiersza w stylach wymaga poprawy jego `rem` w widżecie.
+- **Nowa karta:** wpis w `widget-catalog.ts` z rozmiarami, komponent w `widgets.tsx`, a dla listy `FitRows` i `FitItem`.
+
 ## Zadania cykliczne
 
 Opis dla domowników: [zadania.md](zadania.md#powtarzanie). Kod: `src/modules/tasks/repeat.ts` (terminy, bez bazy), `series.ts` (zapisy serii), `service.ts`, `repeat-form.ts` (pola formularza).

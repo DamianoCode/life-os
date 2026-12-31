@@ -348,6 +348,8 @@ button:disabled { cursor: wait; opacity: .8; }
   border-radius: 8px; color: var(--accent); font-size: .875rem; font-weight: 650; text-decoration: none;
 }
 .panel-more:hover { background: var(--soft); }
+/* Its padding hangs out on both sides, so in a narrow card, where it goes under the title, both start at one edge. */
+.panel-heading > .panel-more { margin-left: -.4rem; }
 .empty-state { margin-top: 1.25rem; color: var(--muted); }
 
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: clamp(1.5rem, 4vw, 3rem); }
@@ -1226,9 +1228,9 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 
 
 /* Reusable pieces for other screens (Pulpit): the agenda card and the quick add form */
+/* The rows have room of their own above the text. */
+.task-agenda .panel-heading { margin-bottom: .25rem; }
 .task-agenda .task-list > .task-row:first-child { border-top: 0; }
-.task-agenda-more { margin-top: .35rem; font-size: .875rem; }
-.task-agenda-more a { color: var(--accent); font-weight: 650; }
 .task-quick-add { display: grid; gap: .5rem; }
 .task-quick-add-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .task-quick-add input:not([type="hidden"], [type="radio"]) {
@@ -1285,29 +1287,169 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
   .household-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Pulpit: one calm glance. What to do today on the left with the smaller widgets under it, the month and the pool beside it. */
+/*
+ * Pulpit: every card stands where the account put it. The board's own width decides, not the window's: 12 columns, two
+ * derived ones, or a single one with cards as tall as their content. The widths are also in src/modules/pulpit/fit.ts.
+ */
 .pulpit-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-bottom: 1.25rem; }
 .pulpit-header > .page-title { min-width: 0; margin-right: auto; }
 .pulpit-header > .page-title p::first-letter { text-transform: uppercase; }
 .pulpit-capture { flex: 1 1 24rem; max-width: 34rem; }
-.pulpit-layout {
-  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr); grid-template-areas: "agenda side" "grid side";
-  grid-template-rows: auto 1fr; gap: 1rem; align-items: start;
+.pulpit-tools { display: flex; align-items: center; }
+.pulpit-customize { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); text-decoration: none; }
+.pulpit-customize:hover { color: var(--accent); }
+.pulpit-frame { container: board / inline-size; }
+.pulpit-stage { display: flex; flex-direction: column; }
+.pulpit-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.pulpit-card { position: relative; min-width: 0; }
+@container board (width < 40rem) {
+  [data-over~="phone"] { display: none !important; }
 }
-.pulpit-agenda { grid-area: agenda; min-width: 0; }
-.pulpit-side { grid-area: side; display: grid; gap: 1rem; min-width: 0; }
-.pulpit-grid { grid-area: grid; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 1rem; align-items: start; min-width: 0; }
-.pulpit-layout:not(:has(.pulpit-side)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "agenda" "grid"; }
-.pulpit-widget { min-width: 0; }
-.pulpit-widget > .month-status .month-status-actions { margin-top: .9rem; }
+@container board (width >= 40rem) {
+  .pulpit-board { grid-auto-rows: 2rem; }
+  /* Something opened in a card (a task's details, the answer to a payment) makes its rows taller instead of scrolling. */
+  .pulpit-board:not([data-editing]):has(details[open], .form-error, .form-notice) { grid-auto-rows: minmax(2rem, auto); }
+  .pulpit-card { container: card / size; }
+  .pulpit-board:not([data-editing]) > .pulpit-card:has(details[open], .form-error, .form-notice) { container: none; }
+  .pulpit-card-face, .pulpit-card-content, .pulpit-card-content > .panel { height: 100%; box-sizing: border-box; }
+  /* A net for enlarged text: the content was counted to fit. */
+  .pulpit-card-content > .panel { display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: auto; }
+  .pulpit-card-content > .panel > * { flex: none; }
+  .pulpit-card-content .pulpit-more { margin-top: auto; }
+  .pulpit-card-content > .panel > :is(.expense-hint, .task-empty):not(.pulpit-more):last-child { margin-block: auto; padding: 0 1rem 1.5rem; text-align: center; text-wrap: balance; }
+  .pulpit-card-content > .pulpit-shopping > .shopping-quick-add { margin-top: auto; }
+}
+@container board (40rem <= width < 54rem) {
+  [data-over~="tablet"] { display: none !important; }
+  .pulpit-board:not([data-editing]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pulpit-board:not([data-editing]) > .pulpit-card { grid-area: var(--ty) / var(--tx) / span var(--th) / span var(--tw); }
+}
+@container board (width >= 54rem) {
+  .pulpit-board { grid-template-columns: repeat(12, minmax(0, 1fr)); reading-flow: grid-rows; }
+  .pulpit-card { grid-area: var(--y) / var(--x) / span var(--h) / span var(--w); }
+}
+@container board (54rem <= width < 62rem) { [data-over~="wide"] { display: none !important; } }
+@container board (62rem <= width < 74rem) { [data-over~="wider"] { display: none !important; } }
+@container board (width >= 74rem) { [data-over~="widest"] { display: none !important; } }
+/* What a bigger card adds. */
+[data-detail] { display: none; }
+@container card (height >= 14rem) { [data-detail="bar"] { display: block; } }
+@container card (height >= 20rem) {
+  .month-status-note[data-detail] { display: block; }
+  .month-status-scale[data-detail] { display: flex; }
+}
+@container board (width >= 40rem) {
+  .pulpit-card .month-status-compact { justify-content: space-between; padding: 1rem 1.15rem; }
+  .pulpit-card .month-status-compact .month-status-pool { margin-top: .25rem; }
+  .pulpit-card .month-status-compact .month-status-actions { margin-top: .5rem; }
+  .pulpit-card .plan-card { display: grid; align-content: center; }
+  .pulpit-card .trend-mini { flex: 1 1 5rem; min-height: 5rem; height: auto; }
+  .pulpit-card .trend-mini-bar { max-width: 3.5rem; }
+  .pulpit-card .goals-mini { flex: 1 0 auto; align-content: center; gap: .25rem; margin-top: .4rem; }
+  .pulpit-card .goals-mini .goal-jar { width: 2.25rem; height: 2.8rem; }
+  .pulpit-card .side-card-rows { margin-top: .5rem; }
+}
+@container card (height >= 17rem) {
+  .pulpit-card .goals-mini .goal-jar { width: 4rem; height: 5rem; }
+}
+/* Three names side by side need more room than this: the goals stand one under another. On a phone the board says it, as its cards have no size of their own. */
+@container board (width < 26rem) {
+  .pulpit-card .goals-mini { grid-template-columns: minmax(0, 1fr); gap: .35rem; text-align: left; }
+  .pulpit-card .goals-mini li { grid-template-columns: 2rem 2.6rem minmax(0, 1fr); align-items: center; justify-items: start; gap: .5rem; }
+  .pulpit-card .goals-mini .goal-jar { width: 1.8rem; height: 2.25rem; }
+}
+@container card (width < 23rem) {
+  .pulpit-card .goals-mini { grid-template-columns: minmax(0, 1fr); gap: .35rem; text-align: left; }
+  .pulpit-card .goals-mini li { grid-template-columns: 2rem 2.6rem minmax(0, 1fr); align-items: center; justify-items: start; gap: .5rem; }
+  .pulpit-card .goals-mini .goal-jar { width: 1.8rem; height: 2.25rem; }
+}
+@container card (width < 23rem) and (height >= 17rem) {
+  .pulpit-card .goals-mini .goal-jar { width: 2rem; height: 2.5rem; }
+}
+
+/* Arranging: the board itself, its cards still and with grips. Narrow boards show a list of names instead. */
+.pulpit-panel { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .75rem 1.5rem; margin-bottom: 1rem; }
+.pulpit-panel:focus { outline: none; }
+.pulpit-panel h2 { font-size: 1rem; }
+.pulpit-panel p { color: var(--muted); font-size: .9rem; }
+.pulpit-panel-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pulpit-shelf { margin-bottom: 1rem; }
+.pulpit-shelf h2 { margin-bottom: .6rem; font-size: 1rem; }
+.pulpit-shelf ul { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.pulpit-shelf button { display: inline-flex; align-items: center; gap: .35rem; text-align: left; }
+.pulpit-board[data-editing] .pulpit-card-face { position: relative; border-radius: var(--radius-card); cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pulpit-board[data-editing] .pulpit-card-content { height: 100%; opacity: .6; }
+.pulpit-board[data-editing] .pulpit-card-content .panel-more { visibility: hidden; }
+.pulpit-board[data-editing] .pulpit-card-face { background: var(--surface); }
+.pulpit-board[data-editing] .pulpit-card-content > .panel { overflow: hidden; }
+.pulpit-board[data-editing] .pulpit-card-face::after {
+  content: ""; position: absolute; inset: 0; border: 1px dashed var(--control-line); border-radius: inherit; pointer-events: none;
+}
+.pulpit-board[data-editing] .pulpit-card[data-held] { z-index: 5; }
+.pulpit-board[data-editing] .pulpit-card[data-held] > .pulpit-card-face { cursor: grabbing; box-shadow: var(--shadow-drag); }
+.pulpit-board[data-editing] .pulpit-card[data-held] > .pulpit-card-face::after { border: 2px solid var(--accent); }
+.pulpit-slot { position: absolute; inset: 0; border: 2px dashed var(--accent-light); border-radius: var(--radius-card); background: var(--soft); }
+.pulpit-board[data-editing] :is(.pulpit-grip, .pulpit-hide, .pulpit-resize) {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px;
+  background: none; color: var(--muted);
+}
+.pulpit-board[data-editing] :is(.pulpit-grip, .pulpit-hide, .pulpit-resize):hover { background: var(--soft); color: var(--accent); }
+.pulpit-board[data-editing] [data-grip][aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.pulpit-board[data-editing] [data-grip] { touch-action: none; cursor: inherit; }
+.pulpit-board[data-editing] .pulpit-card-content:has(.pulpit-placeholder) { opacity: 1; }
+.pulpit-placeholder { color: var(--muted); font-size: .9rem; }
+.pulpit-placeholder strong { padding-right: 6rem; color: var(--ink); font-size: 1rem; }
+.pulpit-placeholder p { margin-top: .75rem; }
+@container board (width >= 54rem) {
+  .pulpit-only-list, .pulpit-card-label { display: none !important; }
+  .pulpit-card-tools {
+    position: absolute; top: .35rem; right: .35rem; display: flex; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--raised); box-shadow: var(--shadow-tab);
+  }
+  .pulpit-board[data-editing] .pulpit-resize { position: absolute; right: 0; bottom: 0; cursor: nwse-resize; }
+}
+@container board (width < 54rem) {
+  .pulpit-only-wide, .pulpit-board[data-editing] .pulpit-card-content { display: none !important; }
+  /* The list first: what can be added comes under it. */
+  .pulpit-shelf { order: 1; margin: 1rem 0 0; }
+  .pulpit-bar { order: 2; }
+  .pulpit-board[data-editing] { grid-auto-rows: 1fr; gap: .5rem; }
+  .pulpit-board[data-editing] .pulpit-card { container: none; order: var(--i); }
+  .pulpit-board[data-editing] .pulpit-card-face { height: auto; }
+  .pulpit-card-tools { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: .25rem; min-height: 56px; padding: 0 .35rem; }
+  .pulpit-card-label { font-weight: 650; }
+}
+@media (width >= 60rem) { .pulpit-bar { margin-top: 1rem; } }
+
+/* "Dostosuj" without JavaScript. */
+.pulpit-choose { margin-bottom: 1rem; }
+.pulpit-choose h2 { font-size: 1rem; }
+.pulpit-choose-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: .5rem 1.5rem; }
+.field-stack .pulpit-choose-list label { display: flex; align-items: start; gap: .65rem; min-height: 44px; margin: 0; }
+.field-stack .pulpit-choose-list input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin: .1rem 0 0; accent-color: var(--accent); }
+.pulpit-choose-list small { display: block; color: var(--muted); font-weight: 400; }
+.pulpit-choose-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
 .pulpit-month-link { display: inline-flex; align-items: center; text-decoration: none; }
 .pulpit-note { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem .75rem; color: var(--muted); font-size: .9rem; }
 .pulpit-note .panel-more { margin: 0; }
 .pulpit > .pulpit-note { margin-bottom: 1rem; }
-.pulpit-category-list { display: grid; gap: .85rem; margin: 0; padding: 0; list-style: none; }
+.pulpit-category-list { display: grid; gap: .65rem; margin: 0; padding: 0; list-style: none; }
 .pulpit-category-list .category-row { grid-template-columns: 1.75rem minmax(0, 1fr); column-gap: .65rem; }
 .pulpit-upcoming-group h3 { margin: .65rem 0 .1rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
 .pulpit-upcoming .task-list > .task-row:first-child { border-top: 0; }
+/* Pulpit "Stałe opłaty": the button beside the name instead of under it, so more bills fit in the card. */
+.pulpit-bills .bill-terms > li { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr) auto; column-gap: .75rem; }
+.pulpit-bills .bill-term { display: contents; }
+.pulpit-bills .bill-term > :is(.category-chip, .bill-paid-mark, .bill-term-text) { grid-row: 1 / span 2; }
+.pulpit-bills .bill-term-amount { grid-column: 3; text-align: right; }
+.pulpit-bills .bill-terms > li .bill-term-actions { grid-column: 3; justify-content: end; margin: 0; }
+.pulpit-bills .bill-answer { grid-column: 1 / -1; }
+/* The narrowest card: the name needs the icon's room, or long words break. */
+@container card (width < 19rem) {
+  .pulpit-bills .bill-term > :is(.category-chip, .bill-paid-mark) { display: none; }
+  .pulpit-bills .bill-term-text { grid-column: 1 / span 2; }
+}
 /* Pulpit "Najbliższe 7 dni": the calendar agenda's entries under muted day labels. */
 .pulpit-calendar-day h3 { margin: .65rem 0 .15rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
 .pulpit-calendar .cal-entries { margin-inline: -.45rem; }
@@ -1317,9 +1459,10 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 .pulpit-shopping-list li:first-child { border-top: 0; }
 .pulpit-shopping-name { min-width: 0; overflow-wrap: anywhere; }
 .pulpit-shopping-amount { font-weight: 750; white-space: nowrap; font-variant-numeric: proportional-nums; }
-.pulpit-shopping-more { margin-top: .15rem; }
+.pulpit-more { margin-top: .15rem; }
+.pulpit-more a { color: var(--accent); font-weight: 650; }
 /* The list's quick add, narrower: the plus alone, like on a phone. */
-.pulpit-shopping .shopping-quick-add { margin-top: .85rem; }
+.pulpit-shopping .shopping-quick-add { margin-top: 0; padding-top: .85rem; }
 /* Pulpit "Termin się kończy": the pantry's expiring rows, read-only, the date always under the name (the card is narrow) */
 .pulpit-pantry-list { margin: 0; padding: 0; list-style: none; }
 .pulpit-pantry-item {
@@ -1328,6 +1471,7 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 }
 .pulpit-pantry-item:first-child { border-top: 0; }
 .pulpit-pantry-item .pantry-expiring-when { text-align: left; }
+.pulpit-pantry-item .pantry-expiring-amount { max-width: 9rem; white-space: normal; text-align: right; }
 .pulpit-meals-slot + .pulpit-meals-slot { margin-top: .55rem; }
 .pulpit-meals-slot h3 { margin: 0; color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .pulpit-meals-list { margin: 0; padding: 0; list-style: none; }
@@ -1342,40 +1486,13 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .pulpit-shopping .shopping-quick-add .primary { width: 48px; min-height: 48px; justify-content: center; padding: 0; }
 .pulpit-shopping .shopping-quick-add-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-@media (width < 52rem) {
-  .pulpit-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "agenda" "side" "grid"; grid-template-rows: none; }
-}
 .pulpit-error { margin-bottom: 1rem; }
 
-/* Dostosuj: a quiet entry by the title and a sheet listing every widget; checkbox, name, what it shows, move up/down */
-.pulpit-tools { display: flex; align-items: center; }
-.pulpit-tools > .expense-entry[open] { flex: none; }
-.pulpit-config-button { gap: .4rem; color: var(--muted); }
-.pulpit-config-button:hover { color: var(--accent); }
-.pulpit-config[open] > form { width: min(30rem, 100vw); }
-.pulpit-config-intro { margin: 0; color: var(--muted); font-size: .9rem; }
-.pulpit-config-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.pulpit-config-list { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.pulpit-config-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "toggle move" "about move";
-  align-items: center; column-gap: .5rem; padding: .7rem 0; border-bottom: 1px solid var(--line);
-}
-.field-stack .pulpit-config-toggle { grid-area: toggle; display: flex; align-items: center; gap: .65rem; min-height: 44px; margin: 0; cursor: pointer; }
-.field-stack .pulpit-config-toggle input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
-.pulpit-config-label { font-weight: 650; }
-.pulpit-config-row:not([data-on]) .pulpit-config-label { color: var(--muted); }
-.pulpit-config-description { grid-area: about; margin: -.35rem 0 0 1.9rem; color: var(--muted); font-size: .85rem; }
-.pulpit-config-requires { color: var(--ink); }
-.pulpit-config-move { grid-area: move; display: flex; gap: .15rem; }
-.pulpit-config-move .quiet { display: grid; place-items: center; width: 44px; padding: 0; }
-.pulpit-config-move .quiet:disabled { color: var(--control-line); background: none; cursor: default; opacity: 1; }
-.pulpit-config-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.pulpit-config-actions .primary { flex: 1 1 10rem; }
 .pulpit > .pulpit-empty { align-items: center; }
 @media (width < 52rem) {
   .pulpit-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .pulpit-capture { grid-column: 1 / -1; max-width: none; }
-  .pulpit-config-button { padding-inline: .5rem; }
+  .pulpit-customize { padding-inline: .5rem; }
 }
 
 /* Przepisy: a household cookbook. Cards to pick from, a detail page to cook from on a phone, a full-page editor. */

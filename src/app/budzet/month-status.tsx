@@ -20,7 +20,10 @@ function startDate(month: string) {
     .format(new Date(`${month}-01T00:00:00Z`));
 }
 
-/** The month at a glance: what is left to spend, and the bar against the limit with today marked. */
+/**
+ * The month at a glance: what is left to spend, and the bar against the limit with today marked. `compact` is the Pulpit's
+ * card: the rest (`data-detail`) shows only when the card is tall enough, first the bar, then the sentence and the amounts.
+ */
 export function MonthStatus({ month, today, spent, limit, hasPlan, availableMinor, compact = false, children }: {
   month: string;
   today: string;
@@ -59,10 +62,10 @@ export function MonthStatus({ month, today, spent, limit, hasPlan, availableMino
     <section className={`panel month-status month-status-${tone}${compact ? " month-status-compact" : ""}`} aria-label="Podsumowanie miesiąca">
       <p className="month-status-lead">{lead}</p>
       <p className="month-status-pool"><span>Dostępne we wspólnej puli</span><strong>{formatAmount(availableMinor)}</strong></p>
-      {note && !compact && <p className="month-status-note">{note}</p>}
+      {note && <p className="month-status-note" data-detail={compact ? "more" : undefined}>{note}</p>}
       {phase === "future" && <p className="month-status-note">Wydatki i wpłaty dodasz od {startDate(month)}.</p>}
-      {hasPlan && !compact && (
-        <div className="month-status-track">
+      {hasPlan && (
+        <div className="month-status-track" data-detail={compact ? "bar" : undefined}>
           <div className="month-status-bar category-bar" aria-hidden="true">
             {over
               ? <><span style={{ width: `${barShare(limit, spent)}%` }} /><span className="category-bar-over" /></>
@@ -73,10 +76,10 @@ export function MonthStatus({ month, today, spent, limit, hasPlan, availableMino
           )}
         </div>
       )}
-      {(!compact || !hasPlan) && <dl className="month-status-scale">
+      <dl className="month-status-scale" data-detail={compact && hasPlan ? "more" : undefined}>
         <div><dt>Wydatki netto</dt><dd>{formatAmount(spent)}</dd></div>
         {hasPlan && <div><dt>Limit miesiąca</dt><dd>{formatAmount(limit)}</dd></div>}
-      </dl>}
+      </dl>
       <div className="month-status-actions">{children}</div>
     </section>
   );

@@ -185,7 +185,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       /** What to open before measuring; the rest is as the address shows it. */
       const screens: [string, string?][] = [
-        [`/?${dom}`], [`/?${dom}`, ".pulpit-config-button"], [`/?${dom}`, ".shell-menu > summary"],
+        [`/?${dom}`], [`/?${dom}`, ".pulpit-customize"], [`/?${dom}`, ".shell-menu > summary"],
         [`/zadania?${dom}`, ".task-row summary"], [`/kalendarz?${dom}&widok=miesiac`, ".cal-filters > summary"],
         [`/kalendarz?${dom}&widok=agenda`], [`/kalendarz?${dom}&widok=miesiac&panel=${today}&wydarzenie=nowe`],
         [`/budzet?${dom}`], [`/budzet?${dom}`, ".budget-tabbar-add"], [`/budzet?${dom}&widok=oplaty`, ".bill-sheet > summary"],
