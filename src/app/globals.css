@@ -1873,8 +1873,8 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 @media (width >= 96rem) { .pantry-used-up .shopping-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.75rem; } }
 .shopping-aisles { column-gap: 2.75rem; column-rule: 1px solid var(--line); }
 .shopping-aisles > .shopping-aisle { break-inside: avoid; }
-.shopping-column-break { break-before: column; }
-/* A break needs something before it, also when every section of the first column is empty (in Safari, something with height). */
+/* Something with height on both sides of the break: otherwise Safari moves sections across when a whole column is empty. */
+.shopping-column-break { break-before: column; height: 1px; }
 .shopping-aisles[data-columns]::before { content: ""; display: block; height: 1px; }
 
 .shopping-quick-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; }

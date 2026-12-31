@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-const own = { zadanie: ".task-add > summary", wydatek: ".budget-tabbar-add", przepis: ".recipes-header > .recipe-add-button" };
+const own = { zadanie: ".task-add > summary", wydatek: ".budget-tabbar-add", przepis: ".recipes-header .recipe-add-button" };
 
 /**
  * The one button on the screen that opens the module's form: "Dodaj" in the phone's bar, the screen's own on wide ones.
