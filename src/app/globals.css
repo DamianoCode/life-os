@@ -1505,6 +1505,9 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .recipe-ingredient-amount { font-weight: 750; white-space: nowrap; font-variant-numeric: proportional-nums; }
 .recipe-ingredient-name { min-width: 0; overflow-wrap: anywhere; }
 .recipe-ingredient-note { display: block; color: var(--muted); font-size: .9rem; }
+.recipe-ingredient-stock { display: block; color: var(--muted); font-size: .875rem; }
+.recipe-ingredient-stock[data-coverage="short"] { color: var(--warn); }
+.recipe-ingredient-stock > a { display: flex; align-items: center; width: fit-content; min-height: 44px; margin-bottom: -.5rem; color: var(--accent); font-weight: 650; text-underline-offset: .2em; }
 .recipe-at-home {
   display: inline-block; margin-left: .45rem; padding: 0 .5rem; border-radius: 999px; background: var(--track);
   color: var(--muted); font-size: .75rem; font-weight: 650; line-height: 1.5rem; vertical-align: .1em; white-space: nowrap;
@@ -1871,6 +1874,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .field-stack label.list-sheet-remember { display: inline-flex; align-items: center; gap: .45rem; min-height: 36px; color: var(--muted); font-size: .875rem; font-weight: 600; }
 .list-sheet-row[data-skipped] :is(.list-sheet-amount, input:not([type="checkbox"])) { color: var(--muted); }
 .list-sheet-row[data-skipped] .list-sheet-name input { background: var(--canvas); text-decoration: line-through; }
+.list-sheet-home { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .list-sheet-notice a { font-weight: 700; }
 
 /* "Do listy zakupów" on the meal plan: the week's merged ingredients, quantity and unit side by side */
@@ -1976,6 +1980,8 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 }
 .pantry-product-main:hover, .pantry-product[data-open] .pantry-product-main { background: var(--row-hover); }
 .pantry-product-text { display: grid; min-width: 0; }
+.pantry-product-amount { display: grid; justify-items: end; text-align: right; }
+.pantry-product-amount .shopping-row-amount { white-space: normal; }
 .pantry-hint { color: var(--muted); font-size: .8125rem; }
 .pantry-hint[data-tone] { color: var(--tone); font-weight: 650; }
 .pantry-hint[data-tone="calm"] { color: var(--muted); font-weight: 500; }
@@ -2001,7 +2007,13 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .pantry-batch[data-editing] .shopping-row-edit { background: var(--soft); color: var(--accent); }
 .pantry-batch-panel { padding: 0 .6rem .85rem 0; }
 .pantry-edit-form { background: var(--surface); border: 1px solid var(--line); }
-.pantry-edit-form > :is(.pantry-edit-date, .pantry-conflict) { grid-column: 1 / -1; }
+.pantry-edit-form > :is(.pantry-edit-date, .pantry-conflict, .package-fields) { grid-column: 1 / -1; }
+.package-fields { display: grid; min-width: 0; }
+.package-fields-label { font-size: .9rem; font-weight: 600; }
+.package-fields-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .65rem; }
+.package-fields .recipe-scaled-reset { justify-self: start; }
+.transfer-row-fields .package-fields { grid-column: 1 / -1; }
+.transfer-row-fields .package-fields-label { color: var(--muted); font-size: .8125rem; }
 .pantry-conflict {
   display: grid; gap: .35rem; justify-items: start; padding: .7rem .85rem; border: 1px solid var(--warn-line); border-radius: 10px;
   background: var(--warn-soft); color: var(--ink); font-size: .9rem;
@@ -2051,6 +2063,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
   font-variant-numeric: tabular-nums;
 }
 .pantry-review-amount input[data-unit] { padding-right: 2.6rem; }
+.pantry-review-amount input[data-unit="long"] { padding-right: 3.4rem; }
 .pantry-review-amount > span {
   position: absolute; right: .65rem; top: 50%; translate: 0 -50%; color: var(--muted); font-size: .875rem; font-weight: 600; pointer-events: none;
 }

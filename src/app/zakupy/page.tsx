@@ -7,7 +7,10 @@ import { getBudgetSnapshot } from "@/modules/budget/snapshot";
 import { pricesHref } from "@/modules/kitchen/prices/href";
 import { readListPrices } from "@/modules/kitchen/prices/service";
 import { readShoppingList } from "@/modules/kitchen/shopping";
+import { matchKey } from "@/modules/kitchen/match-key";
 import { guessLocation } from "@/modules/pantry/locations";
+import { lastPackages } from "@/modules/pantry/package";
+import { getPantrySnapshot } from "@/modules/pantry/snapshot";
 import { recipeSession, type Household } from "../_recipes/recipe-page";
 import { ShoppingList } from "../_shopping/shopping-list";
 import { AppShell } from "../app-shell";
@@ -27,7 +30,7 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
   const household = dom ? households.find(({ id }) => id === dom) : households[0];
   const today = householdDay();
   const month = today.slice(0, 7);
-  const [list, budget, prices] = household ? await Promise.all([
+  const [list, budget, prices, pantry] = household ? await Promise.all([
     readShoppingList(user.id, household.id),
     getBudgetSnapshot(user.id, household.id, month, month),
     // Only a hint: without it the list is complete.
@@ -35,7 +38,13 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
       console.warn("[ceny] Lista bez cen:", error instanceof Error ? error.name : "nieznany błąd");
       return {};
     }),
-  ]) : [null, null, {}];
+    getPantrySnapshot(user.id, household.id),
+  ]) : [null, null, {}, null];
+  const lastSizes = lastPackages(pantry?.rows ?? []);
+  const packages = Object.fromEntries((list?.items ?? []).flatMap(({ id, name }) => {
+    const size = lastSizes.get(matchKey(name));
+    return size ? [[id, size]] : [];
+  }));
 
   return (
     <AppShell module="zakupy" userId={user.id} userName={user.name} households={households} household={household} householdHref={shoppingHref}>
@@ -56,7 +65,7 @@ export default async function ShoppingPage({ searchParams }: { searchParams: Pro
           </div>
         ) : (
           <div className="shopping-layout">
-            <ShoppingList prices={prices} key={`${user.id}:${household.id}`} userId={user.id} householdId={household.id} householdName={household.name} readAt={list.readAt} savedOffline={offlineWorkerEnabled()} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
+            <ShoppingList prices={prices} packages={packages} key={`${user.id}:${household.id}`} userId={user.id} householdId={household.id} householdName={household.name} readAt={list.readAt} savedOffline={offlineWorkerEnabled()} recipesHref={`/przepisy?dom=${encodeURIComponent(household.id)}`}
               transferKey={randomUUID()}
               items={list.items.map(({
                 id, name, quantity, unit, boughtQuantity, boughtUnit, aisle, checked, checkedAt, updatedAt, recipeTitle, transferredAt,

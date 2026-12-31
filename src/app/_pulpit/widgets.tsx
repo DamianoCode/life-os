@@ -273,8 +273,8 @@ export async function PantryExpiringWidget({ userId, household, today }: PulpitW
   if (!household) return <NoHouseholdNote />;
   const snapshot = await getPantrySnapshot(userId, household.id);
   if (!snapshot) return <p className="panel side-card pulpit-note">Zapasy tego gospodarstwa są niedostępne.</p>;
-  const rows = snapshot.rows.map(({ id, name, quantity, unit, location, expiresOn, createdAt }) => ({
-    id, name, quantity: Number(quantity), unit: unit as IngredientUnit | null, location: location as PantryLocation, expiresOn, createdAt,
+  const rows = snapshot.rows.map(({ id, name, quantity, unit, packageQuantity, packageUnit, location, expiresOn, createdAt }) => ({
+    id, name, packageQuantity, packageUnit, quantity: Number(quantity), unit: unit as IngredientUnit | null, location: location as PantryLocation, expiresOn, createdAt,
   }));
   const expiring = expiringProducts(groupPantry(rows, today));
   const shown = expiring.slice(0, pantryPreview);

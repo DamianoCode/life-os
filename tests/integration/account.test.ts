@@ -276,7 +276,7 @@ describe("data export", () => {
     for (const [person, household, name] of [[owner, home, "mleko"], [stranger, otherHome, "CUDZE mleko"]] as const) {
       await asUser(person.id, async (tx) => {
         await tx.insert(shoppingListItems).values({ householdId: household, name, quantity: 9_999_999.999, unit: "l", addedByUserId: person.id });
-        await tx.insert(pantryItems).values({ householdId: household, name, quantity: 0.125, unit: "l", addedByUserId: person.id });
+        await tx.insert(pantryItems).values({ householdId: household, name, quantity: 0.125, unit: "opak", packageQuantity: 0.75, packageUnit: "l", addedByUserId: person.id });
       });
     }
 
@@ -337,7 +337,7 @@ describe("data export", () => {
       recipes: [{ title: "Zupa z dyni", ingredients: [{ name: "dynia", quantity: 1.125, unit: "kg" }] }],
       mealPlan: [{ title: "Zupa z dyni", slot: "obiad", recipeId: house.recipes[0].id }],
       shoppingList: [{ name: "mleko", quantity: 9_999_999.999 }],
-      pantry: [{ name: "mleko", quantity: 0.125 }],
+      pantry: [{ name: "mleko", quantity: 0.125, packageQuantity: 0.75, packageUnit: "l" }],
     });
   });
 

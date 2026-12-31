@@ -180,7 +180,7 @@ describe("measures outside the database's units", () => {
     const rows = planWeekShopping(garlic.map((draft, index) => ({
       entryId: `e${index}`, servings: draft.servings, recipeServings: draft.servings, addedToListAt: null,
       ingredients: draft.ingredients.map(({ name, shoppingName, quantity, unit }) => ({ name, shoppingName, quantity, unit, usuallyAtHome: false })),
-    })), { pantry: [{ name: "czosnek", unit: null, quantity: 3 }] });
+    })), { pantry: [{ name: "czosnek", unit: null, quantity: 3, packageQuantity: null, packageUnit: null }] });
     expect(rows.map(({ name, needed, toBuy }) => [name, needed, toBuy])).toEqual([
       ["ząbki czosnku", 2, 2],
       ["pęczek koperku", 1, 1],

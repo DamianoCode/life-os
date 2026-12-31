@@ -187,6 +187,61 @@ describe("household pantry access and stock", () => {
     await expect(deletePantryItem(member.id, row.id)).rejects.toBeInstanceOf(PantryAccessError);
   });
 
+  it("keeps packages of different sizes apart, changes a size and clears it", async () => {
+    const rice = { name: "Ryż jaśminowy", unit: "opak", expiresOn: null } as const;
+    await addPantryItems(owner.id, home, [{ ...rice, quantity: 2, packageQuantity: 500, packageUnit: "g" }]);
+    await addPantryItems(member.id, home, [
+      { ...rice, quantity: 1, packageQuantity: 0.5, packageUnit: "kg" }, { ...rice, quantity: 1, packageQuantity: 1, packageUnit: "kg" }, { ...rice, quantity: 4 },
+    ]);
+    const sizes = async () => (await batches(owner.id, rice.name)).map(({ quantity, packageQuantity, packageUnit }) => [quantity, packageQuantity, packageUnit]).sort();
+    expect(await sizes()).toEqual([[1, 1, "kg"], [3, 500, "g"], [4, null, null]]);
+
+    const row = (await batches(owner.id, rice.name)).find(({ quantity }) => quantity === 4)!;
+    const change = { quantity: 4, location: row.location, expiresOn: null };
+    await updatePantryItem(member.id, row.id, { ...change, packageQuantity: 400, packageUnit: "g", expectedRevision: 0 });
+    // Without a word about the size it stays, as when an older page saves the form.
+    await updatePantryItem(member.id, row.id, { ...change, expectedRevision: 1 });
+    expect(await sizes()).toContainEqual([4, 400, "g"]);
+    await updatePantryItem(member.id, row.id, { ...change, packageQuantity: null, packageUnit: null, expectedRevision: 2 });
+    expect(await sizes()).toContainEqual([4, null, null]);
+    await expect(updatePantryItem(stranger.id, row.id, { ...change, packageQuantity: 1, packageUnit: "g", expectedRevision: 3 })).rejects.toBeInstanceOf(PantryAccessError);
+  });
+
+  it("remembers the size when a product runs out and refills it with a new one", async () => {
+    const pasta = { name: "Makaron muszelki", unit: "opak", expiresOn: null, quantity: 1 } as const;
+    await addPantryItems(owner.id, home, [{ ...pasta, packageQuantity: 500, packageUnit: "g" }]);
+    await adjustPantryProduct(member.id, home, { name: pasta.name, unit: "opak", delta: -1 });
+    expect(await batches(owner.id, pasta.name)).toMatchObject([{ quantity: 0, packageQuantity: 500, packageUnit: "g" }]);
+    await addPantryItems(owner.id, home, [{ ...pasta, packageQuantity: 400, packageUnit: "g" }]);
+    expect(await batches(owner.id, pasta.name)).toMatchObject([{ quantity: 1, packageQuantity: 400, packageUnit: "g" }]);
+  });
+
+  it("lets PostgreSQL refuse half a size, an empty one and one for litres", async () => {
+    const insert = (unit: string, quantity: number | null, packageUnit: string | null) => queryAsUser(owner.id,
+      `insert into pantry_items (household_id, name, quantity, unit, package_quantity, package_unit, added_by_user_id)
+       values ($1, 'Olej', 1, $2, $3, $4, $5)`, [home, unit, quantity, packageUnit, owner.id]);
+    await expect(insert("opak", 1, "l")).resolves.toMatchObject({ rowCount: 1 });
+    for (const [unit, quantity, packageUnit] of [["opak", 1, null], ["opak", null, "l"], ["opak", 0, "l"], ["opak", 1, "lyzka"], ["l", 1, "l"]] as const) {
+      await expect(insert(unit, quantity, packageUnit)).rejects.toMatchObject({ code: "23514" });
+    }
+  });
+
+  it("reads a package from the quick add and from the edit form", async () => {
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    await expect(addPantryTextAction({}, form({ householdId: home, text: "Bulion warzywny 2 x 1 l", expiresOn: "", location: "" })))
+      .resolves.toEqual({ notice: "Dodano do zapasów." });
+    const [row] = await batches(owner.id, "Bulion warzywny");
+    expect(row).toMatchObject({ quantity: 2, unit: "opak", packageQuantity: 1, packageUnit: "l" });
+    const edit = { id: row.id, quantity: "2", location: row.location, expiresOn: "", expectedRevision: "0" };
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    expect((await updatePantryItemAction({}, form({ ...edit, packageQuantity: "750", packageUnit: "" }))).error).toContain("wielkość opakowania z jednostką");
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    await expect(updatePantryItemAction({}, form({ ...edit, packageQuantity: "750", packageUnit: "ml" }))).resolves.toEqual({ notice: "Zapisano zmiany." });
+    vi.mocked(headers).mockResolvedValueOnce(member.headers);
+    // Somebody else's size comes with the conflict.
+    expect((await updatePantryItemAction({}, form(edit))).conflict).toMatchObject({ packageQuantity: 750, packageUnit: "ml", revision: 1 });
+  });
+
   it("rejects a stale update with the current row and a stale review row while saving the rest", async () => {
     await addPantryItems(owner.id, home, [
       { name: "Kasza", quantity: 1, unit: "kg", expiresOn: null },
@@ -206,7 +261,7 @@ describe("household pantry access and stock", () => {
       id: kasza.id, quantity: "7", location: "szafka", expiresOn: "", expectedRevision: String(kasza.revision),
     }))).resolves.toEqual({
       error: "Ktoś zmienił tę partię w międzyczasie. Sprawdź nowe wartości i zapisz ponownie.",
-      conflict: { id: kasza.id, quantity: 2, location: "szafka", expiresOn: null, revision: 1 },
+      conflict: { id: kasza.id, quantity: 2, packageQuantity: null, packageUnit: null, location: "szafka", expiresOn: null, revision: 1 },
     });
 
     const requestKey = randomUUID();

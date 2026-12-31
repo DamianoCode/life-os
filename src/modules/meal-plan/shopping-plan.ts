@@ -3,11 +3,12 @@
  * merged into one row per product and compared with what is already in the pantry. Pure: no database, no UI.
  * The result is a proposal; the user confirms the rows (see `selected`) before anything reaches the list.
  */
+import { compareNeeds, coverageOf, stockByProduct, type StockBatch } from "../kitchen/amounts";
 import { scaleIngredients } from "../kitchen/ingredients";
-import { inflectionKey } from "../kitchen/match-key";
+import { inflectionKey, matchKey } from "../kitchen/match-key";
 import { listName } from "../kitchen/list-name";
-import { addQuantities, itemKey, itemNameKey, tidy } from "../kitchen/merge";
-import { baseUnit, fitsLarger, fromBase, largerUnit, toBase } from "../kitchen/units";
+import { addQuantities, itemKey, itemNameKey } from "../kitchen/merge";
+import { baseUnit, fitsLarger, fromBase, largerUnit, purchaseAmount, toBase } from "../kitchen/units";
 import type { IngredientUnit } from "../kitchen/vocabulary";
 
 export type PlannedIngredient = {
@@ -28,8 +29,8 @@ export type PlannedEntry = {
   ingredients: readonly PlannedIngredient[];
 };
 
-/** One pantry batch; batches of the same product and unit add up. */
-export type PantryLike = { name: string; unit: IngredientUnit | null; quantity: number };
+/** One pantry batch; batches of the same product add up as far as their units can be compared (`compareNeeds`). */
+export type PantryLike = StockBatch;
 
 /** An item still to buy. */
 export type ListLike = { name: string; unit: IngredientUnit | null };
@@ -39,23 +40,36 @@ export type WeekShoppingItem = {
   key: string;
   /** The recipe's own shopping name, else a suggestion (see `nameFor`). */
   name: string;
-  /** The recipe's unit, or a handier one of the same measure; the three amounts below are in it. */
+  /** The recipe's unit, or a handier one of the same measure; the amounts below are in it. */
   unit: IngredientUnit | null;
   /** Total for the planned servings; `null` only when no contributing ingredient gives an amount. */
   needed: number | null;
   /**
-   * What the pantry has for this row: the same measure (g and kg, ml and l) and the same product, also in another form of its name ("szpinaku" and
-   * "szpinak"). `null` without a pantry or without a matching batch (0 is a match). Stock an earlier row uses is not counted again.
+   * What the pantry has for this row, as `compareNeeds` counts it: the same product, also in another form of its name
+   * ("szpinaku" and "szpinak"). `null` without a pantry or without a batch that can be compared (0 is one that ran out).
+   * Stock an earlier row uses is not counted again.
    */
   inPantry: number | null;
+  /** `inPantry` was weighed from a volume, or the other way round. */
+  approximate: boolean;
+  /** Batches at home that are not in `inPantry`: nobody knows how much they hold, or the row has no amount to compare with. */
+  uncompared: readonly PantryLike[];
+  /** Every batch of the product, for saying what is at home in the pantry's own words. */
+  stock: readonly PantryLike[];
   /** `needed − inPantry`, never below 0; `null` when `needed` is unknown. */
   toBuy: number | null;
+  /**
+   * The amount to put on the list, rounded up to what one buys (`purchaseAmount`): of `toBuy`, or of `needed` when there is
+   * enough at home and the row is ticked all the same. `null` when `needed` is unknown.
+   */
+  proposed: number | null;
   /** True only when every contributing ingredient is marked "usually at home" (salt, oil…). */
   usuallyAtHome: boolean;
   /**
    * Whether the row starts ticked. Not ticked when the product is usually at home. Otherwise:
    * - known amount: ticked when something is left to buy (`toBuy > 0`);
    * - unknown amount: ticked unless the pantry has some of it (no pantry row, or a row with 0, still means buy).
+   * Stock that cannot be compared never unticks a known amount.
    */
   selected: boolean;
   /** Plan entries that need this product, in plan order, without duplicates. */
@@ -79,7 +93,7 @@ type Row = {
 
 /**
  * Aggregates a week's plan into shopping rows, in order of first appearance (entry order, then ingredient order).
- * Grams and kilograms, millilitres and litres add up; any other units stay separate rows.
+ * Grams and kilograms, millilitres and litres add up; any other units stay separate rows, which share one stock.
  * Throws RangeError for a non-positive serving count (from `scaleIngredients`).
  */
 export function planWeekShopping(entries: readonly PlannedEntry[], options: WeekShoppingOptions = {}): WeekShoppingItem[] {
@@ -109,17 +123,22 @@ export function planWeekShopping(entries: readonly PlannedEntry[], options: Week
     }
   }
 
-  const stocks = pantry ? pantryTotals(pantry) : null;
-  return [...rows.values()].map(({ base, units, needed, ...row }) => {
-    const stock = productKey(row.name, base);
-    const inPantry = stocks?.get(stock) ?? null;
-    if (stocks && inPantry !== null && needed !== null) stocks.set(stock, tidy(Math.max(0, inPantry - needed)));
-    const toBuy = needed === null ? null : tidy(Math.max(0, needed - (inPantry ?? 0)));
-    const selected = !row.usuallyAtHome && (toBuy === null ? inPantry === null || inPantry === 0 : toBuy > 0);
+  const products = stockByProduct(pantry ?? []);
+  const comparisons = compareNeeds([...rows.values()].map(({ name, needed, base }) => ({ name, quantity: needed, unit: base })), products);
+  return [...rows.values()].map(({ base, units, needed, ...row }, index) => {
+    const comparison = comparisons[index];
+    const { uncompared } = comparison;
+    const stock = products.get(matchKey(row.name))?.batches ?? [];
+    const inPantry = comparison.kind === "incomparable" || stock.length === 0 ? null : comparison.available;
+    const toBuy = needed === null ? null : comparison.kind === "incomparable" ? needed : comparison.missing;
+    const selected = !row.usuallyAtHome && coverageOf(comparison) !== "enough";
     const listed = list.filter((item) => baseUnit(item.unit) === base && itemKey(item.name, base) === row.key).map((item) => item.unit);
     const unit = shownUnit(base, units, listed, [needed, inPantry, toBuy], toBuy || needed);
     const shown = (amount: number | null) => amount === null ? null : fromBase(amount, unit);
-    return { ...row, unit, needed: shown(needed), inPantry: shown(inPantry), toBuy: shown(toBuy), selected };
+    return {
+      ...row, unit, needed: shown(needed), inPantry: shown(inPantry), approximate: comparison.kind === "approximate", uncompared, stock, toBuy: shown(toBuy),
+      proposed: shown(needed === null ? null : purchaseAmount(toBuy || needed, base)), selected,
+    };
   });
 }
 
@@ -156,16 +175,3 @@ function suggestions(list: readonly ListLike[], names: readonly string[]): (writ
 
 /** "maki" without its Polish letter may be sushi or poppies. */
 const nominative = (name: string) => name.toLowerCase() === "maki" ? name : listName(name, true);
-
-/** Inflection-tolerant, as in "Z tego, co mam", so what a proposal says is at home is not on the list to buy. */
-const productKey = (name: string, base: IngredientUnit | null) => `${inflectionKey(name)}\u0000${base ?? ""}`;
-
-/** In base units. */
-function pantryTotals(pantry: readonly PantryLike[]): Map<string, number> {
-  const totals = new Map<string, number>();
-  for (const { name, unit, quantity } of pantry) {
-    const key = productKey(name, baseUnit(unit));
-    totals.set(key, tidy((totals.get(key) ?? 0) + toBase(quantity, unit)));
-  }
-  return totals;
-}

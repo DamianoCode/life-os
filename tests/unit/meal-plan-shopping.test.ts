@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { itemKey } from "../../src/modules/kitchen/merge";
-import { planWeekShopping, type PlannedEntry, type PlannedIngredient } from "../../src/modules/meal-plan/shopping-plan";
+import { planWeekShopping, type PantryLike, type PlannedEntry, type PlannedIngredient } from "../../src/modules/meal-plan/shopping-plan";
 
 const ing = (name: string, quantity: number | null, unit: PlannedIngredient["unit"], extra: Partial<PlannedIngredient> = {}): PlannedIngredient => ({
   name, shoppingName: null, quantity, unit, usuallyAtHome: false, ...extra,
@@ -8,12 +8,15 @@ const ing = (name: string, quantity: number | null, unit: PlannedIngredient["uni
 const entry = (entryId: string, ingredients: PlannedIngredient[], extra: Partial<PlannedEntry> = {}): PlannedEntry => ({
   entryId, servings: 4, recipeServings: 4, addedToListAt: null, ingredients, ...extra,
 });
+const has = (name: string, quantity: number, unit: PantryLike["unit"], size: Partial<PantryLike> = {}): PantryLike => ({
+  name, quantity, unit, packageQuantity: null, packageUnit: null, ...size,
+});
 const brief = (items: ReturnType<typeof planWeekShopping>) => items.map(({ name, unit, needed }) => [name, unit, needed]);
 
 describe("planWeekShopping: the pantry's own words", () => {
   it("finds the product in another form of its name", () => {
     const items = planWeekShopping([entry("a", [ing("szpinaku", 200, "g"), ing("makaronu", 250, "g"), ing("mąki", 1, "kg")])], {
-      pantry: [{ name: "szpinak", unit: "g", quantity: 200 }, { name: "Makaron", unit: "g", quantity: 100 }, { name: "mąka", unit: "g", quantity: 500 }],
+      pantry: [has("szpinak", 200, "g"), has("Makaron", 100, "g"), has("mąka", 500, "g")],
     });
     expect(items.map(({ name, inPantry, toBuy, selected }) => [name, inPantry, toBuy, selected]))
       .toEqual([["szpinak", 200, 0, false], ["makaron", 100, 150, true], ["mąka", 0.5, 0.5, true]]);
@@ -21,7 +24,7 @@ describe("planWeekShopping: the pantry's own words", () => {
 
   it("counts one stock once for two forms of the same product", () => {
     const items = planWeekShopping([entry("a", [ing("dynia", 300, "g", { shoppingName: "dynia" })]), entry("b", [ing("dyni", 400, "g", { shoppingName: "dynie" })])], {
-      pantry: [{ name: "dynia", unit: "g", quantity: 500 }],
+      pantry: [has("dynia", 500, "g")],
     });
     expect(items.map(({ toBuy }) => toBuy)).toEqual([0, 200]);
   });
@@ -82,16 +85,16 @@ describe("planWeekShopping: grams and kilograms, millilitres and litres", () => 
 
   it("finds 100 g of rice in a kilogram and half a litre of milk in a litre", () => {
     expect(row([ing("ryżu", 100, "g"), ing("mleka", 500, "ml")], {
-      pantry: [{ name: "ryż", unit: "kg", quantity: 1 }, { name: "mleko", unit: "l", quantity: 1 }],
+      pantry: [has("ryż", 1, "kg"), has("mleko", 1, "l")],
     })).toEqual([["ryż", "g", 100, 1000, 0, false], ["mleko", "ml", 500, 1000, 0, false]]);
   });
 
   it("adds batches and recipes in both units up, and says a large amount in the larger one", () => {
-    expect(row([ing("ryż", 1, "kg"), ing("ryż", 700, "g")], { pantry: [{ name: "ryż", unit: "g", quantity: 150 }, { name: "ryż", unit: "kg", quantity: 0.05 }] }))
+    expect(row([ing("ryż", 1, "kg"), ing("ryż", 700, "g")], { pantry: [has("ryż", 150, "g"), has("ryż", 0.05, "kg")] }))
       .toEqual([["ryż", "kg", 1.7, 0.2, 1.5, true]]);
     expect(row([ing("mąka", 1500, "g")])).toEqual([["mąka", "kg", 1.5, null, 1.5, true]]);
     expect(row([ing("mąka", 0.4, "kg")])).toEqual([["mąka", "kg", 0.4, null, 0.4, true]]);
-    expect(row([ing("mąka", 1, "kg")], { pantry: [{ name: "mąka", unit: "g", quantity: 950 }] })).toEqual([["mąka", "g", 1000, 950, 50, true]]);
+    expect(row([ing("mąka", 1, "kg")], { pantry: [has("mąka", 950, "g")] })).toEqual([["mąka", "g", 1000, 950, 50, true]]);
   });
 
   it("scales 0.125 kg to the gram, not to 130 g", () => {
@@ -100,29 +103,64 @@ describe("planWeekShopping: grams and kilograms, millilitres and litres", () => 
   });
 
   it("never rounds: an amount kilograms cannot say to the gram stays in grams", () => {
-    expect(row([ing("drożdże", 2, "kg")], { pantry: [{ name: "drożdże", unit: "g", quantity: 0.5 }] })).toEqual([["drożdże", "g", 2000, 0.5, 1999.5, true]]);
-    expect(row([ing("szafran", 1, "kg")], { pantry: [{ name: "szafran", unit: "g", quantity: 0.125 }] })).toEqual([["szafran", "g", 1000, 0.125, 999.875, true]]);
+    expect(row([ing("drożdże", 2, "kg")], { pantry: [has("drożdże", 0.5, "g")] })).toEqual([["drożdże", "g", 2000, 0.5, 1999.5, true]]);
+    expect(row([ing("szafran", 1, "kg")], { pantry: [has("szafran", 0.125, "g")] })).toEqual([["szafran", "g", 1000, 0.125, 999.875, true]]);
   });
 
   it("uses one stock once across both units", () => {
     // Two names somebody chose on purpose: two rows, one bag in the pantry.
     expect(row([ing("dyni", 600, "g", { shoppingName: "dynia" }), ing("dyni", 0.6, "kg", { shoppingName: "dynie" })], {
-      pantry: [{ name: "dynia", unit: "kg", quantity: 1 }],
+      pantry: [has("dynia", 1, "kg")],
     })).toEqual([["dynia", "g", 600, 1000, 0, false], ["dynie", "kg", 0.6, 0.4, 0.2, true]]);
   });
 
-  it("does not guess spoons, glasses, pieces, packages, nor weight from volume", () => {
-    const pantry = (["kg", "l", null] as const).map((unit) => ({ name: "mąka", unit, quantity: 5 }));
-    expect(row([ing("mąka", 2, "lyzka"), ing("mąka", 1, "szklanka"), ing("mąka", 1, "szt"), ing("mąka", 1, "opak")], { pantry }).map(([, unit, , inPantry]) => [unit, inPantry]))
-      .toEqual([["lyzka", null], ["szklanka", null], ["szt", null], ["opak", null]]);
-    expect(row([ing("mąka", 200, "g")], { pantry: [{ name: "mąka", unit: "l", quantity: 5 }] })[0][3]).toBeNull();
+  it("does not guess pieces and packages, nor weight from volume without a known density", () => {
+    const pantry = (["kg", "l", null] as const).map((unit) => has("mąka", 5, unit));
+    expect(row([ing("mąka", 1, "opak")], { pantry })).toEqual([["mąka", "opak", 1, null, 1, true]]);
+    expect(row([ing("natka", 200, "g")], { pantry: [has("natka", 5, "l"), has("natka", 5, null)] })[0].slice(3)).toEqual([null, 200, true]);
   });
 
   it("speaks the unit of the item already on the list, so they join", () => {
     expect(row([ing("ryżu", 100, "g")], { list: [{ name: "Ryż", unit: "kg" }] })).toEqual([["ryż", "kg", 0.1, null, 0.1, true]]);
     expect(row([ing("ryżu", 2000, "g")], { list: [{ name: "ryż", unit: "g" }] })).toEqual([["ryż", "g", 2000, null, 2000, true]]);
     // Not at the price of a rounded amount.
-    expect(row([ing("ryżu", 100, "g")], { list: [{ name: "ryż", unit: "kg" }], pantry: [{ name: "ryż", unit: "g", quantity: 0.5 }] })[0].slice(1, 5)).toEqual(["g", 100, 0.5, 99.5]);
+    expect(row([ing("ryżu", 100, "g")], { list: [{ name: "ryż", unit: "kg" }], pantry: [has("ryż", 0.5, "g")] })[0].slice(1, 5)).toEqual(["g", 100, 0.5, 99.5]);
+  });
+});
+
+describe("planWeekShopping: packages, spoons and what one buys", () => {
+  const plan = (ingredients: PlannedIngredient[], pantry: PantryLike[] = []) => planWeekShopping([entry("a", ingredients)], { pantry });
+  const half = { packageQuantity: 500, packageUnit: "g" } as const;
+
+  it("counts packages by what they hold, once for all rows", () => {
+    expect(plan([ing("ryż", 300, "g"), ing("ryż", 1, "opak")], [has("ryż", 1, "opak", half)]).map(({ inPantry, toBuy, selected }) => [inPantry, toBuy, selected]))
+      .toEqual([[500, 0, false], [0.4, 0.6, true]]);
+  });
+
+  it("weighs spoons and glasses approximately and says so", () => {
+    expect(plan([ing("mąka", 2, "szklanka")], [has("mąka", 200, "g")])[0]).toMatchObject({ approximate: true, inPantry: 1.25, toBuy: 0.75, proposed: 1, selected: true });
+    expect(plan([ing("oliwa", 2, "lyzka")], [has("oliwa", 1, "l")])[0]).toMatchObject({ approximate: false, toBuy: 0, selected: false });
+  });
+
+  it("keeps a row ticked when nobody knows what a package holds", () => {
+    const [rice] = plan([ing("ryż", 300, "g")], [has("ryż", 2, "opak")]);
+    expect(rice).toMatchObject({ inPantry: null, toBuy: 300, proposed: 300, selected: true });
+    expect(rice.uncompared).toHaveLength(1);
+  });
+
+  it("rounds up only what it proposes to buy", () => {
+    const amounts = planWeekShopping([entry("a", [ing("cebula", 1, "szt"), ing("ziemniaki", 0.714, "kg"), ing("drożdże", 0.3, "opak")], { servings: 7, recipeServings: 6 })]);
+    expect(amounts.map(({ needed, toBuy, proposed, unit }) => [needed, toBuy, proposed, unit]))
+      .toEqual([[1.17, 1.17, 2, "szt"], [0.833, 0.833, 0.85, "kg"], [0.35, 0.35, 1, "opak"]]);
+  });
+
+  it("never proposes to buy what there is enough of, and offers the meals' amount when it is ticked all the same", () => {
+    const [onion] = planWeekShopping([entry("a", [ing("cebula", 1, "szt")], { servings: 7, recipeServings: 6 })], { pantry: [has("cebula", 1.2, "szt")] });
+    expect(onion).toMatchObject({ needed: 1.17, inPantry: 1.2, toBuy: 0, selected: false, proposed: 2 });
+  });
+
+  it("proposes nothing for an unknown amount", () => {
+    expect(plan([ing("sól", null, null)])[0].proposed).toBeNull();
   });
 });
 
@@ -140,7 +178,7 @@ describe("planWeekShopping: the name to buy by", () => {
   });
 
   it("knows the short words endings alone do not reach", () => {
-    expect(planWeekShopping([entry("a", [ing("fety", 100, "g")])], { pantry: [{ name: "feta", unit: "kg", quantity: 0.2 }] })[0]).toMatchObject({ name: "feta", toBuy: 0, selected: false });
+    expect(planWeekShopping([entry("a", [ing("fety", 100, "g")])], { pantry: [has("feta", 0.2, "kg")] })[0]).toMatchObject({ name: "feta", toBuy: 0, selected: false });
   });
 
   it("never replaces the recipe's own shopping name", () => {
@@ -195,34 +233,34 @@ describe("planWeekShopping: pantry", () => {
   it("subtracts summed pantry batches of the same product and unit", () => {
     const items = planWeekShopping(plan, {
       pantry: [
-        { name: "Mleko", unit: "l", quantity: 0.5 },
-        { name: "mleko", unit: "l", quantity: 0.25 },
-        { name: "ser", unit: "g", quantity: 500 },
-        { name: "jogurt", unit: "szt", quantity: 0 },
-        { name: "chleb", unit: null, quantity: 3 },
+        has("Mleko", 0.5, "l"),
+        has("mleko", 0.25, "l"),
+        has("ser", 500, "g"),
+        has("jogurt", 0, "szt"),
+        has("chleb", 3, null),
       ],
     });
     expect(items.map(({ name, inPantry, toBuy, selected }) => [name, inPantry, toBuy, selected])).toEqual([
       ["mleko", 0.75, 1.25, true], // partial
       ["ser", 500, 0, false], // fully covered: nothing to buy, not ticked
       ["jogurt", 0, 1, true], // a pantry row with 0 counts as a match
-      ["chleb", null, 1, true], // different unit: no match
+      ["chleb", 3, 0, false], // "3" bread are three pieces
     ]);
   });
 
   it("matches pantry names case- and diacritics-insensitively against the shopping name", () => {
     const items = planWeekShopping([entry("a", [ing("dyni", 1, "kg", { shoppingName: "dynia" })])], {
-      pantry: [{ name: "DYNIA", unit: "kg", quantity: 0.4 }],
+      pantry: [has("DYNIA", 0.4, "kg")],
     });
     expect(items[0]).toMatchObject({ inPantry: 0.4, toBuy: 0.6, selected: true });
   });
 
   it("with an unknown amount ticks only when the pantry has none", () => {
     const items = planWeekShopping([entry("a", [ing("koperek", null, null), ing("natka", null, null), ing("szczypiorek", null, null)])], {
-      pantry: [{ name: "koperek", unit: null, quantity: 1 }, { name: "natka", unit: null, quantity: 0 }],
+      pantry: [has("koperek", 1, null), has("natka", 0, null)],
     });
     expect(items.map(({ name, inPantry, toBuy, selected }) => [name, inPantry, toBuy, selected])).toEqual([
-      ["koperek", 1, null, false], ["natka", 0, null, true], ["szczypiorek", null, null, true],
+      ["koperek", null, null, false], ["natka", null, null, true], ["szczypiorek", null, null, true],
     ]);
   });
 });

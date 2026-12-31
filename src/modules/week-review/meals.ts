@@ -2,7 +2,7 @@
  * Dishes proposed for the week's empty lunches and dinners, from the household's own recipes. Pure and without AI: the
  * same input gives the same proposals, so nothing is stored but what people did not want.
  *
- * Products are compared as in "Z tego, co mam" (`pantry-match.ts`): by presence, not by amount.
+ * Products are compared as in "Z tego, co mam" (`pantry-match.ts`), with their amounts for the recipe's own servings.
  */
 import { addDays } from "../../lib/iso-day";
 import { ingredientKey, matchRecipe, pantryStock, type MatchPantryBatch, type MatchRecipe, type RecipeMatch } from "../kitchen/pantry-match";
