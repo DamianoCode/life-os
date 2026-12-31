@@ -42,7 +42,7 @@ export const pulpitWidgetCatalog: readonly PulpitWidgetInfo[] = [
   { id: "pantry-expiring", label: "Zapasy: termin się kończy", description: "Produkty w domu po terminie albo z terminem w ciągu tygodnia, najbliższe pierwsze.", requiresHousehold: true, defaultOn: false, order: 47,
     size: size(4, 6, [4, 8], [5, 12]) },
   { id: "meal-plan-today", label: "Dziś w jadłospisie", description: "Dzisiejsze posiłki z planu tygodnia, z linkami do przepisów.", requiresHousehold: true, defaultOn: false, order: 48,
-    size: size(4, 6, [4, 8], [5, 10]) },
+    size: size(4, 8, [4, 8], [6, 14]) },
   { id: "calendar-week", label: "Najbliższe 7 dni", description: "Wydarzenia, zadania i terminy z kalendarza na dziś i sześć kolejnych dni.", requiresHousehold: false, defaultOn: false, order: 49,
     size: size(4, 8, [4, 12], [6, 16]) },
   { id: "upcoming-tasks", label: "Najbliższe zadania", description: "Zadania na jutro i na resztę tygodnia.", requiresHousehold: false, defaultOn: false, order: 50,

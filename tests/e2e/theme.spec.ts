@@ -4,6 +4,7 @@ import { contrastStates, weakContrast } from "./contrast";
 import { signUpWithHousehold } from "./signup";
 import { openList } from "./shopping-list";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
+import { weekOf } from "../../src/modules/meal-plan/week";
 
 const night = "rgb(23, 30, 23)";
 const day = "rgb(243, 244, 239)";
@@ -148,7 +149,8 @@ test.describe("bez sieci", () => {
 test("górny pasek z „Dodaj” i „Szukaj” mieści się w jednej linii przy 320 px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const household = await signUpWithHousehold(page);
-  await page.goto(`/przeglad?dom=${household}&krok=tydzien`);
+  // The week is said, because in the middle of one the page first asks which week to plan.
+  await page.goto(`/przeglad?dom=${household}&tydzien=${weekOf(todayInWarsaw())}&krok=tydzien`);
   const bar = page.locator(".shell-topbar");
   await expect(bar.getByRole("link", { name: "Dodaj" })).toBeVisible();
   await expect(bar.getByRole("link", { name: "Szukaj" })).toBeVisible();
@@ -181,7 +183,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       /** What to open before measuring; the rest is as the address shows it. */
       const screens: [string, string?][] = [
-        [`/?${dom}`], [`/?${dom}`, ".pulpit-config-button"], [`/?${dom}`, ".shell-menu > summary"],
+        [`/?${dom}`], [`/?${dom}`, ".pulpit-customize"], [`/?${dom}`, ".shell-menu > summary"],
         [`/zadania?${dom}`, ".task-row summary"], [`/kalendarz?${dom}&widok=miesiac`, ".cal-filters > summary"],
         [`/kalendarz?${dom}&widok=agenda`], [`/kalendarz?${dom}&widok=miesiac&panel=${today}&wydarzenie=nowe`],
         [`/budzet?${dom}`], [`/budzet?${dom}`, ".budget-tabbar-add"], [`/budzet?${dom}&widok=oplaty`, ".bill-sheet > summary"],
