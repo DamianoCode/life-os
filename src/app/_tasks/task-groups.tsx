@@ -8,7 +8,7 @@ import { TaskRow, type TaskRowData } from "./task-row";
 /** Groups whose heading already names the day, so rows there do not repeat it. */
 const headingNamesDay = new Set<TaskGroupId>(["today", "tomorrow"]);
 
-export function TaskRows({ rows, today, people, markShared, group, openId }: {
+export function TaskRows({ rows, today, people, markShared, group, openId, fitFrom }: {
   rows: readonly TaskRowData[];
   today: string;
   people: readonly Person[];
@@ -16,12 +16,14 @@ export function TaskRows({ rows, today, people, markShared, group, openId }: {
   group?: TaskGroupId;
   /** The task a link leads to: unfolded from the start, also without JavaScript. */
   openId?: string;
+  /** In a card of the Pulpit: the place of the first row among all rows of the card. */
+  fitFrom?: number;
 }) {
   const now = timeInWarsaw();
   return (
     <ul className="task-list">
-      {rows.map((task) => (
-        <TaskRow key={task.id} task={task} startOpen={task.id === openId} people={people} today={today} shared={markShared && task.householdId !== null}
+      {rows.map((task, index) => (
+        <TaskRow key={task.id} task={task} fitIndex={fitFrom === undefined ? undefined : fitFrom + index} startOpen={task.id === openId} people={people} today={today} shared={markShared && task.householdId !== null}
           overdue={task.status !== "DONE" && task.plannedFor !== null && task.plannedFor < today}
           late={task.status !== "DONE" && task.plannedFor === today && task.plannedTime !== null && task.plannedTime < now}
           date={task.plannedFor && !(group && headingNamesDay.has(group)) ? taskDateLabel(task.plannedFor, today) : undefined} />

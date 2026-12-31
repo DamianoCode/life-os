@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { useRowsOver } from "@/app/_pulpit/fit-rows";
 import { FormMessage } from "@/app/forms";
 import { settleBillAction, type SettleState } from "@/modules/budget/bills/actions";
 import { sourceValue } from "@/modules/budget/bills/input";
@@ -39,6 +40,7 @@ export function BillTerms({ householdId, rows, today, payers, options }: {
   const [answer, action, pending] = useOnlineAction<SettleState>(settleBillAction, { attempt: 0 },
     (state) => ({ attempt: state.attempt + 1, error: connectionError }));
   const listRef = useRef<HTMLUListElement>(null);
+  const over = useRowsOver();
   useEffect(() => {
     // The tapped button is gone after a payment: the focus goes to the answer, not to the top of the page.
     if (answer.attempt > 0 && answer.term && !answer.fieldErrors) {
@@ -52,7 +54,7 @@ export function BillTerms({ householdId, rows, today, payers, options }: {
     <>
       {!known && (answer.error || answer.notice) && <FormMessage state={answer} />}
       <ul className="bill-terms" ref={listRef} aria-busy={pending || undefined}>
-        {rows.map(({ bill, term, requestKey }) => {
+        {rows.map(({ bill, term, requestKey }, index) => {
           const key = `${bill.id}:${term.month}`;
           const own = answer.term === key ? answer : undefined;
           const { settlement } = term;
@@ -74,7 +76,7 @@ export function BillTerms({ householdId, rows, today, payers, options }: {
             </form>
           );
           return (
-            <li key={key} id={`oplata-${bill.id}-${term.month}`} data-state={settlement?.status ?? (overdue ? "overdue" : "open")}>
+            <li key={key} id={`oplata-${bill.id}-${term.month}`} data-state={settlement?.status ?? (overdue ? "overdue" : "open")} data-over={over(index)}>
               <div className="bill-term">
                 {settlement?.status === "paid"
                   ? <span className="bill-paid-mark" aria-hidden="true"><StrokeIcon size={18}><path d="m6 12.5 4 4 8-9" /></StrokeIcon></span>

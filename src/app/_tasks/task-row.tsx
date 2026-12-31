@@ -4,6 +4,7 @@ import { useActionState, useRef, useState } from "react";
 import {
   addStepsAction, changeStepAction, deleteTaskAction, setTaskStatusAction, skipTaskAction, updateTaskAction, type StepFormState, type TaskFormState,
 } from "@/app/actions";
+import { useRowsOver } from "@/app/_pulpit/fit-rows";
 import { FormMessage } from "@/app/forms";
 import { RepeatIcon } from "@/app/icons";
 import { PersonBadge, type Person } from "@/app/person";
@@ -47,7 +48,7 @@ const openRows = new Set<string>();
  * One task: a round toggle that completes or restores it, and a disclosure with its note, steps and, one level
  * deeper, the edit form. Everything is a plain form posting a server action, so it works before hydration too.
  */
-export function TaskRow({ task, people, today, date, overdue = false, late = false, shared = false, startOpen = false }: {
+export function TaskRow({ task, people, today, date, overdue = false, late = false, shared = false, startOpen = false, fitIndex }: {
   task: TaskRowData;
   /** Active household members, in the order that gives each one their colour. */
   people: readonly Person[];
@@ -62,8 +63,11 @@ export function TaskRow({ task, people, today, date, overdue = false, late = fal
   shared?: boolean;
   /** Unfolded when first shown. */
   startOpen?: boolean;
+  /** Its place in a card of the Pulpit, which shows only as many rows as fit. */
+  fitIndex?: number;
 }) {
   const done = task.status === "DONE";
+  const over = useRowsOver();
   const [statusState, statusAction, statusPending] = useActionState(setTaskStatusAction, {});
   const edit = useActionState<TaskFormState, FormData>(updateTaskAction, {});
   const steps = useActionState<StepFormState, FormData>(changeStepAction, {});
@@ -77,7 +81,7 @@ export function TaskRow({ task, people, today, date, overdue = false, late = fal
   const when = [date, task.plannedTime].filter(Boolean).join(", ");
 
   return (
-    <li id={`zadanie-${task.id}`} className="task-row" data-done={shownDone || undefined}>
+    <li id={`zadanie-${task.id}`} className="task-row" data-done={shownDone || undefined} data-over={over(fitIndex)}>
       <form action={statusAction} className="task-toggle-form">
         <input type="hidden" name="id" value={task.id} />
         <input type="hidden" name="status" value={done ? "TODO" : "DONE"} />

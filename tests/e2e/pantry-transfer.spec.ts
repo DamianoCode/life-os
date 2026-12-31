@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { showCard } from "./customize";
 import { allSent } from "./shopping-list";
 
 async function signup(page: Page, name: string, email: string) {
@@ -115,13 +116,7 @@ test("zakupy → zapasy: przeniesienie kupionych, termin, pulpit, zużycie i pow
   await test.step("Karta „Zapasy: termin się kończy” na Pulpicie", async () => {
     await page.goto(`/?dom=${householdId}`);
     const main = page.getByRole("main");
-    await main.getByText("Dostosuj", { exact: true }).click();
-    const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
-    await expect(editor.getByText("Produkty w domu po terminie", { exact: false })).toBeVisible();
-    await editor.getByRole("checkbox", { name: "Zapasy: termin się kończy" }).check();
-    await editor.getByRole("button", { name: "Zapisz układ" }).click();
-    await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
-    await editor.getByRole("button", { name: "Zamknij" }).click();
+    await showCard(page, "Zapasy: termin się kończy");
     const widget = main.locator('[data-widget="pantry-expiring"]').getByRole("region", { name: "Termin się kończy" });
     const milk = widget.getByRole("listitem").filter({ hasText: "mleko" });
     await expect(milk).toContainText("2 l");

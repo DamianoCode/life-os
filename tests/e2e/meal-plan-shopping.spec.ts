@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { showCard } from "./customize";
 
 async function signup(page: Page, name: string, email: string) {
   await page.getByRole("button", { name: "Utwórz konto" }).click();
@@ -216,13 +217,7 @@ test("jadłospis → zakupy: tydzień na listę ze scaleniem, zapasami, odmową 
   await test.step("Pulpit: karta „Dziś w jadłospisie”", async () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/?dom=${householdId}`);
-    const main = page.getByRole("main");
-    await main.getByText("Dostosuj", { exact: true }).click();
-    const editor = page.getByRole("form", { name: "Dostosuj Pulpit" });
-    await editor.getByRole("checkbox", { name: "Dziś w jadłospisie" }).check();
-    await editor.getByRole("button", { name: "Zapisz układ" }).click();
-    await expect(editor.getByRole("status")).toHaveText("Zapisano układ Pulpitu.");
-    await editor.getByRole("button", { name: "Zamknij" }).click();
+    await showCard(page, "Dziś w jadłospisie");
 
     const widget = page.getByRole("region", { name: "Dziś w jadłospisie" });
     await expect(widget.getByRole("heading", { level: 3 })).toHaveText(["Śniadanie", "Obiad", "Kolacja"]);

@@ -34,6 +34,7 @@ import { addMealPlanEntry } from "../../src/modules/meal-plan/service";
 import { saveSettings } from "../../src/modules/notifications/settings";
 import { saveSubscription } from "../../src/modules/notifications/subscriptions";
 import { listPantryItems, savePantryReview } from "../../src/modules/pantry/service";
+import { automaticLayout } from "../../src/modules/pulpit/cards";
 import { saveDashboardLayout } from "../../src/modules/pulpit/layout";
 import { addTask } from "../../src/modules/tasks/service";
 import { completeStep, dismissReview, rejectDish } from "../../src/modules/week-review/service";
@@ -162,7 +163,7 @@ export async function fullHome(former: Person) {
   await completeStep({ userId: me, householdId: home, week: monday }, "miniony", "done");
   await rejectDish({ userId: me, householdId: home, week: monday }, { day: today, slot: "kolacja", recipeId: recipe, closed: false } as Parameters<typeof rejectDish>[1]);
   await dismissReview(me, addDays(monday, -7));
-  await saveDashboardLayout(me, ["bills"]);
+  await saveDashboardLayout(me, automaticLayout(["today", "bills"]));
   await saveSettings(me, { on: ["digest"], digestTime: "06:15", quiet: null, hideContent: true });
   await asUser(me, (tx) => tx.insert(captureKeys).values({ userId: me, entryId: randomUUID(), kind: "task", contentHash: "a".repeat(64) }));
   const browser = pushBrowser();

@@ -15,6 +15,7 @@ import { appPool } from "../../src/db/database";
 import { auth, authDb } from "../../src/lib/auth";
 import { addDays } from "../../src/lib/iso-day";
 import { themeCookie } from "../../src/lib/theme";
+import { automaticLayout } from "../../src/modules/pulpit/cards";
 import { weekOf } from "../../src/modules/meal-plan/week";
 import {
   applicationTables, fullHome, household, monday, month, password, person, queryAs, secret, today, type FullHome, type Person,
@@ -215,8 +216,8 @@ const actions: Record<string, Probe> = {
   "modules/pantry/actions.ts#updatePantryItemAction": fields(({ pantry }) => ({ id: pantry.id, quantity: "9", location: "szafka", expiresOn: "", expectedRevision: String(pantry.revision) })),
   "modules/pantry/actions.ts#deletePantryItemAction": fields(({ pantry }) => ({ id: pantry.id })),
   "modules/pantry/actions.ts#addPantryToShoppingAction": fields(() => ({ name: text, unit: "szt" })),
-  "modules/pulpit/actions.ts#saveDashboardLayoutAction": fields(() => ({ widgets: ["pool"] }), { own: true }),
-  "modules/pulpit/actions.ts#resetDashboardLayoutAction": fields(() => ({}), { own: true }),
+  "modules/pulpit/actions.ts#saveDashboardLayoutAction": fields(() => ({ layout: JSON.stringify(automaticLayout(["today", "pool"])) }), { own: true }),
+  "modules/pulpit/actions.ts#chooseCardsAction": { args: ({ home }) => [form({ widgets: ["goals"], dom: home })], own: true },
   // Administrators of the instance only: app-invitation-actions.test.ts.
   "modules/registration/app-invitation-actions.ts#inviteToAppAction": fields(() => ({ email: `${randomUUID()}@example.test` }), { quiet: true }),
   "modules/registration/app-invitation-actions.ts#appInvitationRowAction": fields(() => ({ email: `${randomUUID()}@example.test`, intent: "cancel" }), { quiet: true }),
