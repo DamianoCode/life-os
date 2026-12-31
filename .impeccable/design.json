@@ -568,11 +568,6 @@
         "purpose": "Rozwinięte menu ramy na telefonie."
       },
       {
-        "name": "fab",
-        "value": "0 8px 18px rgb(40 84 70 / .32)",
-        "purpose": "Centralny plus dolnego paska."
-      },
-      {
         "name": "scrim",
         "value": "rgb(20 32 27 / .45)",
         "purpose": "Tło pod szufladą i arkuszem (kolor, nie cień)."

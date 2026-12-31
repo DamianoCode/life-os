@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "./test";
+import { addButton } from "./add-button";
 import { Client } from "pg";
 import { requiredEnv } from "../../src/lib/env";
 import { timeInWarsaw, todayInWarsaw } from "../../src/lib/warsaw-date";
@@ -36,7 +37,7 @@ async function joinHousehold(browser: Browser, household: string, name: string) 
 }
 
 async function openAdd(page: Page, title: string) {
-  await page.getByText("Dodaj zadanie", { exact: true }).click();
+  await addButton(page, "zadanie").click();
   const form = page.getByRole("form", { name: "Dodaj zadanie" });
   await form.getByLabel("Nazwa zadania").fill(title);
   return form;

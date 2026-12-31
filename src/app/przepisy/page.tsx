@@ -4,6 +4,7 @@ import { matchRecipesToPantry } from "@/modules/kitchen/pantry-match";
 import { listRecipes, listRecipesWithIngredients } from "@/modules/kitchen/recipes";
 import { listPantryItems } from "@/modules/pantry/service";
 import { cookbookImportEnabled } from "@/modules/kitchen/cookbook/config";
+import { ModuleAddLink } from "../_capture/module-add";
 import { AddToListSheet } from "../_recipes/add-to-list-sheet";
 import { CookbookImportLink } from "../_recipes/cookbook-import-link";
 import { PantryMatches } from "../_recipes/pantry-matches";
@@ -111,11 +112,13 @@ export default async function RecipesPage({ searchParams }: {
           )}
           {household && <RecipeLinkButton href={`${newHref}#link`} />}
           {household && (
-            // In "Z tego, co mam" the phone's floating button would cover the cards' actions; the header keeps it on wide screens.
-            <Link className={`primary recipe-add-button${view === "z-zapasow" ? " recipe-add-button-header-only" : ""}`} href={newHref}>
-              <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>
-              <span>Dodaj przepis</span>
-            </Link>
+            <>
+              <ModuleAddLink label="Dodaj przepis" href={newHref} />
+              <Link className="primary recipe-add-button" href={newHref}>
+                <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>
+                <span>Dodaj przepis</span>
+              </Link>
+            </>
           )}
           {dom && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
         </header>

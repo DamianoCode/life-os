@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ModuleAddLink } from "../../_capture/module-add";
 import { BackLink, recipeSession, recipesHref } from "../../_recipes/recipe-page";
 import { AddToListSheet } from "../../_recipes/add-to-list-sheet";
 import { DeleteRecipe } from "../../_recipes/delete-recipe";
@@ -33,6 +34,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   return (
     <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={recipesHref}>
       <main className="page recipe-page">
+        <ModuleAddLink label="Dodaj przepis" href={`/przepisy/nowy?dom=${encodeURIComponent(recipe.householdId)}`} />
         <RecipeServingsProvider servings={recipe.servings}>
           <header className="recipe-header recipe-page-header">
             <BackLink href={recipesHref(household)}>Przepisy</BackLink>

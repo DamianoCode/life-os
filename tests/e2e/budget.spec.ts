@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { currentMonth, formatAmount, formatMonth } from "../../src/modules/budget/plan";
 import { openExpenseSheet } from "./expense-sheet";
 import { chooseMonth } from "./month-picker";
@@ -55,9 +56,10 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await expect(page.getByLabel("Podsumowanie planu").getByText(amount(200))).toBeVisible();
   await page.getByRole("button", { name: "Zapisz plan" }).click();
   await expect(page.getByText("Zapisano plan miesiąca.")).toBeVisible();
-  // On a phone the plan's own summary floats at the bottom instead; the expense button is in the other sections.
-  const addFromTabBar = page.getByRole("button", { name: "Dodaj wydatek" });
-  await expect(addFromTabBar).toBeHidden();
+  // The bar opens the expense from every section, also over the plan's own summary.
+  const addFromTabBar = addButton(page, "wydatek");
+  await openExpenseSheet(addFromTabBar);
+  await page.keyboard.press("Escape");
   await openTab(page, "Cele");
   await openExpenseSheet(addFromTabBar);
   await page.keyboard.press("Escape");
@@ -67,7 +69,7 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await openTab(page, "Plan");
   await food.fill("432,00");
   await openTab(page, "Przegląd");
-  await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+  await openExpenseSheet(addButton(page, "wydatek"));
   await page.getByLabel("Opis wydatku").fill("Zakupy spożywcze");
   await page.getByLabel("Kwota w PLN").fill("0");
   await page.getByLabel("Kategoria", { exact: true }).selectOption("food");
@@ -131,7 +133,7 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await expect(food).toHaveValue("432,00");
   await expect(bills).toHaveValue("75,00");
   await openTab(page, "Przegląd");
-  await expect(page.getByRole("button", { name: "Dodaj wydatek" })).toBeVisible();
+  await expect(addButton(page, "wydatek")).toBeVisible();
 });
 
 test("wspólna pula przyjmuje wpłatę i odrzuca zakup przekraczający saldo", async ({ page }) => {
@@ -158,7 +160,7 @@ test("wspólna pula przyjmuje wpłatę i odrzuca zakup przekraczający saldo", a
   await expect(spent).toHaveText(amount(0));
 
   await openTab(page, "Przegląd");
-  const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+  const purchase = await openExpenseSheet(addButton(page, "wydatek"));
   await purchase.getByLabel("Opis wydatku").fill("Zakupy do domu");
   await purchase.getByLabel("Kwota w PLN").fill("120");
   await purchase.getByLabel("Kategoria").selectOption("food");
@@ -198,7 +200,7 @@ test("zwrot wcześniejszego zakupu liczy się w miesiącu zwrotu, a błędny wpi
 
   await test.step("Zakup w poprzednim miesiącu dostaje częściowy zwrot z dzisiejszą datą", async () => {
     await chooseMonth(page, previous);
-    const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+    const purchase = await openExpenseSheet(addButton(page, "wydatek"));
     await purchase.getByLabel("Opis wydatku").fill("Kurtka zimowa");
     await purchase.getByLabel("Kwota w PLN").fill("80");
     await purchase.getByLabel("Kategoria").selectOption("other");
@@ -238,7 +240,7 @@ test("zwrot wcześniejszego zakupu liczy się w miesiącu zwrotu, a błędny wpi
 
   await test.step("Błędny wpis wymaga powodu i znika z wydatków netto", async () => {
     await openTab(page, "Przegląd");
-    const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+    const purchase = await openExpenseSheet(addButton(page, "wydatek"));
     await purchase.getByLabel("Opis wydatku").fill("Zakupy zapisane dwa razy");
     await purchase.getByLabel("Kwota w PLN").fill("20");
     await purchase.getByLabel("Kategoria").selectOption("food");
@@ -324,7 +326,7 @@ test("cel oszczędzania oddziela plan, rezerwację i zakup", async ({ page }) =>
   await expect(spending).toHaveText(amount(0));
 
   await openTab(page, "Przegląd");
-  const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+  const purchase = await openExpenseSheet(addButton(page, "wydatek"));
   await purchase.getByLabel("Opis wydatku").fill("Bilety na wyjazd");
   await purchase.getByLabel("Kwota w PLN").fill("160");
   await purchase.getByLabel("Kategoria").selectOption("transport");
@@ -387,6 +389,8 @@ test("wybór miesiąca: własna lista po polsku, z klawiatury i bez JavaScriptu"
     await openTab(page, "Wydatki");
     await summary.focus();
     await page.keyboard.press("Enter");
+    // A link still hidden takes no focus, and Enter would close the list again.
+    await expect(panel).toBeVisible();
     // Focused directly: Safari's Tab key passes over links unless the person turns that on.
     await panel.getByRole("link", { name: `Poprzedni rok: ${year - 1}` }).focus();
     await page.keyboard.press("Enter");
@@ -435,7 +439,11 @@ test("wybór miesiąca: własna lista po polsku, z klawiatury i bez JavaScriptu"
 test("nagłówek i „Edytuj plan” stoją na swoim miejscu na każdej szerokości", async ({ page }) => {
   await openNewHouseholdBudget(page);
   const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
-  for (const width of [840, 1024, 1318, 1733]) {
+  // Where the bottom bar is, its "Dodaj" replaces the header's button.
+  await page.setViewportSize({ width: 840, height: 900 });
+  await expect(page.locator(".budget-header .budget-tabbar-add")).toBeHidden();
+  await expect(addButton(page, "wydatek")).toBeVisible();
+  for (const width of [960, 1024, 1318, 1733]) {
     await page.setViewportSize({ width, height: 900 });
     const [title, add, tabs, main] = await Promise.all([".budget-header h1", ".budget-tabbar-add", ".budget-tabbar", ".budget-overview"].map(box));
     const middle = (item: { y: number; height: number }) => item.y + item.height / 2;
@@ -448,7 +456,7 @@ test("nagłówek i „Edytuj plan” stoją na swoim miejscu na każdej szeroko�
     await page.setViewportSize({ width, height: 900 });
     const plan = await box(".budget-plan-link");
     expect(plan.x, `w linii z resztą karty, ${width}`).toBeCloseTo((await box(".month-status-lead")).x, 0);
-    await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+    await openExpenseSheet(addButton(page, "wydatek"));
     expect(await box(".budget-plan-link"), `bez przeskoku pod szufladą, ${width}`).toEqual(plan);
     await closeExpenseSheet(page);
   }

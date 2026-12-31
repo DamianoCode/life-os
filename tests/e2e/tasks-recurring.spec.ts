@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { addDays } from "../../src/modules/tasks/grouping";
 import { signUpWithHousehold } from "./signup";
@@ -15,7 +16,7 @@ test("powtarzanie na telefonie: dodanie, ukończenie, cofnięcie, pominięcie, e
   await page.goto(`/zadania?dom=${household}&widok=wspolne`);
 
   // The repeat is folded; choosing the kind is enough, the rest is proposed.
-  await page.getByText("Dodaj zadanie", { exact: true }).click();
+  await addButton(page, "zadanie").click();
   const form = page.getByRole("form", { name: "Dodaj zadanie" });
   await expect(form.getByLabel("Według kalendarza")).toBeHidden();
   await form.getByLabel("Nazwa zadania").fill("Wynieść śmieci");
@@ -103,7 +104,7 @@ test("zwykłe zadanie staje się cykliczne i z powrotem, sam dzień przesuwa jed
   const today = todayInWarsaw();
   const household = await signUpWithHousehold(page);
   await page.goto(`/zadania?dom=${household}`);
-  await page.getByText("Dodaj zadanie", { exact: true }).click();
+  await addButton(page, "zadanie").click();
   const form = page.getByRole("form", { name: "Dodaj zadanie" });
   await form.getByLabel("Nazwa zadania").fill("Zmienić pościel");
   await form.getByRole("button", { name: "Zapisz zadanie" }).click();

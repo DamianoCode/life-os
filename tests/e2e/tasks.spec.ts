@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { Client } from "pg";
 import { requiredEnv } from "../../src/lib/env";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
@@ -13,11 +14,11 @@ async function addTask(page: Page, { title, date, scope, assignee }: {
   scope?: "personal" | "household";
   assignee?: string;
 }) {
-  await page.getByText("Dodaj zadanie", { exact: true }).click();
+  await addButton(page, "zadanie").click();
   const form = page.getByRole("form", { name: "Dodaj zadanie" });
   await form.getByLabel("Nazwa zadania").fill(title);
   if (date) await form.getByLabel("Zaplanowany dzień").fill(date);
-  if (scope) await form.getByLabel("Widoczność").selectOption(scope);
+  if (scope) await form.getByRole("radio", { name: scope === "household" ? "Wspólne" : "Prywatne" }).check();
   if (assignee) await form.getByLabel("Osoba").selectOption({ label: assignee });
   await form.getByRole("button", { name: "Zapisz zadanie" }).click();
   await expect(form.getByRole("status")).toHaveText("Dodano zadanie.");

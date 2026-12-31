@@ -26,7 +26,7 @@ const labels: Record<BudgetView, string> = { przeglad: "Przegląd", wydatki: "Wy
 
 /**
  * The budget shows one section at a time: a segmented control beside the title on wide screens, under it on phones,
- * where "Dodaj wydatek" floats above the app's bottom bar.
+ * where "Dodaj" in the app's bottom bar takes the place of "Dodaj wydatek".
  * The view lives in `?widok=`, so links and reloads keep it; links to an anchor in another section switch to it.
  */
 function syncUrl(view: BudgetView) {

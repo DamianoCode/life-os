@@ -7,7 +7,7 @@ import { listHouseholdPeople } from "@/modules/tasks/service";
 import { Mark } from "./_brand/mark";
 import { CaptureHost } from "./_capture/capture-host";
 import { CaptureShortcut } from "./_capture/capture-shortcut";
-import { CaptureTrigger } from "./_capture/capture-trigger";
+import { CaptureTrigger, TabbarAdd } from "./_capture/capture-trigger";
 import { PushSetup } from "./_notifications/push-setup";
 import { OfflineSetup } from "./_offline/offline-setup";
 import { LogOutButton } from "./forms";
@@ -68,13 +68,15 @@ const lens = <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 
  * The frame shared by every module: a green sidebar on wide screens, the logo on top and a bottom bar on narrow ones.
  * The bar comes last in the document, where it is on the screen, so reading and focus order follow what is seen.
  */
-export async function AppShell({ module, account: onAccount = false, adding = false, searching = false, userId, userName, households, household, householdHref, children }: {
+export async function AppShell({ module, account: onAccount = false, adding = false, searching = false, privateView = false, userId, userName, households, household, householdHref, children }: {
   /** Highlighted module; screens outside the modules (e.g. household settings) leave it out. */
   module?: ModuleId;
   /** The `/dodaj` screen, which "Dodaj" in the frame leads to without JavaScript. */
   adding?: boolean;
   /** The `/szukaj` screen. */
   searching?: boolean;
+  /** The screen shows only private things, so tasks added from the frame start private too. */
+  privateView?: boolean;
   /** The account screen (/konto): highlights the account block instead of a module. */
   account?: boolean;
   userId: string;
@@ -180,7 +182,7 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
         {brand}
         <div className="shell-topbar-actions">
           {/* Only where a screen's own save bar takes the place of the bottom one. */}
-          <CaptureTrigger href={captureHref} className="shell-topbar-add"><StrokeIcon size={20}>{plus}</StrokeIcon><span>Dodaj</span></CaptureTrigger>
+          <CaptureTrigger href={captureHref} className="shell-topbar-add" label="Dodaj cokolwiek"><StrokeIcon size={20}>{plus}</StrokeIcon><span>Dodaj</span></CaptureTrigger>
           <SearchTrigger href={findHref} className="shell-topbar-search" current={searching}><StrokeIcon size={22}>{lens}</StrokeIcon><span>Szukaj</span></SearchTrigger>
         </div>
       </header>
@@ -192,9 +194,9 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
               <Fragment key={id}>
                 {index === 2 && (
                   <li>
-                    <CaptureTrigger href={captureHref} className="shell-tab shell-tab-add" current={adding}>
+                    <TabbarAdd href={captureHref} className="shell-tab shell-tab-add" current={adding}>
                       <StrokeIcon size={24}>{plus}</StrokeIcon><span>Dodaj</span>
-                    </CaptureTrigger>
+                    </TabbarAdd>
                   </li>
                 )}
                 <li>
@@ -213,7 +215,7 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
         </ShellMenu>
       </ShellTabbar>
       <CaptureHost key={captureHousehold?.id ?? "personal"} userId={userId} household={captureHousehold && { id: captureHousehold.id, name: captureHousehold.name }}
-        people={people} ai={aiEnabled()} />
+        people={people} ai={aiEnabled()} privateView={privateView} />
       <SearchHost key={`search:${captureHousehold?.id ?? "personal"}`} userId={userId} household={captureHousehold && { id: captureHousehold.id, name: captureHousehold.name }} />
       <TaskNoticeHost />
       {/* Last: the page's own effects (a switched section, its first scroll) come before it. */}
