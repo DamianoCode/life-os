@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { Fragment, useActionState, useEffect, useRef, useState } from "react";
 import { FormMessage } from "@/app/forms";
 import { clearCheckedItemsAction, setShoppingItemCheckedAction } from "@/modules/kitchen/shopping-actions";
 import type { ExpenseState } from "@/modules/budget/expense-input";
@@ -171,9 +171,9 @@ export function ShoppingList({ userId, householdId, householdName, items, readAt
     opener?.click();
   }
 
-  const aisles = aisleIds.map((aisle) => ({ aisle, items: toBuy.filter((item) => item.aisle === aisle) }))
-    .filter(({ items: inAisle }) => inAisle.length > 0);
-  const secondColumn = secondColumnStart(aisles.map(({ items: inAisle }) => inAisle.length));
+  const aisles = aisleIds.map((aisle) => ({ aisle, items: toBuy.filter((item) => item.aisle === aisle) }));
+  // Bought items count too: a tick must not move other aisles to the other column under the cursor.
+  const secondColumn = secondColumnStart(aisleIds.map((aisle) => shown.filter((item) => item.aisle === aisle).length));
   const toTransfer = bought.filter(({ transferred }) => !transferred);
   const transferNotice = transferState.notice && transferState !== seenTransfer ? transferState.notice : null;
   // Shown on the board too: without JavaScript the page comes back with the sheet closed.
@@ -229,17 +229,24 @@ export function ShoppingList({ userId, householdId, householdName, items, readAt
             {toBuy.length === 0 && <p className="shopping-done">Wszystko kupione. Nowe pozycje pojawią się tutaj.</p>}
             <div className="shopping-aisles" data-columns={secondColumn === null ? undefined : 2}>
               {aisles.map(({ aisle, items: inAisle }, index) => (
-                <section key={aisle} className="shopping-aisle" data-column-start={index === secondColumn || undefined} aria-labelledby={`aisle-${aisle}`}>
-                  <div className="shopping-aisle-heading">
-                    <h2 id={`aisle-${aisle}`}>{aisleLabels[aisle]}</h2>
-                    <span>{inAisle.length}</span>
-                  </div>
-                  <ul className="shopping-items">{inAisle.map(row)}</ul>
-                </section>
+                <Fragment key={aisle}>
+                  {index === secondColumn && <div className="shopping-column-break" />}
+                  {inAisle.length > 0 && (
+                    <section className="shopping-aisle" aria-labelledby={`aisle-${aisle}`}>
+                      <div className="shopping-aisle-heading">
+                        <h2 id={`aisle-${aisle}`}>{aisleLabels[aisle]}</h2>
+                        <span>{inAisle.length}</span>
+                      </div>
+                      <ul className="shopping-items">{inAisle.map(row)}</ul>
+                    </section>
+                  )}
+                </Fragment>
               ))}
             </div>
           </div>
-          {(bought.length > 0 || hasEstimate(toBuy, prices)) && (
+          {bought.length === 0 && !hasEstimate(toBuy, prices) ? (
+            <p className="panel shopping-aside shopping-aside-bottom shopping-aside-hint">Kupione pozycje będą tutaj.</p>
+          ) : (
             <div className="panel shopping-aside shopping-aside-bottom">
               <ListEstimate items={toBuy} prices={prices} />
               {bought.length > 0 && (

@@ -1862,6 +1862,8 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .shopping-aside-bottom > .shopping-bought:first-child { margin-top: 0; border-top: 0; }
 .shopping-aside-bottom > .shopping-estimate { border-top: 0; }
 .shopping-aside-bottom > .shopping-estimate:not(:last-child) { padding-bottom: .3rem; }
+/* Keeps the place beside the list while nothing is in it, so the first tick does not narrow the list. */
+.shopping-aside-hint { display: none; color: var(--muted); font-size: .9375rem; }
 .pantry-review-aside { display: contents; }
 @media (width >= 68rem) {
   .shopping-header, .shopping-layout { max-width: none; }
@@ -1877,6 +1879,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
   .shopping-layout:has(> .shopping-aside:not(:empty)):not(:has(> .shopping-aside-bottom)) { grid-template-rows: auto minmax(min-content, 1fr); }
   .shopping-layout:has(> .shopping-aside:not(:empty)):not(:has(> .shopping-aside-bottom)) > :is(.shopping-board, .shopping-empty) { grid-row: 2; }
   .shopping-layout > .shopping-aside { grid-column: 2; }
+  .shopping-aside-hint { display: block; padding-block: .85rem; }
   .shopping-aside-top { grid-row: 1 / 3; }
   .shopping-aside-bottom { grid-row: 3; }
   .shopping-layout:not(:has(> .shopping-aside-top:not(:empty))) > .shopping-aside-bottom { grid-row: 1 / 4; }
@@ -1886,13 +1889,14 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 @media (width >= 76rem) {
   .shopping-layout:has(> .shopping-aside:not(:empty), > .pantry-review-aside) { grid-template-columns: var(--list) 21rem; }
 }
-/* The forced break is the only one: the split is counted in rows (two-columns.ts), so opening an editor moves nothing across. */
+/* One forced break and no other: the split is counted in rows (two-columns.ts), so an editor, a tick or an emptied section moves nothing across. */
 @media (width >= 96rem) { .shopping-aisles[data-columns] { columns: 2; } }
-@media (width >= 76rem) { .shopping-layout:not(:has(> .shopping-aside:not(:empty), > .pantry-review-aside)) .shopping-aisles[data-columns] { columns: 2; } }
 @media (width >= 96rem) { .pantry-used-up .shopping-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.75rem; } }
 .shopping-aisles { column-gap: 2.75rem; column-rule: 1px solid var(--line); }
 .shopping-aisles > .shopping-aisle { break-inside: avoid; }
-.shopping-aisles > [data-column-start] { break-before: column; }
+.shopping-column-break { break-before: column; }
+/* A break needs something before it, also when every section of the first column is empty (in Safari, something with height). */
+.shopping-aisles[data-columns]::before { content: ""; display: block; height: 1px; }
 
 .shopping-quick-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; }
 .shopping-quick-add-row { display: flex; gap: .5rem; align-items: start; }
@@ -1996,7 +2000,7 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
 .shopping-aisle-heading { display: flex; align-items: baseline; gap: .55rem; margin-top: .95rem; padding-bottom: .3rem; }
 .shopping-aisle:first-of-type .shopping-aisle-heading { margin-top: 0; padding-top: .55rem; }
 /* Padding, because Safari drops a margin at the top of a column. */
-@media (width >= 76rem) { .shopping-aisles[data-columns] > [data-column-start] > .shopping-aisle-heading { margin-top: 0; padding-top: .55rem; } }
+@media (width >= 96rem) { .shopping-column-break + .shopping-aisle > .shopping-aisle-heading { margin-top: 0; padding-top: .55rem; } }
 .shopping-aisle-heading h2 { font-size: .875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .shopping-aisle-heading > span { color: var(--muted); font-size: .875rem; font-variant-numeric: proportional-nums; }
 

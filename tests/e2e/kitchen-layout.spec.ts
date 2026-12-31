@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "./test";
-import { boughtHeading, openList, tick } from "./shopping-list";
+import { boughtHeading, item, openList, tick } from "./shopping-list";
 import { signUpWithHousehold } from "./signup";
 
 const box = async (target: Locator) => (await target.boundingBox())!;
@@ -79,6 +79,72 @@ test("Zakupy na szerokim ekranie: działy w dwóch kolumnach w kolejności sklep
     expect(bought.y).toBeGreaterThanOrEqual(list.y + list.height);
     await noHorizontalScroll(page);
   });
+});
+
+const left = async (target: Locator) => Math.round((await box(target)).x);
+
+test("Zakupy na szerokim ekranie: odhaczenie i cofnięcie nie przesuwają pozostałych wierszy w bok", async ({ page }) => {
+  test.slow();
+  const items = ["pomidory", "banany", "cebula", "chleb", "mleko", "ryż", "makaron", "proszek do prania"];
+  await page.setViewportSize({ width: 1733, height: 900 });
+  await openList(page, items);
+  const places = async () => Object.fromEntries(await Promise.all(items.map(async (name) =>
+    [name, await item(page, name).isVisible() ? await left(item(page, name)) : null])));
+  const start = await places();
+  expect(new Set(Object.values(start)).size).toBe(2);
+  const width = (await box(page.locator(".shopping-board"))).width;
+
+  // Down the list: the first tick brings the bar and "Kupione", then aisles run empty, at last the whole first column.
+  for (const [index, name] of items.entries()) {
+    await tick(page, name);
+    await expect(boughtHeading(page, index + 1)).toBeVisible();
+    const now = await places();
+    for (const other of items.slice(index + 1)) expect(now[other], `${other} po odhaczeniu: ${name}`).toBe(start[other]);
+    expect((await box(page.locator(".shopping-board"))).width).toBe(width);
+  }
+
+  // Back from the end: now the second column is there first and the first one is empty.
+  await page.locator(".shopping-bought > summary").click();
+  for (const name of items.toReversed()) {
+    await item(page, name).click();
+    await expect(page.locator(".shopping-aisle").getByRole("button", { name, exact: true })).toBeVisible();
+    expect(await left(item(page, name)), `${name} po cofnięciu`).toBe(start[name]);
+  }
+
+  // The other way: the second column runs empty first, and the first one does not spread into it.
+  for (const name of items.slice(1).toReversed()) {
+    await tick(page, name);
+    expect(await left(item(page, "pomidory")), `pomidory po odhaczeniu: ${name}`).toBe(start.pomidory);
+  }
+
+  await page.setViewportSize({ width: 1318, height: 900 });
+  const narrow = await box(page.locator(".shopping-board"));
+  await page.locator(".shopping-bought").getByRole("button", { name: "chleb", exact: true }).click();
+  expect((await box(page.locator(".shopping-board"))).width).toBe(narrow.width);
+});
+
+test("Zapasy na szerokim ekranie: − do zera nie przesuwa miejsc ani nie zmienia szerokości listy", async ({ page }) => {
+  test.slow();
+  const householdId = await signUpWithHousehold(page);
+  await page.setViewportSize({ width: 1733, height: 900 });
+  await page.goto(`/zapasy?dom=${householdId}`);
+  // Milk is the only one that expires and the only one in the fridge besides butter.
+  await addToPantry(page, "mleko 1 szt", warsawDay(2));
+  for (const text of ["masło 1 szt", "lody 1 szt", "szpinak mrożony 1 szt", "ryż 1 szt", "makaron 1 szt", "mąka 1 szt"]) await addToPantry(page, text);
+  const names = ["mleko", "masło", "lody", "szpinak mrożony", "ryż", "makaron", "mąka"];
+  const row = (name: string) => page.getByRole("button", { name: `${name}, 1 szt.`, exact: true });
+  const minus = (name: string) => page.getByRole("button", { name: `Zmniejsz: ${name}`, exact: true });
+  await expect(minus("mąka")).toBeVisible();
+  const start = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await left(minus(name))])));
+  expect(new Set(Object.values(start)).size).toBe(2);
+  const width = (await box(page.locator(".pantry-board"))).width;
+  for (const [index, name] of names.slice(0, -1).entries()) {
+    await minus(name).click();
+    await expect(row(name)).toHaveCount(0);
+    for (const other of names.slice(index + 1)) expect(await left(minus(other)), `${other} po wyzerowaniu: ${name}`).toBe(start[other]);
+    expect((await box(page.locator(".pantry-board"))).width).toBe(width);
+  }
+  await expect(page.getByText("Żaden termin nie kończy się w ciągu 7 dni.")).toBeVisible();
 });
 
 test("Zapasy: na telefonie trzy kończące się i „Pokaż wszystkie”, w przeglądzie jednostka obok liczby", async ({ page }) => {

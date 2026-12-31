@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FormMessage } from "@/app/forms";
 import { packageOf } from "@/modules/kitchen/amounts";
 import { formatQuantity, unitAbbreviations } from "@/modules/kitchen/ingredients";
@@ -183,19 +183,22 @@ export function PantryReview({ householdId, today, rows, requestKey }: {
         {sections.length === 0 && <p className="shopping-done">Zapasy są puste. Dopisz niżej, co jest w domu.</p>}
         <div className="shopping-aisles" data-columns={secondColumn === null ? undefined : 2}>
           {sections.map(({ key, title, products: here }, index) => (
-            <section key={key} className="shopping-aisle" data-column-start={index === secondColumn || undefined} aria-labelledby={`review-${key}`}>
-              <div className="shopping-aisle-heading">
-                <h2 id={`review-${key}`}>{title}</h2>
-                <span>{here.length}</span>
-              </div>
-              <ul className="shopping-items">
-                {here.flatMap((product) => product.batches.map((batch) => (
-                  <ReviewRow key={batch.id} product={product} batch={batch} field={fields.get(batch.id)!} today={today}
-                    hydrated={hydrated} conflict={conflicts.get(batch.id)} onChange={(value) => edit(batch, value)}
-                    onResolve={(conflict, keep) => resolve(conflict, keep)} />
-                )))}
-              </ul>
-            </section>
+            <Fragment key={key}>
+              {index === secondColumn && <div className="shopping-column-break" />}
+              <section className="shopping-aisle" aria-labelledby={`review-${key}`}>
+                <div className="shopping-aisle-heading">
+                  <h2 id={`review-${key}`}>{title}</h2>
+                  <span>{here.length}</span>
+                </div>
+                <ul className="shopping-items">
+                  {here.flatMap((product) => product.batches.map((batch) => (
+                    <ReviewRow key={batch.id} product={product} batch={batch} field={fields.get(batch.id)!} today={today}
+                      hydrated={hydrated} conflict={conflicts.get(batch.id)} onChange={(value) => edit(batch, value)}
+                      onResolve={(conflict, keep) => resolve(conflict, keep)} />
+                  )))}
+                </ul>
+              </section>
+            </Fragment>
           ))}
         </div>
       </div>

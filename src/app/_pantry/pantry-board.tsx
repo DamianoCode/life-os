@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useMemo, useOptimistic, useState } from "react";
+import { Fragment, startTransition, useMemo, useOptimistic, useState } from "react";
 import type { PackageSize } from "@/modules/kitchen/amounts";
 import { matchKey } from "@/modules/kitchen/match-key";
 import { itemKey } from "@/modules/kitchen/merge";
@@ -78,9 +78,14 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
   const inStock = products.filter(({ total }) => total > 0);
   const usedUp = products.filter(({ total }) => total <= 0);
   const expiring = expiringProducts(inStock);
-  const places = pantryLocations.map((location) => ({ location, products: inStock.filter((product) => product.location === location) }))
-    .filter(({ products: here }) => here.length > 0);
-  const secondColumn = secondColumnStart(places.map(({ products: here }) => here.length));
+  const places = pantryLocations.map((location) => ({ location, products: inStock.filter((product) => product.location === location) }));
+  // Divided again only when a product comes or goes. − and + may empty a place or bring forward a batch kept elsewhere, and
+  // neither may move the other places to the other column under the cursor.
+  const productKeys = products.map(({ key }) => key).sort().join("\n");
+  const divide = () => ({ productKeys, secondColumn: secondColumnStart(pantryLocations.map((location) => products.filter((product) => product.location === location).length)) });
+  const [division, setDivision] = useState(divide);
+  if (division.productKeys !== productKeys) setDivision(divide());
+  const { secondColumn } = division;
 
   function adjust(product: PantryProduct<PantryBatchData>, direction: "up" | "down") {
     setAdjustError("");
@@ -116,7 +121,9 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
 
   return (
     <>
-      {expiring.length > 0 && (
+      {expiring.length === 0 ? (
+        <p className="panel shopping-aside shopping-aside-top shopping-aside-hint">Żaden termin nie kończy się w ciągu 7 dni.</p>
+      ) : (
         <section className="panel shopping-aside shopping-aside-top pantry-expiring" data-all={allExpiring || undefined} aria-labelledby="pantry-expiring-heading">
           <div className="pantry-expiring-heading">
             <h2 id="pantry-expiring-heading">Termin się kończy</h2>
@@ -152,19 +159,24 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
         {inStock.length === 0 && <p className="shopping-done">Wszystko się skończyło. Dopisz wyżej, co jest w domu.</p>}
         <div className="shopping-aisles" data-columns={secondColumn === null ? undefined : 2}>
           {places.map(({ location, products: here }, index) => (
-            <section key={location} className="shopping-aisle" data-column-start={index === secondColumn || undefined} aria-labelledby={`place-${location}`}>
-              <div className="shopping-aisle-heading">
-                <h2 id={`place-${location}`}>{pantryLocationLabels[location]}</h2>
-                <span>{here.length}</span>
-              </div>
-              <ul className="shopping-items">
-                {here.map((product) => (
-                  <PantryProductRow key={product.key} product={product} today={today} open={openKey === product.key}
-                    lastPackage={packages.get(matchKey(product.name))}
-                    onOpenChange={(open) => setOpenKey(open ? product.key : null)} onAdjust={adjust} />
-                ))}
-              </ul>
-            </section>
+            <Fragment key={location}>
+              {index === secondColumn && <div className="shopping-column-break" />}
+              {here.length > 0 && (
+                <section className="shopping-aisle" aria-labelledby={`place-${location}`}>
+                  <div className="shopping-aisle-heading">
+                    <h2 id={`place-${location}`}>{pantryLocationLabels[location]}</h2>
+                    <span>{here.length}</span>
+                  </div>
+                  <ul className="shopping-items">
+                    {here.map((product) => (
+                      <PantryProductRow key={product.key} product={product} today={today} open={openKey === product.key}
+                        lastPackage={packages.get(matchKey(product.name))}
+                        onOpenChange={(open) => setOpenKey(open ? product.key : null)} onAdjust={adjust} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </Fragment>
           ))}
         </div>
         {usedUp.length > 0 && (
