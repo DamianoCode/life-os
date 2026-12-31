@@ -22,5 +22,5 @@ export type SaveResult =
   | { id: string; status: "refused"; error: string; field?: SaveField }
   /** Saved before with other values: the first try got through and the entry was corrected since. */
   | { id: string; status: "changed"; error: string };
-export type SaveField = "text" | "day" | "time" | "endTime" | "repeat" | "person" | "amount" | "category" | "source" | "quantity" | "expiresOn";
+export type SaveField = "text" | "day" | "time" | "endTime" | "repeat" | "person" | "amount" | "category" | "source" | "quantity" | "package" | "expiresOn";
 export type SaveResponse = { ok: true; results: SaveResult[] } | { ok: false; error: string; code?: "other_account" };

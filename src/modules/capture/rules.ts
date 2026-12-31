@@ -4,6 +4,10 @@
  * recognise becomes a task with the words as written. Pure.
  */
 import { parseIngredientLine } from "../kitchen/ingredients";
+import { countedInPackages } from "../kitchen/amounts";
+import { tidy } from "../kitchen/merge";
+import { readable } from "../kitchen/units";
+import { readPackage } from "../pantry/package";
 import type { PantryLocation } from "../pantry/vocabulary";
 import { peopleNamed } from "./people";
 import { capitalize, fold, guessCategory, isEventWord, isProduct, isVerb, listName, numberOf, Piece } from "./polish";
@@ -177,12 +181,21 @@ const proposal = (values: Partial<Proposal>, unsure: Iterable<CaptureField> = []
 
 /** One product with its amount, as the lists' own quick add reads it. */
 function product(kind: "shopping" | "pantry", text: string, unsure: CaptureField[] = []): Proposal {
-  const counted = text.replace(/^(dwa|dwie|dwoje|trzy|cztery|pięć|sześć|siedem|osiem|dziewięć|dziesięć)\s+(?=\p{L})/iu, (_, word: string) => `${numberOf(fold(word), 2)} `)
+  const packed = readPackage(text);
+  const counted = (packed?.line ?? text).replace(/^(dwa|dwie|dwoje|trzy|cztery|pięć|sześć|siedem|osiem|dziewięć|dziesięć)\s+(?=\p{L})/iu, (_, word: string) => `${numberOf(fold(word), 2)} `)
     // "3 paczki makaronu" is three packs of it.
-    .replace(/^(\d+)\s+(?:paczk[iaę]|paczek)\s+(?=\p{L})/iu, "$1 opak ");
+    .replace(/^(\d+)\s+(?:paczk[iaę]|paczek)\s+(?=\p{L})/iu, "$1 opak ").replace(/\s(\d+)\s+(?:paczk[iaę]|paczek)$/iu, " $1 opak");
   const item = parseIngredientLine(counted.replace(/^pół(?:tor(a|ej))?\s+(?=\p{L})/iu, (_, more?: string) => more ? "1,5 " : "0,5 "));
   const name = item ? listName(item.note ? `${item.name} (${item.note})` : item.name, item.quantity !== null) : text;
-  return proposal({ kind, text: name, quantity: item?.quantity ?? null, unit: item?.unit ?? null }, unsure);
+  const [quantity, unit] = [item?.quantity ?? null, item?.unit ?? null];
+  if (!packed) return proposal({ kind, text: name, quantity, unit }, unsure);
+  // "1 kg po 500 g" already says how much in another way.
+  if (!countedInPackages(unit)) return proposal({ kind, text: name, quantity, unit }, [...unsure, "quantity"]);
+  const { size } = packed;
+  // The shopping list knows no package sizes, so "mleko 2x1 l" is two litres to buy.
+  if (kind === "shopping") return proposal({ kind, text: name, ...readable(tidy((quantity ?? 1) * size.quantity), size.unit) }, unsure);
+  // "ryż 2 po 500 g" are packages, though nobody said the word.
+  return proposal({ kind, text: name, quantity, unit: unit ?? "opak", packageQuantity: size.quantity, packageUnit: size.unit }, unsure);
 }
 
 /** "mleko i chleb" → two products; "bułki z serem i szynką" stays one and is marked. */
@@ -197,7 +210,7 @@ function products(kind: "shopping" | "pantry", text: string): { proposals: Propo
     || parts.slice(1).some((part) => !/[\s\d]/.test(part) && !isProduct(part) && /(?:y|i|a|e)$/.test(fold(part)) && parts[0].includes(" ")));
   if (attached) return { proposals: [product(kind, text, ["text"])], ask: true };
   // "w aptece plaster", "coś na obiad": not a product's name.
-  const strange = parts.filter((part) => /^(?:w|we|na|do|dla|cos|jakis\w*|to|ten)\s/.test(`${fold(part)} `) || part.split(/\s+/).length > 6
+  const strange = parts.filter((part) => /^(?:w|we|na|do|dla|cos|jakis\w*|to|ten)\s/.test(`${fold(part)} `) || (readPackage(part)?.line ?? part).split(/\s+/).length > 6
     // "karpia 1,5 kg na wigilię": an amount left inside the name.
     || /\d\s*(?:kg|g|dag|dkg|l|ml|szt)\b/.test(fold(product(kind, part).text))
     // "kupić zapasową": of what?

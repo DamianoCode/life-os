@@ -1,7 +1,7 @@
 import type { CategoryCode } from "../budget/plan";
 import type { RepeatRule } from "../calendar/recurrence";
 import type { IngredientUnit } from "../kitchen/vocabulary";
-import type { PantryLocation } from "../pantry/vocabulary";
+import type { PackageUnit, PantryLocation } from "../pantry/vocabulary";
 
 /** What a written entry can become. */
 export const captureKinds = ["task", "event", "shopping", "expense", "pantry"] as const;
@@ -37,6 +37,9 @@ export type Proposal = {
   category: CategoryCode | null;
   quantity: number | null;
   unit: IngredientUnit | null;
+  /** What one package at home holds ("2 opak. po 500 g"); both or neither, and only with a counted `unit`. */
+  packageQuantity: number | null;
+  packageUnit: PackageUnit | null;
   location: PantryLocation | null;
   expiresOn: string | null;
   /** The text says it is only for its author ("prywatnie"); a task or an event then starts private. */
@@ -60,5 +63,5 @@ export type CaptureReading = { proposals: Proposal[]; ask: boolean };
 
 export const emptyProposal: Proposal = {
   kind: "task", text: "", day: null, time: null, endTime: null, repeat: null, personId: null, amount: null, category: null,
-  quantity: null, unit: null, location: null, expiresOn: null, private: false, unsure: [],
+  quantity: null, unit: null, packageQuantity: null, packageUnit: null, location: null, expiresOn: null, private: false, unsure: [],
 };

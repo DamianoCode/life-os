@@ -10,7 +10,8 @@ import type { IngredientUnit } from "../kitchen/vocabulary";
 import { firstDay } from "../tasks/repeat";
 import { newTaskScope } from "../tasks/scope";
 import type { AddChange } from "../kitchen/changes/protocol";
-import type { PantryLocation } from "../pantry/vocabulary";
+import type { PackageUnit, PantryLocation } from "../pantry/vocabulary";
+import { countedInPackages } from "../kitchen/amounts";
 import { peopleNamed } from "./people";
 import { capitalize } from "./polish";
 import type { SaveEntry, SaveField } from "./protocol";
@@ -35,6 +36,9 @@ export type CaptureCard = {
   source: string;
   quantity: string;
   unit: IngredientUnit | "";
+  /** What one package at home holds, "" when not known; missing in drafts from before there were sizes. */
+  packageQuantity?: string;
+  packageUnit?: PackageUnit | "";
   /** "" lets the pantry decide, as its quick add does. */
   location: PantryLocation | "";
   expiresOn: string;
@@ -45,7 +49,7 @@ export type CaptureCard = {
 /** Which mark "sprawdź" an input answers for. */
 const markOf: Partial<Record<keyof CaptureCard, CaptureField>> = {
   kind: "kind", text: "text", day: "day", time: "time", endTime: "time", repeat: "repeat", personId: "person", amount: "amount", category: "category",
-  quantity: "quantity", unit: "quantity", expiresOn: "expiresOn",
+  quantity: "quantity", unit: "quantity", packageQuantity: "quantity", packageUnit: "quantity", expiresOn: "expiresOn",
 };
 /** The marks that mean something for each kind; the others are not shown. */
 const fieldsOfKind: Record<CaptureKind, readonly CaptureField[]> = {
@@ -79,6 +83,8 @@ export function cardsFrom(proposals: readonly (Proposal & { person?: string | nu
       id: newId(), kind: proposal.kind, text, day: proposal.day ?? "", time: proposal.time ?? "", endTime: proposal.endTime ?? "",
       reminder: null, repeat: proposal.repeat, shared: !proposal.private && (tasksShared || proposal.kind === "event" || personId !== ""), personId, amount: proposal.amount ?? "",
       category: proposal.category ?? "other", source, quantity: quantityText(proposal.quantity), unit: proposal.unit ?? "",
+      // An answer from a server older than this page has no sizes.
+      packageQuantity: quantityText(proposal.packageQuantity ?? null), packageUnit: proposal.packageUnit ?? "",
       location: proposal.location ?? "", expiresOn: proposal.expiresOn ?? "", unsure: [...unsure],
     };
   });
@@ -134,9 +140,19 @@ export function problemOf(card: CaptureCard, { today, household }: { today: stri
       return shoppingItemOf(card) ? undefined : { message: "Sprawdź nazwę i ilość.", field: "quantity" };
     case "pantry": {
       const quantity = normalizeQuantityInput(card.quantity);
-      return typeof quantity === "number" && quantity > 0 ? undefined : { message: "Podaj ilość większą od zera.", field: "quantity" };
+      if (typeof quantity !== "number" || quantity <= 0) return { message: "Podaj ilość większą od zera.", field: "quantity" };
+      const size = packageOfCard(card);
+      if (!size) return undefined;
+      if (typeof size.packageQuantity !== "number" || size.packageQuantity <= 0) return { message: "Podaj, ile mieści opakowanie, np. 500, albo wyczyść to pole.", field: "package" };
+      return size.packageUnit === null ? { message: "Wybierz jednostkę opakowania.", field: "package" } : undefined;
     }
   }
+}
+
+/** The package size as the pantry takes it, not checked yet; `null` when there is none or the amount is not counted in packages. */
+export function packageOfCard({ kind, unit, packageQuantity = "", packageUnit = "" }: CaptureCard) {
+  if (kind !== "pantry" || !countedInPackages(unit || null) || packageQuantity.trim() === "") return null;
+  return { packageQuantity: normalizeQuantityInput(packageQuantity), packageUnit: packageUnit || null };
 }
 
 /** The item for the shopping list's own queue, checked with its own rules. */
@@ -191,7 +207,7 @@ export function saveEntryOf(card: CaptureCard, { today, householdId }: { today: 
         id, kind,
         data: {
           householdId, name: text, quantity: normalizeQuantityInput(card.quantity), unit: card.unit || null, expiresOn: card.expiresOn || null,
-          ...(card.location ? { location: card.location } : {}),
+          ...(card.location ? { location: card.location } : {}), ...packageOfCard(card),
         },
       };
   }

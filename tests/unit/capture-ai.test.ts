@@ -9,7 +9,7 @@ import { createFakeAiProvider } from "../fixtures/fake-ai-provider";
 
 const entry = (values: Record<string, unknown> = {}) => ({
   kind: "task", text: "odebrać paczkę", day: null, startTime: null, endTime: null, repeat: null, person: null, amount: null, category: null,
-  quantity: null, unit: null, location: null, expiresOn: null, private: false, unsure: [], ...values,
+  quantity: null, unit: null, packageQuantity: null, packageUnit: null, location: null, expiresOn: null, private: false, unsure: [], ...values,
 });
 const normalize = (entries: unknown[], context = {}) => normalizeCaptureAnswer({ entries }, { ...exampleContext, ...context });
 
@@ -52,6 +52,14 @@ describe("normalizeCaptureAnswer", () => {
       { kind: "expense", text: "Paliwo", amount: "45,50", category: "transport", day: "2027-01-06", unsure: [] },
       { kind: "task", person: "Ania", day: "2027-01-08", repeat: { frequency: "weekly", interval: 2, weekdays: [2, 5] } },
     ]);
+  });
+  it("takes a package size only as a whole and only for something counted", () => {
+    const pantry = (values: Record<string, unknown>) => normalize([entry({ kind: "pantry", text: "ryż", quantity: 2, ...values })])[0];
+    expect(pantry({ unit: "opak", packageQuantity: 500, packageUnit: "g" })).toMatchObject({ quantity: 2, unit: "opak", packageQuantity: 500, packageUnit: "g" });
+    expect(pantry({ packageQuantity: 500, packageUnit: "g" })).toMatchObject({ unit: "opak", packageQuantity: 500 });
+    for (const wrong of [{ unit: "kg", packageQuantity: 500, packageUnit: "g" }, { unit: "opak", packageQuantity: 500 }, { unit: "opak", packageQuantity: 0.0001, packageUnit: "g" }, { unit: "opak", packageQuantity: 5, packageUnit: "opak" }]) {
+      expect(pantry(wrong)).toMatchObject({ unit: wrong.unit, packageQuantity: null, packageUnit: null });
+    }
   });
   it("drops wrong values and marks what then is a guess, without losing the entry", () => {
     expect(normalize([entry({ kind: "event", day: "2027-02-31", startTime: "25:00" })])).toMatchObject([{ kind: "task", day: null, time: null, unsure: ["kind"] }]);

@@ -75,7 +75,7 @@ const pantryEntrySchema = pantryAddInputSchema.extend({ householdId: householdId
 
 /** Where a refused value sits on the card. */
 const taskFields: Record<string, SaveField> = { title: "text", plannedFor: "day", plannedTime: "time", assignedUserId: "person", repeat: "repeat" };
-const pantryFields: Record<string, SaveField> = { name: "text", quantity: "quantity", expiresOn: "expiresOn" };
+const pantryFields: Record<string, SaveField> = { name: "text", quantity: "quantity", packageQuantity: "package", packageUnit: "package", expiresOn: "expiresOn" };
 const expenseFields: Record<string, SaveField> = { title: "text", expenseDate: "day", amount: "amount", category: "category", source: "source", payerId: "source" };
 
 function eventField(path: readonly PropertyKey[]): SaveField | undefined {
@@ -110,8 +110,10 @@ const savers: Record<SavedKind, (userId: string, entry: SaveEntry) => Promise<vo
   async pantry(userId, entry) {
     const input = pantryEntrySchema.safeParse(entry.data);
     if (!input.success) {
-      const field = pantryFields[String(input.error.issues[0].path[0])];
-      throw new Refused(field === "quantity" ? "Podaj ilość większą od zera." : field === "expiresOn" ? "Podaj poprawną datę ważności." : "Podaj nazwę produktu.", field);
+      const [{ path }] = input.error.issues;
+      // Only the package size is checked across fields.
+      const field = path.length === 0 ? "package" : pantryFields[String(path[0])];
+      throw new Refused(field === "package" ? "Sprawdź, ile mieści opakowanie, i wybierz jednostkę." : field === "quantity" ? "Podaj ilość większą od zera." : field === "expiresOn" ? "Podaj poprawną datę ważności." : "Podaj nazwę produktu.", field);
     }
     const { householdId, ...item } = input.data;
     await asPantryUser(userId, async (tx) => {

@@ -15,10 +15,10 @@ import { fold } from "../src/modules/capture/polish";
 const atOnce = 4;
 
 function shown(entry: AiProposal): Partial<ExpectedEntry> {
-  const { kind, text, day, time, endTime, repeat, person, amount, quantity, unit, location, expiresOn } = entry;
+  const { kind, text, day, time, endTime, repeat, person, amount, quantity, unit, packageQuantity, packageUnit, location, expiresOn } = entry;
   const values = {
     kind, text, day, time, end: endTime, repeat: repeat && [repeat.frequency, repeat.interval, repeat.weekdays?.join("") ?? ""].join(":"),
-    person: person && (peopleNamed(person, exampleContext.people)[0]?.userId ?? person), amount: amount?.replace(/[,.]00$/, ""), quantity, unit, location, expiresOn, private: entry.private || undefined,
+    person: person && (peopleNamed(person, exampleContext.people)[0]?.userId ?? person), amount: amount?.replace(/[,.]00$/, ""), quantity, unit, package: packageUnit ? `${packageQuantity} ${packageUnit}` : undefined, location, expiresOn, private: entry.private || undefined,
   };
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined));
 }

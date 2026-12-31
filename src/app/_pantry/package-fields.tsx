@@ -13,7 +13,7 @@ export const packageField = (size: PackageSize | null | undefined): PackageField
   size ? { quantity: quantityField(size.quantity), unit: size.unit } : { quantity: "", unit: "" };
 
 /** "Opakowanie ma": how much one package holds. `suggestion`: the size this product had last, offered while the field is empty. */
-export function PackageFields({ names, value, onChange, product, disabled = false, suggestion }: {
+export function PackageFields({ names, value, onChange, product, disabled = false, suggestion, refusedBy }: {
   names: { quantity: string; unit: string };
   value: PackageFieldValue;
   onChange: (value: PackageFieldValue) => void;
@@ -21,13 +21,15 @@ export function PackageFields({ names, value, onChange, product, disabled = fals
   product?: string;
   disabled?: boolean;
   suggestion?: PackageSize;
+  /** The id of the message that refuses this size. */
+  refusedBy?: string;
 }) {
   const of = product ? `: ${product}` : "";
   return (
     <div className="package-fields" role="group" aria-label={`Opakowanie ma${of}`}>
       <span className="package-fields-label" aria-hidden="true">Opakowanie ma <span className="optional">(opcjonalnie)</span></span>
       <span className="package-fields-row">
-        <input name={names.quantity} inputMode="decimal" maxLength={12} autoComplete="off" placeholder="np. 500" disabled={disabled}
+        <input data-field="package" aria-invalid={refusedBy !== undefined || undefined} aria-describedby={refusedBy} name={names.quantity} inputMode="decimal" maxLength={12} autoComplete="off" placeholder="np. 500" disabled={disabled}
           aria-label={`Ile ma opakowanie${of}`} value={value.quantity} data-controlled={value.quantity}
           onChange={(event) => onChange({ ...value, quantity: event.target.value })} />
         <select name={names.unit} aria-label={`Jednostka opakowania${of}`} required={value.quantity.trim() !== ""} disabled={disabled}

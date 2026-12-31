@@ -69,6 +69,15 @@ describe("saving from Dodaj cokolwiek", () => {
     expect(await counts(name)).toEqual([1, 0, 1, []]);
   });
 
+  it("saves what one package holds, and refuses half of a size", async () => {
+    const name = `Ryż ${randomUUID().slice(0, 8)}`;
+    const size = { unit: "opak", packageQuantity: 500, packageUnit: "g" };
+    expect(await saveCaptureEntries(owner.id, [pantry(name, size), pantry(name, { ...size, packageUnit: null }), pantry(name, { ...size, unit: "kg" })])).toMatchObject([
+      { status: "saved" }, { status: "refused", field: "package" }, { status: "refused", field: "package" },
+    ]);
+    expect((await listPantryItems(owner.id, home)).filter((item) => item.name === name)).toMatchObject([{ quantity: 2, unit: "opak", packageQuantity: 500, packageUnit: "g" }]);
+  });
+
   it("tells an entry corrected after it had been saved, also under another kind", async () => {
     const name = `Poprawka ${randomUUID().slice(0, 8)}`;
     const first = task(name);

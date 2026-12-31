@@ -7,10 +7,10 @@ const read = (text: string, context: Partial<CaptureContext> = {}) => readCaptur
 
 /** A proposal in the shape of the examples, only with the category the example names. */
 function shown(proposal: Proposal, expected?: ExpectedEntry): ExpectedEntry {
-  const { kind, text, day, time, endTime, repeat, personId, amount, category, quantity, unit, location, expiresOn } = proposal;
+  const { kind, text, day, time, endTime, repeat, personId, amount, category, quantity, unit, packageQuantity, packageUnit, location, expiresOn } = proposal;
   const entry = {
     kind, text, day, time, end: endTime, repeat: repeat && [repeat.frequency, repeat.interval, repeat.weekdays?.join("") ?? ""].join(":"),
-    person: personId, amount, category: expected?.category ? category : null, quantity, unit, location, expiresOn, private: proposal.private || null,
+    person: personId, amount, category: expected?.category ? category : null, quantity, unit, package: packageUnit && `${packageQuantity} ${packageUnit}`, location, expiresOn, private: proposal.private || null,
   };
   return Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== null)) as unknown as ExpectedEntry;
 }
