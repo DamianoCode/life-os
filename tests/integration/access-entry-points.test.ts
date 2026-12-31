@@ -313,7 +313,7 @@ const posts: Record<string, RouteProbe> = {
   "app/zakupy/zmiany/route.ts": json(({ home, owner }) => ({ householdId: home, userId: owner.id, changes: [{ id: randomUUID(), kind: "add", name: text, quantity: 1, unit: null }] })),
 };
 /** Handlers that only read, for the person signed in; each has a test of its own below. */
-const reads = ["app/przepisy/zdjecie/[id]/[size]/route.ts"];
+const reads = ["app/przepisy/zdjecie/[id]/[size]/route.ts", "app/przepisy/[id]/podglad/route.ts"];
 /** Handlers without a session, each with the reason it needs none. */
 const open: Record<string, string> = {
   "app/api/auth/[...all]/route.ts": "Better Auth: its endpoints are tested below, the size of a request in auth-body-limit.test.ts",
@@ -383,6 +383,31 @@ describe("Route Handlers", () => {
       expect(unknown.status).toBe(404);
       for (const [who, stranger] of strangers) expect(await ask(stranger, full.photo, size), who).toEqual(unknown);
       for (const member of [full.owner, full.partner]) expect((await ask(member, full.photo, size)).status).toBe(200);
+    }
+  });
+
+  it("give a recipe's preview to its household alone, and to others the answer for a recipe that does not exist", async () => {
+    const { GET } = await import("../../src/app/przepisy/[id]/podglad/route");
+    const full = await fullHome(former);
+    const { addPantryItems } = await import("../../src/modules/pantry/service");
+    await addPantryItems(full.owner.id, full.home, [{ name: `${secret} por`, quantity: 3, unit: "szt", expiresOn: null }]);
+    const ask = async (who: Person | null, id: string) => {
+      const response = await GET(new Request(`${base}/przepisy/${id}/podglad`, { headers: who?.headers }), { params: Promise.resolve({ id }) });
+      return { status: response.status, headers: [...response.headers], body: await response.text() };
+    };
+    const unknown = await ask(full.owner, randomUUID());
+    expect(unknown).toMatchObject({ status: 404, body: "{}" });
+    expect(await ask(full.owner, "nie-uuid")).toEqual(unknown);
+    for (const [who, stranger] of strangers) expect(await ask(stranger, full.recipe), who).toEqual(stranger ? unknown : { ...unknown, status: 401 });
+    for (const member of [full.owner, full.partner]) {
+      const answer = await ask(member, full.recipe);
+      expect(answer.status).toBe(200);
+      expect(answer.body).toContain(secret);
+      // Of the pantry only this recipe's products, and of them only what comparing needs.
+      expect(JSON.parse(answer.body).pantry).toEqual({
+        stock: [{ name: `${secret} por`, quantity: 3, unit: "szt", packageQuantity: null, packageUnit: null }], href: `/zapasy?dom=${full.home}`,
+      });
+      expect(answer.headers).toContainEqual(["cache-control", "no-store"]);
     }
   });
 
