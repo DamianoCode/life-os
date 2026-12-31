@@ -30,6 +30,9 @@ async function phone(browser: Browser, { email, password }: { email: string; pas
   return page;
 }
 
+/** The password form is folded until asked for. */
+const openPassword = (page: Page) => page.locator(".account-password > summary").click();
+
 const devices = (page: Page) => page.getByRole("region", { name: "Urządzenia" });
 
 test("konto bez gospodarstwa: wejście z menu, imię i wylogowanie urządzeń", async ({ page, browser }) => {
@@ -80,8 +83,10 @@ test("zmiana hasła: złe obecne hasło, wylogowanie innych urządzeń i mail", 
     await page.getByLabel("Obecne hasło").fill(current);
     await page.getByLabel("Nowe hasło", { exact: true }).fill(next);
     await page.getByLabel("Powtórz nowe hasło").fill(confirmation);
-    await page.getByRole("button", { name: "Zmień hasło" }).click();
+    await page.getByRole("button", { name: "Zapisz nowe hasło" }).click();
   };
+  await expect(page.getByLabel("Obecne hasło")).toBeHidden();
+  await openPassword(page);
   await expect(page.getByLabel("Wyloguj pozostałe urządzenia")).toBeChecked();
   await change("zupełnie-inne-hasło");
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Obecne hasło jest nieprawidłowe.");
@@ -93,6 +98,9 @@ test("zmiana hasła: złe obecne hasło, wylogowanie innych urządzeń i mail", 
 
   await change(person.password);
   await expect(page.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.")).toBeVisible();
+  // The form folds, so the focus moves to the answer.
+  await expect(page.getByLabel("Obecne hasło")).toBeHidden();
+  await expect(page.locator(".account-password-status")).toBeFocused();
   await expect(devices(page).getByRole("listitem")).toHaveCount(1);
   // This device got a new session with the answer.
   await page.reload();
@@ -121,6 +129,7 @@ test("zmiana hasła i wylogowanie urządzeń proponują wyłączenie linku kalen
   await page.goto("/konto");
   const password = page.getByRole("region", { name: "Hasło" });
   const calendar = password.getByLabel("Wyłącz też link kalendarza");
+  await openPassword(page);
   await expect(calendar).not.toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const next = randomUUID();
@@ -128,12 +137,13 @@ test("zmiana hasła i wylogowanie urządzeń proponują wyłączenie linku kalen
     await page.getByLabel("Obecne hasło").fill(current);
     await page.getByLabel("Nowe hasło", { exact: true }).fill(wanted);
     await page.getByLabel("Powtórz nowe hasło").fill(wanted);
-    await page.getByRole("button", { name: "Zmień hasło" }).click();
+    await page.getByRole("button", { name: "Zapisz nowe hasło" }).click();
   };
   // Left as it is, the link goes on working.
   await change(person.password, next);
   await expect(page.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.", { exact: true })).toBeVisible();
   expect((await request.get(first)).status()).toBe(200);
+  await openPassword(page);
   await calendar.check();
   await change(next, person.password);
   await expect(page.getByText("Link kalendarza jest wyłączony.", { exact: false })).toBeVisible();
@@ -148,6 +158,33 @@ test("zmiana hasła i wylogowanie urządzeń proponują wyłączenie linku kalen
   await list.getByRole("button", { name: "Wyloguj pozostałe" }).click();
   await expect(list.getByRole("status")).toHaveText("Wylogowano pozostałe urządzenia. Link kalendarza jest wyłączony.");
   expect((await request.get(second)).status()).toBe(404);
+});
+
+test("urządzenia: trzy ostatnie i „Pokaż wszystkie”; na szerokim ekranie dwie kolumny, na telefonie jedna", async ({ page, browser, baseURL }) => {
+  const { email, password } = await signUp(page);
+  for (let count = 0; count < 4; count++) {
+    const other = await browser.newContext({ userAgent: iPhone });
+    const answer = await other.request.post("/api/auth/sign-in/email", { data: { email, password }, headers: { origin: baseURL! } });
+    expect(answer.ok()).toBe(true);
+    await other.close();
+  }
+  await page.setViewportSize({ width: 1318, height: 900 });
+  await page.goto("/konto");
+  const rows = devices(page).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText("To urządzenie");
+  await devices(page).getByText("Pokaż wszystkie (5)").click();
+  await expect(rows).toHaveCount(5);
+  await rows.last().getByRole("button", { name: /^Wyloguj — iPhone/ }).click();
+  await expect(devices(page).getByRole("status")).toHaveText("Wylogowano urządzenie.");
+  await expect(rows).toHaveCount(4);
+  await devices(page).getByText("Pokaż mniej").click();
+  await expect(rows).toHaveCount(3);
+
+  const left = async (name: string) => (await page.getByRole("region", { name }).boundingBox())!.x;
+  expect(await left("Powiadomienia")).toBeGreaterThan(await left("Dane"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await left("Powiadomienia")).toBe(await left("Dane"));
 });
 
 test("eksport danych: plik JSON, z JavaScriptem i bez, tylko z własnej strony", async ({ page, browser }) => {
@@ -172,10 +209,17 @@ test("eksport danych: plik JSON, z JavaScriptem i bez, tylko z własnej strony",
   expect(native.suggestedFilename()).toBe(download.suggestedFilename());
   // Changing the password works without JavaScript too, and the page after it is still signed in.
   const next = randomUUID();
+  await openPassword(plain);
+  await plain.getByLabel("Obecne hasło").fill("zupełnie-inne-hasło");
+  await plain.getByLabel("Nowe hasło", { exact: true }).fill(next);
+  await plain.getByLabel("Powtórz nowe hasło").fill(next);
+  await plain.getByRole("button", { name: "Zapisz nowe hasło" }).click();
+  // The answer is a new page, with the form still open.
+  await expect(plain.getByText("Obecne hasło jest nieprawidłowe.")).toBeVisible();
   await plain.getByLabel("Obecne hasło").fill(person.password);
   await plain.getByLabel("Nowe hasło", { exact: true }).fill(next);
   await plain.getByLabel("Powtórz nowe hasło").fill(next);
-  await plain.getByRole("button", { name: "Zmień hasło" }).click();
+  await plain.getByRole("button", { name: "Zapisz nowe hasło" }).click();
   await expect(plain.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.")).toBeVisible();
   await plain.goto("/konto");
   await expect(plain.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();

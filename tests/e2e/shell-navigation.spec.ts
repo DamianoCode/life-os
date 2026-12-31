@@ -138,3 +138,35 @@ test("rama: kolejność modułów, logo w tym samym domu i menu „Więcej” na
     await context.close();
   });
 });
+
+test("rama: kotwica i pole z fokusem stają pod górnym paskiem, a imię w pasku bocznym jest całe", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/logowanie");
+  await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await page.getByLabel("Imię").fill("Aleksandra Wiśniewska-Kowalczyk");
+  await page.getByLabel("Adres e-mail").fill(`${randomUUID()}@example.test`);
+  await page.getByLabel("Hasło").fill(randomUUID());
+  await page.getByRole("button", { name: "Utwórz konto" }).click();
+  await expect(page.getByRole("heading", { name: "Na dziś" })).toBeVisible();
+  const dom = await createHousehold(page, "Dom pod lasem");
+  const topbar = page.locator(".shell-topbar");
+  /** How far below the green bar it starts; negative: hidden under it. */
+  const below = async (selector: string) => {
+    const [bar, box] = [(await topbar.boundingBox())!, (await page.locator(selector).boundingBox())!];
+    return box.y - (bar.y + bar.height);
+  };
+
+  await page.goto(`/konto?dom=${dom}#haslo`);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(await below("#haslo")).toBeGreaterThanOrEqual(0);
+  await page.goto(`/przepisy/nowy?dom=${dom}#link`);
+  await expect(page.getByLabel("Link do przepisu")).toBeFocused();
+  await expect.poll(() => below("label:has-text('Link do przepisu')")).toBeGreaterThanOrEqual(0);
+
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const name = page.locator(".shell-sidebar .shell-account-name");
+  await expect(name).toContainText("Aleksandra Wiśniewska-Kowalczyk");
+  expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth && getComputedStyle(element).textOverflow === "clip")).toBe(true);
+  const logOut = (await page.locator(".shell-sidebar").getByRole("button", { name: "Wyloguj" }).boundingBox())!;
+  expect(Math.min(logOut.width, logOut.height)).toBeGreaterThanOrEqual(44);
+});
