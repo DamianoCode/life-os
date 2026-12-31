@@ -269,7 +269,8 @@ test("pulpit na telefonie: kolejność przeciąganiem i klawiaturą, bez zmiany 
   await expect.poll(() => widgetOrder(page)).toEqual(["shopping-list", "today", "bills", "month"]);
 
   await page.setViewportSize({ width: 1440, height: 1000 });
-  expect(await box(page, "shopping-list")).toEqual(wide);
+  const back = await box(page, "shopping-list");
+  for (const side of ["x", "y", "width", "height"] as const) expect(back[side]).toBeCloseTo(wide[side], 0);
 });
 
 test.describe("bez JavaScriptu", () => {

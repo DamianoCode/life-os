@@ -1352,7 +1352,12 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 @container card (height >= 17rem) {
   .pulpit-card .goals-mini .goal-jar { width: 4rem; height: 5rem; }
 }
-/* Three names side by side need more room than this: the goals stand one under another. */
+/* Three names side by side need more room than this: the goals stand one under another. On a phone the board says it, as its cards have no size of their own. */
+@container board (width < 26rem) {
+  .pulpit-card .goals-mini { grid-template-columns: minmax(0, 1fr); gap: .35rem; text-align: left; }
+  .pulpit-card .goals-mini li { grid-template-columns: 2rem 2.6rem minmax(0, 1fr); align-items: center; justify-items: start; gap: .5rem; }
+  .pulpit-card .goals-mini .goal-jar { width: 1.8rem; height: 2.25rem; }
+}
 @container card (width < 23rem) {
   .pulpit-card .goals-mini { grid-template-columns: minmax(0, 1fr); gap: .35rem; text-align: left; }
   .pulpit-card .goals-mini li { grid-template-columns: 2rem 2.6rem minmax(0, 1fr); align-items: center; justify-items: start; gap: .5rem; }
