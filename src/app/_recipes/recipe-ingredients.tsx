@@ -18,17 +18,24 @@ export type ShownIngredient = {
  * The ingredient list with a servings stepper. Changing servings rescales amounts on the spot;
  * nothing is saved, so the recipe keeps its own serving count. Inside `RecipeServingsProvider` the count is shared.
  */
-export function RecipeIngredients({ servings, ingredients }: { servings: number; ingredients: ShownIngredient[] }) {
-  const [shownServings, setShownServings] = useShownServings(servings);
+export function RecipeIngredients({ servings, ingredients, fixedServings }: {
+  servings: number;
+  ingredients: ShownIngredient[];
+  /** Amounts for exactly this many, without the stepper: a planned dish has its own servings. */
+  fixedServings?: number;
+}) {
+  const [chosenServings, setShownServings] = useShownServings(servings);
+  const shownServings = fixedServings ?? chosenServings;
   const scaled = scaleIngredients(ingredients, servings, shownServings);
 
   return (
     <>
       <div className="recipe-ingredients-head">
         <h2 id="recipe-ingredients-heading">Składniki</h2>
-        <ServingsStepper value={shownServings} onChange={setShownServings} />
+        {fixedServings === undefined ? <ServingsStepper value={shownServings} onChange={setShownServings} />
+          : <span className="recipe-ingredients-for">na {fixedServings} {plural(fixedServings, "porcję", "porcje", "porcji")}</span>}
       </div>
-      {shownServings !== servings && (
+      {fixedServings === undefined && shownServings !== servings && (
         <p className="recipe-scaled-note">
           Przepis podaje ilości na {servings} {plural(servings, "porcję", "porcje", "porcji")}.{" "}
           <button type="button" className="recipe-scaled-reset" onClick={() => setShownServings(servings)}>Przywróć</button>

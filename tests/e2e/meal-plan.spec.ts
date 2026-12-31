@@ -47,6 +47,8 @@ async function drag(page: Page, source: Locator, target: Locator, where: "top" |
   const y = where === "top" ? to.y + 4 : where === "bottom" ? to.y + to.height - 4 : to.y + to.height / 2;
   await page.mouse.move(to.x + to.width / 2, y, { steps: 20 });
   await expect(over).toHaveAttribute("data-over", "true");
+  // Inside one cell that is true from the start, so wait for the place itself.
+  if (where === "top") await expect(over.locator(".plan-entries > li").first()).toHaveClass("plan-drop-marker");
   await page.mouse.up();
 }
 
@@ -110,12 +112,23 @@ test("jadłospis: dodawanie z arkusza i przeciąganiem, przenoszenie, kolejnoś�
   await test.step("Desktop: przeciąganie przepisu na dzień i zmiana kolejności w komórce", async () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const panel = page.getByRole("complementary", { name: "Przepisy" });
+    // At this width the days have the whole row; the recipes open over them and step aside while a dish is dragged.
+    await expect(panel).toBeHidden();
+    const open = page.getByRole("button", { name: "Przepisy", exact: true });
+    await open.click();
+    await expect(open).toHaveAttribute("aria-expanded", "true");
     await expect(panel).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Zwiń przepisy" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(open).toBeFocused();
+    await open.click();
     const placki = panel.getByRole("button", { name: "Przeciągnij przepis: Placki ziemniaczane" });
     const monday = cell(page, "Poniedziałek, obiad");
     await drag(page, placki, monday, "bottom", monday);
     await expect(titles(page, "Poniedziałek, obiad")).toHaveText(["Zupa pomidorowa", "Placki ziemniaczane"]);
     await expect(monday.locator(".plan-entry").nth(1)).toContainText("3 porcje");
+    await panel.getByRole("button", { name: "Zwiń przepisy" }).click();
 
     // Drop "Placki" on the top half of "Zupa": it goes first.
     const pancakes = monday.locator(".plan-entry").filter({ hasText: "Placki ziemniaczane" });

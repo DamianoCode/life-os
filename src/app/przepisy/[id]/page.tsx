@@ -6,7 +6,8 @@ import { loadRecipe } from "../../_recipes/load-recipe";
 import { RecipeIngredients } from "../../_recipes/recipe-ingredients";
 import { RecipePhoto } from "../../_recipes/recipe-photo";
 import { RecipeServingsProvider } from "../../_recipes/recipe-servings";
-import { bookSourceLabel, instructionSteps, prepTimeLabel, servingsLabel } from "../../_recipes/recipe-text";
+import { RecipeSteps } from "../../_recipes/recipe-steps";
+import { bookSourceLabel, prepTimeLabel, servingsLabel } from "../../_recipes/recipe-text";
 import { AppShell } from "../../app-shell";
 import { StrokeIcon } from "../../icons";
 
@@ -25,7 +26,6 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const { user, households } = await recipeSession();
   const recipe = await loadRecipe(user.id, id);
   const household = households.find((item) => item.id === recipe.householdId);
-  const steps = instructionSteps(recipe.instructions);
   const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile);
 
   return (
@@ -82,15 +82,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
             </section>
             <section className="panel recipe-steps" aria-labelledby="recipe-steps-heading">
               <h2 id="recipe-steps-heading">Przygotowanie</h2>
-              {steps.length === 0 ? (
-                <p className="recipe-steps-empty">Ten przepis nie ma jeszcze opisu przygotowania.</p>
-              ) : steps.length === 1 ? (
-                <p className="recipe-step-single">{steps[0]}</p>
-              ) : (
-                <ol className="recipe-step-list">
-                  {steps.map((step, index) => <li key={index}><span className="recipe-step-number" aria-hidden="true">{index + 1}</span><p>{step}</p></li>)}
-                </ol>
-              )}
+              <RecipeSteps instructions={recipe.instructions} />
             </section>
           </div>
         </RecipeServingsProvider>
