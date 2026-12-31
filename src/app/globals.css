@@ -1471,6 +1471,7 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 }
 .pulpit-pantry-item:first-child { border-top: 0; }
 .pulpit-pantry-item .pantry-expiring-when { text-align: left; }
+.pulpit-pantry-item .pantry-expiring-amount { max-width: 9rem; white-space: normal; text-align: right; }
 .pulpit-meals-slot + .pulpit-meals-slot { margin-top: .55rem; }
 .pulpit-meals-slot h3 { margin: 0; color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .pulpit-meals-list { margin: 0; padding: 0; list-style: none; }

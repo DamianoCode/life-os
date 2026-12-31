@@ -309,7 +309,11 @@ export async function PantryExpiringWidget({ userId, household, today }: PulpitW
       </div>
       {expiring.length === 0 ? <p className="expense-hint">Nic nie kończy się w tym tygodniu.</p> : (
         <FitRows total={expiring.length} chrome={cardHeading("Termin się kończy", "Wszystkie zapasy ›")} phone={phoneRows}
-          rows={shown.map((product) => ({ rem: 3.85, wraps: [{ chars: product.name.length, font: 1, beside: 2 + expiringAmount(product).length * .55 }] }))}>
+          rows={shown.map((product) => {
+            // "2 opak. po 500 g" fits in one line of the amount's column, more than that takes two.
+            const amount = expiringAmount(product).length;
+            return { rem: amount > 16 ? 5.35 : 3.85, wraps: [{ chars: product.name.length, font: 1, beside: 2 + Math.min(9, amount * .55) }] };
+          })}>
           <ul className="pulpit-pantry-list">
             {shown.map((product, index) => (
               <FitItem key={product.key} index={index} className="pulpit-pantry-item" data-tone={expiryTone(product.status)}>
