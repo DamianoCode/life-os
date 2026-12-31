@@ -151,7 +151,8 @@ test("przepisy z tego, co mam: odmiany, termin na górze, braki na listę zakup�
       }
       await expect(card(plain, "Deser kokosowy z bardzo długą nazwą, który zawija się na telefonie bez przewijania"))
         .toContainText(`Zużyje: ${longName} — za 5 dni`);
-      await expect(plain.getByRole("link", { name: "Dodaj przepis" })).toBeHidden();
+      // The bar's "Dodaj" knows the module only with JavaScript, so the header keeps its button.
+      await expect(plain.getByRole("link", { name: "Dodaj przepis" })).toBeVisible();
 
       await card(plain, "Naleśniki z koperkiem").getByRole("link", { name: /^Dodaj braki do listy zakupów/ }).click();
       const sheet = plain.getByRole("form", { name: "Dodaj do listy zakupów" });

@@ -62,7 +62,7 @@ const announceQueue = () => window.dispatchEvent(new StorageEvent("storage", { k
  * "Dodaj cokolwiek": write, check, save. The rules read the text at once on the device; the model is asked only when they
  * cannot tell and there is a provider. Nothing is saved before "Zapisz".
  */
-export function CapturePanel({ userId, household, people, ai, submit = false, onClose }: CapturePanelProps) {
+export function CapturePanel({ userId, household, people, ai, privateView = false, submit = false, onClose }: CapturePanelProps) {
   const router = useRouter();
   const id = useId();
   const { draft, update } = useCaptureDraft(userId, household?.id);
@@ -104,11 +104,11 @@ export function CapturePanel({ userId, household, people, ai, submit = false, on
   const show = useCallback((source: string, answer: Answer) => {
     const chosen = household ? rememberedSource(captureStorage(), userId, household.id) : "";
     const valid = chosen === "pool" || people.some((person) => chosen === `private:${person.userId}`);
-    update(() => ({ text: source, cards: cardsFrom(answer.proposals, { newId, source: valid ? chosen : "", people }) }));
+    update(() => ({ text: source, cards: cardsFrom(answer.proposals, { newId, source: valid ? chosen : "", people, privateView }) }));
     setNotice(answer.notice ?? "");
     setReading(false);
     focusNext.current = "heading";
-  }, [household, people, update, userId]);
+  }, [household, people, privateView, update, userId]);
 
   const read = useCallback(async (source: string) => {
     setError("");

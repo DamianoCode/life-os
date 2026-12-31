@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import type { CapturePerson } from "@/modules/capture/types";
 import { currentOpener } from "../opener";
 import { takeOpening } from "./capture-bus";
@@ -12,6 +12,8 @@ export type CaptureSetup = {
   people: readonly CapturePerson[];
   /** An AI provider is configured; the rules on the device work without one. */
   ai: boolean;
+  /** Opened over a view of private things only: new tasks start private. */
+  privateView?: boolean;
 };
 
 type Panel = ComponentType<CapturePanelProps>;
@@ -41,7 +43,8 @@ export function CaptureHost(setup: CaptureSetup) {
     setOpen({ submit });
   }), [load]);
 
-  useEffect(() => {
+  // Before the panel's own effects: opening moves the focus, which would take it from the field on every later opening.
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!open || !dialog || dialog.open) return;
     dialog.showModal();

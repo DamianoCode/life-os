@@ -6,6 +6,7 @@ import type { PantryLocation } from "../pantry/vocabulary";
 /** What a written entry can become. */
 export const captureKinds = ["task", "event", "shopping", "expense", "pantry"] as const;
 export type CaptureKind = (typeof captureKinds)[number];
+export const needsHousehold = (kind: CaptureKind) => kind !== "task" && kind !== "event";
 
 /** Longest text read at once; the field stops there. */
 export const captureTextMaxLength = 2000;
@@ -38,6 +39,8 @@ export type Proposal = {
   unit: IngredientUnit | null;
   location: PantryLocation | null;
   expiresOn: string | null;
+  /** The text says it is only for its author ("prywatnie"); a task or an event then starts private. */
+  private: boolean;
   unsure: CaptureField[];
 };
 
@@ -57,5 +60,5 @@ export type CaptureReading = { proposals: Proposal[]; ask: boolean };
 
 export const emptyProposal: Proposal = {
   kind: "task", text: "", day: null, time: null, endTime: null, repeat: null, personId: null, amount: null, category: null,
-  quantity: null, unit: null, location: null, expiresOn: null, unsure: [],
+  quantity: null, unit: null, location: null, expiresOn: null, private: false, unsure: [],
 };

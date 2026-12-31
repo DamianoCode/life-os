@@ -20,6 +20,14 @@ Filtry „Wszystkie”, „Prywatne” i „Wspólne” zawężają widok. Bez g
 
 „Ukończone” są zwinięte na dole. Pokazują 30 ostatnio ukończonych zadań, a „Pokaż starsze” dodaje kolejne 30 (także bez JavaScriptu). Liczba w nagłówku obejmuje wszystkie. Zadania do zrobienia widać zawsze wszystkie. Kalendarz pokazuje ukończone zadania przy ich dniu.
 
+## Jak dodać zadanie
+
+1. Wybierz „Dodaj zadanie”, a na telefonie „Dodaj” w dolnym pasku.
+2. Wpisz nazwę i sprawdź „Prywatne” albo „Wspólne”. Resztę pól możesz pominąć.
+3. Wybierz „Zapisz zadanie”.
+
+W gospodarstwie nowe zadanie jest **domyślnie wspólne**. W widoku „Prywatne” i bez gospodarstwa jest prywatne. Ta sama zasada działa w panelu dnia Kalendarza i w [„Dodaj cokolwiek”](pulpit-i-kalendarz.md#dodaj-cokolwiek).
+
 ## Co można zrobić z zadaniem
 
 1. **Zaplanować dzień.**

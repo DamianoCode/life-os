@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "./test";
+import { addButton } from "./add-button";
 import { addDays } from "../../src/lib/iso-day";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 
@@ -32,7 +33,7 @@ const card = (page: Page, text: string) => page.locator(".capture-card").filter(
 const heading = (page: Page) => page.locator("#capture-title");
 
 /** Opens the sheet from the frame: the first tap may come before the page runs its JavaScript, which leads to /dodaj. */
-async function open(page: Page, path = "/zadania") {
+async function open(page: Page, path = "/") {
   await page.goto(path);
   await expect(page.locator(".shell-add kbd")).toHaveCount(1);
   await page.locator(".shell-add, .shell-tab-add").filter({ visible: true }).click();
@@ -52,8 +53,11 @@ test("zdanie rozkłada się na karty, nic nie zapisuje się samo, jeden przycisk
   // The rules were enough: the text never left the device.
   expect(reads).toEqual([]);
   await expect(page.locator(".capture-card")).toHaveCount(5);
-  await expect(card(page, "Dentysta")).toContainText("Jutro, 17:00 · wspólne");
-  await expect(card(page, "Podlać kwiaty")).toContainText("prywatne");
+  await expect(card(page, "Dentysta")).toContainText("Jutro, 17:00");
+  await expect(card(page, "Dentysta").getByRole("radio", { name: "Wspólne" })).toBeChecked();
+  // A new task is the household's, and the choice is in view before anything is saved.
+  await expect(card(page, "Podlać kwiaty").getByRole("radio", { name: "Wspólne" })).toBeChecked();
+  await expect(card(page, "Podlać kwiaty").getByRole("group", { name: /^Widoczność/ })).toBeVisible();
   await expect(card(page, "mleko").getByLabel("Rodzaj")).toHaveValue("shopping");
 
   // Who pays is never guessed: without it the expense stays, with its reason, and the others are saved.
@@ -203,10 +207,34 @@ test("bez gospodarstwa: prywatne zadania i wydarzenia, reszta rodzajów niedost�
   await field(page).fill("jutro 17 dentysta, kup mleko i chleb");
   await field(page).press("Enter");
   await expect(page.locator(".capture-card")).toHaveCount(2);
-  await expect(card(page, "Dentysta")).toContainText("prywatne");
+  // Everything is private, so there is nothing to choose.
+  await expect(page.locator(".capture-card").getByRole("radio")).toHaveCount(0);
   await expect(card(page, "Kup mleko i chleb").getByLabel("Rodzaj").locator('option[value="shopping"]')).toBeDisabled();
   await sheet(page).getByRole("button", { name: "Zapisz 2 wpisy" }).click();
   await expect(heading(page)).toHaveText("Zapisano 2 wpisy");
+  await context.close();
+});
+
+test("„prywatnie” w tekście i widok „Prywatne” zaczynają od prywatnego zadania", async ({ browser }) => {
+  const { context, page } = await account(browser);
+  await open(page);
+  await field(page).fill("zadzwonić do banku, kupić prezent dla Ani, prywatnie");
+  await field(page).press("Enter");
+  await expect(card(page, "Zadzwonić do banku").getByRole("radio", { name: "Wspólne" })).toBeChecked();
+  await expect(card(page, "Kupić prezent dla Ani").getByRole("radio", { name: "Prywatne" })).toBeChecked();
+  await sheet(page).getByRole("button", { name: "Zapisz 2 wpisy" }).click();
+  await expect(heading(page)).toHaveText("Zapisano 2 wpisy");
+  await page.goto("/zadania?widok=wspolne");
+  await expect(page.getByText("Zadzwonić do banku", { exact: true })).toBeVisible();
+  await expect(page.getByText("Kupić prezent dla Ani", { exact: true })).toHaveCount(0);
+
+  await page.goto("/zadania?widok=prywatne");
+  await addButton(page, "zadanie").click();
+  await page.getByRole("form", { name: "Dodaj zadanie" }).getByRole("link", { name: "Dodaj cokolwiek" }).click();
+  await expect(field(page)).toBeFocused();
+  await field(page).fill("oddać książki");
+  await field(page).press("Enter");
+  await expect(card(page, "Oddać książki").getByRole("radio", { name: "Prywatne" })).toBeChecked();
   await context.close();
 });
 

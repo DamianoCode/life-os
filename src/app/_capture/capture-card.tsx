@@ -5,13 +5,14 @@ import { categoryCodes, categoryLabels, type CategoryCode } from "@/modules/budg
 import { repeatFrequencies, sameRule, type RepeatFrequency } from "@/modules/calendar/recurrence";
 import { isShared, marksOf, reminderOf, simpleRepeat, type CaptureCard } from "@/modules/capture/cards";
 import type { SaveField } from "@/modules/capture/protocol";
-import { captureKinds, type CaptureField, type CaptureKind, type CapturePerson } from "@/modules/capture/types";
+import { captureKinds, needsHousehold, type CaptureField, type CaptureKind, type CapturePerson } from "@/modules/capture/types";
 import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitchen/vocabulary";
 import { reminderChoices } from "@/modules/notifications/reminder";
 import { pantryLocations, type PantryLocation } from "@/modules/pantry/vocabulary";
 import { everyLabel, repeatSummary } from "../_calendar/repeat-text";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "../icons";
 import { pantryLocationLabels } from "../_pantry/pantry-text";
+import { ScopeToggle } from "../_tasks/scope-toggle";
 import { cardSummary, kindLabels, markLabels } from "./capture-text";
 
 const kindIcons: Record<CaptureKind, ModuleId> = { task: "zadania", event: "kalendarz", shopping: "zakupy", expense: "budzet", pantry: "zapasy" };
@@ -78,12 +79,6 @@ export function CaptureCardView({ card, position, total, today, userId, househol
       {reminderChoices.map(({ minutes, label }) => <option key={minutes} value={minutes}>{label}</option>)}
     </select>
   ));
-  const visibilityCell = household && field("Widoczność", (
-    <select value={shared ? "shared" : "private"} onChange={(event) => onChange(event.target.value === "shared" ? { shared: true } : { shared: false, personId: "" })}>
-      <option value="private">Prywatne · tylko ja</option>
-      <option value="shared">Wspólne · {household.name}</option>
-    </select>
-  ));
   const quantityInput = (
     <input inputMode="decimal" value={card.quantity} maxLength={12} autoComplete="off" placeholder={kind === "shopping" ? "ilość" : undefined}
       {...about("quantity", "quantity")} onChange={(event) => onChange({ quantity: event.target.value })} />
@@ -98,7 +93,7 @@ export function CaptureCardView({ card, position, total, today, userId, househol
   const details: Record<CaptureKind, ReactNode> = {
     task: (
       <>
-        {dayCell}{timeCell}{reminderCell}{repeatCell}{visibilityCell}
+        {dayCell}{timeCell}{reminderCell}{repeatCell}
         {shared && field("Osoba", (
           <select value={card.personId} {...about("person", "person")} onChange={(event) => onChange({ personId: event.target.value, shared: true })}>
             <option value="">Nieprzypisane</option>
@@ -111,7 +106,7 @@ export function CaptureCardView({ card, position, total, today, userId, househol
       <>
         {dayCell}{timeCell}
         {field("Do (opcjonalnie)", <input type="time" value={card.endTime} {...about("endTime")} onChange={(event) => onChange({ endTime: event.target.value })} />)}
-        {reminderCell}{repeatCell}{visibilityCell}
+        {reminderCell}{repeatCell}
       </>
     ),
     // Everything of a shopping item fits beside its name.
@@ -149,7 +144,7 @@ export function CaptureCardView({ card, position, total, today, userId, househol
   };
 
   const paid = kind === "expense" && (card.source === "pool" ? "ze wspólnej puli" : people.find(({ userId: person }) => card.source === `private:${person}`)?.name);
-  const summary = [cardSummary(card, { today, people, householdName: household?.name }), kind === "expense" && (paid || "wybierz, kto płaci")].filter(Boolean).join(" · ");
+  const summary = [cardSummary(card, { today, people, shared }), kind === "expense" && (paid || "wybierz, kto płaci")].filter(Boolean).join(" · ");
 
   return (
     <li className="capture-card" data-kind={kind} data-problem={problem ? "" : undefined} data-card={card.id}>
@@ -192,6 +187,11 @@ export function CaptureCardView({ card, position, total, today, userId, househol
         </div>
         {(marks.includes("text") || marks.includes("amount") || (kind === "shopping" && marks.includes("quantity"))) && (
           <p className="capture-marks">{mark("text")}{mark("amount")}{kind === "shopping" && mark("quantity")}</p>
+        )}
+        {/* Always in view, not among the folded fields: who sees it is decided before saving, never found out after. */}
+        {household && !needsHousehold(kind) && (
+          <ScopeToggle name={`${id}-scope`} scope={shared ? "household" : "personal"} householdName={household.name}
+            onChange={(scope) => onChange(scope === "household" ? { shared: true } : { shared: false, personId: "" })} />
         )}
         {kind !== "shopping" && <button type="button" className="capture-summary" aria-expanded={open} aria-controls={`${id}-details`} onClick={() => setOpened(!open)}>
           <span>{summary}</span>

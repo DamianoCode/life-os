@@ -8,12 +8,13 @@ import { defaultReminder } from "../notifications/reminder";
 import { normalizeQuantityInput, shoppingItemInputSchema } from "../kitchen/validation";
 import type { IngredientUnit } from "../kitchen/vocabulary";
 import { firstDay } from "../tasks/repeat";
+import { newTaskScope } from "../tasks/scope";
 import type { AddChange } from "../kitchen/changes/protocol";
 import type { PantryLocation } from "../pantry/vocabulary";
 import { peopleNamed } from "./people";
 import { capitalize } from "./polish";
 import type { SaveEntry, SaveField } from "./protocol";
-import type { CaptureField, CaptureKind, CapturePerson, Proposal } from "./types";
+import { needsHousehold, type CaptureField, type CaptureKind, type CapturePerson, type Proposal } from "./types";
 
 export type CaptureCard = {
   id: string;
@@ -25,7 +26,7 @@ export type CaptureCard = {
   /** Minutes before the hour; `null` until the person chooses: then the module's own default. */
   reminder: number | null;
   repeat: RepeatRule | null;
-  /** `null` until the person chooses: then as in the module's own form (tasks private, events shared). */
+  /** `null` only in drafts from before new tasks were shared; see `isShared`. */
   shared: boolean | null;
   personId: string;
   amount: string;
@@ -56,27 +57,27 @@ const fieldsOfKind: Record<CaptureKind, readonly CaptureField[]> = {
 };
 export const marksOf = ({ kind, unsure }: Pick<CaptureCard, "kind" | "unsure">) => unsure.filter((field) => fieldsOfKind[kind].includes(field));
 
-export const needsHousehold = (kind: CaptureKind) => kind !== "task" && kind !== "event";
-
-/** Shared or private, as the module's own form starts: a new task is private, a new event is the household's. */
+/** Whether the household will see it. A card left from an earlier draft keeps what it said then: a task nobody was given is private. */
 export const isShared = (card: Pick<CaptureCard, "kind" | "shared" | "personId">, household: boolean) =>
   household && (card.shared ?? (card.kind === "event" || (card.kind === "task" && card.personId !== "")));
 
 const quantityText = (quantity: number | null) => quantity === null ? "" : String(quantity).replace(".", ",");
 
 /** Cards for what was read. `person`: the model's word for who is to do it, matched here and never sent out. */
-export function cardsFrom(proposals: readonly (Proposal & { person?: string | null })[], { newId, source, people }: {
-  newId: () => string; source: string; people: readonly CapturePerson[];
+export function cardsFrom(proposals: readonly (Proposal & { person?: string | null })[], { newId, source, people, privateView = false }: {
+  newId: () => string; source: string; people: readonly CapturePerson[]; privateView?: boolean;
 }): CaptureCard[] {
+  const tasksShared = newTaskScope({ household: true, privateView }) === "household";
   return proposals.map((proposal) => {
     const unsure = new Set(proposal.unsure);
     const named = proposal.person ? peopleNamed(proposal.person, people) : [];
     if (named.length > 1) unsure.add("person");
     // A name nobody in the household has stays in the text.
     const text = proposal.person && named.length === 0 ? `${capitalize(proposal.person)}: ${proposal.text}`.slice(0, 160) : proposal.text;
+    const personId = proposal.personId ?? named[0]?.userId ?? "";
     return {
       id: newId(), kind: proposal.kind, text, day: proposal.day ?? "", time: proposal.time ?? "", endTime: proposal.endTime ?? "",
-      reminder: null, repeat: proposal.repeat, shared: null, personId: proposal.personId ?? named[0]?.userId ?? "", amount: proposal.amount ?? "",
+      reminder: null, repeat: proposal.repeat, shared: !proposal.private && (tasksShared || proposal.kind === "event" || personId !== ""), personId, amount: proposal.amount ?? "",
       category: proposal.category ?? "other", source, quantity: quantityText(proposal.quantity), unit: proposal.unit ?? "",
       location: proposal.location ?? "", expiresOn: proposal.expiresOn ?? "", unsure: [...unsure],
     };

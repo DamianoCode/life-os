@@ -7,7 +7,7 @@ import { parseIngredientLine } from "../kitchen/ingredients";
 import type { PantryLocation } from "../pantry/vocabulary";
 import { peopleNamed } from "./people";
 import { capitalize, fold, guessCategory, isEventWord, isProduct, isVerb, listName, numberOf, Piece } from "./polish";
-import { captureMaxEntries, emptyProposal, type CaptureContext, type CaptureField, type CaptureReading, type Proposal } from "./types";
+import { captureMaxEntries, emptyProposal, needsHousehold, type CaptureContext, type CaptureField, type CaptureReading, type Proposal } from "./types";
 import { readWhen, type When } from "./when";
 
 const shoppingStart = /^\s*(?:(?:trzeba|musze|musimy|prosze|pamietaj zeby|nie zapomnij)\s+)?(?:kup|kupic|kpuic|kpu|kupi[ec]|kupcie|kupmy|dokup|dokupic|do kupienia|(?:dopisz|dodaj|dorzuc)\s+do\s+(?:listy(?:\s+zakupow)?|zakupow)|(?:na\s+)?(?:lista|liste)\s+zakupow|(?:na\s+)?zakupy(?=\s*[:–-]))\b\s*[:–-]?\s*/;
@@ -35,8 +35,8 @@ const joiners = /^(?:(?:a|i|oraz|no|ej|hej|potem|nastepnie|jeszcze|tez|do tego|a
 /** A clause that belongs to the words before the comma: "zadzwonić, jak wróci". */
 const clause = /^(?:jak|ze|zeby|bo|gdy|kiedy|ktor\w*|wiec|ale|jesli|czyli|albo|lub|dopoki|zanim)\b/;
 
-/** `marks`: what splitting the sentence had to guess. */
-type Entry = { raw: string; clause?: boolean; marks?: CaptureField[] };
+/** `marks`: what splitting the sentence had to guess. `private`: said to be only for its author. */
+type Entry = { raw: string; clause?: boolean; marks?: CaptureField[]; private?: boolean };
 type Following = "shopping" | "pantry" | null;
 type Read = { proposals: Proposal[]; ask: boolean; following: Following; when: When | null };
 
@@ -100,6 +100,35 @@ function splitActions(entry: Entry): Entry[] {
     }
   }
   return [entry];
+}
+
+const onlyForMe = "(?:prywatn(?:ie|e|y|a)|tylko\\s+dla\\s+mnie)";
+/** "zadzwonić do Ani, prywatnie": about the entry before it; at the front about all of them, like "prywatne: …". */
+const privateAlone = new RegExp(`^\\s*\\(?\\s*${onlyForMe}\\s*\\)?\\s*[.!:]*\\s*$`);
+const privateHeading = new RegExp(`^\\s*${onlyForMe}\\s*(?::|[–-]\\s)\\s*(?=\\S)`);
+/** Without a sign only the adverb, anywhere: "prywatna wizyta" and "lekcje prywatne" are names of things. */
+const privateInside = new RegExp(`(?:^|\\s)(?:(?:prywatnie|tylko\\s+dla\\s+mnie)(?=[\\s.!]|$)|\\(\\s*${onlyForMe}\\s*\\)|[–-]\\s*${onlyForMe}\\s*[.!]*$)`);
+
+/** Takes the words about privacy out of the entries and marks the ones they are about. */
+function markPrivate(entries: Entry[]): Entry[] {
+  const result: Entry[] = [];
+  let all = false;
+  for (const entry of entries) {
+    const key = fold(entry.raw);
+    const last = result.at(-1);
+    if (privateAlone.test(key)) {
+      if (last) last.private = true;
+      else all = true;
+      continue;
+    }
+    const heading = privateHeading.test(key);
+    all ||= heading;
+    const found = (heading ? privateHeading : privateInside).exec(key);
+    const raw = found ? `${entry.raw.slice(0, found.index)} ${entry.raw.slice(found.index + found[0].length).trim()}`.trim() : entry.raw;
+    result.push({ ...entry, raw, private: all || found !== null });
+  }
+  // Nothing but the words themselves: an entry with them, as anything the rules do not know.
+  return result.length > 0 ? result : entries;
 }
 
 const startsWithVerb = (text: string) => shoppingStart.test(fold(text)) || isVerb(text.trim().split(/\s+/)[0] ?? "");
@@ -379,6 +408,15 @@ function splitsLater(text: string) {
   return [...text.matchAll(conjunction)].some((match) => startsWithVerb(text.slice(match.index + match[0].length)));
 }
 
+/** A private entry goes on no list of the household's, so without a sum "kup prezent" is a private task. A purchase is always everyone's to see. */
+function readPrivate(entry: Entry, following: Following, context: CaptureContext): Read {
+  const result = read(entry, following, { ...context, household: context.household && hasMoney(entry.raw) });
+  return {
+    ...result,
+    proposals: result.proposals.map((one) => needsHousehold(one.kind) ? { ...one, unsure: [...new Set<CaptureField>([...one.unsure, "kind"])] } : { ...one, private: true }),
+  };
+}
+
 /** Reads the text on the device. `ask` says that the model may do better; without it the proposals stand as they are. */
 export function readCapture(text: string, context: CaptureContext): CaptureReading {
   const proposals: Proposal[] = [];
@@ -388,10 +426,10 @@ export function readCapture(text: string, context: CaptureContext): CaptureReadi
   // "Olek: lekcje, spakować plecak": so may the name.
   let called = false;
   let following: Following = null;
-  for (const entry of joinTimes(split(text), context)) {
+  for (const entry of joinTimes(markPrivate(split(text)), context)) {
     const piece = prepare(entry.raw);
     const { dayGiven } = readWhen(piece, context);
-    const result = read({
+    const result = (entry.private ? readPrivate : read)({
       ...entry, marks: [...entry.marks ?? [], ...(headed && !dayGiven ? ["day" as const] : []), ...(called ? ["person" as const] : [])],
     }, following, context);
     headed ||= /^\s*\u0001[\s\u0001]*:/.test(piece.key);

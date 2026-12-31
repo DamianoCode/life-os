@@ -22,6 +22,7 @@ export type ExpectedEntry = {
   unit?: IngredientUnit;
   location?: PantryLocation;
   expiresOn?: string;
+  private?: true;
   /** Fields the card must mark "sprawdź" when the rules read it; other marks are allowed. For the model they do not count. */
   check?: CaptureField[];
 };
@@ -35,6 +36,14 @@ export const exampleContext: CaptureContext = {
 const [today, tomorrow, thursday, friday, saturday] = ["2027-01-06", "2027-01-07", "2027-01-07", "2027-01-08", "2027-01-09"];
 
 export const captureExamples: CaptureExample[] = [
+  // Only for its author.
+  { text: "prywatnie kupić prezent dla Ani", expect: [{ kind: "task", text: "Kupić prezent dla Ani", private: true }] },
+  { text: "zadzwonić do banku, jutro oddać książki, prywatnie", expect: [{ kind: "task", text: "Zadzwonić do banku" }, { kind: "task", text: "Oddać książki", day: tomorrow, private: true }] },
+  { text: "prywatne: jutro 17 dentysta, zadzwonić do banku", expect: [
+    { kind: "event", text: "Dentysta", day: tomorrow, time: "17:00", private: true }, { kind: "task", text: "Zadzwonić do banku", private: true },
+  ] },
+  { text: "zadzwonić do banku (tylko dla mnie)", expect: [{ kind: "task", text: "Zadzwonić do banku", private: true }] },
+  { text: "zadzwonić do prywatnej przychodni", expect: [{ kind: "task", text: "Zadzwonić do prywatnej przychodni" }] },
   // Many things at once.
   {
     text: "jutro 17 dentysta, kup mleko i chleb, 45 zł paliwo, co tydzień podlać kwiaty",

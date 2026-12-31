@@ -95,7 +95,6 @@
   --shadow-card: 0 1px 2px light-dark(rgb(31 51 43 / .04), rgb(0 0 0 / 0)), 0 4px 14px light-dark(rgb(31 51 43 / .04), rgb(0 0 0 / 0));
   --shadow-tab: 0 1px 3px light-dark(rgb(31 51 43 / .12), rgb(0 0 0 / .25));
   --shadow-dock: 0 -4px 16px light-dark(rgb(20 32 27 / .12), rgb(0 0 0 / .3));
-  --shadow-fab: 0 8px 18px light-dark(rgb(40 84 70 / .32), rgb(0 0 0 / .45));
   --shadow-drawer: -12px 0 40px light-dark(rgb(20 32 27 / .2), rgb(0 0 0 / .45));
   --shadow-sheet: 0 -12px 32px light-dark(rgb(20 32 27 / .18), rgb(0 0 0 / .45));
   --shadow-menu: 0 -12px 32px light-dark(rgb(20 32 27 / .3), rgb(0 0 0 / .5));
@@ -133,7 +132,7 @@
 /*
  * What the bottom of the screen is taken by, in one place:
  * --dock: the navigation bar with the iPhone's home indicator (only the indicator where the bar is not shown),
- * --float: the floating buttons above it. Everything placed at the bottom is measured from these two.
+ * --float: what a screen keeps above it (the shopping list's sync line, a review's save bar). Everything placed at the bottom is measured from these two.
  */
 :root {
   --tab-label: min(.75rem, 3.25vw);
@@ -153,9 +152,6 @@
   :root:has(.recipe-form-actions, .cookbook-save-actions, .pantry-review-bar, .review-bar) .shell-tabbar { display: none; }
   :root:has(.shopping-sync) { --float: 4.25rem; }
   html { scroll-padding-bottom: calc(var(--dock) + var(--float) + 1rem); }
-}
-@media (width < 52rem) {
-  :root:has(.task-add, .recipe-add-button:not(.recipe-add-button-header-only), .budget-views:not([data-view="plan"], [data-view="oplaty"]) .budget-tabbar-add) { --float: 4.25rem; }
 }
 html { scroll-padding-top: calc(var(--head) + 1.5rem); }
 ::selection { background: var(--leaf); color: var(--on-leaf); }
@@ -192,14 +188,14 @@ button:disabled { cursor: wait; opacity: .8; }
 .brand-mark { flex: none; color: var(--leaf); }
 /* On the green frame the accent ring would vanish; leaf carries focus there. */
 :where(.shell-sidebar, .shell-topbar, .shell-tabbar) :where(a, button, summary):focus-visible { outline-color: var(--leaf); outline-offset: 2px; }
-/* Above the floating actions (20), below sheets and drawers (30+). */
+/* Above what floats at the bottom (20), below sheets and drawers (30+). */
 .shell-topbar {
   position: sticky; top: 0; z-index: 25; display: flex; align-items: center; justify-content: space-between; gap: .75rem;
   box-sizing: border-box; height: var(--topbar);
   padding: calc(.35rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) .35rem max(1rem, env(safe-area-inset-left));
   background: var(--shell); color: var(--shell-ink);
 }
-/* The phone's bottom bar. Under the floating actions, so their sheets cover it; over everything on the page while "Więcej" is open. */
+/* The phone's bottom bar. Under the pages' sheets, which cover it; over everything on the page while "Więcej" is open. */
 .shell-tabbar {
   position: fixed; inset: auto 0 0; z-index: 15; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 1fr);
   box-sizing: border-box; height: var(--dock); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -330,8 +326,16 @@ button:disabled { cursor: wait; opacity: .8; }
   html:has(.shell-menu[open]) { overflow: hidden; }
   /* Beside the notch when the phone lies on its side. */
   .shell-main { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
-  /* The last row always scrolls clear of the bar and the floating buttons, on every screen. */
+  /* The last row always scrolls clear of the bar and what floats above it, on every screen. */
   .shell-main > .page { padding-bottom: calc(var(--dock) + var(--float) + 1.5rem); }
+  /* "Dodaj" in the bar opens the module's form, so the screens' own buttons go. Without JavaScript they stay in their
+     headers. An entry without its button leaves the row too, or its gap would push the others; a draft keeps its way back. */
+  @media (scripting: enabled) {
+    .task-add > summary, .recipes-header .recipe-add-button, .budget-header > .budget-tabbar-add,
+    .month-status .expense-entry > summary:not(:has(.expense-draft-closed)) { display: none; }
+    .task-add, .month-status .expense-entry:not(:has(.expense-draft-closed)) { position: absolute; }
+    .month-status .expense-entry:has(> dialog:modal) { flex: none; }
+  }
 }
 @media (width >= 60rem) {
   .shell { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); }
@@ -496,7 +500,7 @@ summary:where(.primary, .secondary, .quiet, .danger)::-webkit-details-marker { d
   .budget-tabbar-add:hover { background: var(--accent-hover); }
   /* The header's button needs JavaScript; without it the month's card keeps its own. Hidden, the entry leaves the row of
      buttons too, or its place and its gap would push "Edytuj plan". */
-  @media (scripting: enabled) {
+  @media (width >= 60rem) and (scripting: enabled) {
     .month-status .expense-entry { position: absolute; }
     .month-status .expense-entry > summary { display: none; }
   }
@@ -933,7 +937,7 @@ p.bill-overdue { font-size: .875rem; }
   .bill-field-row { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Phones: one budget section at a time, chosen under the title; "Dodaj wydatek" floats like the other modules' add buttons */
+/* Phones: one budget section at a time, chosen under the title */
 @media (width < 52rem) {
   .budget-views[data-view="przeglad"] [data-tab]:not([data-tab="przeglad"]),
   .budget-views[data-view="wydatki"] [data-tab]:not([data-tab="wydatki"]),
@@ -966,25 +970,8 @@ p.bill-overdue { font-size: .875rem; }
   }
   .budget-tabbar a[aria-current="page"] .budget-tabbar-count { background: var(--soft); }
   .budget-tabbar-dot { order: 2; width: .5rem; height: .5rem; border-radius: 999px; background: var(--warn); }
-  .budget-tabbar-add {
-    position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + var(--dock)); z-index: 20;
-    display: inline-flex; align-items: center; gap: .4rem; min-height: 3.25rem; padding: .5rem 1.2rem .5rem .95rem; border: 0; border-radius: 999px;
-    background: var(--accent); color: var(--on-accent); font-size: .9rem; font-weight: 700; box-shadow: var(--shadow-fab);
-  }
-  .budget-tabbar-add::after { content: "Dodaj wydatek"; }
-  .budget-tabbar-add > span { display: inline-grid; }
-  .budget-tabbar-add .icon { width: 20px; height: 20px; }
-  .budget-tabbar-add:hover { background: var(--accent-hover); }
-  /* The plan's summary with "Zapisz plan" already sits above the bar; only one thing floats there. In "Opłaty" the
-     expense comes from "Zapłacone", and a floating "Dodaj wydatek" would cover those buttons and invite a second entry. */
-  .budget-views:is([data-view="plan"], [data-view="oplaty"]) .budget-tabbar-add { display: none; }
-  /* One "Dodaj wydatek" on the screen: the floating one (the card keeps "Wróć do szkicu wydatku"), or without JavaScript the one in the month's card. */
-  @media (scripting: enabled) {
-    .month-status .expense-entry > summary:not(:has(.expense-draft-closed)) { display: none; }
-    .month-status .expense-entry:not(:has(.expense-draft-closed)) { position: absolute; }
-    .month-status .expense-entry:has(> dialog:modal) { flex: none; }
-  }
-  @media (scripting: none) { .budget-tabbar-add { display: none; } }
+  /* Without JavaScript the month's card has the button; this one needs it. */
+  .budget-tabbar-add { display: none; }
 
   .sheet-handle { display: block; grid-column: 1 / -1; justify-self: center; width: 2.5rem; height: .3rem; margin-bottom: .55rem; border-radius: 999px; background: var(--line); }
   .expense-sheet .sheet-header { top: -.6rem; margin-top: -.6rem; padding-top: .6rem; }
@@ -1050,7 +1037,7 @@ p.bill-overdue { font-size: .875rem; }
 .task-scope a:hover { color: var(--ink); }
 .task-scope a[aria-current="page"] { background: var(--segment); color: var(--ink); box-shadow: var(--shadow-tab); }
 .task-add-button { gap: .4rem; padding-left: .7rem; }
-.task-add-form:has(select[name="scope"] option[value="personal"]:checked) .task-assignee-field { display: none; }
+.task-add-form:has(input[name="scope"][value="personal"]:checked) .task-assignee-field { display: none; }
 
 .tasks-layout { display: grid; gap: 1rem; max-width: 60rem; }
 .task-board { padding-block: .4rem .65rem; }
@@ -1247,9 +1234,11 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
   width: 100%; min-height: 44px; padding: .55rem .65rem; border: 1px solid var(--control-line); border-radius: 8px;
   font: inherit; color: var(--ink); background: var(--surface);
 }
+.scope-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.scope-field > legend:not(.sr-only) { margin-bottom: .3rem; padding: 0; font-size: .9rem; font-weight: 600; }
 .task-scope-toggle { display: flex; gap: 3px; width: fit-content; margin: 0; padding: 3px; border: 0; border-radius: 12px; background: var(--track); }
 .task-scope-toggle label { position: relative; }
-.task-scope-toggle input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.task-scope-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
 .task-scope-toggle span { display: inline-flex; align-items: center; min-height: 40px; padding: .3rem .8rem; border-radius: 9px; color: var(--muted); font-size: .9rem; font-weight: 650; }
 .task-scope-toggle input:checked + span { background: var(--segment); color: var(--ink); box-shadow: var(--shadow-tab); }
 .task-scope-toggle input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -1267,11 +1256,6 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
   .task-board { padding-block: .2rem .5rem; }
   .task-when { gap: .5rem; }
   .field-stack .task-when input { padding-inline: .5rem; }
-  /* Add sits in thumb reach; the sheet itself rises from the bottom like "Dodaj wydatek". */
-  .task-add > summary {
-    position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + var(--dock)); z-index: 20;
-    min-height: 3.25rem; padding: .5rem 1.2rem .5rem .95rem; border-radius: 999px; box-shadow: var(--shadow-fab);
-  }
   .task-scope-toggle span { min-height: 44px; }
 }
 
@@ -1824,11 +1808,6 @@ a.pulpit-meals-title:hover { text-decoration-color: currentColor; }
   .ingredient-row:first-child { border-top: 1px solid var(--line); }
 }
 @media (width < 52rem) {
-  .recipe-add-button-header-only { display: none; }
-  .recipe-add-button {
-    position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + var(--dock)); z-index: 20;
-    min-height: 3.25rem; padding: .5rem 1.2rem .5rem .95rem; border-radius: 999px; box-shadow: var(--shadow-fab);
-  }
   .recipe-search { max-width: none; }
   .recipes-tools > .recipe-search { flex-basis: 100%; }
   .recipe-ingredients, .recipe-steps { padding: 1rem; }
@@ -2776,6 +2755,11 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
 .capture-reading { display: grid; justify-items: start; gap: .85rem; }
 .capture-reading blockquote { margin: 0; padding-left: .85rem; border-left: 2px solid var(--line); overflow-wrap: anywhere; white-space: pre-wrap; }
 .capture-notice { margin: 0; padding: .65rem .8rem; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-soft); font-size: .9rem; }
+.capture-card .scope-field { margin-top: .5rem; }
+/* From a module's form to "Dodaj cokolwiek": only where the bar opens the form first. */
+.capture-switch { display: flex; flex-wrap: wrap; align-items: center; column-gap: .4rem; margin: 0; color: var(--muted); font-size: .9rem; }
+.sheet-header + .capture-switch { margin: -.95rem 0 -.6rem; }
+@media (width >= 60rem) { .capture-switch { display: none; } }
 .capture-cards, .capture-saved { display: grid; margin: 0; padding: 0; list-style: none; }
 .capture-card { border-top: 1px solid var(--line); }
 .capture-card:first-child { border-top: 0; }

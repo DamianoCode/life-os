@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { contrastStates, weakContrast } from "./contrast";
 import { signUpWithHousehold } from "./signup";
 import { openList } from "./shopping-list";
@@ -178,7 +179,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page.getByRole("button", { name: new RegExp(`^${text.split(" ")[0]}`) }).first()).toBeVisible();
       }
       await page.goto(`/zadania?${dom}`);
-      await page.getByRole("button", { name: "Dodaj zadanie" }).or(page.locator("summary", { hasText: "Dodaj zadanie" })).first().click();
+      await addButton(page, "zadanie").click();
       await page.getByLabel("Zadanie", { exact: true }).or(page.locator("input[name=title]")).locator("visible=true").first().fill(`Umyć okna ${randomUUID().slice(0, 4)}`);
       await page.locator("form button.primary").locator("visible=true").first().click();
       await expect(page.locator(".task-row-title", { hasText: "Umyć okna" }).first()).toBeVisible();
@@ -188,7 +189,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         [`/?${dom}`], [`/?${dom}`, ".pulpit-customize"], [`/?${dom}`, ".shell-menu > summary"],
         [`/zadania?${dom}`, ".task-row summary"], [`/kalendarz?${dom}&widok=miesiac`, ".cal-filters > summary"],
         [`/kalendarz?${dom}&widok=agenda`], [`/kalendarz?${dom}&widok=miesiac&panel=${today}&wydarzenie=nowe`],
-        [`/budzet?${dom}`], [`/budzet?${dom}`, ".budget-tabbar-add"], [`/budzet?${dom}&widok=oplaty`, ".bill-sheet > summary"],
+        [`/budzet?${dom}`], [`/budzet?${dom}`, ".shell-tab-add[aria-label^=\"Dodaj wydatek\"]"], [`/budzet?${dom}&widok=oplaty`, ".bill-sheet > summary"],
         [`/budzet?${dom}&widok=cele`], [`/budzet?${dom}&widok=plan`], [`/zakupy?${dom}`, ".shopping-row-edit"], [`/zakupy/ceny?${dom}`],
         [`/zapasy?${dom}`], [`/zapasy/przeglad?${dom}`], [`/przepisy?${dom}`], [`/przepisy/nowy?${dom}`], [`/jadlospis?${dom}`, ".plan-day-add"],
         [`/przeglad?${dom}&${reviewWeek}&krok=tydzien`], [`/przeglad?${dom}&${reviewWeek}&krok=zakupy`], [`/dodaj?${dom}`], [`/szukaj?${dom}&q=mle`],

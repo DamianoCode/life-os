@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { mailLink } from "./mailpit";
 import { fillSignupEmail, invitationPage } from "./signup";
 
@@ -52,7 +53,7 @@ test("przepisy: wklejanie składników, wyszukiwanie, porcje, edycja, drugi domo
   await test.step("Nowy przepis ze wklejonych składników", async () => {
     await page.goto(listUrl);
     await expect(page.getByRole("heading", { name: "Nie ma jeszcze przepisów" })).toBeVisible();
-    await page.getByRole("link", { name: "Dodaj przepis" }).click();
+    await addButton(page, "przepis").click();
     await expect(page).toHaveURL(`/przepisy/nowy?dom=${householdId}`);
     const form = page.getByRole("form", { name: "Nowy przepis" });
     await form.getByLabel("Nazwa przepisu").fill("Placki testowe");

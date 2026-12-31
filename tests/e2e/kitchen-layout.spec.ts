@@ -119,7 +119,9 @@ test("Zakupy na szerokim ekranie: odhaczenie i cofnięcie nie przesuwają pozost
 
   await page.setViewportSize({ width: 1318, height: 900 });
   const narrow = await box(page.locator(".shopping-board"));
+  await page.locator(".shopping-bought > summary").click();
   await page.locator(".shopping-bought").getByRole("button", { name: "chleb", exact: true }).click();
+  await expect(page.locator(".shopping-aisle").getByRole("button", { name: "chleb", exact: true })).toBeVisible();
   expect((await box(page.locator(".shopping-board"))).width).toBe(narrow.width);
 });
 
@@ -232,7 +234,7 @@ test("formularz przepisu na telefonie: składnik to jedna linia, pola po dotkni�
   for (const width of [390, 1024, 1318]) {
     await page.setViewportSize({ width, height: 844 });
     const title = await box(page.getByRole("heading", { name: "Przepisy", exact: true }));
-    // On a phone "Dodaj przepis" floats above the bar.
+    // On a phone "Dodaj" in the bottom bar stands for "Dodaj przepis".
     for (const name of ["Dodaj z linku", ...(width > 832 ? ["Dodaj przepis"] : [])]) {
       const action = await box(page.getByRole("main").getByRole("link", { name, exact: true }));
       expect(action.y, `${name}, ${width} px`).toBeLessThan(title.y + title.height);
