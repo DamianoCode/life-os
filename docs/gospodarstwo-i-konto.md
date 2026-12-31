@@ -71,8 +71,8 @@ Ekran `/konto` otwiera blok z Twoim imieniem na dole menu (na telefonie: „Wię
 
 - **Dane:** adres e-mail (tylko do odczytu) i zmiana imienia. Nowe imię widzą domownicy. Zapisane wcześniej wydatki i plany budżetu zachowują dawne imię.
 - **Wygląd:** „Jak w systemie”, „Jasny” albo „Ciemny”. Zmienia się od razu i dotyczy tylko tego urządzenia, także przed zalogowaniem i bez sieci.
-- **Hasło:** podaj obecne i dwa razy nowe (12–128 znaków). „Wyloguj pozostałe urządzenia” jest domyślnie włączone. Po zmianie dostajesz maila. Limit to 5 prób na kwadrans i 20 na dobę; udana zmiana też się liczy. Jeśli masz [link kalendarza](pulpit-i-kalendarz.md#subskrypcja-w-innym-kalendarzu), zmiana hasła go nie rusza. Możesz go wyłączyć od razu, zaznaczając „Wyłącz też link kalendarza”.
-- **Urządzenia:** lista zalogowanych urządzeń. „Wyloguj” kończy jedną sesję, „Wyloguj pozostałe” wszystkie oprócz tej. Przy nim też można wyłączyć link kalendarza, który działa bez logowania. Wylogowane urządzenie traci dostęp od następnego żądania.
+- **Hasło:** wybierz „Zmień hasło”, podaj obecne i dwa razy nowe (12–128 znaków). „Wyloguj pozostałe urządzenia” jest domyślnie włączone. Po zmianie dostajesz maila. Limit to 5 prób na kwadrans i 20 na dobę; udana zmiana też się liczy. Jeśli masz [link kalendarza](pulpit-i-kalendarz.md#subskrypcja-w-innym-kalendarzu), zmiana hasła go nie rusza. Możesz go wyłączyć od razu, zaznaczając „Wyłącz też link kalendarza”.
+- **Urządzenia:** lista zalogowanych urządzeń: to i dwa ostatnio używane, resztę pokaże „Pokaż wszystkie”. „Wyloguj” kończy jedną sesję, „Wyloguj pozostałe” wszystkie oprócz tej. Przy nim też można wyłączyć link kalendarza, który działa bez logowania. Wylogowane urządzenie traci dostęp od następnego żądania.
 - **Eksport danych:** jeden plik JSON z Twoimi prywatnymi zadaniami i wydarzeniami oraz wspólnymi danymi Twoich gospodarstw ([format pliku](eksport-format.md)). Do 10 pobrań na godzinę, jedno naraz. Plik nie jest zaszyfrowany.
 
 Zgubiony telefon: wyloguj go na liście i zmień hasło. Jeśli ktoś mógł poznać link kalendarza, wyłącz też link.

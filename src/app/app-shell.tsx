@@ -118,7 +118,7 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
         <span className="shell-account-avatar" aria-hidden="true">{userName.trim().charAt(0).toUpperCase()}</span>
         <span className="shell-account-name"><small>Konto</small> {userName}</span>
       </Link>
-      <LogOutButton />
+      <LogOutButton inShell />
     </div>
   );
   const settingsHref = household ? `/gospodarstwo?dom=${encodeURIComponent(household.id)}` : "/gospodarstwo";
