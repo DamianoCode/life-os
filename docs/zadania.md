@@ -24,9 +24,10 @@ Filtry „Wszystkie”, „Prywatne” i „Wspólne” zawężają widok. Bez g
 
 1. **Zaplanować dzień.**
 2. **Oznaczyć jako ukończone** albo przywrócić do zrobienia.
-3. **Edytować**: „Edytuj zadanie” po rozwinięciu wiersza. Możesz zmienić tytuł, dzień, godzinę, notatkę, powtarzanie, a w zadaniu wspólnym także osobę.
-4. **Powtarzać**: opis niżej.
-5. **Usunąć**: „Usuń zadanie” i potwierdzenie. Usunięcia nie da się cofnąć.
+3. **Przełożyć** jednym dotknięciem: rozwiń wiersz i wybierz „Dziś”, „Jutro” albo „Wybierz dzień” (siedem kolejnych dni i pole na inną datę). Zapisuje się od razu, godzina zostaje. Zadanie, które się powtarza, przesuwa się tylko ten jeden raz. Gdy ktoś w międzyczasie zmienił dzień, jego zmiana zostaje, a Ty zobaczysz komunikat.
+4. **Edytować**: „Edytuj zadanie” po rozwinięciu wiersza. Możesz zmienić tytuł, dzień, godzinę, notatkę, powtarzanie, a w zadaniu wspólnym także osobę.
+5. **Powtarzać**: opis niżej.
+6. **Usunąć**: „Usuń zadanie” i potwierdzenie. Usunięcia nie da się cofnąć.
 
 ## Godzina, notatka i podpunkty
 

@@ -15,6 +15,7 @@ import { householdStartLabel, mayStartHousehold } from "./household-start";
 import { ModuleIcon, StrokeIcon, type ModuleId } from "./icons";
 import { RevealFound } from "./_search/reveal-found";
 import { readTheme } from "./_theme/read-theme";
+import { TaskNoticeHost } from "./_tasks/task-notice";
 import { ThemeSync } from "./_theme/theme-sync";
 import { SearchHost } from "./_search/search-host";
 import { SearchShortcut, SearchTrigger } from "./_search/search-trigger";
@@ -214,6 +215,7 @@ export async function AppShell({ module, account: onAccount = false, adding = fa
       <CaptureHost key={captureHousehold?.id ?? "personal"} userId={userId} household={captureHousehold && { id: captureHousehold.id, name: captureHousehold.name }}
         people={people} ai={aiEnabled()} />
       <SearchHost key={`search:${captureHousehold?.id ?? "personal"}`} userId={userId} household={captureHousehold && { id: captureHousehold.id, name: captureHousehold.name }} />
+      <TaskNoticeHost />
       {/* Last: the page's own effects (a switched section, its first scroll) come before it. */}
       <RevealFound />
     </div>

@@ -207,7 +207,8 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
   await test.step("Szybkie zadanie na wybrany dzień trafia do kalendarza i do Zadań", async () => {
     await page.goto(`${monthUrl}&panel=${third}`);
     const form = panel(page).getByRole("form", { name: "Dodaj zadanie na ten dzień" });
-    await expect(form.getByLabel("Zaplanowany dzień (opcjonalnie)")).toHaveValue(third);
+    // The panel is that day already, so the form does not ask for it.
+    await expect(form.locator('input[type="date"]')).toHaveCount(0);
     await expect(form.getByRole("radio", { name: "Wspólne" })).toBeChecked();
     await form.getByLabel("Nazwa zadania").fill("Podlać kwiaty");
     await form.getByRole("button", { name: "Dodaj" }).click();
@@ -228,6 +229,16 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
     const day = page.locator(`.cal-week-day[data-date="${today}"]`);
     await expect(day).toHaveAttribute("data-today", "true");
     await expect(day.locator(".cal-entry-title")).toContainText(["Dentysta Igi", "Zupa pomidorowa"]);
+    // Columns follow the room beside the sidebar; the main button stays in the title's row.
+    for (const [width, columns] of [[1733, 7], [1318, 4], [1024, 4], [390, 1]]) {
+      await page.setViewportSize({ width, height: 900 });
+      const tops = await page.locator(".cal-week-day").evaluateAll((days) => days.map((item) => Math.round(item.getBoundingClientRect().top)));
+      expect(tops.filter((top) => top === tops[0]), `${width} px`).toHaveLength(columns);
+      const [title, add] = await Promise.all([page.getByRole("heading", { level: 1 }), page.locator(".cal-add-event")].map((item) => item.boundingBox()));
+      expect(add!.y, `${width} px`).toBeLessThan(title!.y + title!.height);
+      await noHorizontalScroll(page, width);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByRole("link", { name: /^Następny tydzień/ }).click();
     await expect(page).toHaveURL(new RegExp(`widok=tydzien&dzien=${addDays(today, 7)}`));
     await page.getByRole("link", { name: "Dziś" }).click();
