@@ -89,6 +89,14 @@ export default async function RecipesPage({ searchParams }: {
   const listed = fromPantry?.matches.slice(0, shown) ?? [];
   const sheetFor = fromPantry?.matches.find(({ recipe, available, needed }) => recipe.id === missingFor && available < needed);
 
+  const views = household && (
+    <nav aria-label="Widok przepisów" className="task-scope">
+      {(Object.keys(viewLabels) as RecipesView[]).map((name) => (
+        <Link key={name} href={viewHref(household, name)} aria-current={view === name ? "page" : undefined}>{viewLabels[name]}</Link>
+      ))}
+    </nav>
+  );
+
   return (
     <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={(item) => viewHref(item, view)}>
       <main className="page recipes-page">
@@ -98,32 +106,26 @@ export default async function RecipesPage({ searchParams }: {
             {household && <p>{household.name}</p>}
           </div>
           {household && (
-            <nav aria-label="Widok przepisów" className="task-scope">
-              {(Object.keys(viewLabels) as RecipesView[]).map((name) => (
-                <Link key={name} href={viewHref(household, name)} aria-current={view === name ? "page" : undefined}>{viewLabels[name]}</Link>
-              ))}
-            </nav>
-          )}
-          {household && importEnabled && (
-            <>
-              <CookbookImportLink href={`/przepisy/import?dom=${encodeURIComponent(household.id)}`} />
-              <noscript><p className="recipes-header-note">Import z książki wymaga JavaScriptu.</p></noscript>
-            </>
-          )}
-          {household && <RecipeLinkButton href={`${newHref}#link`} />}
-          {household && (
-            <>
+            <div className="recipes-actions">
+              {importEnabled && (
+                <>
+                  <CookbookImportLink href={`/przepisy/import?dom=${encodeURIComponent(household.id)}`} />
+                  <noscript><p className="recipes-header-note">Import z książki wymaga JavaScriptu.</p></noscript>
+                </>
+              )}
+              <RecipeLinkButton href={`${newHref}#link`} />
               <ModuleAddLink label="Dodaj przepis" href={newHref} />
               <Link className="primary recipe-add-button" href={newHref}>
                 <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>
                 <span>Dodaj przepis</span>
               </Link>
-            </>
+            </div>
           )}
           {dom && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
         </header>
         {!household ? <NoHouseholdNote /> : fromPantry ? (
           <div className="recipes-layout">
+            <div className="recipes-tools">{views}</div>
             {product && (
               <p className="recipe-search-summary">
                 Przepisy z produktem „{product}”: {fromPantry.matches.length}
@@ -182,17 +184,20 @@ export default async function RecipesPage({ searchParams }: {
           </div>
         ) : (
           <div className="recipes-layout">
-            <form className="recipe-search" role="search" action="/przepisy" method="get">
-              <input type="hidden" name="dom" value={household.id} />
-              {book && <input type="hidden" name="ksiazka" value={book} />}
-              <label htmlFor="recipe-search-q" className="sr-only">Szukaj przepisu lub składnika</label>
-              <span className="recipe-search-field">
-                <StrokeIcon size={18}><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></StrokeIcon>
-                <input id="recipe-search-q" type="search" name="q" defaultValue={search} maxLength={120}
-                  placeholder="Nazwa lub składnik" autoComplete="off" />
-              </span>
-              <button className="secondary">Szukaj</button>
-            </form>
+            <div className="recipes-tools">
+              {views}
+              <form className="recipe-search" role="search" action="/przepisy" method="get">
+                <input type="hidden" name="dom" value={household.id} />
+                {book && <input type="hidden" name="ksiazka" value={book} />}
+                <label htmlFor="recipe-search-q" className="sr-only">Szukaj przepisu lub składnika</label>
+                <span className="recipe-search-field">
+                  <StrokeIcon size={18}><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></StrokeIcon>
+                  <input id="recipe-search-q" type="search" name="q" defaultValue={search} maxLength={120}
+                    placeholder="Nazwa lub składnik" autoComplete="off" />
+                </span>
+                <button className="secondary">Szukaj</button>
+              </form>
+            </div>
             {book && (
               <p className="recipe-search-summary">
                 Przepisy z książki „{book}”: {recipes.length}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useMemo, useOptimistic, useState } from "react";
+import { Fragment, startTransition, useMemo, useOptimistic, useState } from "react";
 import type { PackageSize } from "@/modules/kitchen/amounts";
 import { matchKey } from "@/modules/kitchen/match-key";
 import { itemKey } from "@/modules/kitchen/merge";
@@ -10,9 +10,14 @@ import { planConsumption, planIncrease, stepFor } from "@/modules/pantry/consump
 import { groupPantry, type PantryProduct } from "@/modules/pantry/group";
 import { lastPackages } from "@/modules/pantry/package";
 import { pantryLocations } from "@/modules/pantry/vocabulary";
+import { secondColumnStart } from "../_shopping/two-columns";
+import { ModuleIcon } from "../icons";
 import { PantryEmptyRow, PantryProductRow, type PantryBatchData } from "./pantry-product";
 import { expiringAmount, expiringProducts, expiryPhrase, expiryTone, pantryLocationLabels, productCount, productDomId } from "./pantry-text";
 import type { PantryRowData } from "./pantry-row-data";
+
+/** How many expiring products a phone shows at first, so the pantry itself starts on the first screen. */
+const expiringAtFirst = 3;
 
 type Adjustment = { key: string; direction: "up" | "down" };
 
@@ -51,6 +56,7 @@ function Chevron() {
 
 /**
  * The household's pantry: what expires soon on top, then products by place, used-up products folded at the bottom.
+ * On a wide screen the places stand in two columns, with what expires beside them.
  * − and + change the stock at once (optimistic) and take from the batch that expires first.
  */
 export function PantryBoard({ householdId, today, rows, shoppingHref }: {
@@ -66,13 +72,20 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
   const [shown, adjustShown] = useOptimistic(batches, adjustRows);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [adjustError, setAdjustError] = useState("");
+  const [allExpiring, setAllExpiring] = useState(false);
 
   const products = groupPantry(shown, today);
   const inStock = products.filter(({ total }) => total > 0);
   const usedUp = products.filter(({ total }) => total <= 0);
   const expiring = expiringProducts(inStock);
-  const places = pantryLocations.map((location) => ({ location, products: inStock.filter((product) => product.location === location) }))
-    .filter(({ products: here }) => here.length > 0);
+  const places = pantryLocations.map((location) => ({ location, products: inStock.filter((product) => product.location === location) }));
+  // Divided again only when a product comes or goes. − and + may empty a place or bring forward a batch kept elsewhere, and
+  // neither may move the other places to the other column under the cursor.
+  const productKeys = products.map(({ key }) => key).sort().join("\n");
+  const divide = () => ({ productKeys, secondColumn: secondColumnStart(pantryLocations.map((location) => products.filter((product) => product.location === location).length)) });
+  const [division, setDivision] = useState(divide);
+  if (division.productKeys !== productKeys) setDivision(divide());
+  const { secondColumn } = division;
 
   function adjust(product: PantryProduct<PantryBatchData>, direction: "up" | "down") {
     setAdjustError("");
@@ -108,15 +121,23 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
 
   return (
     <>
-      {expiring.length > 0 && (
-        <section className="panel pantry-expiring" aria-labelledby="pantry-expiring-heading">
+      {expiring.length === 0 ? (
+        <p className="panel shopping-aside shopping-aside-top shopping-aside-hint">Żaden termin nie kończy się w ciągu 7 dni.</p>
+      ) : (
+        <section className="panel shopping-aside shopping-aside-top pantry-expiring" data-all={allExpiring || undefined} aria-labelledby="pantry-expiring-heading">
           <div className="pantry-expiring-heading">
             <h2 id="pantry-expiring-heading">Termin się kończy</h2>
             <span>{productCount(expiring.length)}</span>
+            {expiring.length > expiringAtFirst && (
+              <button type="button" className="quiet pantry-expiring-all" aria-expanded={allExpiring} aria-controls="pantry-expiring-list"
+                onClick={() => setAllExpiring(!allExpiring)}>
+                {allExpiring ? "Pokaż mniej" : `Pokaż wszystkie (${expiring.length})`}
+              </button>
+            )}
           </div>
-          <ul className="pantry-expiring-list">
-            {expiring.map((product) => (
-              <li key={product.key} data-tone={expiryTone(product.status)}>
+          <ul id="pantry-expiring-list" className="pantry-expiring-list">
+            {expiring.map((product, index) => (
+              <li key={product.key} data-later={index >= expiringAtFirst || undefined} data-tone={expiryTone(product.status)}>
                 <button type="button" className="pantry-expiring-item" onClick={() => show(product.key)}
                   aria-label={`${product.name}, ${expiringAmount(product)}, ${expiryPhrase(product.nearestExpiry!, today)}`}>
                   <span className="pantry-expiring-mark" aria-hidden="true" />
@@ -126,7 +147,7 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
                 </button>
                 <Link className="pantry-expiring-recipes" href={recipesWithHref(householdId, product.name)}
                   aria-label={`Przepisy z tym produktem: ${product.name}`}>
-                  Przepisy z tym produktem
+                  <ModuleIcon module="przepisy" size={22} /><span>Przepisy z tym produktem</span>
                 </Link>
               </li>
             ))}
@@ -136,21 +157,28 @@ export function PantryBoard({ householdId, today, rows, shoppingHref }: {
       <div className="panel shopping-board pantry-board">
         {adjustError && <p role="alert" className="form-error shopping-board-error">{adjustError}</p>}
         {inStock.length === 0 && <p className="shopping-done">Wszystko się skończyło. Dopisz wyżej, co jest w domu.</p>}
-        {places.map(({ location, products: here }) => (
-          <section key={location} className="shopping-aisle" aria-labelledby={`place-${location}`}>
-            <div className="shopping-aisle-heading">
-              <h2 id={`place-${location}`}>{pantryLocationLabels[location]}</h2>
-              <span>{here.length}</span>
-            </div>
-            <ul className="shopping-items">
-              {here.map((product) => (
-                <PantryProductRow key={product.key} product={product} today={today} open={openKey === product.key}
-                  lastPackage={packages.get(matchKey(product.name))}
-                  onOpenChange={(open) => setOpenKey(open ? product.key : null)} onAdjust={adjust} />
-              ))}
-            </ul>
-          </section>
-        ))}
+        <div className="shopping-aisles" data-columns={secondColumn === null ? undefined : 2}>
+          {places.map(({ location, products: here }, index) => (
+            <Fragment key={location}>
+              {index === secondColumn && <div className="shopping-column-break" />}
+              {here.length > 0 && (
+                <section className="shopping-aisle" aria-labelledby={`place-${location}`}>
+                  <div className="shopping-aisle-heading">
+                    <h2 id={`place-${location}`}>{pantryLocationLabels[location]}</h2>
+                    <span>{here.length}</span>
+                  </div>
+                  <ul className="shopping-items">
+                    {here.map((product) => (
+                      <PantryProductRow key={product.key} product={product} today={today} open={openKey === product.key}
+                        lastPackage={packages.get(matchKey(product.name))}
+                        onOpenChange={(open) => setOpenKey(open ? product.key : null)} onAdjust={adjust} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </Fragment>
+          ))}
+        </div>
         {usedUp.length > 0 && (
           <details className="shopping-bought pantry-used-up">
             <summary>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { startTransition, useEffect, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from "react";
 import { createRecipeAction, updateRecipeAction, type FormState } from "@/modules/kitchen/actions";
-import { parseIngredientLine, parseIngredientList } from "@/modules/kitchen/ingredients";
+import { parseIngredientLine, parseIngredientList, unitAbbreviations } from "@/modules/kitchen/ingredients";
 import { ingredientUnits, unitLabels, type IngredientUnit } from "@/modules/kitchen/vocabulary";
 import type { LinkRecipeDraft } from "@/modules/kitchen/link/types";
 import { PhotoField, type PhotoChoice } from "./photo-field";
@@ -57,6 +57,10 @@ function readQuantity(text: string): number | null | undefined {
   return parsed.quantity;
 }
 
+/** "400 ml mleko kokosowe" as typed so far: what a folded row says on a phone. */
+const rowText = ({ quantity, unit, name }: Row) =>
+  [quantity.trim(), unit && unitAbbreviations[unit], name.trim() || "składnik bez nazwy"].filter(Boolean).join(" ");
+
 function FieldError({ id, message }: { id: string; message?: string }) {
   return message ? <span id={id} className="form-error recipe-field-error">{message}</span> : null;
 }
@@ -70,7 +74,8 @@ function ArrowIcon({ path }: { path: string }) {
 
 /**
  * Add or edit a recipe. With JavaScript the ingredients are rows (amount, unit, name, note, "zwykle w domu")
- * that can be pasted in bulk, reordered and corrected; the rows travel as JSON in `ingredients`.
+ * that can be pasted in bulk, reordered and corrected; the rows travel as JSON in `ingredients`. On a phone a row is
+ * folded to one line and opens its fields when tapped (several may be open, so none jumps away under the thumb).
  * Without JavaScript the same form shows one plain text field (`ingredientsText`, one ingredient per line)
  * that the server parses.
  */
@@ -97,6 +102,7 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
   const [enhanced, setEnhanced] = useState(false);
   const [paste, setPaste] = useState("");
   const [pasteNotice, setPasteNotice] = useState("");
+  const [openRows, setOpenRows] = useState<ReadonlySet<number>>(new Set());
   const [quantityError, setQuantityError] = useState<number | null>(null);
   const pasteRef = useRef<HTMLDetailsElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -158,13 +164,22 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
     return next;
   });
   const remove = (key: number) => setRows((current) => current.filter((row) => row.key !== key));
-  const focusRow = (key: number) => requestAnimationFrame(() =>
-    listRef.current?.querySelector<HTMLInputElement>(`[data-row="${key}"] input[data-field="name"]`)?.focus());
+  const setRowOpen = (key: number, open: boolean) => setOpenRows((current) => {
+    const next = new Set(current);
+    if (open) next.add(key);
+    else next.delete(key);
+    return next;
+  });
+  /** On a phone the row may still be folded, so its field takes focus once it is there. */
+  const focusRow = (key: number, field: "name" | "quantity") => {
+    setRowOpen(key, true);
+    requestAnimationFrame(() => listRef.current?.querySelector<HTMLInputElement>(`[data-row="${key}"] input[data-field="${field}"]`)?.focus());
+  };
 
   function addEmptyRow() {
     const row = toRow({ quantity: null, unit: null, name: "", note: null, usuallyAtHome: false });
     setRows((current) => [...current, row]);
-    focusRow(row.key);
+    focusRow(row.key, "name");
   }
 
   function addPasted() {
@@ -194,7 +209,7 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
     const wrong = rows.find((row) => row.name.trim() && readQuantity(row.quantity) === undefined);
     if (wrong) {
       setQuantityError(wrong.key);
-      listRef.current?.querySelector<HTMLInputElement>(`[data-row="${wrong.key}"] input[data-field="quantity"]`)?.focus();
+      focusRow(wrong.key, "quantity");
       return;
     }
     const form = new FormData(event.currentTarget);
@@ -268,6 +283,20 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
           ) : (
             <>
               <input type="hidden" name="ingredients" value={JSON.stringify(ingredients)} />
+              <details ref={pasteRef} className="recipe-paste" open={pasteOpen || undefined}>
+                <summary>
+                  <ArrowIcon path="M9 4.5h6v3H9zM9 6H6.5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1H15M9 12h6M9 15.5h4" />
+                  Wklej składniki
+                </summary>
+                <div className="field-stack recipe-paste-body">
+                  <label>Lista składników <span className="optional">— jeden w linii</span>
+                    <textarea rows={5} value={paste} onChange={(event) => { setPaste(event.target.value); setPasteNotice(""); }}
+                      placeholder={"200 g mąki\n2 łyżki oliwy\nsól do smaku"} />
+                  </label>
+                  <button type="button" className="secondary" onClick={addPasted} disabled={!paste.trim()}>Rozpoznaj i dodaj</button>
+                </div>
+              </details>
+              {pasteNotice && <p role="status" className="form-notice recipe-paste-notice">{pasteNotice}</p>}
               {rows.length > 0 && (
                 <div className="ingredient-columns" aria-hidden="true">
                   <span>Ilość</span><span>Jednostka</span><span>Składnik</span><span>Uwagi</span><span>W domu</span>
@@ -278,8 +307,17 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
                   const n = index + 1;
                   const label = row.name.trim() || `nr ${n}`;
                   const wrongQuantity = quantityError === row.key;
+                  const open = openRows.has(row.key);
+                  const details = [row.note.trim(), row.usuallyAtHome && "zwykle w domu"].filter(Boolean).join(" · ");
                   return (
-                    <li key={row.key} data-row={row.key} className="ingredient-row">
+                    <li key={row.key} data-row={row.key} className="ingredient-row" data-open={open || undefined}>
+                      <button type="button" className="ingredient-summary" aria-expanded={open} onClick={() => setRowOpen(row.key, !open)}>
+                        <span className="ingredient-summary-text">
+                          <span>{rowText(row)}</span>
+                          {details && <small>{details}</small>}
+                        </span>
+                        <ArrowIcon path={open ? "m6 14.5 6-6 6 6" : "m6 9.5 6 6 6-6"} />
+                      </button>
                       <label className="ingredient-quantity">
                         <span className="ingredient-label">Ilość</span><span className="sr-only"> składnika {n}</span>
                         <input data-field="quantity" inputMode="decimal" autoComplete="off" value={row.quantity}
@@ -325,24 +363,10 @@ export function RecipeForm({ householdId, recipe, cancelHref, ref }: {
                   );
                 })}
               </ol>
-              {rows.length === 0 && <p className="recipe-editor-empty">Wklej listę składników albo dodaj je po jednym.</p>}
+              {rows.length === 0 && <p className="recipe-editor-empty">Wklej wyżej listę składników albo dodaj je po jednym.</p>}
               <button type="button" className="secondary recipe-add-row" onClick={addEmptyRow}>
                 <ArrowIcon path="M12 5v14M5 12h14" />Dodaj składnik
               </button>
-              <details ref={pasteRef} className="recipe-paste" open={pasteOpen || undefined}>
-                <summary>
-                  <ArrowIcon path="M9 4.5h6v3H9zM9 6H6.5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1H15M9 12h6M9 15.5h4" />
-                  Wklej składniki
-                </summary>
-                <div className="field-stack recipe-paste-body">
-                  <label>Lista składników <span className="optional">— jeden w linii</span>
-                    <textarea rows={5} value={paste} onChange={(event) => { setPaste(event.target.value); setPasteNotice(""); }}
-                      placeholder={"200 g mąki\n2 łyżki oliwy\nsól do smaku"} />
-                  </label>
-                  <button type="button" className="secondary" onClick={addPasted} disabled={!paste.trim()}>Rozpoznaj i dodaj</button>
-                </div>
-              </details>
-              {pasteNotice && <p role="status" className="form-notice recipe-paste-notice">{pasteNotice}</p>}
             </>
           )}
           <FieldError id="recipe-ingredients-error" message={errors.ingredients} />

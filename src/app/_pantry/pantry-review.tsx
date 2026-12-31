@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FormMessage } from "@/app/forms";
 import { packageOf } from "@/modules/kitchen/amounts";
 import { formatQuantity, unitAbbreviations } from "@/modules/kitchen/ingredients";
@@ -8,6 +8,7 @@ import { savePantryReviewAction, type PantryReviewState } from "@/modules/pantry
 import { expiryStatus } from "@/modules/pantry/expiry";
 import { groupPantry, type PantryProduct } from "@/modules/pantry/group";
 import { pantryLocations } from "@/modules/pantry/vocabulary";
+import { secondColumnStart } from "../_shopping/two-columns";
 import type { PantryBatchData } from "./pantry-product";
 import { expiryHint, expiryTone, packageText, pantryLocationLabels, quantityField } from "./pantry-text";
 import type { PantryRowData } from "./pantry-row-data";
@@ -157,6 +158,7 @@ export function PantryReview({ householdId, today, rows, requestKey }: {
     })),
     { key: "skonczylo-sie", title: "Skończyło się", products: usedUp },
   ].filter(({ products: here }) => here.length > 0);
+  const secondColumn = secondColumnStart(sections.map(({ products: here }) => here.reduce((rows, product) => rows + product.batches.length, 0)));
 
   return (
     <form action={action} className="shopping-layout pantry-review" aria-label="Przegląd zapasów"
@@ -179,41 +181,48 @@ export function PantryReview({ householdId, today, rows, requestKey }: {
 
       <div className="panel shopping-board pantry-board pantry-review-board">
         {sections.length === 0 && <p className="shopping-done">Zapasy są puste. Dopisz niżej, co jest w domu.</p>}
-        {sections.map(({ key, title, products: here }) => (
-          <section key={key} className="shopping-aisle" aria-labelledby={`review-${key}`}>
-            <div className="shopping-aisle-heading">
-              <h2 id={`review-${key}`}>{title}</h2>
-              <span>{here.length}</span>
-            </div>
-            <ul className="shopping-items">
-              {here.flatMap((product) => product.batches.map((batch) => (
-                <ReviewRow key={batch.id} product={product} batch={batch} field={fields.get(batch.id)!} today={today}
-                  hydrated={hydrated} conflict={conflicts.get(batch.id)} onChange={(value) => edit(batch, value)}
-                  onResolve={(conflict, keep) => resolve(conflict, keep)} />
-              )))}
-            </ul>
-          </section>
-        ))}
-      </div>
-
-      <div className="panel pantry-review-add">
-        <label htmlFor="pantry-review-additions">Dopisz brakujące</label>
-        <textarea id="pantry-review-additions" name="additions" rows={3} maxLength={4000} autoComplete="off"
-          placeholder={"np. jajka 10\nryż 2 opak. po 500 g"} aria-describedby="pantry-review-additions-hint" value={additions}
-          onChange={(event) => setAdditions(event.target.value)} />
-        <p id="pantry-review-additions-hint" className="shopping-quick-add-hint">Każda linia to osobny produkt, np. „jajka 10”.</p>
-      </div>
-
-      <div className="pantry-review-bar">
-        <div className="pantry-review-bar-text">
-          {hydrated && (
-            <p className="pantry-review-count" data-dirty={dirty || undefined}>
-              Zmienione: <strong>{changed}</strong>{toAdd > 0 && <>, do dopisania: <strong>{toAdd}</strong></>}
-            </p>
-          )}
-          <FormMessage state={pending ? {} : state} />
+        <div className="shopping-aisles" data-columns={secondColumn === null ? undefined : 2}>
+          {sections.map(({ key, title, products: here }, index) => (
+            <Fragment key={key}>
+              {index === secondColumn && <div className="shopping-column-break" />}
+              <section className="shopping-aisle" aria-labelledby={`review-${key}`}>
+                <div className="shopping-aisle-heading">
+                  <h2 id={`review-${key}`}>{title}</h2>
+                  <span>{here.length}</span>
+                </div>
+                <ul className="shopping-items">
+                  {here.flatMap((product) => product.batches.map((batch) => (
+                    <ReviewRow key={batch.id} product={product} batch={batch} field={fields.get(batch.id)!} today={today}
+                      hydrated={hydrated} conflict={conflicts.get(batch.id)} onChange={(value) => edit(batch, value)}
+                      onResolve={(conflict, keep) => resolve(conflict, keep)} />
+                  )))}
+                </ul>
+              </section>
+            </Fragment>
+          ))}
         </div>
-        <button className="primary" disabled={pending}>{pending ? "Zapisywanie…" : "Zapisz przegląd"}</button>
+      </div>
+
+      <div className="pantry-review-aside">
+        <div className="panel pantry-review-add">
+          <label htmlFor="pantry-review-additions">Dopisz brakujące</label>
+          <textarea id="pantry-review-additions" name="additions" rows={3} maxLength={4000} autoComplete="off"
+            placeholder={"np. jajka 10\nryż 2 opak. po 500 g"} aria-describedby="pantry-review-additions-hint" value={additions}
+            onChange={(event) => setAdditions(event.target.value)} />
+          <p id="pantry-review-additions-hint" className="shopping-quick-add-hint">Każda linia to osobny produkt, np. „jajka 10”.</p>
+        </div>
+
+        <div className="pantry-review-bar">
+          <div className="pantry-review-bar-text">
+            {hydrated && (
+              <p className="pantry-review-count" data-dirty={dirty || undefined}>
+                Zmienione: <strong>{changed}</strong>{toAdd > 0 && <>, do dopisania: <strong>{toAdd}</strong></>}
+              </p>
+            )}
+            <FormMessage state={pending ? {} : state} />
+          </div>
+          <button className="primary" disabled={pending}>{pending ? "Zapisywanie…" : "Zapisz przegląd"}</button>
+        </div>
       </div>
     </form>
   );
@@ -256,8 +265,7 @@ function ReviewRow({ product, batch, field, today, hydrated, conflict, onChange,
       </label>
       <span className="pantry-review-amount">
         <input id={inputId} name={`q_${batch.id}`} inputMode="decimal" maxLength={12} autoComplete="off"
-          aria-label={`Ilość: ${label}`} value={field.value} onChange={(event) => onChange(event.target.value)}
-          data-unit={unit ? (unit.length > 2 ? "long" : "short") : undefined} />
+          aria-label={`Ilość: ${label}`} value={field.value} onChange={(event) => onChange(event.target.value)} />
         {unit && <span aria-hidden="true">{unit}</span>}
       </span>
       <button type="button" className="quiet pantry-review-zero" aria-label={`Wyzeruj: ${label}`}

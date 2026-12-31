@@ -206,7 +206,7 @@ test("czyszczenie bez sieci przy pustej kolejce mówi o błędzie i działa po p
   await transfer.getByRole("button", { name: "Zamknij" }).click();
   await page.getByText("Wyczyść kupione", { exact: true }).click();
   await page.getByRole("button", { name: "Tak, wyczyść" }).click();
-  await expect(page.locator(".shopping-board > .form-error").last()).toHaveText(/Nie udało się połączyć z serwerem/);
+  await expect(page.locator(".shopping-aside-bottom > .form-error").last()).toHaveText(/Nie udało się połączyć z serwerem/);
   await expect(line(page).getByRole("status")).toHaveText(/^Bez połączenia · lista z \d\d:\d\d$/);
   await context.setOffline(false);
   await expect(line(page)).toHaveAttribute("data-empty", "true");

@@ -108,6 +108,23 @@ describe("the reader", () => {
     const people = [{ userId: "a", name: "Anna Lis" }, { userId: "b", name: "Ania Kos" }];
     expect(read("Ania odbierze paczkę", { people })).toMatchObject({ ask: true, proposals: [{ personId: "a", unsure: ["person"] }] });
   });
+  it.each([
+    ["jutro", { kind: "task", text: "Jutro", day: "2027-01-07", time: null, private: false }],
+    ["jutro prywatnie", { kind: "task", text: "Jutro", day: "2027-01-07", private: true }],
+    ["jutro o 17", { text: "Jutro o 17", day: "2027-01-07", time: "17:00" }],
+    ["17:00", { text: "17:00", day: "2027-01-06", time: "17:00" }],
+    ["jutro 9-15", { kind: "event", text: "Jutro 9-15", day: "2027-01-07", time: "09:00", endTime: "15:00" }],
+    ["co środę", { kind: "task", text: "Co środę", repeat: { frequency: "weekly" } }],
+  ])("keeps the day and the words of an entry that says only when, and asks to check its name: %s", (text, expected) => {
+    const { ask, proposals } = read(text);
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0]).toMatchObject(expected);
+    expect(proposals[0].unsure).toContain("text");
+    expect(ask).toBe(true);
+  });
+  it.each(["jutro prywatnie, oddać książki", "oddać książki, jutro prywatnie"])("keeps the privacy said together with the day: %s", (text) => {
+    expect(read(text).proposals).toMatchObject([{ text: "Oddać książki", day: "2027-01-07", private: true }]);
+  });
   it("never throws and never loses the text", () => {
     for (const text of ["", " ", ",,,", "!!!", "ą", "17", "jutro", "zł", "45 zł", "co", "za", "kup", "🙂", "a i o", "x".repeat(2000), "1.".repeat(500), "jutro ".repeat(300), "co wtorek ".repeat(100)]) {
       const { proposals } = read(text);
