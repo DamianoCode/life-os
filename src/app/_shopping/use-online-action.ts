@@ -17,21 +17,29 @@ const isConnectionError = (error: unknown) =>
  * The list opened without a connection answers so at once: it may come from an older deployment, whose actions are gone.
  *
  * The form still posts the action itself before hydration and without JavaScript.
+ *
+ * `onAnswer` hears every answer, also when the component is gone by then (its row went elsewhere with the same answer).
  */
 export function useOnlineAction<State extends { error?: string }>(
-  action: (state: Awaited<State>, form: FormData) => Promise<State>, initial: Awaited<State>, failed: (state: State) => State,
+  action: (state: Awaited<State>, form: FormData) => Promise<State>, initial: Awaited<State>, failed: (state: State) => State, onAnswer?: (state: State) => void,
 ): [State, (form: FormData) => void, boolean] {
   const [posted, post, posting] = useActionState<State, FormData>(action, initial);
   const [answered, send, sending] = useActionState<State | null, FormData>(async (previous, form) => {
     const state = previous ?? posted;
-    if (isOpenedOffline()) return failed(state);
+    const answer = (next: State) => {
+      onAnswer?.(next);
+      return next;
+    };
+    if (isOpenedOffline()) return answer(failed(state));
+    let next: State;
     try {
-      return await action(state as Awaited<State>, form);
+      next = await action(state as Awaited<State>, form);
     } catch (error) {
       if (!isConnectionError(error)) throw error;
       reportConnection(false);
-      return failed(state);
+      next = failed(state);
     }
+    return answer(next);
   }, null);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
