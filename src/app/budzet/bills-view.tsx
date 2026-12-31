@@ -8,6 +8,7 @@ import type { LinkableExpense } from "@/modules/budget/bills/service";
 import { categoryLabels, formatAmount, formatMonth } from "@/modules/budget/plan";
 import type { SavingsGoal } from "@/modules/budget/savings";
 import { CategoryChip } from "../icons";
+import { Money } from "../money";
 import { BillForm, EndBill, type Payer } from "./bill-form";
 import { BillTerms, type TermRow } from "./bill-terms";
 import { billAmount, changeLabel, dueLabel, rhythmLabel } from "./bill-text";
@@ -73,7 +74,7 @@ function BillCard({ bill, householdId, payers, today }: { bill: Bill; householdI
             {history.slice(0, 12).map((item) => (
               <li key={item.month}>
                 <span>{dayText(item.paidOn, today.slice(0, 4))}<small>{item.payerName ?? "wspólna pula"}</small></span>
-                <span>{formatAmount(item.amountMinor)}{item.changeMinor !== null && item.changeMinor !== 0n && <small>{changeLabel(item.changeMinor)}</small>}</span>
+                <span><Money amount={item.amountMinor} />{item.changeMinor !== null && item.changeMinor !== 0n && <small>{changeLabel(item.changeMinor)}</small>}</span>
               </li>
             ))}
           </ul>

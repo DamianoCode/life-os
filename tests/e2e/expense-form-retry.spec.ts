@@ -46,7 +46,7 @@ test("Dodaj wydatek po odmowie zapisu wysyła wybranego płatnika i kategorię",
   }
 
   await page.goto(`/budzet?dom=${encodeURIComponent(householdId)}`);
-  const form = await openExpenseSheet(page.getByRole("navigation", { name: "Sekcje budżetu" }).getByRole("button", { name: "Dodaj wydatek" }));
+  const form = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
   await form.getByLabel("Opis wydatku").fill("Bilet miesięczny");
   await form.getByLabel("Kategoria", { exact: true }).selectOption("transport");
   await form.getByLabel("Płatnik").selectOption({ label: "Olek testowy" });

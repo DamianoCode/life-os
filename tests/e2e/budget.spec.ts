@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
-import { currentMonth, formatAmount } from "../../src/modules/budget/plan";
+import { currentMonth, formatAmount, formatMonth } from "../../src/modules/budget/plan";
 import { openExpenseSheet } from "./expense-sheet";
+import { chooseMonth } from "./month-picker";
 
 const amount = (pln: number) => formatAmount(BigInt(pln) * 100n);
 
@@ -71,9 +72,7 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await page.getByLabel("Kwota w PLN").fill("0");
   await page.getByLabel("Kategoria", { exact: true }).selectOption("food");
   await closeExpenseSheet(page);
-  const monthInput = page.locator("input[type=month]");
-  await monthInput.fill(future);
-  await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
+  await chooseMonth(page, future);
   await expect(overview.getByText(/^Wydatki i wpłaty dodasz od/)).toBeVisible();
   await openTab(page, "Wydatki");
   const futureTrend = page.getByRole("region", { name: "Trend wydatków netto", includeHidden: true });
@@ -83,8 +82,7 @@ test("mobilny budżet pokazuje wynik miesiąca, odzyskuje szkice i prowadzi do b
   await expect(page.getByLabel("Opis wydatku")).toHaveCount(0);
   await openTab(page, "Plan");
   await expect(food).toHaveValue("0,00");
-  await monthInput.fill(month);
-  await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
+  await chooseMonth(page, month);
   await expect(food).toHaveValue("432,00");
   await openTab(page, "Przegląd");
   await openExpenseSheet(overview.getByText("Wróć do szkicu wydatku"));
@@ -194,14 +192,12 @@ test("zwrot wcześniejszego zakupu liczy się w miesiącu zwrotu, a błędny wpi
 
   await page.setViewportSize({ width: 390, height: 844 });
   await openNewHouseholdBudget(page);
-  const monthInput = page.getByLabel("Miesiąc", { exact: true });
   const summary = page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true });
   const netSpent = summary.locator("dl > div").filter({ hasText: "Wydatki netto" }).locator("dd");
   const history = page.getByRole("region", { name: "Wydatki miesiąca", includeHidden: true });
 
   await test.step("Zakup w poprzednim miesiącu dostaje częściowy zwrot z dzisiejszą datą", async () => {
-    await monthInput.fill(previous);
-    await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
+    await chooseMonth(page, previous);
     const purchase = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
     await purchase.getByLabel("Opis wydatku").fill("Kurtka zimowa");
     await purchase.getByLabel("Kwota w PLN").fill("80");
@@ -231,15 +227,13 @@ test("zwrot wcześniejszego zakupu liczy się w miesiącu zwrotu, a błędny wpi
   });
 
   await test.step("Bieżący miesiąc pokazuje zwrot z odnośnikiem do zakupu", async () => {
-    await monthInput.fill(month);
-    await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
+    await chooseMonth(page, month);
     await expect(netSpent).toHaveText(amount(-30));
     await expect(history.getByText("Zwrot: Kurtka zimowa")).toBeVisible();
     await history.getByRole("link", { name: /^Zakup z .* w budżecie na/ }).click();
     await expect(page).toHaveURL(new RegExp(`miesiac=${previous}(&[^#]*)?#wydatek-`));
     await expect(history.getByText("Kurtka zimowa", { exact: true })).toBeInViewport();
-    await monthInput.fill(month);
-    await page.getByRole("button", { name: "Pokaż miesiąc" }).click();
+    await chooseMonth(page, month);
   });
 
   await test.step("Błędny wpis wymaga powodu i znika z wydatków netto", async () => {
@@ -288,7 +282,6 @@ test("cel oszczędzania oddziela plan, rezerwację i zakup", async ({ page }) =>
   const goals = page.getByRole("region", { name: "Cele oszczędzania", includeHidden: true });
   const poolAmount = (label: string) => pool.locator("dl > div").filter({ hasText: label }).locator("dd");
   await openTab(page, "Cele");
-  await pool.getByRole("link", { name: "Cele oszczędzania" }).click();
   await goals.getByText("Dodaj cel", { exact: true }).click();
   const create = goals.getByRole("form", { name: "Dodaj cel" });
   await create.getByLabel("Nazwa celu").fill("Wyjazd");
@@ -367,4 +360,96 @@ test("cel oszczędzania oddziela plan, rezerwację i zakup", async ({ page }) =>
   await expect(poolAmount("Dostępne na zakupy")).toHaveText(amount(170));
   await expect(goalAmount("Plan ·")).toHaveText(amount(150));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("wybór miesiąca: własna lista po polsku, z klawiatury i bez JavaScriptu", async ({ page, context, browser }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openNewHouseholdBudget(page);
+  const month = currentMonth();
+  const picker = page.locator(".month-picker");
+  const summary = picker.locator("summary");
+  const panel = picker.locator(".month-picker-panel");
+  const listedYear = panel.locator(".month-picker-year > p");
+  const year = Number(month.slice(0, 4));
+  const march = `${year - 1}-03`;
+
+  await test.step("Klawiatura: otwarcie, Escape, inny rok i miesiąc", async () => {
+    await expect(summary).toContainText(formatMonth(month));
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("listitem")).toHaveCount(12);
+    await expect(panel.getByRole("link", { name: formatMonth(month), exact: true })).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(summary).toBeFocused();
+
+    await openTab(page, "Wydatki");
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    // Focused directly: Safari's Tab key passes over links unless the person turns that on.
+    await panel.getByRole("link", { name: `Poprzedni rok: ${year - 1}` }).focus();
+    await page.keyboard.press("Enter");
+    await expect(listedYear).toHaveText(String(year - 1));
+    await expect(panel).toBeVisible();
+    await panel.getByRole("link", { name: formatMonth(march), exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(summary).toContainText(formatMonth(march));
+    await expect(panel).toBeHidden();
+    await expect(summary).toBeFocused();
+    // The section chosen on the page stays.
+    await expect(page).toHaveURL(new RegExp(`miesiac=${march}&widok=wydatki$`));
+  });
+
+  await test.step("Lista zamyka się po dotknięciu obok i zaczyna od roku otwartego miesiąca", async () => {
+    await summary.click();
+    await panel.getByRole("link", { name: `Następny rok: ${year}` }).click();
+    await expect(listedYear).toHaveText(String(year));
+    await page.getByRole("heading", { name: "Budżet", exact: true }).click();
+    await expect(panel).toBeHidden();
+    await summary.click();
+    await expect(listedYear).toHaveText(String(year - 1));
+  });
+
+  await test.step("Bez JavaScriptu, także przy 320 px", async () => {
+    const plainContext = await browser.newContext({ javaScriptEnabled: false, storageState: await context.storageState(), viewport: { width: 320, height: 640 } });
+    const plain = await plainContext.newPage();
+    await plain.goto(`/budzet?miesiac=${month}&widok=oplaty`);
+    await chooseMonth(plain, `${year}-01`);
+    await expect(plain).toHaveURL(new RegExp(`miesiac=${year}-01&widok=oplaty$`));
+    await plain.locator(".month-picker > summary").click();
+    const list = (await plain.locator(".month-picker-panel").boundingBox())!;
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(320);
+    for (const link of await plain.locator(".month-picker-panel a").all()) {
+      const box = (await link.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    // Another year opens as its own page.
+    await plain.getByRole("link", { name: `Poprzedni rok: ${year - 1}` }).click();
+    await expect(plain).toHaveURL(new RegExp(`miesiac=${year - 1}-01&widok=oplaty$`));
+    await plainContext.close();
+  });
+});
+
+test("nagłówek i „Edytuj plan” stoją na swoim miejscu na każdej szerokości", async ({ page }) => {
+  await openNewHouseholdBudget(page);
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+  for (const width of [840, 1024, 1318, 1733]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [title, add, tabs, main] = await Promise.all([".budget-header h1", ".budget-tabbar-add", ".budget-tabbar", ".budget-overview"].map(box));
+    const middle = (item: { y: number; height: number }) => item.y + item.height / 2;
+    expect(Math.abs(middle(title) - middle(add)), `przycisk w wierszu tytułu, ${width}`).toBeLessThan(12);
+    expect(Math.abs(add.x + add.width - main.x - main.width), `przycisk przy prawej krawędzi, ${width}`).toBeLessThan(2);
+    if (width < 1248) expect(tabs.y, `sekcje pod tytułem, ${width}`).toBeGreaterThanOrEqual(add.y + add.height);
+    else expect(Math.abs(middle(tabs) - middle(add)), `sekcje w wierszu tytułu, ${width}`).toBeLessThan(12);
+  }
+  for (const width of [390, 1733]) {
+    await page.setViewportSize({ width, height: 900 });
+    const plan = await box(".budget-plan-link");
+    expect(plan.x, `w linii z resztą karty, ${width}`).toBeCloseTo((await box(".month-status-lead")).x, 0);
+    await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+    expect(await box(".budget-plan-link"), `bez przeskoku pod szufladą, ${width}`).toEqual(plan);
+    await closeExpenseSheet(page);
+  }
 });

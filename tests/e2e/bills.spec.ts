@@ -320,11 +320,16 @@ test("stałe opłaty mieszczą się przy 320 i 390 px, także z długimi nazwami
   }
   await row(page, "Czynsz").first().getByRole("button", { name: /^Zapłacone/ }).click();
   await expect(row(page, "Czynsz").first().locator(".bill-answer")).toBeVisible();
-  // Wide screens keep the header in one row beside the sidebar.
-  for (const width of [840, 1024, 1280, 1500]) {
+  // Wide screens: nothing sticks out, and a bill's own actions stand in its first row.
+  for (const width of [840, 1024, 1280, 1500, 1733]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(bills(dom));
     expect(await page.evaluate(() => document.documentElement.scrollWidth), String(width)).toBeLessThanOrEqual(width);
+    const tops = await Promise.all([".bill-card h3", ".bill-card .bill-term-actions"].map(async (part) => (await page.locator(part).first().boundingBox())!.y));
+    expect(Math.abs(tops[0] - tops[1]), String(width)).toBeLessThan(20);
+    const [due, all] = await Promise.all([0, 1].map(async (index) => (await page.locator(".bills-view > section").nth(index).boundingBox())!));
+    if (width >= 1600) expect(all.x, String(width)).toBeGreaterThan(due.x + due.width);
+    else expect(all.y, String(width)).toBeGreaterThan(due.y + due.height);
     if (shots) await page.screenshot({ path: `${shots}/szeroko-${width}.png` });
   }
 });
