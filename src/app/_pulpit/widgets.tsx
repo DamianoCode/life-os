@@ -158,7 +158,7 @@ export async function BillsWidget({ userId, household, today }: PulpitWidgetProp
             <FitRows total={all.length} chrome={cardHeading("Stałe opłaty", "Wszystkie ›", 4)} phone={phoneRows}
               rows={rows.map(({ bill }) => ({
                 // The amount and the button stand beside the name and the date.
-                rem: 4.3, min: 5.7, wraps: [{ chars: bill.name.length, font: 1, beside: 10.3 }, { chars: 26, font: .875, beside: 10.3 }],
+                rem: 4.3, min: 5.7, wraps: [{ chars: bill.name.length, font: 1, beside: 10.3 }, { chars: 31, font: .875, beside: 10.3 }],
               }))}>
               <BillTerms householdId={household.id} rows={termRows(rows)} today={today} payers={snapshot.overview.payers} />
             </FitRows>

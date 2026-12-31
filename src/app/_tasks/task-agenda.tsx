@@ -30,7 +30,7 @@ export async function TaskAgenda({ userId, household }: { userId: string; househ
       {shown.length === 0
         ? <p className="task-empty">Nic zaległego ani zaplanowanego na dziś.</p>
         : (
-          <FitRows rows={shown.map((task) => taskFitRow(task))} total={all.length} chrome={cardHeading("Na dziś", "Wszystkie zadania ›")} phone={6} moreHref={href}>
+          <FitRows rows={shown.map((task) => taskFitRow(task))} total={all.length} chrome={cardHeading("Na dziś", "Wszystkie zadania ›", -.25)} phone={6} moreHref={href}>
             <TaskRows rows={shown} today={today} people={people} markShared={Boolean(household)} fitFrom={0} />
           </FitRows>
         )}

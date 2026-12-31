@@ -1228,6 +1228,8 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 
 
 /* Reusable pieces for other screens (Pulpit): the agenda card and the quick add form */
+/* The rows have room of their own above the text. */
+.task-agenda .panel-heading { margin-bottom: .25rem; }
 .task-agenda .task-list > .task-row:first-child { border-top: 0; }
 .task-quick-add { display: grid; gap: .5rem; }
 .task-quick-add-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
@@ -1308,7 +1310,7 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
   /* Something opened in a card (a task's details, the answer to a payment) makes its rows taller instead of scrolling. */
   .pulpit-board:not([data-editing]):has(details[open], .form-error, .form-notice) { grid-auto-rows: minmax(2rem, auto); }
   .pulpit-card { container: card / size; }
-  .pulpit-board:not([data-editing]):has(details[open], .form-error, .form-notice) .pulpit-card { container: none; }
+  .pulpit-board:not([data-editing]) > .pulpit-card:has(details[open], .form-error, .form-notice) { container: none; }
   .pulpit-card-face, .pulpit-card-content, .pulpit-card-content > .panel { height: 100%; box-sizing: border-box; }
   /* A net for enlarged text: the content was counted to fit. */
   .pulpit-card-content > .panel { display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: auto; }
@@ -1343,13 +1345,21 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
   .pulpit-card .plan-card { display: grid; align-content: center; }
   .pulpit-card .trend-mini { flex: 1 1 5rem; min-height: 5rem; height: auto; }
   .pulpit-card .trend-mini-bar { max-width: 3.5rem; }
-  .pulpit-card .goals-mini { flex: 1 0 auto; align-content: center; gap: 0; margin-top: .4rem; }
-  .pulpit-card .goals-mini span { hyphens: auto; }
+  .pulpit-card .goals-mini { flex: 1 0 auto; align-content: center; gap: .25rem; margin-top: .4rem; }
   .pulpit-card .goals-mini .goal-jar { width: 2.25rem; height: 2.8rem; }
   .pulpit-card .side-card-rows { margin-top: .5rem; }
 }
 @container card (height >= 17rem) {
   .pulpit-card .goals-mini .goal-jar { width: 4rem; height: 5rem; }
+}
+/* Three names side by side need more room than this: the goals stand one under another. */
+@container card (width < 23rem) {
+  .pulpit-card .goals-mini { grid-template-columns: minmax(0, 1fr); gap: .35rem; text-align: left; }
+  .pulpit-card .goals-mini li { grid-template-columns: 2rem 2.6rem minmax(0, 1fr); align-items: center; justify-items: start; gap: .5rem; }
+  .pulpit-card .goals-mini .goal-jar { width: 1.8rem; height: 2.25rem; }
+}
+@container card (width < 23rem) and (height >= 17rem) {
+  .pulpit-card .goals-mini .goal-jar { width: 2rem; height: 2.5rem; }
 }
 
 /* Arranging: the board itself, its cards still and with grips. Narrow boards show a list of names instead. */
@@ -1430,6 +1440,11 @@ form:has([name="repeatMode"][value=""]:checked) .task-turns-repeat { display: bl
 .pulpit-bills .bill-term-amount { grid-column: 3; text-align: right; }
 .pulpit-bills .bill-terms > li .bill-term-actions { grid-column: 3; justify-content: end; margin: 0; }
 .pulpit-bills .bill-answer { grid-column: 1 / -1; }
+/* The narrowest card: the name needs the icon's room, or long words break. */
+@container card (width < 19rem) {
+  .pulpit-bills .bill-term > :is(.category-chip, .bill-paid-mark) { display: none; }
+  .pulpit-bills .bill-term-text { grid-column: 1 / span 2; }
+}
 /* Pulpit "Najbliższe 7 dni": the calendar agenda's entries under muted day labels. */
 .pulpit-calendar-day h3 { margin: .65rem 0 .15rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
 .pulpit-calendar .cal-entries { margin-inline: -.45rem; }
