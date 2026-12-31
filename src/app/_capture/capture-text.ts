@@ -1,3 +1,4 @@
+import { addDays } from "@/lib/iso-day";
 import { nearDayLabel } from "../_calendar/calendar-text";
 import { repeatSummary } from "../_calendar/repeat-text";
 import { categoryLabels } from "@/modules/budget/plan";
@@ -18,8 +19,8 @@ const validDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isN
 const dayText = (day: string, today: string) => {
   if (!validDay(day)) return null;
   const label = nearDayLabel(day, today);
-  // Another year is worth a word.
-  return day.slice(0, 4) === today.slice(0, 4) ? label : `${label} ${day.slice(0, 4)}`;
+  // Another year is worth a word, but not on New Year's Eve: "Jutro" says it all.
+  return day.slice(0, 4) === today.slice(0, 4) || day === addDays(today, 1) ? label : `${label} ${day.slice(0, 4)}`;
 };
 
 /** The card in one line: when, whose, how much. What is said here is what will be saved. */
