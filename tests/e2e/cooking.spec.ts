@@ -123,8 +123,22 @@ test("ugotowane z jadłospisu: pastylka, jeden raz, bez składników na liście 
   await expect(page.getByText("Wszystkie dania z przepisów w tym tygodniu są już ugotowane", { exact: false })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await menu.click();
-  await sheet(page).getByRole("link", { name: "Ugotowane: zobacz lub cofnij" }).click();
+  // On a slow connection the sheet is asked for again before closing it has reached the address.
+  const reopen = async () => {
+    await menu.click();
+    await sheet(page).getByRole("link", { name: "Ugotowane: zobacz lub cofnij" }).click();
+    await expect(sheet(page).getByRole("button", { name: "Cofnij ugotowanie" })).toBeVisible();
+  };
+  await reopen();
+  await page.route(/\/jadlospis\?/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue().catch(() => {});
+  });
+  await page.keyboard.press("Escape");
+  await expect(sheet(page)).toHaveCount(0);
+  await reopen();
+  await expect(sheet(page)).toHaveCount(1);
+  await page.unroute(/\/jadlospis\?/);
   await sheet(page).getByRole("button", { name: "Cofnij ugotowanie" }).click();
   await expect(sheet(page).locator(".form-notice")).toHaveText("Cofnięto. Składniki wróciły do zapasów.");
   await expect(row(page, "ryżu")).toContainText("300 g z 1 opak. po 500 g");

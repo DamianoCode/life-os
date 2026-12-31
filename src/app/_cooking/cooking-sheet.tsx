@@ -55,7 +55,7 @@ export function CookingSheet({ view, today, place, closeHref, returnFocus }: {
   const dish = view.kind === "cook" ? view.title : view.cooking.title;
   const title = view.kind === "cook" ? "Ugotowane" : view.cooking.undoneAt ? "Cofnięte" : `Ugotowane ${cookedDay(view.cooking.cookedAt, today)}`;
   return (
-    <RoutedSheet title={title} subtitle={[dish, place].filter(Boolean).join(" · ")} closeHref={closeHref} returnFocus={returnFocus}>
+    <RoutedSheet title={title} subtitle={[dish, place].filter(Boolean).join(" · ")} closeHref={closeHref} returnFocus={returnFocus} opened={view}>
       {view.kind === "cook"
         ? <CookForm view={view} today={today} action={cook} pending={cooking} message={cooked.error ? cooked : undone} />
         : <CookedDish cooking={view.cooking} action={undo} pending={undoing} message={undone.error || undone.notice ? undone : cooked} />}

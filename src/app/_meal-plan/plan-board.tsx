@@ -188,7 +188,8 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
     }
   }, [focusTarget, shown, sheet]);
 
-  useEffect(() => { if (cookingOpen) setSheet(null); }, [cookingOpen]);
+  // `entries` change with every answer of the server, also when the same sheet was asked for again.
+  useEffect(() => { if (cookingOpen) setSheet(null); }, [cookingOpen, entries]);
 
   // Phones: the week starts with today in view. Once per week shown (the board is keyed by week), not on refreshes.
   const scrolled = useRef(false);

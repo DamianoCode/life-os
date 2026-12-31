@@ -83,10 +83,14 @@ const subscribeNothing = () => () => {};
 /** False in the server HTML and while React takes it over. */
 const useHydrated = () => useSyncExternalStore(subscribeNothing, () => true, () => false);
 
-/** A sheet the server opens by the address. It closes at once and the address follows. */
-export function RoutedSheet({ closeHref, ...sheet }: SheetProps & { closeHref: string; returnFocus?: string }) {
+/**
+ * A sheet the server opens by the address. It closes at once and the address follows. `opened` is something of the server's
+ * answer, another object with each answer: on a slow connection the sheet may be asked for again before the address has
+ * followed, and then the new answer opens it although nothing else changed.
+ */
+export function RoutedSheet({ closeHref, opened, ...sheet }: SheetProps & { closeHref: string; opened: object; returnFocus?: string }) {
   const router = useRouter();
-  const [closed, setClosed] = useState(false);
-  if (closed) return null;
-  return <Sheet {...sheet} closeHref={closeHref} onClose={() => { setClosed(true); router.replace(closeHref, { scroll: false }); }} />;
+  const [closed, setClosed] = useState<object | null>(null);
+  if (closed === opened) return null;
+  return <Sheet {...sheet} closeHref={closeHref} onClose={() => { setClosed(opened); router.replace(closeHref, { scroll: false }); }} />;
 }

@@ -221,7 +221,7 @@ test("jadłospis → zakupy: tydzień na listę ze scaleniem, zapasami, odmową 
 
     const widget = page.getByRole("region", { name: "Dziś w jadłospisie" });
     await expect(widget.getByRole("heading", { level: 3 })).toHaveText(["Śniadanie", "Obiad", "Kolacja"]);
-    await expect(widget.getByRole("link", { name: "Zupa krem z dyni" })).toHaveAttribute("href", /\/przepisy\/[0-9a-f-]{36}$/);
+    await expect(widget.getByRole("link", { name: "Zupa krem z dyni", exact: true })).toHaveAttribute("href", /\/przepisy\/[0-9a-f-]{36}$/);
     await expect(widget.locator("li").filter({ hasText: "Zupa krem z dyni" })).toContainText("2 porcje");
     await expect(widget.locator("li").filter({ hasText: "Zupa krem z dyni" })).toContainText("na liście");
     await expect(widget.getByRole("link", { name: /Cały tydzień/ })).toHaveAttribute("href", planUrl);
