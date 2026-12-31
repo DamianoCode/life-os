@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { CaptureSwitch } from "@/app/_capture/capture-trigger";
+import { useModuleAdd } from "@/app/_capture/module-add";
 import { FormMessage } from "@/app/forms";
 import { addExpenseAction } from "@/modules/budget/expense-action";
 import type { ExpenseState } from "@/modules/budget/expense-input";
@@ -112,6 +114,10 @@ export function ExpenseForm({
   const sourceDescription = [state.fieldErrors?.source && "expense-error-source", source === "pool" && poolHintId].filter(Boolean).join(" ");
   const draftRequestKey = values.requestKey ?? state.requestKey;
   const hasChanges = Object.keys(defaults).some((field) => values[field] !== undefined);
+  // The budget's own form is what "Dodaj" in the phone's bar opens; the shopping list's is not.
+  const ownScreen = draftScope === "budget";
+  useModuleAdd(ownScreen ? hasChanges ? "Dodaj wydatek, wróć do szkicu" : "Dodaj wydatek" : null,
+    useCallback(() => { if (sheetRef.current) sheetRef.current.open = true; }, []));
   const hasConflict = state.conflict && resetConflict !== state;
   const fromReceiptDraft = fromReceipt(values);
   const marked = new Set<string>(receiptFilledFields(values));
@@ -247,6 +253,7 @@ export function ExpenseForm({
             <h2 id={headingId} ref={titleRef} tabIndex={-1}>{heading}</h2>
             <button type="button" className="quiet sheet-close" onClick={close}>Zamknij</button>
           </div>
+          {ownScreen && <CaptureSwitch householdId={householdId} beforeOpen={close} />}
           <input type="hidden" name="householdId" value={householdId} />
           <input type="hidden" name="month" value={targetMonth} />
           <input type="hidden" name="requestKey" value={draftRequestKey} />

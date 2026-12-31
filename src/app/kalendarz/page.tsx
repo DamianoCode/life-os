@@ -278,8 +278,7 @@ export default async function CalendarPage({ searchParams }: {
           </Link>
           <section className="cal-sheet-add" aria-labelledby="cal-add-task-heading">
             <h3 id="cal-add-task-heading">Dodaj zadanie na ten dzień</h3>
-            <QuickAddTask key={panel} household={sharedHousehold} plannedFor={panel}
-              defaultScope={sharedHousehold ? "household" : "personal"} label="Dodaj zadanie na ten dzień" />
+            <QuickAddTask key={panel} household={sharedHousehold} plannedFor={panel} label="Dodaj zadanie na ten dzień" />
           </section>
         </>
       ),

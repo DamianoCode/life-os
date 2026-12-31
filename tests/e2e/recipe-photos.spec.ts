@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { httpRelay } from "./extra-server";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { showCard } from "./customize";
 import { signUpWithHousehold } from "./signup";
 import { syntheticPng, withExifOrientation } from "./synthetic-image";
@@ -300,7 +301,7 @@ test("zgubiona odpowiedź nie robi drugiego przepisu, a „Wstecz” zaczyna now
   const relay = await weakConnection(baseURL!);
   try {
     await page.goto(`${relay.url}/przepisy?dom=${household}`);
-    await page.getByRole("link", { name: "Dodaj przepis" }).first().click();
+    await addButton(page, "przepis").click();
     await page.getByLabel("Nazwa przepisu").fill("Rosół");
     await choose(page, png(1200, 900));
     await expect(page.getByRole("img", { name: "Podgląd wybranego zdjęcia" })).toBeVisible();

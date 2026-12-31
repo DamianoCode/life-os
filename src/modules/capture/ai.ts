@@ -12,7 +12,7 @@ import { ingredientUnits } from "../kitchen/vocabulary";
 import { pantryLocations } from "../pantry/vocabulary";
 import { firstDay } from "../tasks/repeat";
 import { capitalize } from "./polish";
-import { captureFields, captureKinds, captureMaxEntries, emptyProposal, type CaptureContext, type CaptureField, type CaptureKind, type Proposal } from "./types";
+import { captureFields, captureKinds, captureMaxEntries, emptyProposal, needsHousehold, type CaptureContext, type CaptureField, type CaptureKind, type Proposal } from "./types";
 
 /** `person`: the name as the text has it; the device matches it to a member, so the members' names never go to the model. */
 export type AiProposal = Proposal & { person: string | null };
@@ -37,6 +37,7 @@ Fields (null when the note does not say; never invent a value):
 - category: for an expense: "housing" (rent, repairs, furniture), "bills" (power, gas, internet, phone), "food" (groceries, eating out), "transport" (fuel, bus and train tickets, car) or "other" (also tickets to a cinema, a match or a museum).
 - quantity and unit: for shopping and pantry. Units: ${ingredientUnits.join(", ")}; null for plain pieces.
 - location (pantry only): "lodowka", "zamrazarka", "szafka" or "inne". expiresOn: YYYY-MM-DD.
+- private: true only when the note says that the task or event is private or only for its author ("prywatnie", "prywatne:", "tylko dla mnie"); leave these words out of text. A private lesson or a private clinic is not private in this sense.
 - unsure: names of the fields you had to guess, "kind" included; an empty list when the note is clear.
 
 Keep the note's order. Do not leave anything out: what fits nowhere becomes a task with the note's words.`;
@@ -63,6 +64,7 @@ const entryProperties = {
   unit: nullableEnum(ingredientUnits),
   location: nullableEnum(pantryLocations),
   expiresOn: nullableString,
+  private: { type: "boolean" },
   unsure: { type: "array", items: { type: "string", enum: [...captureFields] } },
 };
 
@@ -106,13 +108,13 @@ const entrySchema = z.object({
   unit: z.enum(ingredientUnits).nullable().catch(null),
   location: z.enum(pantryLocations).nullable().catch(null),
   expiresOn: day,
+  private: z.boolean().catch(false),
   unsure: z.array(z.string()).catch([]),
 });
 type Entry = z.output<typeof entrySchema>;
 const answerSchema = z.object({ entries: z.array(z.unknown()) });
 
 const titleMaxLength: Record<CaptureKind, number> = { task: 160, event: 120, shopping: 120, expense: 160, pantry: 120 };
-const needsHousehold = (kind: CaptureKind) => kind !== "task" && kind !== "event";
 
 function ruleOf({ repeat, day: given }: Entry, today: string): { rule: RepeatRule; day: string } | null {
   if (!repeat) return null;
@@ -144,7 +146,7 @@ function toProposal(entry: Entry, { today, now, household }: Pick<CaptureContext
     unsure.add("kind");
   }
   const text = entry.text.slice(0, titleMaxLength[kind]).trim();
-  const base = { ...emptyProposal, kind, text: kind === "shopping" || kind === "pantry" ? text : capitalize(text), person: null };
+  const base = { ...emptyProposal, kind, text: kind === "shopping" || kind === "pantry" ? text : capitalize(text), private: entry.private, person: null };
   const timed = { day: start, time: entry.startTime, repeat: repeat?.rule ?? null };
   switch (kind) {
     case "task": return { ...base, ...timed, person: entry.person, unsure: [...unsure] };

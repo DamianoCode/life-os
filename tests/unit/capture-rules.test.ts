@@ -10,7 +10,7 @@ function shown(proposal: Proposal, expected?: ExpectedEntry): ExpectedEntry {
   const { kind, text, day, time, endTime, repeat, personId, amount, category, quantity, unit, location, expiresOn } = proposal;
   const entry = {
     kind, text, day, time, end: endTime, repeat: repeat && [repeat.frequency, repeat.interval, repeat.weekdays?.join("") ?? ""].join(":"),
-    person: personId, amount, category: expected?.category ? category : null, quantity, unit, location, expiresOn,
+    person: personId, amount, category: expected?.category ? category : null, quantity, unit, location, expiresOn, private: proposal.private || null,
   };
   return Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== null)) as unknown as ExpectedEntry;
 }
@@ -90,6 +90,13 @@ describe("days and hours", () => {
 });
 
 describe("the reader", () => {
+  it("keeps what is private off the household's lists, and a purchase is still a purchase", () => {
+    expect(read("kup prezent, tylko dla mnie").proposals).toMatchObject([{ kind: "task", text: "Kup prezent", private: true }]);
+    expect(read("kup mleko, prywatnie zadzwonić do Ani").proposals).toMatchObject([{ kind: "shopping", private: false }, { kind: "task", text: "Zadzwonić do Ani", private: true }]);
+    expect(read("45 zł paliwo prywatnie").proposals).toMatchObject([{ kind: "expense", text: "Paliwo", unsure: expect.arrayContaining(["kind"]) }]);
+    for (const text of ["jutro 17 prywatna wizyta", "zapisać Olę na lekcje prywatne"]) expect(read(text).proposals[0], text).toMatchObject({ private: false, text: expect.stringMatching(/prywatn/i) });
+    expect(read("prywatnie").proposals).toHaveLength(1);
+  });
   it("keeps private things possible without a household, as one task instead of a list", () => {
     const alone = { household: false, people: [] };
     expect(read("jutro 17 dentysta, kup mleko, chleb i masło, 45 zł paliwo", alone).proposals.map(({ kind, text }) => [kind, text])).toEqual([

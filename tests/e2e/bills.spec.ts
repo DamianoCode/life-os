@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { Client } from "pg";
 import { requiredEnv } from "../../src/lib/env";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
@@ -173,7 +174,7 @@ test("stałe opłaty: dwie karty naraz, zaległości, pominięcie, dołączenie 
     await page.goto(bills(dom, "wydatki"));
     await page.goto(bills(dom, "przeglad"));
     await expect(page.locator('form[aria-label="Dodaj wydatek"][data-ready="true"]')).toBeAttached();
-    await page.getByRole("button", { name: "Dodaj wydatek" }).click();
+    await addButton(page, "wydatek").click();
     const expense = page.getByRole("form", { name: "Dodaj wydatek" });
     await expect(expense.getByLabel("Kwota w PLN")).toBeFocused();
     await expense.getByLabel("Kwota w PLN").fill("61,50");
