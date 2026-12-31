@@ -230,12 +230,12 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
     await expect(day).toHaveAttribute("data-today", "true");
     await expect(day.locator(".cal-entry-title")).toContainText(["Dentysta Igi", "Zupa pomidorowa"]);
     // Columns follow the room beside the sidebar; the main button stays in the title's row.
-    for (const [width, columns] of [[1733, 7], [1318, 4], [1024, 4], [390, 1]]) {
+    for (const [width, columns] of [[1733, 7], [1318, 4], [1024, 4], [390, 1], [360, 1], [320, 1]]) {
       await page.setViewportSize({ width, height: 900 });
       const tops = await page.locator(".cal-week-day").evaluateAll((days) => days.map((item) => Math.round(item.getBoundingClientRect().top)));
       expect(tops.filter((top) => top === tops[0]), `${width} px`).toHaveLength(columns);
       const [title, add] = await Promise.all([page.getByRole("heading", { level: 1 }), page.locator(".cal-add-event")].map((item) => item.boundingBox()));
-      expect(add!.y, `${width} px`).toBeLessThan(title!.y + title!.height);
+      if (width >= 360) expect(add!.y, `${width} px`).toBeLessThan(title!.y + title!.height);
       await noHorizontalScroll(page, width);
     }
     await page.setViewportSize({ width: 1280, height: 720 });

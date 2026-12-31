@@ -2621,7 +2621,7 @@ a.plan-entry-title:hover { text-decoration-color: currentColor; }
 /* The title and the main button share the first row; what switches the view goes under them until one row holds it all. */
 .cal-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
 .cal-header > .page-title { flex: 1 1 calc(100% - 13rem); min-width: min-content; }
-.cal-switches { display: flex; align-items: center; gap: .75rem; }
+.cal-switches { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; min-width: 0; }
 @container calendar (width >= 78rem) {
   .cal-header { flex-wrap: nowrap; }
   .cal-header > .page-title { flex: 1 1 auto; }
@@ -2845,7 +2845,7 @@ p.cal-private { gap: .35rem; }
   .cal-auto-narrow { display: block; }
   .cal-add-event { padding-inline: .7rem; }
   .cal-header { gap: .6rem; }
-  .cal-period { flex: 1 1 14rem; justify-content: space-between; }
+  .cal-period { flex: 1 1 12rem; justify-content: space-between; }
   .cal-period-label { flex: 1; min-width: 0; font-size: .95rem; }
   .cal-switches { flex: 1 1 100%; }
   .cal-views { flex: 1 1 auto; }
