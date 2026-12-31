@@ -270,6 +270,7 @@ test("nowe hasło zostawia powiadomienia na tym urządzeniu", async ({ page, con
   await fakePush(context);
   const { password } = await signUp(page);
   await turnOn(page);
+  await page.locator(".account-password > summary").click();
   await page.getByLabel("Obecne hasło").fill(password);
   const next = randomUUID();
   await page.getByLabel("Nowe hasło", { exact: true }).fill(next);
@@ -286,7 +287,7 @@ test("nowe hasło zostawia powiadomienia na tym urządzeniu", async ({ page, con
       return send(input, init);
     };
   });
-  await page.getByRole("button", { name: "Zmień hasło" }).click();
+  await page.getByRole("button", { name: "Zapisz nowe hasło" }).click();
   await expect(page.getByText("Zmieniono hasło. Pozostałe urządzenia są wylogowane.")).toBeVisible();
   await panel(page).getByRole("button", { name: "Wyślij próbne" }).click();
   await expect(panel(page).getByText(/^Wysłano\./)).toBeVisible();

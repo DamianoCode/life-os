@@ -9,6 +9,7 @@ import { createHouseholdAction } from "./actions";
 import { forgetPush } from "./_notifications/push-client";
 import { forgetSavedList } from "./_offline/saved-list";
 import { waitingLabel } from "./_shopping/sync-text";
+import { StrokeIcon } from "./icons";
 
 export function FormMessage({ state }: { state: { error?: string; notice?: string } }) {
   if (state.error) return <p role="alert" className="form-error">{state.error}</p>;
@@ -21,7 +22,7 @@ export function FormMessage({ state }: { state: { error?: string; notice?: strin
  * and then removes them, together with the list saved for opening without a connection the draft of "Dodaj cokolwiek" and
  * the search results opened last: the next person on this device must not find them.
  */
-export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string }) {
+export function LogOutButton({ returnTo = "/logowanie", inShell = false }: { returnTo?: string; /** In the frame: with an icon, which in the sidebar stands alone. */ inShell?: boolean }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(0);
@@ -69,7 +70,10 @@ export function LogOutButton({ returnTo = "/logowanie" }: { returnTo?: string })
           <button type="button" className="quiet" disabled={pending} onClick={() => setWaiting(0)}>Zostań</button>
         </div>
       ) : (
-        <button type="button" className="quiet" disabled={pending} onClick={() => logOut(false)}>Wyloguj</button>
+        <button type="button" className={inShell ? "quiet shell-log-out" : "quiet"} title={inShell ? "Wyloguj" : undefined} disabled={pending} onClick={() => logOut(false)}>
+          {inShell && <StrokeIcon><path d="M13.5 5h-7v14h7M10.5 12H20M16.5 8.5 20 12l-3.5 3.5" /></StrokeIcon>}
+          <span>Wyloguj</span>
+        </button>
       )}
       {error && <p role="alert" className="form-error">{error}</p>}
     </div>
