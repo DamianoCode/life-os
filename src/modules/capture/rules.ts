@@ -142,6 +142,8 @@ function joinTimes(entries: Entry[], context: CaptureContext): Entry[] {
   });
   const result: (Entry & { when: When })[] = [];
   let waiting = "";
+  // "jutro prywatnie" says it about the entry the day goes to.
+  let waitingPrivate = false;
   entries.forEach((entry, index) => {
     const { bare, when } = onlyWhen[index];
     const last = result.at(-1);
@@ -149,13 +151,17 @@ function joinTimes(entries: Entry[], context: CaptureContext): Entry[] {
     if (bare && free && !waiting) {
       last.raw = `${last.raw} ${entry.raw}`;
       last.when = readWhen(prepare(last.raw), context);
-    } else if (bare) waiting = `${waiting} ${entry.raw}`.trim();
-    else {
-      result.push({ ...entry, raw: `${waiting} ${entry.raw}`.trim(), when });
+      last.private ||= entry.private;
+    } else if (bare) {
+      waiting = `${waiting} ${entry.raw}`.trim();
+      waitingPrivate ||= entry.private === true;
+    } else {
+      result.push({ ...entry, raw: `${waiting} ${entry.raw}`.trim(), when, private: waitingPrivate || entry.private });
       waiting = "";
+      waitingPrivate = false;
     }
   });
-  if (waiting) result.push({ raw: waiting, when: onlyWhen[0].when });
+  if (waiting) result.push({ raw: waiting, when: onlyWhen[0].when, private: waitingPrivate });
   return result;
 }
 
@@ -271,14 +277,21 @@ function readEntry(entry: Entry, following: Following, context: CaptureContext):
   const piece = prepare(entry.raw);
   const when = readWhen(piece, context);
   // "jutro rano wynieść śmieci": the part of the day stays, after what is to be done.
-  const left = piece.text().replace(when.repeat ? /^(wieczór)\s+(.+)$/iu : /^$/, (_, __, rest: string) => `${rest} wieczorem`).replace(/^(rano|wieczorem|po południu|po poludniu|przed południem|w nocy)\s+(.+)$/iu, (_, part: string, rest: string) => `${rest} ${part.toLowerCase()}`);
+  const left = piece.text().replace(/^wieczór\s+(.+)$/iu, (all, rest: string) => when.repeat ? `${rest} wieczorem` : all).replace(/^(rano|wieczorem|po południu|po poludniu|przed południem|w nocy)\s+(.+)$/iu, (_, part: string, rest: string) => `${rest} ${part.toLowerCase()}`);
   const words = left.split(/\s+/).filter(Boolean);
   const plain = !when.dayGiven && when.time === null && when.repeat === null && !when.unclear;
   // A long sentence says more than one thing; the rules would read only the first.
   const long = words.length > 12 || entry.clause === true;
   const fallback = (unsure: CaptureField[] = ["kind"]) => answer([task(left || entry.raw.trim(), left ? when : { ...when, time: null }, {}, unsure)], true);
 
-  if (left === "") return answer([task(entry.raw.trim(), { ...when, day: null, repeat: null, unsure: new Set() }, {}, ["kind", "text"])], true);
+  // Only a day or an hour ("jutro"): read as one, and the words stay as the name to check.
+  if (left === "") {
+    const at = withDay(when, context);
+    const unsure: CaptureField[] = ["kind", "text"];
+    // A task has no end to keep "9-15" in.
+    if (at.endTime) return answer([proposal({ kind: "event", text: capitalize(entry.raw.trim()), day: at.day, time: at.time, endTime: at.endTime, repeat: at.repeat }, [...timeFields(at), ...unsure])], true);
+    return answer([task(entry.raw.trim(), at, {}, unsure)], true);
+  }
   // "odwołane spotkanie 12.01", "w czwartek nie ma basenu": the opposite of an entry.
   if ((/^\s*nie\s/.test(key) && !runOut.test(key)) || /\b(?:odwolan\w*|przelozon\w*|anulowan\w*|nieczynn\w*)\b|\bnie\s+(?:ma|bedzie|odbedzie)\b(?!\s+juz)/.test(key)) return fallback();
 
