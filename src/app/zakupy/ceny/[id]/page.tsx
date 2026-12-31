@@ -46,59 +46,65 @@ export default async function ProductPage({ params, searchParams }: {
           <BackLink href={pricesHref(household.id)}>Ceny</BackLink>
           <h1>{name}</h1>
         </header>
-        <section className="panel price-summary" aria-label="Podsumowanie">
-          <dl>
-            <div><dt>Ostatnio</dt><dd>{last.main}<span>{[last.second, summary.last.shop ?? unknownShop, dayText(summary.last.day)].filter(Boolean).join(" · ")}</span></dd></div>
-            {base && summary.range && (
-              <div>
-                <dt>Zwykle</dt>
-                <dd>{perBase(summary.range.usual, base)}<span>{rangeText(summary.range, base)} w ostatnich {recentMonths} miesiącach</span></dd>
-              </div>
+        <div className="price-columns">
+          <div>
+            <section className="panel price-summary" aria-label="Podsumowanie">
+              <dl>
+                <div><dt>Ostatnio</dt><dd>{last.main}<span>{[last.second, summary.last.shop ?? unknownShop, dayText(summary.last.day)].filter(Boolean).join(" · ")}</span></dd></div>
+                {base && summary.range && (
+                  <div>
+                    <dt>Zwykle</dt>
+                    <dd>{perBase(summary.range.usual, base)}<span>{rangeText(summary.range, base)} w ostatnich {recentMonths} miesiącach</span></dd>
+                  </div>
+                )}
+              </dl>
+              {summary.trend && <p><span className="price-trend">{trendLabel(summary.trend)}</span> ({summary.trend.shop}, ostatni zakup wobec wcześniejszych)</p>}
+              {!base && <p className="expense-hint">Paragony nie podały wielkości opakowania, więc tych cen nie porównujemy.</p>}
+            </section>
+            {base && shops.length > 0 && (
+              <section className="panel" aria-labelledby="price-shops-title">
+                <h2 id="price-shops-title">Według sklepów</h2>
+                <ul className="price-shops">
+                  {shops.map(({ shop, priceMinor, count }) => (
+                    <li key={shop}>
+                      <span>{shop}{summary.cheapest?.shop === shop && <strong> najtaniej</strong>}<small>{count === 1 ? "1 zakup" : `zwykle, zakupów: ${count}`}</small></span>
+                      <span>{perBase(priceMinor, base)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
-          </dl>
-          {summary.trend && <p><span className="price-trend">{trendLabel(summary.trend)}</span> ({summary.trend.shop}, ostatni zakup wobec wcześniejszych)</p>}
-          {!base && <p className="expense-hint">Paragony nie podały wielkości opakowania, więc tych cen nie porównujemy.</p>}
-        </section>
-        {base && shops.length > 0 && (
-          <section className="panel" aria-labelledby="price-shops-title">
-            <h2 id="price-shops-title">Według sklepów</h2>
-            <ul className="price-shops">
-              {shops.map(({ shop, priceMinor, count }) => (
-                <li key={shop}>
-                  <span>{shop}{summary.cheapest?.shop === shop && <strong> najtaniej</strong>}<small>{count === 1 ? "1 zakup" : `zwykle, zakupów: ${count}`}</small></span>
-                  <span>{perBase(priceMinor, base)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {base && purchases.length >= 2 && (
-          <section className="panel" aria-labelledby="price-chart-title">
-            <h2 id="price-chart-title">Cena w czasie</h2>
-            <PriceChart purchases={purchases} base={base} />
-          </section>
-        )}
-        <section className="panel" aria-labelledby="price-history-title">
-          <h2 id="price-history-title">Zakupy</h2>
-          <PurchaseTable productId={product.id} householdId={household.id} baseText={base && `za ${baseLabels[base]}`} shops={knownShops}
-            rows={prices.rows.toReversed().slice(0, shown).map((row) => {
-              const { main, second } = priceTexts(row, base);
-              return {
-                id: row.id, expenseId: row.expenseId, day: dayText(row.day), shop: row.shop, receiptName: row.receiptName,
-                amount: row.packs && row.packs > 1 ? `${row.packs} × ${formatAmount(row.packMinor!)}` : null, main, second,
-              };
-            })} />
-          {prices.rows.length > shown && (
-            <p className="pantry-match-more">
-              <span>Pokazano {shown} z {prices.rows.length}</span>
-              <Link className="secondary" href={`/zakupy/ceny/${product.id}?ile=${shown + pageSize}`} scroll={false}>Pokaż więcej</Link>
-            </p>
-          )}
-        </section>
-        <details className="panel price-settings">
-          <summary>Nazwa i łączenie</summary>
-          <ProductEdit productId={product.id} name={name} joined={product.joined} similar={similar} others={others} />
-        </details>
+            {base && purchases.length >= 2 && (
+              <section className="panel" aria-labelledby="price-chart-title">
+                <h2 id="price-chart-title">Cena w czasie</h2>
+                <PriceChart purchases={purchases} base={base} />
+              </section>
+            )}
+          </div>
+          <div>
+            <section className="panel" aria-labelledby="price-history-title">
+              <h2 id="price-history-title">Zakupy</h2>
+              <PurchaseTable productId={product.id} householdId={household.id} baseText={base && `za ${baseLabels[base]}`} shops={knownShops}
+                rows={prices.rows.toReversed().slice(0, shown).map((row) => {
+                  const { main, second } = priceTexts(row, base);
+                  return {
+                    id: row.id, expenseId: row.expenseId, day: dayText(row.day), shop: row.shop, receiptName: row.receiptName,
+                    amount: row.packs && row.packs > 1 ? `${row.packs} × ${formatAmount(row.packMinor!)}` : null, main, second,
+                  };
+                })} />
+              {prices.rows.length > shown && (
+                <p className="pantry-match-more">
+                  <span>Pokazano {shown} z {prices.rows.length}</span>
+                  <Link className="secondary" href={`/zakupy/ceny/${product.id}?ile=${shown + pageSize}`} scroll={false}>Pokaż więcej</Link>
+                </p>
+              )}
+            </section>
+            <details className="panel price-settings">
+              <summary>Nazwa i łączenie</summary>
+              <ProductEdit productId={product.id} name={name} joined={product.joined} similar={similar} others={others} />
+            </details>
+          </div>
+        </div>
       </main>
     </AppShell>
   );

@@ -80,7 +80,9 @@ export function PantryProductRow({ product, today, open, lastPackage, onOpenChan
       </div>
       {open && (
         <div id={panelId} className="pantry-batches">
-          <p className="pantry-batches-count">{batchCount(product.batches.length)}, najpierw te z najbliższym terminem</p>
+          {product.batches.length > 1 && (
+            <p className="pantry-batches-count">{batchCount(product.batches.length)}, najpierw te z najbliższym terminem</p>
+          )}
           <ul className="pantry-batch-list" aria-label={`Partie: ${product.name}`}>
             {product.batches.map((batch) => <PantryBatchRow key={batch.id} batch={batch} product={product} today={today} lastPackage={lastPackage} />)}
           </ul>

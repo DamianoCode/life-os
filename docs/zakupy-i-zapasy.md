@@ -25,6 +25,8 @@ Ta sama pozycja w tej samej jednostce się sumuje: „dynia 1 kg” dopisana do 
 
 Pozycje stoją w kolejności sklepu: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Mrożonki, Napoje, Chemia i dom, Inne. Dział aplikacja zgaduje z nazwy. W edycji pozycji możesz zmienić dział, nazwę, ilość i jednostkę.
 
+Na szerokim ekranie działy stoją w dwóch kolumnach: czytaj najpierw całą lewą, potem prawą. Obok listy są „Zapisz wydatek”, szacowana suma i „Kupione”.
+
 ### Bez zasięgu
 
 W sklepie bywa słaba sieć. Lista otwiera się wtedy z telefonu, a odhaczanie i dopisywanie działa dalej.
@@ -50,7 +52,7 @@ Na iPhonie Safari i ikona na ekranie początkowym mają osobne dane. Otwórz lis
 Masz paragon? „Mam paragon” na pasku nad listą odhaczy kupione za Ciebie (opis niżej, „Paragon z listą”). Bez paragonu:
 
 1. Odhaczone pozycje trafiają do zwiniętej sekcji „Kupione”.
-2. Nad listą pojawia się pasek „3 kupione bez wydatku” z przyciskiem „Zapisz wydatek”. Pasek jest widoczny bez rozwijania „Kupione”.
+2. Nad listą (na szerokim ekranie obok niej) pojawia się pasek „3 kupione bez wydatku” z przyciskiem „Zapisz wydatek”. Pasek jest widoczny bez rozwijania „Kupione”.
 3. Opcjonalnie: „Przenieś do zapasów” (opis niżej). Działa niezależnie od wydatku.
 4. „Wyczyść kupione” usuwa kupione pozycje po potwierdzeniu. Nie zapisuje wydatku.
 
@@ -142,7 +144,7 @@ Adres: `/zakupy/ceny`, przycisk „Ceny” w nagłówku Zakupów. Odpowiada na p
 
 - Przy produkcie: ostatnia cena, dzień i sklep, zakres z ostatnich 6 miesięcy i najtańszy sklep (gdy są ceny z co najmniej dwóch).
 - Na stronie produktu: zwykła cena, ceny według sklepów, wykres i tabela wszystkich zakupów.
-- Na liście zakupów: „zwykle ok. 7,99 zł” przy pozycji do kupienia i „Szacowana suma: ok. 85 zł · bez cen: 4 pozycje” pod listą. Bez sieci ich nie ma.
+- Na liście zakupów: „zwykle ok. 7,99 zł” przy pozycji do kupienia i „Szacowana suma: ok. 85 zł · bez cen: 4 pozycje” pod listą, a na szerokim ekranie obok niej. Bez sieci ich nie ma.
 
 „Zwykle” to środkowa cena z ostatnich 6 miesięcy. Opakowania kupuje się całe, więc „mąka 200 g” to cena całej torby. Gdy lista nie mówi ile, liczy się jedno opakowanie, a przy towarze na wagę tyle, ile zwykle płacisz naraz.
 
@@ -208,7 +210,7 @@ Adres: `/zapasy`.
 ### Najważniejsze
 
 - Pokazuje, co jest w domu, według miejsc: Lodówka, Zamrażarka, Szafka, Inne.
-- Sekcja „Termin się kończy” na górze mówi, co trzeba zużyć najpierw.
+- Sekcja „Termin się kończy” na górze (na szerokim ekranie obok listy) mówi, co trzeba zużyć najpierw.
 - Przyciski − i + zmieniają stan od razu.
 
 ### Jak dodać produkt
@@ -242,7 +244,7 @@ Minus zabiera najpierw z partii o najbliższym terminie.
 
 ### Terminy i zużyte produkty
 
-- **„Termin się kończy”** zbiera produkty po terminie i te, którym zostało najwyżej 7 dni („po terminie 2 dni”, „dziś”, „jutro”, „za 5 dni”). Kolor odróżnia ostatnie 3 dni od reszty tygodnia. Link „Przepisy z tym produktem” przy produkcie otwiera przepisy, które go zużyją (opis w [kuchnia.md](kuchnia.md#co-ugotować-z-tego-co-mam)).
+- **„Termin się kończy”** zbiera produkty po terminie i te, którym zostało najwyżej 7 dni („po terminie 2 dni”, „dziś”, „jutro”, „za 5 dni”). Kolor odróżnia ostatnie 3 dni od reszty tygodnia. Na telefonie widać trzy najpilniejsze, resztę pokaże „Pokaż wszystkie”. Link „Przepisy z tym produktem” przy produkcie (na telefonie i na szerokim ekranie ikona garnka) otwiera przepisy, które go zużyją (opis w [kuchnia.md](kuchnia.md#co-ugotować-z-tego-co-mam)).
 - **„Skończyło się”** to zwinięta sekcja z produktami zużytymi do zera. Stamtąd dodasz produkt do listy zakupów albo go usuniesz.
 
 Na Pulpicie można włączyć kartę „Zapasy: termin się kończy”.

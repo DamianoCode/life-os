@@ -278,7 +278,7 @@ test("„Dodaj” w pasku otwiera formularz modułu, a z niego „Dodaj cokolwie
   const bar = page.locator(".shell-tab-add");
   const capture = page.locator("dialog.capture-sheet");
   const onlyButton = async () => {
-    for (const own of [".task-add > summary", ".budget-tabbar-add", ".month-status .expense-entry > summary", ".recipes-header > .recipe-add-button"]) {
+    for (const own of [".task-add > summary", ".budget-tabbar-add", ".month-status .expense-entry > summary", ".recipes-header .recipe-add-button"]) {
       await expect(page.locator(own).filter({ visible: true })).toHaveCount(0);
     }
   };
