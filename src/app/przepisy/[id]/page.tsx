@@ -1,15 +1,15 @@
 import Link from "next/link";
-import { getPantrySnapshot } from "@/modules/pantry/snapshot";
 import { ModuleAddLink } from "../../_capture/module-add";
 import { BackLink, recipeSession, recipesHref } from "../../_recipes/recipe-page";
 import { AddToListSheet } from "../../_recipes/add-to-list-sheet";
 import { DeleteRecipe } from "../../_recipes/delete-recipe";
 import { loadRecipe } from "../../_recipes/load-recipe";
 import { RecipeIngredients } from "../../_recipes/recipe-ingredients";
+import { recipePantry } from "../../_recipes/recipe-pantry";
 import { RecipePhoto } from "../../_recipes/recipe-photo";
 import { RecipeServingsProvider } from "../../_recipes/recipe-servings";
-import { bookSourceLabel, instructionSteps, prepTimeLabel, servingsLabel } from "../../_recipes/recipe-text";
-import { stockOf } from "../../_recipes/stock-line";
+import { RecipeSteps } from "../../_recipes/recipe-steps";
+import { bookSourceLabel, prepTimeLabel, servingsLabel } from "../../_recipes/recipe-text";
 import { AppShell } from "../../app-shell";
 import { StrokeIcon } from "../../icons";
 
@@ -28,11 +28,8 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
   const { user, households } = await recipeSession();
   const recipe = await loadRecipe(user.id, id);
   const household = households.find((item) => item.id === recipe.householdId);
-  const steps = instructionSteps(recipe.instructions);
   const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile);
-  const inStock = (await getPantrySnapshot(user.id, recipe.householdId))?.rows.filter(({ quantity }) => quantity > 0) ?? [];
-  // An empty pantry is one nobody keeps: then the recipe says nothing about it.
-  const stock = inStock.length > 0 ? stockOf(recipe.ingredients, inStock) : undefined;
+  const pantry = await recipePantry(user.id, recipe);
 
   return (
     <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={recipesHref}>
@@ -74,7 +71,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
                 <StrokeIcon size={18}><path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" /></StrokeIcon>
                 Edytuj
               </Link>
-              <AddToListSheet recipeId={recipe.id} householdId={recipe.householdId} servings={recipe.servings} stock={stock}
+              <AddToListSheet recipeId={recipe.id} householdId={recipe.householdId} servings={recipe.servings} stock={pantry?.stock}
                 ingredients={recipe.ingredients.map(({ id: key, name, shoppingName, quantity, unit, note, usuallyAtHome }) => ({
                   id: key, name, shoppingName, quantity, unit, note, usuallyAtHome,
                 }))} />
@@ -86,19 +83,11 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
               <RecipeIngredients servings={recipe.servings} ingredients={recipe.ingredients.map(({ id: key, quantity, unit, name, shoppingName, note, usuallyAtHome }) => ({
                 key, quantity, unit, name, shoppingName, note, usuallyAtHome,
               }))}
-                pantry={stock && { stock, href: `/zapasy?dom=${encodeURIComponent(recipe.householdId)}` }} />
+                pantry={pantry} />
             </section>
             <section className="panel recipe-steps" aria-labelledby="recipe-steps-heading">
               <h2 id="recipe-steps-heading">Przygotowanie</h2>
-              {steps.length === 0 ? (
-                <p className="recipe-steps-empty">Ten przepis nie ma jeszcze opisu przygotowania.</p>
-              ) : steps.length === 1 ? (
-                <p className="recipe-step-single">{steps[0]}</p>
-              ) : (
-                <ol className="recipe-step-list">
-                  {steps.map((step, index) => <li key={index}><span className="recipe-step-number" aria-hidden="true">{index + 1}</span><p>{step}</p></li>)}
-                </ol>
-              )}
+              <RecipeSteps instructions={recipe.instructions} />
             </section>
           </div>
         </RecipeServingsProvider>

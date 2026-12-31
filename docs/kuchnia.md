@@ -89,6 +89,7 @@ Life OS na ekranie głównym iPhone'a: otwórz Life OS w Safari, dotknij **Udost
 ### Lista i strona przepisu
 
 - Lista przepisów pokazuje porcje, czas, liczbę składników i książkę ze stroną („Kuchnia domowa, s. 42”), jeśli jest.
+- Strona przepisu ma duży tekst, żeby dało się z niej gotować z telefonem albo laptopem na blacie.
 - Składniki oznaczone „zwykle w domu” są wyciszone.
 - Pod każdym składnikiem widać, co jest w [Zapasach](zakupy-i-zapasy.md#zapasy) dla wybranej liczby porcji: „w domu 2 opak. po 500 g”, „masz 200 g z 500 g” albo „brak w zapasach”. Jak to liczymy, opisuje [Miary przepisu a zapasy](#miary-przepisu-a-zapasy). Przy pustych zapasach przepis o nich nie wspomina.
 - Link do źródła otwiera się w nowej karcie.
@@ -199,10 +200,12 @@ Adres: `/jadlospis`.
 
 ### Jak dodać danie
 
-**Na szerokim ekranie (od ok. 1190 px):**
+**Na szerokim ekranie (od ok. 1024 px):**
 
-1. Znajdź przepis na liście obok tygodnia (wyszukiwarka po nazwie).
-2. Przeciągnij go myszą na dzień i posiłek. Porcje startują od porcji przepisu.
+1. Znajdź przepis na liście obok tygodnia (wyszukiwarka po nazwie). Poniżej ok. 1390 px listę wysuwa przycisk „Przepisy”.
+2. Przeciągnij go myszą na dzień i posiłek albo wybierz „+”. Porcje startują od porcji przepisu.
+
+Listę zwiniesz ikoną w jej nagłówku, a wróci po wybraniu „Przepisy”. Przeglądarka pamięta wybór.
 
 **Na telefonie albo bez przeciągania:**
 
@@ -211,6 +214,10 @@ Adres: `/jadlospis`.
 3. Wybierz posiłek i porcje, zapisz.
 
 Od ok. 1024 px tydzień jest siatką. Na telefonie dni stoją jeden pod drugim, a ekran otwiera się na dzisiejszym dniu.
+
+### Przepis bez wychodzenia z jadłospisu
+
+Kliknij danie z przepisem. Obok tygodnia (na telefonie od dołu) otworzy się przepis: zdjęcie, składniki przeliczone na porcje z planu (z tym, ile z nich jest w domu) i kroki. Stamtąd zmienisz porcje, przeniesiesz danie albo otworzysz pełną stronę przepisu. Kliknięcie z Ctrl (na Macu ⌘) otwiera przepis w nowej karcie.
 
 ### Przenoszenie i zmiany
 

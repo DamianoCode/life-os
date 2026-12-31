@@ -85,6 +85,7 @@ test("zdjęcie w formularzu: dodanie, widok w listach i jadłospisie, zamiana i 
     expect(await natural(page, ".recipe-card img")).toEqual({ width: 320, height: 240 });
     await expect(page.locator(".recipe-card img")).toHaveAttribute("alt", "");
     await page.goto(`/jadlospis?${dom}`);
+    await page.getByRole("button", { name: "Przepisy", exact: true }).click();
     expect(await natural(page, ".plan-recipe img")).toEqual({ width: 320, height: 240 });
     await page.getByRole("button", { name: "Dodaj do…: Zupa ze zdjęciem" }).click();
     await page.getByRole("button", { name: "Dodaj do jadłospisu" }).click();

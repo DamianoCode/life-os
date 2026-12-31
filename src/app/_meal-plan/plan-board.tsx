@@ -7,17 +7,18 @@ import {
   type KeyboardCoordinateGetter, type KeyboardSensorProps,
 } from "@dnd-kit/core";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   addMealPlanEntryAction, deleteMealPlanEntryAction, moveMealPlanEntryAction, updateMealPlanEntryAction,
   type MealPlanFormState,
 } from "@/modules/meal-plan/actions";
 import { mealSlots, type MealSlot } from "@/modules/meal-plan/vocabulary";
-import { servingsLabel } from "../_recipes/recipe-text";
+import { prepTimeLabel, servingsLabel } from "../_recipes/recipe-text";
 import { FreeDishThumb, RecipeThumb } from "../_recipes/recipe-thumb";
 import { StrokeIcon } from "../icons";
 import { AddSheet, EntrySheet, filterRecipes, type AddSheetState, type PlanApi } from "./plan-sheet";
 import { applyPlanChange, cellEntries, entryTitle, type PlanChange, type PlanEntry, type PlanRecipe } from "./plan-state";
+import { recipePanelCookieLine } from "./recipe-panel";
 import { cellLabel, dayLabel, dayMonthLabel, dayNumber, shortWeekdayLabel, slotLabels, weekdayLabel } from "./plan-text";
 
 /** What is being dragged. */
@@ -29,7 +30,7 @@ type DragItem =
 /** Where a drop lands: an index in the cell without the dragged entry. */
 type DropTarget = { day: string; slot: MealSlot; index: number };
 
-type SheetState = { kind: "add"; add: AddSheetState } | { kind: "entry"; id: string };
+type SheetState = { kind: "add"; add: AddSheetState } | { kind: "entry"; id: string; start: "recipe" | "menu" };
 
 const cellId = (day: string, slot: MealSlot) => `cell:${day}:${slot}`;
 
@@ -131,11 +132,12 @@ const instructions = "Aby podnieść danie, naciśnij spację lub Enter. Strzał
 const failure = "Nie udało się zapisać zmiany. Sprawdź połączenie i spróbuj ponownie.";
 
 /**
- * The week: seven days × four meals. Wide screens see a grid with the recipe panel beside it and drag dishes
- * around (mouse, touch press-and-hold or keyboard); phones see the days one under another and use the pickers.
+ * The week: seven days × four meals. Wide screens see a grid with the recipe panel beside it (narrower ones slide it
+ * over the week) and drag dishes around (mouse, touch press-and-hold or keyboard); phones see the days one under another
+ * and use the pickers.
  * Every change shows at once (optimistic) and rolls back with a message when the server says no.
  */
-export function MealPlanBoard({ householdId, days, today, current, entries, recipes, recipesHref, heading }: {
+export function MealPlanBoard({ householdId, days, today, current, entries, recipes, recipesHref, heading, actions, panelFolded }: {
   householdId: string;
   days: string[];
   today: string;
@@ -146,6 +148,10 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
   recipesHref: string;
   /** Title and week navigation, rendered on the server. */
   heading: ReactNode;
+  /** "Do listy zakupów" and the import, rendered on the server. */
+  actions: ReactNode;
+  /** This device keeps the recipes beside the week folded away. */
+  panelFolded: boolean;
 }) {
   const [shown, apply] = useOptimistic(entries, applyPlanChange);
   const [error, setError] = useState("");
@@ -158,6 +164,10 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
   const [focusTarget, setFocusTarget] = useState<{ id: string; day?: string; slot?: MealSlot } | null>(null);
   const setFocusId = (id: string, place?: { day: string; slot: MealSlot }) => setFocusTarget({ id, ...place });
   const [search, setSearch] = useState("");
+  const [folded, setFolded] = useState(panelFolded);
+  /** Where the recipes have no column of their own: shown over the week. Not remembered, it covers what one came for. */
+  const [panelOver, setPanelOver] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
   const shownRef = useRef(shown);
   shownRef.current = shown;
 
@@ -300,15 +310,32 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
     onDragCancel: ({ active: moving }) => `Anulowano przenoszenie: ${(moving.data.current as DragItem).label}.`,
   };
 
+  function showPanel(show: boolean) {
+    // The style sheet knows whether the panel has room beside the week (a container query).
+    const over = panelRef.current && getComputedStyle(panelRef.current).getPropertyValue("--plan-panel-over").trim() === "1";
+    if (over) setPanelOver(show);
+    else {
+      setFolded(!show);
+      document.cookie = recipePanelCookieLine(!show, window.location.protocol === "https:");
+    }
+    setFocusId(show ? "plan-panel-close" : "plan-panel-open");
+  }
+
   const sheetEntry = sheet?.kind === "entry" ? shown.find(({ id }) => id === sheet.id) : undefined;
   const openAdd = (add: Omit<AddSheetState, "day" | "slot"> & Partial<Pick<AddSheetState, "day" | "slot">>) =>
     setSheet({ kind: "add", add: { day: days.includes(today) ? today : days[0], slot: "obiad", ...add } });
   const found = filterRecipes(recipes, search);
 
   return (
-    <div className="plan-layout" data-pause-refresh={active ? "" : undefined} data-dragging={active ? "" : undefined}>
+    <div className="plan-layout" data-pause-refresh={active ? "" : undefined} data-dragging={active ? "" : undefined}
+      data-panel-folded={folded || undefined} data-panel-over={panelOver || undefined}>
       <header className="plan-header">
         {heading}
+        <button type="button" id="plan-panel-open" className="secondary plan-panel-open" aria-expanded={panelOver} aria-controls="plan-recipes"
+          onClick={() => showPanel(!panelOver)}>
+          <PanelIcon />Przepisy
+        </button>
+        {actions}
         <button type="button" className="primary plan-add-button" aria-haspopup="dialog" onClick={() => openAdd({ dish: null })}>
           <StrokeIcon size={18}><path d="M12 5v14M5 12h14" /></StrokeIcon>
           <span>Dodaj danie</span>
@@ -321,17 +348,26 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
         onDragMove={onDragMove} onDragOver={onDragMove} onDragEnd={onDragEnd}
         onDragCancel={() => { setActive(null); setTarget(null); }}>
         <div className="plan-workspace">
-          <aside className="panel plan-recipes" aria-labelledby="plan-recipes-heading">
+          <aside ref={panelRef} id="plan-recipes" className="panel plan-recipes" aria-labelledby="plan-recipes-heading"
+            onKeyDown={(event) => {
+              // Escape in a search with text clears the text first.
+              if (event.key === "Escape" && panelOver && !active && !(event.target instanceof HTMLInputElement && event.target.value)) showPanel(false);
+            }}>
             <div className="plan-recipes-heading">
               <h2 id="plan-recipes-heading">Przepisy</h2>
               <Link className="panel-more" href={recipesHref}>Wszystkie ›</Link>
+              <button type="button" id="plan-panel-close" className="quiet plan-panel-close" aria-label="Zwiń przepisy" title="Zwiń przepisy"
+                onClick={() => showPanel(false)}><PanelIcon /></button>
             </div>
             <label className="plan-search">
               <span className="sr-only">Szukaj w przepisach</span>
               <StrokeIcon size={18}><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20" /></StrokeIcon>
               <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Szukaj" maxLength={120} autoComplete="off" />
             </label>
-            <p className="plan-recipes-hint">Przeciągnij danie na dzień albo użyj „Dodaj do…”.</p>
+            <p className="plan-recipes-hint">Przeciągnij na dzień albo wybierz plus.</p>
+            {recipes.length === 0 ? (
+              <p className="plan-recipes-empty">Nie ma jeszcze przepisów. <Link href={recipesHref}>Dodaj przepis</Link></p>
+            ) : found.length === 0 && <p className="plan-recipes-empty">Nic nie pasuje do „{search.trim()}”.</p>}
             <ul className="plan-recipe-list" aria-label="Przepisy do zaplanowania">
               <RecipeSource item={{ kind: "free", label: "Danie bez przepisu" }} onAdd={() => openAdd({ dish: { kind: "free" } })} />
               {found.map((recipe) => (
@@ -339,16 +375,13 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
                   onAdd={() => openAdd({ dish: { kind: "recipe", recipe } })} />
               ))}
             </ul>
-            {recipes.length === 0 ? (
-              <p className="plan-recipes-empty">Nie ma jeszcze przepisów. <Link href={recipesHref}>Dodaj przepis</Link></p>
-            ) : found.length === 0 && <p className="plan-recipes-empty">Nic nie pasuje do „{search.trim()}”.</p>}
           </aside>
           <div className="plan-week" role="group" aria-label="Tydzień" aria-busy={saving || undefined}>
             {mealSlots.map((slot, row) => (
-              <span key={slot} className="plan-slot-label" style={{ "--plan-row": row + 2 } as CSSProperties} aria-hidden="true">{slotLabels[slot]}</span>
+              <span key={slot} className="plan-slot-label" style={{ "--plan-row": row * 2 + 2 } as CSSProperties} aria-hidden="true">{slotLabels[slot]}</span>
             ))}
             {days.map((day, column) => (
-              <section key={day} id={`plan-day-${day}`} className="plan-day" style={{ "--plan-col": column + 2 } as CSSProperties}
+              <section key={day} id={`plan-day-${day}`} className="plan-day" style={{ "--plan-col": column + 1 } as CSSProperties}
                 data-today={day === today || undefined} aria-labelledby={`plan-day-${day}-heading`}>
                 <h2 id={`plan-day-${day}-heading`} className="plan-day-heading">
                   <span className="plan-day-long">{weekdayLabel(day)}<span className="plan-day-date">, {dayMonthLabel(day)}</span></span>
@@ -363,7 +396,7 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
                   <PlanCell key={slot} day={day} slot={slot} entries={cellEntries(shown, day, slot)}
                     active={active} target={target?.day === day && target.slot === slot ? target.index : null}
                     onAdd={() => openAdd({ dish: null, day, slot, fromCell: true })}
-                    onMenu={(entry) => setSheet({ kind: "entry", id: entry.id })} />
+                    onOpen={(entry, start) => setSheet({ kind: "entry", id: entry.id, start })} />
                 ))}
               </section>
             ))}
@@ -385,7 +418,7 @@ export function MealPlanBoard({ householdId, days, today, current, entries, reci
           onClose={() => setSheet(null)} />
       )}
       {sheet?.kind === "entry" && sheetEntry && (
-        <EntrySheet key={sheetEntry.id} entry={sheetEntry} entries={shown} days={days} today={today} api={api}
+        <EntrySheet key={sheetEntry.id} entry={sheetEntry} start={sheet.start} error={error} entries={shown} days={days} today={today} api={api}
           onClose={() => setSheet(null)} />
       )}
     </div>
@@ -403,18 +436,21 @@ function RecipeSource({ item, onAdd }: { item: Extract<DragItem, { kind: "recipe
         aria-label={item.kind === "recipe" ? `Przeciągnij przepis: ${item.label}` : "Przeciągnij: danie bez przepisu"}>
         <GripIcon />
       </button>
-      {item.kind === "recipe" ? <RecipeThumb photoId={item.recipe.photoId} size="sm" /> : <FreeDishThumb size="sm" />}
+      {item.kind === "recipe" ? <RecipeThumb photoId={item.recipe.photoId} /> : <FreeDishThumb />}
       <span className="plan-recipe-text">
         <strong>{item.kind === "recipe" ? item.recipe.title : "Bez przepisu…"}</strong>
-        <small>{item.kind === "recipe" ? servingsLabel(item.recipe.servings) : "wpiszesz nazwę"}</small>
+        <small>{item.kind === "free" ? "wpiszesz nazwę"
+          : [servingsLabel(item.recipe.servings), item.recipe.prepMinutes !== null && prepTimeLabel(item.recipe.prepMinutes)].filter(Boolean).join(" · ")}</small>
       </span>
       <button type="button" className="quiet plan-recipe-add" aria-haspopup="dialog" onClick={onAdd}
-        aria-label={item.kind === "recipe" ? `Dodaj do…: ${item.label}` : "Dodaj do…: danie bez przepisu"}>Dodaj do…</button>
+        aria-label={item.kind === "recipe" ? `Dodaj do…: ${item.label}` : "Dodaj do…: danie bez przepisu"}>
+        <StrokeIcon size={20}><path d="M12 5v14M5 12h14" /></StrokeIcon>
+      </button>
     </li>
   );
 }
 
-function PlanCell({ day, slot, entries, active, target, onAdd, onMenu }: {
+function PlanCell({ day, slot, entries, active, target, onAdd, onOpen }: {
   day: string;
   slot: MealSlot;
   entries: PlanEntry[];
@@ -422,7 +458,7 @@ function PlanCell({ day, slot, entries, active, target, onAdd, onMenu }: {
   /** Where a drop would land in this cell (index without the dragged dish), `null` when not here. */
   target: number | null;
   onAdd: () => void;
-  onMenu: (entry: PlanEntry) => void;
+  onOpen: OpenEntry;
 }) {
   const { setNodeRef } = useDroppable({ id: cellId(day, slot), data: { day, slot } });
   const label = cellLabel(day, slot);
@@ -430,7 +466,7 @@ function PlanCell({ day, slot, entries, active, target, onAdd, onMenu }: {
   let index = 0;
   const marker = <li className="plan-drop-marker" aria-hidden="true" />;
   return (
-    <div ref={setNodeRef} className="plan-cell" role="group" aria-label={label} data-slot={slot} data-day={day}
+    <div ref={setNodeRef} className="plan-cell" style={{ "--plan-row": mealSlots.indexOf(slot) * 2 + 3 } as CSSProperties} role="group" aria-label={label} data-slot={slot} data-day={day}
       data-empty={entries.length === 0 || undefined} data-over={target !== null || undefined}>
       <span className="plan-cell-label" aria-hidden="true">{slotLabels[slot]}</span>
       {entries.length > 0 && (
@@ -439,7 +475,7 @@ function PlanCell({ day, slot, entries, active, target, onAdd, onMenu }: {
             const before = entry.id !== movingId && target === index ? marker : null;
             if (entry.id !== movingId) index++;
             return (
-              <EntryCardSlot key={entry.id} before={before} entry={entry} onMenu={onMenu} />
+              <EntryCardSlot key={entry.id} before={before} entry={entry} onOpen={onOpen} />
             );
           })}
           {target !== null && target >= index && marker}
@@ -455,16 +491,21 @@ function PlanCell({ day, slot, entries, active, target, onAdd, onMenu }: {
   );
 }
 
-function EntryCardSlot({ before, entry, onMenu }: { before: ReactNode; entry: PlanEntry; onMenu: (entry: PlanEntry) => void }) {
+function EntryCardSlot({ before, entry, onOpen }: { before: ReactNode; entry: PlanEntry; onOpen: OpenEntry }) {
   return (
     <>
       {before}
-      <EntryCard entry={entry} onMenu={onMenu} />
+      <EntryCard entry={entry} onOpen={onOpen} />
     </>
   );
 }
 
-function EntryCard({ entry, onMenu }: { entry: PlanEntry; onMenu: (entry: PlanEntry) => void }) {
+type OpenEntry = (entry: PlanEntry, start: "recipe" | "menu") => void;
+
+/** A click the browser has its own plans for: a new tab, a new window, a download. */
+const forBrowser = (event: ReactMouseEvent) => event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
+function EntryCard({ entry, onOpen }: { entry: PlanEntry; onOpen: OpenEntry }) {
   const title = entryTitle(entry);
   const { attributes, listeners, setNodeRef: setDragRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: `entry:${entry.id}`, data: { kind: "entry", entry, label: title } satisfies DragItem, disabled: entry.pending,
@@ -473,17 +514,27 @@ function EntryCard({ entry, onMenu }: { entry: PlanEntry; onMenu: (entry: PlanEn
   const { setNodeRef: setDropRef } = useDroppable({
     id: `entry:${entry.id}`, data: { day: entry.day, slot: entry.slot, entryId: entry.id }, disabled: isDragging,
   });
-  const linked = entry.recipeId !== null && entry.recipeTitle !== null;
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  // A dish the server has not named yet would leave its open drawer behind, so it waits like its menu does.
+  const linked = entry.recipeId !== null && entry.recipeTitle !== null && !entry.pending;
+  function openRecipe() {
+    // The card itself takes no focus; the drawer gives it back to what had it.
+    linkRef.current?.focus({ preventScroll: true });
+    onOpen(entry, "recipe");
+  }
   return (
     <li ref={(node) => { setDragRef(node); setDropRef(node); }} className="plan-entry" data-entry-id={entry.id}
-      data-dragging={isDragging || undefined} data-pending={entry.pending || undefined} {...listeners}>
+      data-dragging={isDragging || undefined} data-pending={entry.pending || undefined} data-recipe={linked || undefined} {...listeners}
+      // The rest of the card is a bigger target for the title's link; the keyboard has the link itself.
+      onClick={(event) => { if (linked && !forBrowser(event) && !(event.target as Element).closest("a, button")) openRecipe(); }}>
       <button type="button" id={`plan-entry-handle-${entry.id}`} ref={setActivatorNodeRef} className="plan-grip" data-drag-handle
         {...attributes} aria-label={`Przeciągnij: ${title}`}>
         <GripIcon />
       </button>
       <RecipeThumb photoId={entry.photoId} />
       <span className="plan-entry-text">
-        {linked ? <Link href={`/przepisy/${entry.recipeId}`} draggable={false} className="plan-entry-title">{title}</Link>
+        {linked ? <Link ref={linkRef} href={`/przepisy/${entry.recipeId}`} draggable={false} className="plan-entry-title" prefetch={false}
+          onClick={(event) => { if (!forBrowser(event)) { event.preventDefault(); openRecipe(); } }}>{title}</Link>
           : <span className="plan-entry-title">{title}</span>}
         <span className="plan-entry-meta">
           <span>{servingsLabel(entry.servings)}</span>
@@ -492,11 +543,16 @@ function EntryCard({ entry, onMenu }: { entry: PlanEntry; onMenu: (entry: PlanEn
         {entry.note && <span className="plan-entry-note">{entry.note}</span>}
       </span>
       <button type="button" id={`plan-entry-menu-${entry.id}`} className="plan-entry-menu" aria-haspopup="dialog"
-        aria-label={`Opcje: ${title}`} disabled={entry.pending} onClick={() => onMenu(entry)}>
-        <StrokeIcon size={18}><path d="M6 12h.01M12 12h.01M18 12h.01" /></StrokeIcon>
+        aria-label={`Opcje: ${title}`} disabled={entry.pending} onClick={() => onOpen(entry, "menu")}>
+        <StrokeIcon size={22}><path d="M6 12h.01M12 12h.01M18 12h.01" /></StrokeIcon>
       </button>
     </li>
   );
+}
+
+/** A sheet with its left column marked: the recipes beside the week. */
+function PanelIcon() {
+  return <StrokeIcon size={18}><path d="M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5zM10 5v14M6.5 9h1M6.5 12h1" /></StrokeIcon>;
 }
 
 function GripIcon() {

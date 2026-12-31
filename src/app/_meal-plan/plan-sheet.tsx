@@ -9,6 +9,7 @@ import { FreeDishThumb, RecipeThumb } from "../_recipes/recipe-thumb";
 import { StrokeIcon } from "../icons";
 import { cellEntries, entryTitle, type PlanEntry, type PlanRecipe } from "./plan-state";
 import { cellLabel, dayLabel, dayNumber, shortWeekdayLabel, slotLabels } from "./plan-text";
+import { RecipePreviewBody, useRecipePreview } from "./recipe-preview";
 import { currentOpener } from "../opener";
 
 export type Dish = { kind: "recipe"; recipe: PlanRecipe } | { kind: "free" };
@@ -34,29 +35,39 @@ export function filterRecipes(recipes: readonly PlanRecipe[], search: string): P
  * A modal sheet: a drawer from the right on wide screens, rising from the bottom on phones. Native <dialog>, so
  * focus stays inside, Escape closes it and the page behind is inert. While it is open the board is not refreshed.
  */
-export function Sheet({ title, subtitle, onClose, onBack, children }: {
+export function Sheet({ title, subtitle, wide, onClose, onBack, children }: {
   title: string;
   subtitle?: string;
+  /** Room for reading: a recipe rather than a form. */
+  wide?: boolean;
   onClose: () => void;
   /** Shows "‹ Wróć" in place of the handle row's left side. */
   onBack?: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) {
-      // The browser gives the focus back to what had it before the dialog.
-      if (document.activeElement === document.body) currentOpener()?.focus({ preventScroll: true });
-      dialog.showModal();
-    }
-    return () => dialog?.close();
+    const opener = currentOpener();
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      dialog?.close();
+      // React has taken the dialog off the page by now, so the browser no longer gives the focus back by itself.
+      if (document.activeElement === document.body && opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
 
+  // The next step replaces the button that led to it; without this the focus is nowhere and nothing says what is shown now.
+  // Safari does not focus a clicked button; there it is the dialog that has the focus.
+  useEffect(() => {
+    if (document.activeElement === document.body || document.activeElement === ref.current) headingRef.current?.focus({ preventScroll: true });
+  }, [title]);
+
   return (
-    <dialog ref={ref} className="plan-sheet" aria-labelledby={titleId} data-pause-refresh
+    <dialog ref={ref} className={wide ? "plan-sheet plan-sheet-wide" : "plan-sheet"} aria-labelledby={titleId} data-pause-refresh
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="plan-sheet-body">
@@ -67,7 +78,7 @@ export function Sheet({ title, subtitle, onClose, onBack, children }: {
               <StrokeIcon size={18}><path d="m14.5 6-6 6 6 6" /></StrokeIcon>Wróć
             </button>
           )}
-          <h2 id={titleId}>{title}</h2>
+          <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
           <button type="button" className="quiet plan-sheet-close" onClick={onClose}>Zamknij</button>
           {subtitle && <p className="plan-sheet-subtitle">{subtitle}</p>}
         </div>
@@ -220,18 +231,25 @@ export function AddSheet({ state, recipes, days, today, recipesHref, api, onClos
   );
 }
 
-type EntryView = "menu" | "move" | "servings" | "note" | "title" | "delete";
+type EntryView = "recipe" | "menu" | "move" | "servings" | "note" | "title" | "delete";
 
-/** The entry's menu: move, reorder, servings, note, title (dish without a recipe), open the recipe, delete. */
-export function EntrySheet({ entry, entries, days, today, api, onClose }: {
+/**
+ * A planned dish: its recipe (`start="recipe"`), or its menu: move, reorder, servings, note, title (dish without a
+ * recipe), open the recipe, delete.
+ */
+export function EntrySheet({ entry, start, error, entries, days, today, api, onClose }: {
   entry: PlanEntry;
+  start: "recipe" | "menu";
+  /** The week's message about a change that was not saved. */
+  error: string;
   entries: readonly PlanEntry[];
   days: readonly string[];
   today: string;
   api: PlanApi;
   onClose: () => void;
 }) {
-  const [view, setView] = useState<EntryView>("menu");
+  const [view, setView] = useState<EntryView>(start);
+  const { loaded, retry } = useRecipePreview(start === "recipe" ? entry.recipeId : null);
   const [place, setPlace] = useState({ day: entry.day, slot: entry.slot });
   const [servings, setServings] = useState(entry.servings);
   const [note, setNote] = useState(entry.note ?? "");
@@ -241,11 +259,22 @@ export function EntrySheet({ entry, entries, days, today, api, onClose }: {
   const cell = cellEntries(entries, entry.day, entry.slot);
   const index = cell.findIndex(({ id }) => id === entry.id);
   const subtitle = `${cellLabel(entry.day, entry.slot)} · ${servingsLabel(entry.servings)}`;
-  const back = () => setView("menu");
+  const back = () => setView(start);
 
   function reorder(by: -1 | 1) {
     api.move(entry, entry.day, entry.slot, index + by);
     setStatus(by < 0 ? `Przesunięto wyżej: pozycja ${index} z ${cell.length}.` : `Przesunięto niżej: pozycja ${index + 2} z ${cell.length}.`);
+  }
+
+  const chooseServings = () => { setServings(entry.servings); setView("servings"); };
+
+  if (view === "recipe") {
+    return (
+      <Sheet title={name} subtitle={subtitle} wide onClose={onClose}>
+        <RecipePreviewBody entry={entry} loaded={loaded} error={error} onRetry={retry} onServings={chooseServings}
+          onMove={() => { setPlace({ day: entry.day, slot: entry.slot }); setView("move"); }} />
+      </Sheet>
+    );
   }
 
   if (view === "move") {
@@ -271,7 +300,9 @@ export function EntrySheet({ entry, entries, days, today, api, onClose }: {
         <form className="plan-sheet-form" onSubmit={(event) => {
           event.preventDefault();
           api.update(entry, { servings });
-          onClose();
+          // Back to the recipe: its amounts are what the servings were changed for.
+          if (start === "recipe") back();
+          else onClose();
         }}>
           <div className="plan-sheet-servings">
             <span>Porcje</span>
@@ -350,7 +381,7 @@ export function EntrySheet({ entry, entries, days, today, api, onClose }: {
             </button></li>
           </>
         )}
-        <li><button type="button" onClick={() => { setServings(entry.servings); setView("servings"); }}>
+        <li><button type="button" onClick={chooseServings}>
           <StrokeIcon size={20}><path d="M8 4.5v6M5.5 4.5V9A2.5 2.5 0 0 0 8 11.5 2.5 2.5 0 0 0 10.5 9V4.5M8 11.5v8M16.5 19.5v-15c-2 1-3 3.5-3 7h3" /></StrokeIcon>
           Porcje<span className="plan-menu-value">{servingsLabel(entry.servings)}</span>
         </button></li>
