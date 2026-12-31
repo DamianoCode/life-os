@@ -6,6 +6,7 @@ import { LogOutButton } from "@/app/forms";
 import { auth } from "@/lib/auth";
 import { invitationIdSchema, invitationLoginPath } from "@/modules/households/invitation-link";
 import { AcceptInvitationForm } from "./invitation-forms";
+import { Wordmark } from "../../_brand/wordmark";
 
 export const metadata = { title: "Zaproszenie do gospodarstwa", referrer: "no-referrer" as const };
 
@@ -31,7 +32,7 @@ export default async function InvitationPage({ params }: {
   return (
     <main className="login-screen">
       <section className="login-panel">
-        <Link className="wordmark" href="/">Life OS</Link>
+        <Link className="wordmark-link" href="/"><Wordmark /></Link>
         <h1>Zaproszenie do gospodarstwa</h1>
         <p className="invitation-copy">Zalogowano jako <strong>{session.user.email}</strong>.</p>
         {householdName ? (

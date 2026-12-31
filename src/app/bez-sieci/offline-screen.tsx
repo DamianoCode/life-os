@@ -8,6 +8,7 @@ import { AutoRefresh } from "../_shopping/auto-refresh";
 import { openedOffline } from "../_shopping/connection";
 import { ShoppingList } from "../_shopping/shopping-list";
 import { readAtLabel } from "../_shopping/sync-text";
+import { Wordmark } from "../_brand/wordmark";
 
 const listHref = ({ householdId }: SavedList) => `/zakupy?dom=${encodeURIComponent(householdId)}`;
 
@@ -34,7 +35,7 @@ function NoConnection({ saved, ready }: { saved: SavedList | null; ready: boolea
     <main className="login-screen offline-screen" data-ready={ready || undefined}>
       <AutoRefresh refresh={returnToServer} />
       <section className="login-panel error-panel">
-        <p className="wordmark">Life OS</p>
+        <p><Wordmark /></p>
         <h1>Bez połączenia</h1>
         <p>{saved
           ? `Ta strona potrzebuje sieci. Na tym urządzeniu jest zapisana lista zakupów (${saved.householdName}, ${readAtLabel(saved.readAt)}).`
