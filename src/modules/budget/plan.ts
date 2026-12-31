@@ -15,6 +15,7 @@ export const categoryLabels: Record<CategoryCode, string> = {
 
 export const monthSchema = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/);
 const monthFormat = new Intl.DateTimeFormat("pl-PL", { month: "long", year: "numeric", timeZone: "UTC" });
+const monthNameFormat = new Intl.DateTimeFormat("pl-PL", { month: "long", timeZone: "UTC" });
 const currency = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" });
 
 export function currentMonth(date = new Date()) {
@@ -27,6 +28,11 @@ export function householdDay(date = new Date()) {
 
 export function formatMonth(month: string) {
   return monthFormat.format(new Date(`${month}-01T00:00:00Z`));
+}
+
+/** The month without its year, e.g. "grudzień", for a list of one year's months. */
+export function formatMonthName(month: string) {
+  return monthNameFormat.format(new Date(`${month}-01T00:00:00Z`));
 }
 
 export function lastDayOfMonth(month: string) {
