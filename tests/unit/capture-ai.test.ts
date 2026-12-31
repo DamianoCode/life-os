@@ -9,7 +9,7 @@ import { createFakeAiProvider } from "../fixtures/fake-ai-provider";
 
 const entry = (values: Record<string, unknown> = {}) => ({
   kind: "task", text: "odebrać paczkę", day: null, startTime: null, endTime: null, repeat: null, person: null, amount: null, category: null,
-  quantity: null, unit: null, location: null, expiresOn: null, unsure: [], ...values,
+  quantity: null, unit: null, location: null, expiresOn: null, private: false, unsure: [], ...values,
 });
 const normalize = (entries: unknown[], context = {}) => normalizeCaptureAnswer({ entries }, { ...exampleContext, ...context });
 

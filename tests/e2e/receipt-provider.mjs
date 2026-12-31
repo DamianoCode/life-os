@@ -131,7 +131,7 @@ function cookbookAnswer(body) {
 
 const captureEntry = (values) => ({
   kind: "task", text: "", day: null, startTime: null, endTime: null, repeat: null, person: null, amount: null, category: null,
-  quantity: null, unit: null, location: null, expiresOn: null, unsure: [], ...values,
+  quantity: null, unit: null, location: null, expiresOn: null, private: false, unsure: [], ...values,
 });
 
 /**

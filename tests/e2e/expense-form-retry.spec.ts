@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { openExpenseSheet } from "./expense-sheet";
 import { mailLink } from "./mailpit";
 import { fillSignupEmail, invitationPage } from "./signup";
@@ -46,7 +47,7 @@ test("Dodaj wydatek po odmowie zapisu wysyła wybranego płatnika i kategorię",
   }
 
   await page.goto(`/budzet?dom=${encodeURIComponent(householdId)}`);
-  const form = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+  const form = await openExpenseSheet(addButton(page, "wydatek"));
   await form.getByLabel("Opis wydatku").fill("Bilet miesięczny");
   await form.getByLabel("Kategoria", { exact: true }).selectOption("transport");
   await form.getByLabel("Płatnik").selectOption({ label: "Olek testowy" });

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { formatMonth } from "../../src/modules/budget/plan";
 import { syntheticPng, withExifOrientation } from "./synthetic-image";
 import { allSent } from "./shopping-list";
@@ -47,8 +48,8 @@ const budgetUrl = (householdId: string, view = "") =>
 
 async function openBudgetExpenseForm(page: Page, householdId: string, opener = "Dodaj wydatek") {
   await page.goto(budgetUrl(householdId));
-  // A new expense starts from the floating button; a draft is picked up again in the month's card.
-  return openExpenseSheet(opener === "Dodaj wydatek" ? page.getByRole("button", { name: opener })
+  // A new expense starts from "Dodaj" in the bar; a draft is picked up again in the month's card.
+  return openExpenseSheet(opener === "Dodaj wydatek" ? addButton(page, "wydatek")
     : page.getByRole("region", { name: "Podsumowanie miesiąca", includeHidden: true }).getByText(opener, { exact: true }));
 }
 
@@ -212,7 +213,7 @@ test("z Pulpitu do paragonu: „Dodaj” prowadzi do formularza wydatku", async 
   await page.locator(".shell-add, .shell-tab-add").filter({ visible: true }).click();
   await page.getByRole("dialog").getByRole("link", { name: "Wydatek lub paragon" }).click();
   await expect(page).toHaveURL(`/budzet?dom=${encodeURIComponent(householdId)}`);
-  const form = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+  const form = await openExpenseSheet(addButton(page, "wydatek"));
   await chooseReceipt(page, todayReceipt);
   await expect(form.getByLabel("Kwota w PLN")).toHaveValue("123,45");
   await expect(form.getByRole("heading", { name: "Nowy wydatek" })).toBeFocused();

@@ -349,7 +349,7 @@ export async function MealPlanTodayWidget({ userId, household, today }: PulpitWi
       </div>
       {dishes.length === 0 ? <p className="expense-hint">Na dziś nic nie zaplanowano.</p> : (
         <FitRows total={dishes.length} chrome={cardHeading("Dziś w jadłospisie", "Cały tydzień ›")} phone={sentRows} rows={shown.map((entry, index) => ({
-          rem: startsMeal(index) ? 5.4 : 3.75, wraps: [{ chars: (entry.recipeTitle ?? entry.title ?? "").length, font: 1, beside: entry.cookedAt ? 3.4 : 6.8 }],
+          rem: startsMeal(index) ? 5.4 : 3.75, wraps: [{ chars: (entry.recipeTitle ?? entry.title ?? "").length, font: 1, beside: entry.cookedAt ? 3.4 : 5.5 }],
         }))}>
           {mealSlots.map((slot) => {
             const from = shown.findIndex((entry) => entry.slot === slot);

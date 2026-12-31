@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./test";
+import { addButton } from "./add-button";
 import { formatAmount } from "../../src/modules/budget/plan";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { mailLink } from "./mailpit";
@@ -35,11 +36,11 @@ async function noHorizontalScroll(page: Page, width: number) {
 
 async function addTask(page: Page, householdId: string, title: string, day: string, scope: "personal" | "household") {
   await page.goto(`/zadania?dom=${householdId}`);
-  await page.getByText("Dodaj zadanie", { exact: true }).click();
+  await addButton(page, "zadanie").click();
   const form = page.getByRole("form", { name: "Dodaj zadanie" });
   await form.getByLabel("Nazwa zadania").fill(title);
   await form.getByLabel("Zaplanowany dzień").fill(day);
-  await form.getByLabel("Widoczność").selectOption(scope);
+  await form.getByRole("radio", { name: scope === "household" ? "Wspólne" : "Prywatne" }).check();
   await form.getByRole("button", { name: "Zapisz zadanie" }).click();
   await expect(form.getByRole("status")).toHaveText("Dodano zadanie.");
 }
@@ -107,7 +108,7 @@ test("kalendarz: miesiąc, filtry, panel dnia, szybkie zadanie, drugi domownik, 
     await expect(pantry.getByRole("status")).toHaveText("Dodano do zapasów.");
 
     await page.goto(`/budzet?dom=${householdId}`);
-    const expense = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+    const expense = await openExpenseSheet(addButton(page, "wydatek"));
     await expense.getByLabel("Kwota w PLN").fill("184,50");
     await expense.getByLabel("Opis wydatku").fill("Zakupy w piekarni");
     await expense.getByLabel("Kategoria").selectOption("food");

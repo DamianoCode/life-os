@@ -66,7 +66,7 @@ export default async function TasksPage({ searchParams }: {
   };
 
   return (
-    <AppShell module="zadania" userId={session.user.id} userName={session.user.name} households={households} household={household}
+    <AppShell module="zadania" privateView={scope === "prywatne"} userId={session.user.id} userName={session.user.name} households={households} household={household}
       householdHref={(item) => `/zadania?dom=${encodeURIComponent(item.id)}${scope === "wszystkie" ? "" : `&widok=${scope}`}`}>
       <main className="page tasks-page">
         <header className="tasks-header">
@@ -81,8 +81,7 @@ export default async function TasksPage({ searchParams }: {
               ))}
             </nav>
           )}
-          <AddTaskSheet key={household?.id ?? "personal"} household={household} people={people}
-            defaultScope={scope === "wspolne" ? "household" : "personal"} />
+          <AddTaskSheet key={household?.id ?? "personal"} household={household} people={people} privateView={scope === "prywatne"} />
           {opened && !alone && !shown.some(({ id }) => id === opened) && (
             <p className="form-notice" role="status">Tego zadania nie ma już na liście. Ktoś je usunął albo zmienił jego osobę lub gospodarstwo.</p>
           )}

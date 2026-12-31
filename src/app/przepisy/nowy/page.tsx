@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { aiEnabled } from "@/modules/ai/config";
 import { NO_SHARED_LINK_PARAM, autoReadAllowed, isWebAddress, linkParam } from "@/modules/kitchen/link/shared";
+import { CaptureSwitch } from "../../_capture/capture-trigger";
 import { BackLink, NoHouseholdNote, recipeSession, recipesHref } from "../../_recipes/recipe-page";
 import { NewRecipeForm } from "../../_recipes/new-recipe-form";
 import { AppShell } from "../../app-shell";
@@ -39,6 +40,7 @@ export default async function NewRecipePage({ searchParams }: { searchParams: Pr
             <h1>Nowy przepis</h1>
             {household && <p>{household.name}</p>}
           </div>
+          {household && <CaptureSwitch householdId={household.id} />}
           {wanted && !household && <p className="form-error">To gospodarstwo jest niedostępne.</p>}
           {noLink && (
             <p className="form-error" role="alert">Nie znalazłem linku w udostępnionej treści. Wklej go niżej albo dodaj przepis ręcznie.</p>

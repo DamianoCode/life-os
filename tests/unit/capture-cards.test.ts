@@ -16,16 +16,30 @@ describe("cards", () => {
     expect(card({ person: "Ania" })).toMatchObject({ personId: "ania", text: "Paczka" });
     expect(card({ person: "Zosia" })).toMatchObject({ personId: "", text: "Zosia: Paczka" });
   });
-  it("start as the modules' own forms: a task private, an event shared, an assigned task shared", () => {
-    expect(isShared(card(), true)).toBe(false);
+  it("start shared, unless the text or the view says private", () => {
+    const inPrivateView = (values: Partial<Proposal>) => cardsFrom([{ ...emptyProposal, text: "Paczka", ...values }], { newId: () => "id", source: "", people, privateView: true })[0];
+    expect(isShared(card(), true)).toBe(true);
+    expect(isShared(card(), false)).toBe(false);
+    expect(isShared(card({ private: true }), true)).toBe(false);
+    expect(isShared(card({ kind: "event", private: true }), true)).toBe(false);
+    expect(isShared(inPrivateView({}), true)).toBe(false);
+    expect(isShared(changeCard(inPrivateView({ kind: "shopping" }), { kind: "task" }, today), true)).toBe(false);
+    expect(isShared(inPrivateView({ kind: "event" }), true)).toBe(true);
+    expect(isShared(inPrivateView({ personId: "ania" }), true)).toBe(true);
     expect(isShared(card({ kind: "event" }), true)).toBe(true);
     expect(isShared(card({ personId: "ania" }), true)).toBe(true);
     expect(isShared(card({ kind: "event" }), false)).toBe(false);
     expect(isShared(card({ kind: "event" }, { shared: false }), true)).toBe(false);
   });
+  it("from a draft saved before that stay as they were shown", () => {
+    const old = { shared: null };
+    expect(isShared(card({}, old), true)).toBe(false);
+    expect(isShared(card({ personId: "ania" }, old), true)).toBe(true);
+    expect(isShared(card({ kind: "event" }, old), true)).toBe(true);
+  });
   it("name another year, except for tomorrow on New Year's Eve", () => {
-    const said = (day: string) => cardSummary(card({ day }), { today: "2026-12-31", people });
-    expect(said("2027-01-01")).toBe("Jutro · prywatne");
+    const said = (day: string) => cardSummary(card({ day }), { today: "2026-12-31", people, shared: true });
+    expect(said("2027-01-01")).toBe("Jutro");
     expect(said("2027-01-02")).toContain("2027");
   });
   it("never guess who pays", () => {
@@ -59,7 +73,7 @@ describe("cards", () => {
   });
   it("become the fields of each module's form", () => {
     expect(saveEntryOf(card({ personId: "ania", day: today }), at)?.data).toMatchObject({ scope: "household", householdId: "dom", assignedUserId: "ania", plannedFor: today });
-    expect(saveEntryOf(card(), at)?.data).not.toHaveProperty("householdId");
+    expect(saveEntryOf(card({ private: true }), at)?.data).not.toHaveProperty("householdId");
     // An hour reminds as in the module's own form; without one there is nothing to remind of.
     expect(saveEntryOf(card(), at)?.data).not.toHaveProperty("reminder");
     expect(saveEntryOf(card({ day: today, time: "10:00" }), at)?.data).toMatchObject({ reminder: defaultReminder.task });

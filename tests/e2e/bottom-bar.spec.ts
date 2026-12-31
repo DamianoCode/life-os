@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "./test";
+import { addButton } from "./add-button";
 import { todayInWarsaw } from "../../src/lib/warsaw-date";
 import { weekOf } from "../../src/modules/meal-plan/week";
 import { openExpenseSheet } from "./expense-sheet";
@@ -121,7 +122,7 @@ test("dolny pasek: jeden dotyk do modułu, zachowany dom, „Więcej” pokazuje
     const plainContext = await browser.newContext({ javaScriptEnabled: false, storageState: await context.storageState(), viewport: { width: 390, height: 844 } });
     const plain = await plainContext.newPage();
     await plain.goto(`/budzet${query}`);
-    // The floating button needs JavaScript, so the month's card keeps its own.
+    // The bar knows the module only with JavaScript; without it each screen keeps its own button.
     await expect(plain.locator(".budget-tabbar-add")).toBeHidden();
     await expect(plain.locator(".month-status .expense-entry > summary")).toBeVisible();
     await plain.getByRole("navigation", { name: "Sekcje budżetu" }).getByRole("link", { name: "Cele" }).click();
@@ -131,6 +132,11 @@ test("dolny pasek: jeden dotyk do modułu, zachowany dom, „Więcej” pokazuje
     await expect(plain).toHaveURL(`/zapasy${query}`);
     await tabs(plain).getByRole("link", { name: "Zadania" }).click();
     await expect(plain).toHaveURL(`/zadania${query}`);
+    await expect(plain.locator(".task-add > summary")).toBeVisible();
+    await tabs(plain).getByRole("link", { name: "Dodaj cokolwiek" }).click();
+    await expect(plain).toHaveURL(/\/dodaj\?dom=/);
+    await plain.goto(`/przepisy${query}`);
+    await expect(plain.locator(".recipe-add-button")).toBeVisible();
     await plainContext.close();
   });
   await context.close();
@@ -196,7 +202,7 @@ test("dolny pasek: arkusze go zakrywają, a klawiatura ekranowa chowa", async ({
   await test.step("Arkusz zadania na Zadaniach", async () => {
     await page.goto(`/zadania?dom=${dom}`);
     expect(await barTakesTap()).toBe(true);
-    await page.locator(".task-add > summary").click();
+    await addButton(page, "zadanie").click();
     await expect(page.getByLabel("Nazwa zadania")).toBeVisible();
     expect(await barTakesTap()).toBe(false);
     await page.getByRole("button", { name: "Zapisz zadanie" }).click({ trial: true });
@@ -218,16 +224,17 @@ test("dolny pasek: arkusze go zakrywają, a klawiatura ekranowa chowa", async ({
     await expect(page.locator(".shell-topbar-add")).toBeHidden();
   });
 
-  await test.step("Wydatek z pływającego przycisku w Budżecie, z każdej sekcji poza Planem", async () => {
+  await test.step("Wydatek w Budżecie, z każdej sekcji", async () => {
     await page.goto(`/budzet?dom=${dom}&widok=cele`);
-    const form = await openExpenseSheet(page.getByRole("button", { name: "Dodaj wydatek" }));
+    const form = await openExpenseSheet(addButton(page, "wydatek"));
     expect(await barTakesTap()).toBe(false);
     await form.getByRole("button", { name: "Zapisz wydatek" }).click({ trial: true });
     await page.keyboard.press("Escape");
     await expect(form).toBeHidden();
     await page.getByRole("navigation", { name: "Sekcje budżetu" }).getByRole("link", { name: "Plan" }).click();
-    await expect(page.getByRole("button", { name: "Dodaj wydatek" })).toBeHidden();
     await page.getByRole("button", { name: "Zapisz plan" }).click({ trial: true });
+    await openExpenseSheet(addButton(page, "wydatek"));
+    await page.keyboard.press("Escape");
   });
 
   await test.step("Komunikat o braku zasięgu w Zakupach stoi nad paskiem", async () => {
@@ -262,6 +269,94 @@ test("dolny pasek: arkusze go zakrywają, a klawiatura ekranowa chowa", async ({
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(field).toBeFocused();
     await expect(bar(page)).toBeVisible();
+  });
+  await context.close();
+});
+
+test("„Dodaj” w pasku otwiera formularz modułu, a z niego „Dodaj cokolwiek”", async ({ browser }) => {
+  const { context, page, dom } = await account(browser);
+  const bar = page.locator(".shell-tab-add");
+  const capture = page.locator("dialog.capture-sheet");
+  const onlyButton = async () => {
+    for (const own of [".task-add > summary", ".budget-tabbar-add", ".month-status .expense-entry > summary", ".recipes-header > .recipe-add-button"]) {
+      await expect(page.locator(own).filter({ visible: true })).toHaveCount(0);
+    }
+  };
+
+  await test.step("Zadania: formularz, przejście i powrót fokusu na pasek", async () => {
+    await page.goto(`/zadania?dom=${dom}`);
+    await expect(bar).toHaveAccessibleName("Dodaj zadanie");
+    await onlyButton();
+    await bar.click();
+    const form = page.getByRole("form", { name: "Dodaj zadanie" });
+    await expect(form.getByLabel("Nazwa zadania")).toBeFocused();
+    await expect(form.getByRole("radio", { name: "Wspólne" })).toBeChecked();
+    await expect(form.getByRole("radio", { name: "Prywatne" })).toBeInViewport();
+    await form.getByLabel("Nazwa zadania").fill("Umyć okna");
+    await page.keyboard.press("Escape");
+    await expect(bar).toBeFocused();
+    await bar.click();
+    await expect(form.getByLabel("Nazwa zadania")).toHaveValue("Umyć okna");
+    await form.getByRole("link", { name: "Dodaj cokolwiek" }).click();
+    await expect(form).toBeHidden();
+    await expect(capture.locator("textarea")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(bar).toBeFocused();
+    await page.getByRole("navigation", { name: "Widok zadań" }).getByRole("link", { name: "Prywatne" }).click();
+    await expect(page).toHaveURL(/widok=prywatne/);
+    await bar.click();
+    await expect(form.getByRole("radio", { name: "Prywatne" })).toBeChecked();
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("Budżet: wydatek, szkic i przyszły miesiąc", async () => {
+    // Without a reload: the bar takes the next module's form over from the last one.
+    await more(page).click();
+    await page.locator(".shell-menu-panel").getByRole("link", { name: "Budżet" }).click();
+    await expect(bar).toHaveAccessibleName("Dodaj wydatek");
+    await onlyButton();
+    const form = await openExpenseSheet(addButton(page, "wydatek"));
+    await form.getByLabel("Opis wydatku").fill("Paliwo");
+    await form.getByRole("link", { name: "Dodaj cokolwiek" }).click();
+    await expect(capture.locator("textarea")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(bar).toBeFocused();
+    await expect(bar).toHaveAccessibleName("Dodaj wydatek, wróć do szkicu");
+    await expect(page.locator(".month-status").getByText("Wróć do szkicu wydatku")).toBeVisible();
+    await openExpenseSheet(addButton(page, "wydatek"));
+    await expect(form.getByLabel("Opis wydatku")).toHaveValue("Paliwo");
+    await page.keyboard.press("Escape");
+    await page.locator(".month-nav-step").last().click();
+    await expect(page.getByText(/Wydatki i wpłaty dodasz od/)).toBeVisible();
+    await expect(bar).toHaveAccessibleName("Dodaj cokolwiek");
+    await bar.click();
+    await expect(capture.locator("textarea")).toBeFocused();
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("Przepisy: nowy przepis; Zakupy: „Dodaj cokolwiek”", async () => {
+    await page.goto(`/przepisy?dom=${dom}`);
+    await expect(bar).toHaveAccessibleName("Dodaj przepis");
+    await onlyButton();
+    await bar.click();
+    await expect(page).toHaveURL(`/przepisy/nowy?dom=${dom}`);
+    await page.getByRole("main").getByRole("link", { name: "Dodaj cokolwiek" }).click();
+    await expect(capture.locator("textarea")).toBeFocused();
+    await page.goto(`/zakupy?dom=${dom}`);
+    await expect(page.locator(".shell-add kbd")).toHaveCount(1);
+    await expect(bar).toHaveAccessibleName("Dodaj cokolwiek");
+    await bar.click();
+    await expect(capture.locator("textarea")).toBeFocused();
+  });
+
+  await test.step("Szeroki ekran: przyciski modułów w nagłówkach, bez przejścia w formularzu", async () => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto(`/zadania?dom=${dom}`);
+    await page.locator(".task-add > summary").click();
+    await expect(page.getByLabel("Nazwa zadania")).toBeFocused();
+    await expect(page.locator(".capture-switch")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".task-add > summary")).toBeFocused();
   });
   await context.close();
 });

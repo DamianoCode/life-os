@@ -1,5 +1,6 @@
 import { createECDH, randomUUID } from "node:crypto";
 import { expect, test, type BrowserContext, type Page, type Worker } from "./test";
+import { addButton } from "./add-button";
 import { addDays } from "../../src/lib/iso-day";
 import { todayInWarsaw, timeInWarsaw } from "../../src/lib/warsaw-date";
 import { pushBrowser, pushService, readVapid, type Received } from "../fixtures/push-browser";
@@ -128,7 +129,7 @@ const contentOf = (decrypt: (body: Buffer) => string, { body }: Received) => JSO
 
 async function addTimedTask(page: Page, title: string, day: string, time: string, reminder?: string) {
   await page.goto(`${server.url}/zadania`);
-  await page.getByText("Dodaj zadanie", { exact: true }).click();
+  await addButton(page, "zadanie").click();
   const form = page.getByRole("form", { name: "Dodaj zadanie" });
   await form.getByLabel("Nazwa zadania").fill(title);
   await expect(form.getByLabel("Przypomnienie")).toHaveCount(0);
