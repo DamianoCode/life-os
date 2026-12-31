@@ -389,6 +389,8 @@ test("wybór miesiąca: własna lista po polsku, z klawiatury i bez JavaScriptu"
     await openTab(page, "Wydatki");
     await summary.focus();
     await page.keyboard.press("Enter");
+    // A link still hidden takes no focus, and Enter would close the list again.
+    await expect(panel).toBeVisible();
     // Focused directly: Safari's Tab key passes over links unless the person turns that on.
     await panel.getByRole("link", { name: `Poprzedni rok: ${year - 1}` }).focus();
     await page.keyboard.press("Enter");
