@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { mealSlots, type MealSlot } from "@/modules/meal-plan/vocabulary";
 import { ServingsStepper } from "../_recipes/recipe-servings";
 import { servingsLabel } from "../_recipes/recipe-text";
 import { FreeDishThumb, RecipeThumb } from "../_recipes/recipe-thumb";
+import { CookLink } from "../_cooking/cook-link";
 import { StrokeIcon } from "../icons";
+import { Sheet } from "../sheet";
 import { cellEntries, entryTitle, type PlanEntry, type PlanRecipe } from "./plan-state";
 import { cellLabel, dayLabel, dayNumber, shortWeekdayLabel, slotLabels } from "./plan-text";
 import { RecipePreviewBody, useRecipePreview } from "./recipe-preview";
-import { currentOpener } from "../opener";
 
 export type Dish = { kind: "recipe"; recipe: PlanRecipe } | { kind: "free" };
 
@@ -29,63 +30,6 @@ const fold = (value: string) => value.toLocaleLowerCase("pl").normalize("NFD").r
 export function filterRecipes(recipes: readonly PlanRecipe[], search: string): PlanRecipe[] {
   const term = fold(search.trim());
   return term ? recipes.filter(({ title }) => fold(title).includes(term)) : [...recipes];
-}
-
-/**
- * A modal sheet: a drawer from the right on wide screens, rising from the bottom on phones. Native <dialog>, so
- * focus stays inside, Escape closes it and the page behind is inert. While it is open the board is not refreshed.
- */
-export function Sheet({ title, subtitle, wide, onClose, onBack, children }: {
-  title: string;
-  subtitle?: string;
-  /** Room for reading: a recipe rather than a form. */
-  wide?: boolean;
-  onClose: () => void;
-  /** Shows "‹ Wróć" in place of the handle row's left side. */
-  onBack?: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    const dialog = ref.current;
-    const opener = currentOpener();
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => {
-      dialog?.close();
-      // React has taken the dialog off the page by now, so the browser no longer gives the focus back by itself.
-      if (document.activeElement === document.body && opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
-
-  // The next step replaces the button that led to it; without this the focus is nowhere and nothing says what is shown now.
-  // Safari does not focus a clicked button; there it is the dialog that has the focus.
-  useEffect(() => {
-    if (document.activeElement === document.body || document.activeElement === ref.current) headingRef.current?.focus({ preventScroll: true });
-  }, [title]);
-
-  return (
-    <dialog ref={ref} className={wide ? "plan-sheet plan-sheet-wide" : "plan-sheet"} aria-labelledby={titleId} data-pause-refresh
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="plan-sheet-body">
-        <div className="plan-sheet-header">
-          <span className="sheet-handle" aria-hidden="true" />
-          {onBack && (
-            <button type="button" className="quiet plan-sheet-back" onClick={onBack}>
-              <StrokeIcon size={18}><path d="m14.5 6-6 6 6 6" /></StrokeIcon>Wróć
-            </button>
-          )}
-          <h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
-          <button type="button" className="quiet plan-sheet-close" onClick={onClose}>Zamknij</button>
-          {subtitle && <p className="plan-sheet-subtitle">{subtitle}</p>}
-        </div>
-        {children}
-      </div>
-    </dialog>
-  );
 }
 
 /** "Dzień" and "Posiłek" as two rows of chips (radio buttons): the phone and keyboard way to pick a cell. */
@@ -237,8 +181,10 @@ type EntryView = "recipe" | "menu" | "move" | "servings" | "note" | "title" | "d
  * A planned dish: its recipe (`start="recipe"`), or its menu: move, reorder, servings, note, title (dish without a
  * recipe), open the recipe, delete.
  */
-export function EntrySheet({ entry, start, error, entries, days, today, api, onClose }: {
+export function EntrySheet({ entry, cookHref, start, error, entries, days, today, api, onClose }: {
   entry: PlanEntry;
+  /** Where the dish is marked as cooked, and undone. */
+  cookHref: string;
   start: "recipe" | "menu";
   /** The week's message about a change that was not saved. */
   error: string;
@@ -271,7 +217,7 @@ export function EntrySheet({ entry, start, error, entries, days, today, api, onC
   if (view === "recipe") {
     return (
       <Sheet title={name} subtitle={subtitle} wide onClose={onClose}>
-        <RecipePreviewBody entry={entry} loaded={loaded} error={error} onRetry={retry} onServings={chooseServings}
+        <RecipePreviewBody entry={entry} cookHref={cookHref} loaded={loaded} error={error} onRetry={retry} onServings={chooseServings}
           onMove={() => { setPlace({ day: entry.day, slot: entry.slot }); setView("move"); }} />
       </Sheet>
     );
@@ -355,7 +301,7 @@ export function EntrySheet({ entry, start, error, entries, days, today, api, onC
     return (
       <Sheet title="Usuń z jadłospisu" subtitle={subtitle} onClose={onClose} onBack={back}>
         <div className="plan-confirm">
-          <p>Usunąć „{name}” z jadłospisu? Domownicy też przestaną to widzieć. Przepis zostaje w książce.</p>
+          <p>Usunąć „{name}” z jadłospisu? Domownicy też przestaną to widzieć. Przepis zostaje w książce.{entry.cooked && " Zapasy się nie zmienią."}</p>
           <div className="plan-confirm-actions">
             <button type="button" className="danger" onClick={() => { api.remove(entry); onClose(); }}>Tak, usuń</button>
             <button type="button" className="quiet" onClick={back}>Anuluj</button>
@@ -368,6 +314,7 @@ export function EntrySheet({ entry, start, error, entries, days, today, api, onC
   return (
     <Sheet title={name} subtitle={subtitle} onClose={onClose}>
       <ul className="plan-menu" aria-label={`Opcje: ${name}`}>
+        <li><CookLink href={cookHref} cooked={entry.cooked} icon /></li>
         <li><button type="button" onClick={() => setView("move")}>
           <StrokeIcon size={20}><path d="M4.5 12h15M15.5 8l4 4-4 4M8.5 8l-4 4 4 4" /></StrokeIcon>Przenieś…
         </button></li>

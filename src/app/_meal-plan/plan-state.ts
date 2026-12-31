@@ -17,6 +17,8 @@ export type PlanEntry = {
   note: string | null;
   /** Already sent to the shopping list ("na liście"). */
   onList: boolean;
+  /** Cooked, and what it used is gone from the pantry. */
+  cooked: boolean;
   /** Shown before the server confirmed it (an optimistic add); not editable yet. */
   pending?: boolean;
 };

@@ -17,7 +17,7 @@ import {
 import {
   addMealPlanEntry, deleteMealPlanEntry, MealPlanAccessError, moveMealPlanEntry, updateMealPlanEntry,
 } from "./service";
-import { addWeekToShopping } from "./shopping";
+import { addWeekToShopping, weekCooked } from "./shopping";
 import { weekDays } from "./week";
 import { weekLabel } from "../../app/_meal-plan/plan-text";
 
@@ -115,7 +115,11 @@ export async function addWeekToShoppingAction(_: MealPlanShoppingState, form: Fo
 
   const { householdId, ...week } = input.data;
   try {
-    const { added, alreadyAdded } = await addWeekToShopping(userId, householdId, week);
+    const { added, alreadyAdded, cooked } = await addWeekToShopping(userId, householdId, week);
+    if (cooked) {
+      revalidatePath("/jadlospis");
+      return { error: weekCooked };
+    }
     if (alreadyAdded) {
       return { error: "Ten tydzień jest już na liście zakupów. Zaznacz „Uwzględnij już dodane”, aby dodać ponownie." };
     }

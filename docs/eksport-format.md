@@ -17,7 +17,7 @@
     {
       "name": "Dom pod lasem",
       "members": [{ "name": "Iga", "me": true }, { "name": "Olek", "me": false }],
-      "tasks": [], "events": [], "recipes": [], "mealPlan": [], "shoppingList": [], "pantry": [], "weekReviews": [],
+      "tasks": [], "events": [], "recipes": [], "mealPlan": [], "cookedMeals": [], "shoppingList": [], "pantry": [], "weekReviews": [],
       "prices": { "products": [], "shopNames": [], "receipts": [] },
       "budget": {
         "currency": "PLN",
@@ -56,6 +56,7 @@
 | --- | --- |
 | `recipes` | `id`, `title`, `servings`, `prepMinutes`, `instructions`, `sourceUrl`, `sourceBook`, `sourcePage`, `sourcePageInFile`, `createdAt`, `updatedAt`, `photo` (opis niżej), `ingredients` (w kolejności: `quantity`, `unit`, `name`, `shoppingName`, `note`, `usuallyAtHome`) |
 | `mealPlan` | `id`, `day`, `slot` (jak w [imporcie jadłospisu](jadlospis-format.md)), `position`, `recipeId`, `title`, `servings`, `note`, `addedToListAt` |
+| `cookedMeals` | ugotowane dania od najstarszego: `id`, `recipeId` i `mealPlanEntryId` (`null`, gdy przepis albo danie usunięto), `title`, `servings`, `cookedAt`, `cookedBy`, `undoneAt` i `undoneBy` (cofnięcie albo `null`; imię byłego domownika to `null`) oraz `taken`, czyli co zeszło z której partii: `name`, `quantity`, `unit`, `packageQuantity`, `packageUnit`, `location`, `expiresOn` |
 | `shoppingList` | `id`, `name`, `quantity`, `unit`, `aisle`, `checked`, `checkedAt`, `transferredAt`, `boughtQuantity`, `boughtUnit`, `recipeId`, `expenseId`, `createdAt` |
 | `pantry` | `id`, `name`, `quantity`, `unit`, `packageQuantity` i `packageUnit` (ile mieści jedno opakowanie, np. 500 i `g`; oba albo `null`), `location`, `expiresOn`, `createdAt`, `updatedAt` |
 

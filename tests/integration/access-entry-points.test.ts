@@ -150,6 +150,8 @@ const actions: Record<string, Probe> = {
   "modules/calendar/actions.ts#updateCalendarEventAction": fields(event),
   "modules/calendar/actions.ts#deleteCalendarEventAction": fields(event),
   "modules/calendar/feed/actions.ts#calendarFeedAction": fields(() => ({ intent: "disable", version: "2020-01-01T00:00:00.000Z" }), { own: true, quiet: true }),
+  "modules/cooking/actions.ts#cookAction": fields(({ meal, ingredient, leek }) => ({ entryId: meal, servings: "2", row: ingredient, [`take_${ingredient}`]: "on", [`amount_${ingredient}`]: "1", [`unit_${ingredient}`]: "szt", seen: `${leek.id}:${leek.revision}` })),
+  "modules/cooking/actions.ts#undoCookingAction": fields(({ cooking }) => ({ id: cooking })),
   "modules/households/actions.ts#inviteHouseholdMember": fields(() => ({ email: `${randomUUID()}@example.test` })),
   "modules/households/actions.ts#cancelHouseholdInvitation": {
     async args({ home, owner }) {
@@ -390,6 +392,7 @@ describe("Route Handlers", () => {
     const { GET } = await import("../../src/app/przepisy/[id]/podglad/route");
     const full = await fullHome(former);
     const { addPantryItems } = await import("../../src/modules/pantry/service");
+    // On top of the four that cooking left in the full home.
     await addPantryItems(full.owner.id, full.home, [{ name: `${secret} por`, quantity: 3, unit: "szt", expiresOn: null }]);
     const ask = async (who: Person | null, id: string) => {
       const response = await GET(new Request(`${base}/przepisy/${id}/podglad`, { headers: who?.headers }), { params: Promise.resolve({ id }) });
@@ -405,7 +408,7 @@ describe("Route Handlers", () => {
       expect(answer.body).toContain(secret);
       // Of the pantry only this recipe's products, and of them only what comparing needs.
       expect(JSON.parse(answer.body).pantry).toEqual({
-        stock: [{ name: `${secret} por`, quantity: 3, unit: "szt", packageQuantity: null, packageUnit: null }], href: `/zapasy?dom=${full.home}`,
+        stock: [{ name: `${secret} por`, quantity: 7, unit: "szt", packageQuantity: null, packageUnit: null }], href: `/zapasy?dom=${full.home}`,
       });
       expect(answer.headers).toContainEqual(["cache-control", "no-store"]);
     }

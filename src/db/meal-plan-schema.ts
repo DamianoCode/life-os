@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, date, index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { mealSlots } from "../modules/meal-plan/vocabulary";
 import { organization, user } from "./auth-schema";
 import { recipes } from "./kitchen-schema";
@@ -28,6 +28,8 @@ export const mealPlanEntries = pgTable("meal_plan_entries", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
+  // The target of `cooked_meals_entry_fk`, which keeps a cooking in its dish's household.
+  unique("meal_plan_entries_household_id_unique").on(table.householdId, table.id),
   index("meal_plan_household_day_slot_position_idx").on(table.householdId, table.day, table.slot, table.position),
   check("meal_plan_day_range", sql`${table.day} BETWEEN '2000-01-01' AND '2100-12-31'`),
   check("meal_plan_slot", sql`${table.slot} IN (${slots})`),

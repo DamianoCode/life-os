@@ -216,12 +216,12 @@ describe("household meal plan", () => {
     const { id: foreign } = await addMealPlanEntry(outsider.id, otherHome, { ...lunch, day, title: "Inny dom" });
     await expect(listWeekIngredients(member.id, home, day, day)).resolves.toEqual([
       {
-        entryId: id, servings: 6, recipeServings: 4, addedToListAt: null, ingredients: [
+        entryId: id, servings: 6, recipeServings: 4, addedToListAt: null, cooked: false, ingredients: [
           { name: "pomidorów", shoppingName: "Pomidory", quantity: 0.5, unit: "kg", usuallyAtHome: false },
           { name: "sól", shoppingName: null, quantity: null, unit: null, usuallyAtHome: true },
         ],
       },
-      { entryId: empty, servings: 4, recipeServings: 4, addedToListAt: null, ingredients: [] },
+      { entryId: empty, servings: 4, recipeServings: 4, addedToListAt: null, cooked: false, ingredients: [] },
     ]);
     await markEntriesAddedToList(member.id, home, [id, foreign]);
     await expect(listWeekIngredients(owner.id, home, day, day)).resolves.toMatchObject([
@@ -282,7 +282,7 @@ describe("household meal plan", () => {
     const submit = (includeAlreadyAdded = false) =>
       addWeekToShopping(owner.id, target, { ...input, includeAlreadyAdded });
 
-    await expect(submit()).resolves.toEqual({ added: 2, alreadyAdded: false });
+    await expect(submit()).resolves.toEqual({ added: 2, alreadyAdded: false, cooked: false });
     const shopping = await listShoppingItems(owner.id, target);
     expect(shopping).toHaveLength(2);
     expect(shopping).toEqual(expect.arrayContaining([
@@ -294,11 +294,11 @@ describe("household meal plan", () => {
       { id: first.id, addedToListAt: expect.any(Date) }, { id: second.id, addedToListAt: expect.any(Date) },
     ]);
 
-    await expect(submit()).resolves.toEqual({ added: 0, alreadyAdded: true });
+    await expect(submit()).resolves.toEqual({ added: 0, alreadyAdded: true, cooked: false });
     await expect(listShoppingItems(owner.id, target)).resolves.toEqual(shopping);
     await expect(listMealPlan(owner.id, target, monday, tuesday)).resolves.toEqual(plan);
 
-    await expect(submit(true)).resolves.toEqual({ added: 2, alreadyAdded: false });
+    await expect(submit(true)).resolves.toEqual({ added: 2, alreadyAdded: false, cooked: false });
     const repeated = await listShoppingItems(owner.id, target);
     expect(repeated).toHaveLength(2);
     expect(repeated.find(({ name }) => name === "Pomidory")?.quantity).toBe(2.25);
@@ -337,7 +337,7 @@ describe("household meal plan", () => {
     const results = await Promise.all([submit(), submit()]);
     expect(results).toHaveLength(2);
     expect(results).toEqual(expect.arrayContaining([
-      { added: 1, alreadyAdded: false }, { added: 0, alreadyAdded: true },
+      { added: 1, alreadyAdded: false, cooked: false }, { added: 0, alreadyAdded: true, cooked: false },
     ]));
     await expect(listShoppingItems(owner.id, target)).resolves.toMatchObject([{ name: "Pomidory", quantity: 1 }]);
     await expect(listMealPlan(owner.id, target, monday, monday)).resolves.toMatchObject([

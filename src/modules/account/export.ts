@@ -1,6 +1,7 @@
 import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { budgetLines, budgetMonths, monthlyContributionPlans } from "../../db/budget-schema";
 import { calendarEventExceptions, calendarEvents } from "../../db/calendar-schema";
+import { cookedMealItems, cookedMeals } from "../../db/cooking-schema";
 import { asUser, type AppTransaction } from "../../db/database";
 import { expenses } from "../../db/expense-schema";
 import { recipeIngredients, recipePhotos, recipes, shoppingListItems } from "../../db/kitchen-schema";
@@ -59,6 +60,7 @@ async function readHousehold(tx: AppTransaction, userId: string, { id, name }: H
     select user_id as "userId", name from public.budget_household_members(${id}) order by name, user_id
   `);
   if (members.length === 0) return null;
+  const names = new Map(members.map((member) => [member.userId, member.name]));
   return {
     name,
     members: members.map((member) => ({ name: member.name, me: member.userId === userId })),
@@ -71,6 +73,7 @@ async function readHousehold(tx: AppTransaction, userId: string, { id, name }: H
       note: mealPlanEntries.note, addedToListAt: mealPlanEntries.addedToListAt,
     }).from(mealPlanEntries).where(eq(mealPlanEntries.householdId, id))
       .orderBy(asc(mealPlanEntries.day), asc(mealPlanEntries.slot), asc(mealPlanEntries.position), asc(mealPlanEntries.id))),
+    cookedMeals: await readCookedMeals(tx, id, names),
     shoppingList: new Later(() => tx.select({
       id: shoppingListItems.id, name: shoppingListItems.name, quantity: shoppingListItems.quantity, unit: shoppingListItems.unit,
       aisle: shoppingListItems.aisle, checked: shoppingListItems.checked, checkedAt: shoppingListItems.checkedAt,
@@ -86,11 +89,30 @@ async function readHousehold(tx: AppTransaction, userId: string, { id, name }: H
     }).from(pantryItems).where(eq(pantryItems.householdId, id)).orderBy(asc(pantryItems.name), asc(pantryItems.id))),
     prices: new Later(() => readPricesForExport(tx, id)),
     budget: new Later(() => readBudget(tx, id)),
-    weekReviews: await readWeekReviews(tx, eq(weekReviews.householdId, id), new Map(members.map((member) => [member.userId, member.name]))),
+    weekReviews: await readWeekReviews(tx, eq(weekReviews.householdId, id), names),
   };
 }
 
 type Condition = ReturnType<typeof and>;
+
+/** Cooked dishes, oldest first, with what each took from the pantry. Undone ones too. */
+async function readCookedMeals(tx: AppTransaction, householdId: string, names: ReadonlyMap<string, string>) {
+  const ids = await tx.select({ id: cookedMeals.id }).from(cookedMeals).where(eq(cookedMeals.householdId, householdId)).orderBy(asc(cookedMeals.cookedAt), asc(cookedMeals.id));
+  return inParts(ids.map(({ id }) => id), 500, async (part) => {
+    const rows = await tx.select({
+      id: cookedMeals.id, recipeId: cookedMeals.recipeId, mealPlanEntryId: cookedMeals.mealPlanEntryId, title: cookedMeals.title, servings: cookedMeals.servings,
+      cookedAt: cookedMeals.cookedAt, cookedBy: cookedMeals.cookedByUserId, undoneAt: cookedMeals.undoneAt, undoneBy: cookedMeals.undoneByUserId,
+    }).from(cookedMeals).where(inArray(cookedMeals.id, part)).orderBy(asc(cookedMeals.cookedAt), asc(cookedMeals.id));
+    const taken = Map.groupBy(await tx.select({
+      cookedMealId: cookedMealItems.cookedMealId, name: cookedMealItems.name, quantity: cookedMealItems.quantity, unit: cookedMealItems.unit,
+      packageQuantity: cookedMealItems.packageQuantity, packageUnit: cookedMealItems.packageUnit, location: cookedMealItems.location, expiresOn: cookedMealItems.expiresOn,
+    }).from(cookedMealItems).where(inArray(cookedMealItems.cookedMealId, part)).orderBy(asc(cookedMealItems.position)), ({ cookedMealId }) => cookedMealId);
+    const name = (id: string | null) => id === null ? null : names.get(id) ?? null;
+    return rows.map(({ cookedBy, undoneBy, ...meal }) => ({
+      ...meal, cookedBy: name(cookedBy), undoneBy: name(undoneBy), taken: (taken.get(meal.id) ?? []).map(({ cookedMealId: _, ...item }) => item),
+    }));
+  });
+}
 
 /** Weekly reviews, oldest first. Someone who is no longer a member has no name here, only `null`. */
 async function readWeekReviews(tx: AppTransaction, scope: Condition, names: ReadonlyMap<string, string>) {

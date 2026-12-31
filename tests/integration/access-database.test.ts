@@ -99,6 +99,7 @@ describe("tables", { timeout: 30_000 }, () => {
   it("do not let a row move to another household or owner", () => {
     /** Columns that say where a row belongs or point at another row, and may be changed: each checked below or by its key. */
     const known: Record<string, string> = {
+      "cooked_meals.undone_by_user_id": "policy: only oneself",
       "price_product_names.product_id": "foreign key with the household",
       "push_subscriptions.session_id": "used only when the session is the same person's (push_recipients)",
       "recurring_bills.payer_user_id": "shown by name from the household's own members only",

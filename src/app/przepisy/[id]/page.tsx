@@ -1,4 +1,12 @@
 import Link from "next/link";
+import { findLastCooking } from "@/modules/cooking/service";
+import { recipeCookingHref, recipeHref } from "@/modules/cooking/href";
+import { cookingIdSchema } from "@/modules/cooking/validation";
+import { recipeServingsSchema } from "@/modules/kitchen/validation";
+import { todayInWarsaw } from "@/lib/warsaw-date";
+import { CookRecipeLink } from "../../_cooking/cook-link";
+import { CookingPanel } from "../../_cooking/cooking-panel";
+import { cookedDay } from "../../_cooking/cooking-text";
 import { ModuleAddLink } from "../../_capture/module-add";
 import { BackLink, recipeSession, recipesHref } from "../../_recipes/recipe-page";
 import { AddToListSheet } from "../../_recipes/add-to-list-sheet";
@@ -23,13 +31,22 @@ function sourceHost(url: string) {
   }
 }
 
-export default async function RecipePage({ params }: { params: Promise<{ id: string }> }) {
+const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
+
+export default async function RecipePage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ gotuj?: string | string[]; ugotowane?: string | string[] }>;
+}) {
   const { id } = await params;
   const { user, households } = await recipeSession();
   const recipe = await loadRecipe(user.id, id);
   const household = households.find((item) => item.id === recipe.householdId);
   const bookSource = bookSourceLabel(recipe.sourceBook, recipe.sourcePage, recipe.sourcePageInFile);
-  const pantry = await recipePantry(user.id, recipe);
+  const [pantry, lastCooking] = await Promise.all([recipePantry(user.id, recipe), findLastCooking(user.id, recipe)]);
+  const query = await searchParams;
+  const toCook = first(query.gotuj);
+  const cookingId = cookingIdSchema.safeParse(first(query.ugotowane)).data;
+  const today = todayInWarsaw();
 
   return (
     <AppShell module="przepisy" userId={user.id} userName={user.name} households={households} household={household} householdHref={recipesHref}>
@@ -65,8 +82,16 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
                   <span className="recipe-book"><span className="sr-only">Książka: </span>{bookSource}</span>
                 </li>
               )}
+              {lastCooking && (
+                <li>
+                  <Link className="recipe-last-cooked" href={recipeCookingHref(recipe.id, lastCooking.id)} scroll={false} prefetch={false}>
+                    ostatnio ugotowane {cookedDay(lastCooking.cookedAt, today)}
+                  </Link>
+                </li>
+              )}
             </ul>
             <div className="recipe-actions">
+              <CookRecipeLink recipeId={recipe.id} servings={recipe.servings} />
               <Link className="secondary" href={`/przepisy/${recipe.id}/edytuj`}>
                 <StrokeIcon size={18}><path d="M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5" /></StrokeIcon>
                 Edytuj
@@ -91,6 +116,10 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
             </section>
           </div>
         </RecipeServingsProvider>
+        {(toCook || cookingId) && (
+          <CookingPanel key={cookingId ?? "nowe"} userId={user.id} today={today} closeHref={recipeHref(recipe.id)}
+            show={cookingId ? { cookingId, recipeId: recipe.id } : { recipeId: recipe.id, servings: recipeServingsSchema.safeParse(Number(toCook)).data }} />
+        )}
       </main>
     </AppShell>
   );

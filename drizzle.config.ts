@@ -14,6 +14,7 @@ export default defineConfig({
     "./src/db/price-schema.ts",
     "./src/db/pantry-schema.ts",
     "./src/db/meal-plan-schema.ts",
+    "./src/db/cooking-schema.ts",
     "./src/db/calendar-schema.ts",
     "./src/db/notification-schema.ts",
     "./src/db/capture-schema.ts",

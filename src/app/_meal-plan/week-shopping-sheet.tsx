@@ -23,7 +23,7 @@ export function WeekShoppingSheet({ householdId, source, entryTitles }: {
 }) {
   const [state, action, pending] = useActionState(addWeekToShoppingAction, {});
   const week = useWeekShopping(source);
-  const { items, chosen, entryIds, addedCount, usePantry, includeAdded, setUsePantry, setIncludeAdded } = week;
+  const { items, chosen, entryIds, addedCount, allCooked, usePantry, includeAdded, setUsePantry, setIncludeAdded } = week;
   // A message belongs to the visit that produced it; reopening the sheet starts clean.
   const [seenState, setSeenState] = useState<MealPlanShoppingState | null>(null);
   const sheetRef = useRef<HTMLDetailsElement>(null);
@@ -73,6 +73,8 @@ export function WeekShoppingSheet({ householdId, source, entryTitles }: {
           {entryIds.map((id) => <input key={id} type="hidden" name="entry" value={id} />)}
           {source.entries.length === 0 ? (
             <p className="recipe-steps-empty">W tym tygodniu nie ma dań z przepisów. Zaplanuj danie z przepisu, a jego składniki pojawią się tutaj.</p>
+          ) : allCooked ? (
+            <p className="recipe-steps-empty">Wszystkie dania z przepisów w tym tygodniu są już ugotowane, a ich składniki zeszły z zapasów.</p>
           ) : (
             <>
               <div className="week-list-toggles">

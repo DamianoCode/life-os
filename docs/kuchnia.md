@@ -161,6 +161,30 @@ Jak aplikacja porównuje składniki z zapasami:
 
 Z Zapasów prowadzi tu link „Przepisy z tym produktem” przy produktach w „Termin się kończy”. Adres ma wtedy postać `?widok=z-zapasow&produkt=mleko`, a „Pokaż wszystkie” zdejmuje filtr. Widok działa bez JavaScriptu.
 
+### Ugotowane
+
+Po gotowaniu składniki same schodzą z zapasów, ale dopiero gdy je zobaczysz i zatwierdzisz.
+
+1. Wybierz „Ugotowane”: na stronie przepisu (jadłospis nie jest potrzebny), przy daniu w Jadłospisie (menu „⋯” albo podgląd przepisu) albo na karcie „Dziś w jadłospisie”.
+2. Sprawdź porcje. Na stronie przepisu arkusz bierze liczbę, którą tam ustawisz, a przy daniu tę z planu.
+3. Sprawdź składniki. Każdy mówi, ile zejdzie i z czego: „300 g z 2 opak. po 500 g, zostanie 1,4 opak.”. Możesz go odznaczyć albo poprawić ilość.
+4. Zatwierdź. Arkusz pokaże, co zeszło, i przycisk „Cofnij ugotowanie”.
+
+| Składnik | Co robi arkusz |
+| --- | --- |
+| jest dość | zaznaczony |
+| jest za mało | zaznaczony, zabiera to, co jest, i mówi, ile brakło |
+| „zwykle w domu”, „do smaku” | odznaczony |
+| opakowanie nieznanej wielkości | pyta „Opakowanie ma” i zapisuje odpowiedź przy partii; możesz też wpisać, ile opakowań zeszło |
+| nie da się porównać (2 cebule, w domu 1 kg) | odznaczony; możesz wpisać ilość w jednostce z zapasów |
+| nie ma w zapasach | tylko informacja |
+
+- **Kolejność:** najpierw partie z najbliższym terminem, jak przy przycisku −.
+- **Cofnięcie** oddaje dokładnie to, co zeszło, także gdy partia zniknęła. Późniejsze zmiany w zapasach zostają. Zrobisz je od razu albo później: przy daniu („Ugotowane: zobacz lub cofnij”) lub na stronie przepisu („ostatnio ugotowane 28 grudnia”). Podana wielkość opakowania zostaje.
+- **Dwie osoby naraz:** tego samego dania z jadłospisu nie da się odjąć dwa razy bez cofnięcia. Gdy ktoś w międzyczasie zmienił zapasy albo przepis, nic się nie zapisuje, a arkusz pokazuje nowy stan.
+- **Danie bez przepisu** można tylko oznaczyć. Zapasy się nie zmieniają.
+- Usunięcie przepisu albo dania nie zmienia zapasów i nie kasuje historii. Gdy usuniesz jedno i drugie, ugotowania nie da się już cofnąć na ekranie.
+
 ### Miary przepisu a zapasy
 
 Przepis mówi „300 g ryżu”, a w szafce stoją „2 opak. po 500 g”. Aplikacja porównuje to tak samo na stronie przepisu, w „Z tego, co mam”, w „Dodaj do listy zakupów” i w „Tydzień na listę”:
@@ -241,7 +265,7 @@ Otwarty ekran sam się odświeża, ale nie w trakcie przeciągania ani przy otwa
    Propozycja zakupu jest zaokrąglona w górę do tego, co się kupuje: całe sztuki i opakowania, masa i objętość co 5, 25 albo 50 g (ml), łyżki i szklanki do połówek. „Potrzeba” i zapasy zostają dokładne, a tego, czego w domu wystarczy, zaokrąglenie nie dokłada.
 4. Popraw ilości i jednostki, zaznacz wiersze i dodaj.
 
-Składniki „zwykle w domu” i produkty, których w zapasach wystarczy, są odznaczone. Dodane pozycje scalają się z listą zakupów, a dania dostają znacznik „na liście”.
+Ugotowane dania są pominięte, bo ich składniki już zeszły z zapasów. Składniki „zwykle w domu” i produkty, których w zapasach wystarczy, są odznaczone. Dodane pozycje scalają się z listą zakupów, a dania dostają znacznik „na liście”.
 
 Dania już dodane są pomijane. Ponowne dodanie tego samego tygodnia (np. z drugiej, nieodświeżonej karty) jest odrzucane, chyba że zaznaczysz „Uwzględnij już dodane”. Bez JavaScriptu arkusz dodaje domyślny wybór.
 

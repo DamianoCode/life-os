@@ -108,6 +108,9 @@ test("miary przepisu a zapasy: opakowania, litry, szklanki, wielkość opakowani
     await dialog.getByRole("button", { name: "Więcej porcji" }).click();
     await dialog.getByRole("button", { name: "Dodaj do jadłospisu" }).click();
     await expect(dialog).toHaveCount(0);
+    // The week shows the dish before it is saved.
+    await expect(page.locator(".plan-entry")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Tydzień" })).not.toHaveAttribute("aria-busy", "true");
     await page.reload();
     await page.getByText("Do listy zakupów", { exact: true }).click();
     const sheet = page.getByRole("form", { name: "Tydzień do listy zakupów" });
