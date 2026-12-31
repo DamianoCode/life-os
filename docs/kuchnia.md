@@ -19,7 +19,7 @@ Adres: `/przepisy`.
 1. Wybierz „Dodaj przepis”.
 2. Wpisz nazwę, porcje, czas, źródło i przygotowanie (każda linia to jeden krok). Źródłem może być adres strony albo książka i numer strony.
 3. Wklej listę składników, np. „200 g mąki”, „2 łyżki oliwy”, „2 i 1/2 szklanki mleka”, „sól do smaku”. Aplikacja rozpozna ilość, jednostkę, nazwę i uwagi.
-4. Popraw, przesuń albo usuń wiersze i zapisz.
+4. Popraw, przesuń albo usuń wiersze i zapisz. Na telefonie składnik to jedna linia; dotknij jej, żeby zobaczyć pola.
 
 Bez JavaScriptu składniki wpisuje się w jedno pole, po jednym w linii. „Edytuj” otwiera ten sam formularz. „Usuń” trwale usuwa przepis po potwierdzeniu.
 
@@ -38,7 +38,7 @@ Przepis może mieć jedno zdjęcie. Widać je na stronie przepisu, a małe na li
 
 Przepis ze strony internetowej nie trzeba przepisywać. Działa z JavaScriptem; bez niego formularz działa jak zwykle.
 
-1. Na liście przepisów wybierz „Dodaj z linku” albo w „Dodaj przepis” wklej adres do pola „Link do przepisu”.
+1. Na liście przepisów wybierz „Dodaj z linku” (na telefonie „Z linku”) albo w „Dodaj przepis” wklej adres do pola „Link do przepisu”.
 2. Wybierz „Wczytaj”. Aplikacja otworzy stronę i wypełni nazwę, porcje, czas, składniki, przygotowanie i źródło.
 3. Sprawdź pola i „Uwagi z odczytu” (np. „przyjęto 4 porcje”, gdy strona ich nie podaje), popraw, co trzeba, i zapisz jak zwykły przepis. Nic nie zapisuje się samo.
 
@@ -127,7 +127,7 @@ Porcja, której nie udało się odczytać, nie zatrzymuje reszty; na końcu „P
 
 ### Co ugotować z tego, co mam
 
-Adres: `/przepisy?widok=z-zapasow` (przełącznik „Wszystkie” / „Z tego, co mam” obok nagłówka).
+Adres: `/przepisy?widok=z-zapasow` (przełącznik „Wszystkie” / „Z tego, co mam” pod tytułem).
 
 Widok pokazuje przepisy gospodarstwa, które da się ugotować z tego, co jest w [Zapasach](zakupy-i-zapasy.md#zapasy). Bez AI i bez kluczy.
 
